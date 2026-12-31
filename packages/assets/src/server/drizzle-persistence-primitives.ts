@@ -1,21 +1,21 @@
 import 'server-only';
 
+import { workshopAssetId } from '@daoyuan/content/workshop-identity';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  readNormalizedImageRow,
   sameNormalizedPrivateImageMetadata,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
   type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { scheduleAssetExpiryCleanup, scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
-import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
 import {
   workshopImageUploadIntents,
   workshopPackages,
@@ -35,7 +35,7 @@ import {
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import type { WorkshopAssetDraftPort } from './draft-port';
+import type { AssetDraftPackage, WorkshopAssetDraftPort } from './draft-port';
 import type {
   AttachImageRecord,
   BeginImageUploadRecord,
@@ -65,12 +65,7 @@ export function success<Value>(value: Value): WorkshopImagePersistenceResult<Val
   return { ok: true, value };
 }
 
-export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
-  // Every pathname read here has already passed a database path invariant.
-  return pathname as ServerOwnedBlobPathname;
-}
-
-type PrivateAssetPreviewSource = Pick<
+type AssetPreviewSource = Pick<
   typeof workshopPrivateImageObjects.$inferSelect,
   | 'pathname'
   | 'blobId'
@@ -84,23 +79,16 @@ type PrivateAssetPreviewSource = Pick<
   | 'etag'
 >;
 
-/** Decodes a stored private object as a Workshop image; null when it is not one. */
-export function projectPrivateAssetPreview(
-  source: PrivateAssetPreviewSource,
+/** Decodes a stored image row, a private object or a release asset; null when it is not a Workshop image. */
+export function projectAssetPreview(
+  store: DraftAssetPreviewDescriptor['store'],
+  source: AssetPreviewSource,
 ): DraftAssetPreviewDescriptor | null {
-  const image = normalizedPrivateImageMetadataSchemaV1.safeParse({
-    normalizerVersion: source.normalizerVersion,
-    blobId: source.blobId,
-    sha256: source.sha256,
-    mimeType: source.mimeType,
-    width: source.width,
-    height: source.height,
-    byteLength: source.byteLength,
-    blurDataURL: source.blurDataUrl,
-  });
+  const image = readNormalizedImageRow({ ...source, blurDataURL: source.blurDataUrl });
   if (!image.success || source.etag === null) return null;
   return Object.freeze({
-    store: 'private' as const,
+    store,
+    // The stored row passed the database's path invariant.
     pathname: asServerOwnedPathname(source.pathname),
     blobId: image.data.blobId,
     sha256: image.data.sha256,
@@ -112,13 +100,7 @@ export function projectPrivateAssetPreview(
   } satisfies DraftAssetPreviewDescriptor);
 }
 
-type EditableDraftScope = Readonly<{
-  packageRecordId: string;
-  packageType: WorkshopPackageType;
-  ownerProfileId: string | null;
-}>;
-
-type AfterPackageLock = (scope: EditableDraftScope) => Effect.Effect<boolean, unknown>;
+type AfterPackageLock = (scope: AssetDraftPackage) => Effect.Effect<boolean, unknown>;
 
 /** Reads an authorized package scope without taking mutation locks. */
 export const readAuthorizedDraftPackageScope = Effect.fn('assets.read-authorized-draft-package-scope')(function* (
@@ -126,7 +108,7 @@ export const readAuthorizedDraftPackageScope = Effect.fn('assets.read-authorized
   drafts: WorkshopAssetDraftPort,
   actor: WorkshopActor,
   draftId: string,
-): Effect.fn.Return<EditableDraftScope | null, unknown> {
+): Effect.fn.Return<AssetDraftPackage | null, unknown> {
   const scope = yield* awaitPort(drafts.readDraftPackage(transaction, draftId));
   return scope && hasWorkshopPackageMutationCapability(
     actor,
@@ -147,7 +129,7 @@ export const lockEditableDraftScope = Effect.fn('assets.lock-editable-draft-scop
   actor: WorkshopActor,
   draftId: string,
   afterPackageLock?: AfterPackageLock,
-): Effect.fn.Return<EditableDraftScope | null, unknown> {
+): Effect.fn.Return<AssetDraftPackage | null, unknown> {
   const located = yield* awaitPort(drafts.locateDraft(transaction, draftId));
   if (!located) return null;
   const lockedPackage = yield* awaitPort(drafts.lockDraftPackage(transaction, located));
@@ -170,7 +152,7 @@ export const lockEditableDraftScope = Effect.fn('assets.lock-editable-draft-scop
 /** Private resources on MODs belong to the package owner; DLC keeps actor ownership. */
 export function effectivePrivateResourceOwner(
   actor: WorkshopActor,
-  scope: Pick<EditableDraftScope, 'ownerProfileId'>,
+  scope: Pick<AssetDraftPackage, 'ownerProfileId'>,
 ): string {
   return scope.ownerProfileId ?? actor.profileId;
 }
@@ -185,16 +167,8 @@ export function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageOb
       'The private object is not a Workshop image',
     );
   }
-  const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
-    normalizerVersion: row.normalizerVersion,
-    blobId: row.blobId,
-    sha256: row.sha256,
-    mimeType: row.mimeType,
-    width: row.width,
-    height: row.height,
-    byteLength: row.byteLength,
-    blurDataURL: row.blurDataUrl,
-  });
+  const image = readNormalizedImageRow({ ...row, blurDataURL: row.blurDataUrl });
+  if (!image.success) throw image.error;
   if (row.packageRecordId === null) {
     throw new WorkshopImageError(
       'PRIVATE_IMAGE_NOT_AVAILABLE',
@@ -211,7 +185,7 @@ export function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageOb
     pathname: asServerOwnedPathname(row.pathname),
     blobUrl: row.blobUrl,
     etag: row.etag,
-    metadata: Object.freeze(metadata),
+    metadata: Object.freeze(image.data),
     referenceCount: row.referenceCount,
     quotaReleasedAt: row.quotaReleasedAt,
   });
@@ -240,7 +214,7 @@ export const locateUploadIntent = Effect.fn('assets.locate-upload-intent')(funct
 export const lockReservedUpload = Effect.fn('assets.lock-reserved-upload')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: UploadAddress,
-  scope: EditableDraftScope,
+  scope: AssetDraftPackage,
   draftId: string,
   at: Date,
 ) {
@@ -510,12 +484,17 @@ export const lockUsage = Effect.fn('assets.lock-usage')(function* (
   return usage;
 });
 
-type LockedUsageLedger = Readonly<{
+export type LockedUsageLedger = Readonly<{
   profileId: string;
+  unpublishedContentBytes: number;
   unpublishedPrivateBlobBytes: number;
   privateBlobReservedBytes: number;
 }>;
 
+/**
+ * Locks the profiles' usage rows in ID order, the one order every transaction
+ * takes them in. A profile without a ledger is absent from the result.
+ */
 export const lockUsageLedgers = Effect.fn('assets.lock-usage-ledgers')(function* (
   transaction: WorkshopDatabaseTransaction,
   profileIds: readonly string[],
@@ -525,6 +504,7 @@ export const lockUsageLedgers = Effect.fn('assets.lock-usage-ledgers')(function*
   const usages = yield* awaitPort(transaction
     .select({
       profileId: workshopProfileUsage.profileId,
+      unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
       unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
       privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
     })
@@ -533,6 +513,19 @@ export const lockUsageLedgers = Effect.fn('assets.lock-usage-ledgers')(function*
     .orderBy(asc(workshopProfileUsage.profileId))
     .for('update'));
   return new Map(usages.map((usage) => [usage.profileId, usage]));
+});
+
+/** The ledgers a package's quota touches: required profiles and every private object owner. */
+export const readPackageUsageProfileIds = Effect.fn('assets.read-package-usage-profile-ids')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordId: string,
+  requiredProfileIds: readonly string[],
+): Effect.fn.Return<readonly string[], unknown> {
+  const owners = yield* awaitPort(transaction
+    .selectDistinct({ profileId: workshopPrivateImageObjects.ownerProfileId })
+    .from(workshopPrivateImageObjects)
+    .where(eq(workshopPrivateImageObjects.packageRecordId, packageRecordId)));
+  return [...new Set([...requiredProfileIds, ...owners.map(({ profileId }) => profileId)])].sort();
 });
 
 /** Shared maintenance order: package rows, then all owner usage rows in lexical order. */
@@ -772,7 +765,7 @@ export const readAttachmentReplay = Effect.fn('assets.read-attachment-replay')(f
   return success(Object.freeze({
     attachment: Object.freeze({
       draftId: record.draftId,
-      assetId: `asset_${intent.attachedAssetId}`,
+      assetId: workshopAssetId(intent.attachedAssetId),
       revision: intent.attachedDraftRevision,
     }),
     gcOutboxId: null,

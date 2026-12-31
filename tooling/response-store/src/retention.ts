@@ -10,6 +10,7 @@ export type { DeploymentSource } from '@daoyuan/cache/response-store-source';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
@@ -168,13 +169,11 @@ export const takeInventory = Effect.fn('response-store.take-inventory')(function
   const classified = yield* classify({
     prefixes: root.prefixes, deployments, versions, policy, now,
   });
-  const prefixes: PrefixInventory[] = [];
-  for (const classification of classified) {
-    prefixes.push({
-      ...classification,
-      ...yield* measurePrefix(bucket, classification.prefix, maxPagesPerPrefix),
-    });
-  }
+  const prefixes = yield* Effect.forEach(classified, (classification) => (
+    measurePrefix(bucket, classification.prefix, maxPagesPerPrefix).pipe(
+      Effect.map((measured): PrefixInventory => ({ ...classification, ...measured })),
+    )
+  ), { concurrency: 4 });
   return {
     currentDeployment: newestFirst(deployments)[0]!,
     prefixes,
@@ -338,7 +337,8 @@ export const retireVersions = Effect.fn('response-store.retire-versions')(functi
         failures,
       });
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      // Whatever ended this version, the receipt of what was already deleted must leave with it.
+      failWithRecordedDefects,
       Effect.catch((error) => {
         receipts.push({
           versionId: versionId!,

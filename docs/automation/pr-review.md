@@ -60,7 +60,7 @@ other affected paths and failure modes.
    and [writing tests](../development/writing-tests.md). Would the test fail
    with the original bug? Does a mock bypass the changed behavior? Check
    that rejected inputs still fail and that removed assertions have equivalent
-   coverage where behavior survives. Use [checks by change](../../README.md#checks-by-change)
+   coverage where behavior survives. Use [checks by change](../development/verification.md#checks-by-change)
    to select focused verification. Compare failures against the base under
    the same conditions when practical. Record what remains unverified.
 
@@ -87,7 +87,9 @@ logs in the session.
    passing checks, then the lowest PR number.
 2. Give the selected session one time-limited merge grant with its review
    assignment. Record the session, PR, base, head, tree and expiry. Never
-   overlap grants.
+   overlap grants. Treat the current base, head, and CI-verified tree as
+   the candidate identity. A stale GitHub test merge ref alone is not a
+   merge blocker.
 3. Reuse matching [Fast and Full checks](../operations/ci.md) or request
    one current check per candidate. Wait within the grant. Return control
    to the scheduler if blocked, if the grant expires or if the candidate changes.

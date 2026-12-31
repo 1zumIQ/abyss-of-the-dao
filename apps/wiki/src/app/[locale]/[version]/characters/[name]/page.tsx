@@ -1,18 +1,17 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
-import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
+import { notFound } from 'next/navigation';
 import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/content/versioning';
+import { PageSources } from '@/app/composition/PageSources';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
-import {
-  absoluteAgentUrl,
-} from '@/platform/publishing/server/agent-markdown-paths';
-import {
-  characterMarkdownPath,
-} from '@daoyuan/publishing/paths';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { parseLocale } from '@daoyuan/i18n/core';
+import { redirectInLocale } from '@daoyuan/i18n/redirect';
+import { characterOgImagePath } from '@daoyuan/sharing/domain';
 import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
+import { characterEntryBodySource, type CharacterEntry } from '@/features/modal/character/character-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -38,69 +37,54 @@ export function generateMetadata({ params }: { params: Promise<CharacterPagePara
     const version = normalizeVersionKey(rawVersion);
     if (!locale || !version) return {};
 
-    const resolution = yield* portStep(() => wikiCatalog.resolveCharacterRouteName(version, rawName));
-    if (!resolution) return {};
+    const character = yield* portStep(() => wikiCatalog.findDatasetCharacterByName(version, rawName));
+    if (!character) return {};
 
-    const description = yield* portStep(() => wikiCatalog.getCharacterTermSummary(version, resolution.character));
-    const page = localizedPageMetadata(
-      characterPath(version, resolution.canonicalName),
-      locale,
-      isAgentFriendlyEnabled(process.env)
-        ? { 'text/markdown': absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName)) }
-        : undefined,
-    );
-    const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}&lang=${locale}`;
-    const socialTitle = formatWikiTitle(resolution.canonicalName);
+    const description = yield* portStep(() => wikiCatalog.getCharacterTermSummary(version, character));
+    const socialTitle = formatWikiTitle(character.name);
+    const page = localizedPageMetadata(characterPath(version, character.name), locale, {
+      path: characterOgImagePath({ name: character.name, version }),
+      alt: socialTitle,
+    });
 
     return {
-      title: formatWikiTitle(resolution.canonicalName, VERSION_LABELS[version]),
+      ...page,
+      title: formatWikiTitle(character.name, VERSION_LABELS[version]),
       description,
-      alternates: page.alternates,
-      openGraph: {
-        ...page.openGraph,
-        title: socialTitle,
-        description,
-        images: [
-          {
-            url: ogUrl,
-            width: 1200,
-            height: 630,
-            alt: socialTitle,
-          },
-        ],
-      },
-      twitter: {
-        card: 'summary_large_image',
-        title: socialTitle,
-        description,
-        images: [ogUrl],
-      },
+      openGraph: { ...page.openGraph, title: socialTitle, description },
+      twitter: { ...page.twitter, title: socialTitle, description },
     };
   }));
 }
 
-export default function CharacterPage({ params }: { params: Promise<CharacterPageParams> }) {
+export default function CharacterPage({ params }: { params: Promise<CharacterPageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion, name: rawName } = yield* portStep(() => params);
+    const { locale, version: rawVersion, name: rawName } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
     const routeData = yield* portStep(() => getCharacterPageRouteData(wikiCatalog, version, rawName));
     if (!routeData) notFound();
 
-    if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
-      redirect(characterPath(version, routeData.canonicalName));
+    if (!isCanonicalRouteName(rawName, routeData.character.name)) {
+      redirectInLocale(locale, characterPath(version, routeData.character.name));
     }
 
+    const entry: CharacterEntry = { kind: 'builtin', version, character: routeData.character };
     return (
-      <>
-        <StandaloneCharacterPage
-          entry={{ kind: 'builtin', version, character: routeData.character }}
-          neighbours={routeData.neighbours}
-          characterLinks={routeData.characterLinks}
-          loreEntriesForLinks={routeData.loreEntriesForLinks}
+      <StandaloneCharacterPage
+        entry={entry}
+        neighbours={routeData.neighbours}
+        bodyLinks={routeData.bodyLinks}
+        body={renderMarkdownBody(characterEntryBodySource(entry, routeData.bodyLinks))}
+      >
+        <PageSources
+          locale={locale}
+          page={characterPath(version, routeData.character.name)}
+          section="character"
+          version={version}
         />
-      </>
+      </StandaloneCharacterPage>
     );
   }));
 }

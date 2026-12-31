@@ -1,0 +1,49 @@
+import { createMistTurns } from '../device';
+import { TARGETS } from '../pipelines';
+import { HAZE } from '../shaders/scene';
+import { headOf } from '../shaders/source';
+import './globals';
+import type { WhenMade } from './when-made';
+
+/** Pixels along a side of a workgroup. */
+const SIDE = 8;
+const PLANES = Object.keys(TARGETS.mist.planes);
+
+const shaderOf = (format: GPUTextureFormat) => `
+${headOf('haze', 'north')}
+${HAZE}
+${PLANES.map((plane, index) => `@group(3) @binding(${index}) var ${plane}: texture_storage_2d<${format}, write>;`).join('\n')}
+@compute @workgroup_size(${SIDE}, ${SIDE}) fn gather(@builtin(global_invocation_id) id: vec3u) {
+  let mist = mistAt((vec2f(id.xy) + .5) / vec2f(textureDimensions(${PLANES[0]})));
+${PLANES.map((plane) => `  textureStore(${plane}, id.xy, mist.${plane});`).join('\n')}
+}
+`;
+
+/** Gathers the mist in the compute pass that works out the scene, where it needs no pass of its own. */
+export function createMist(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], format: GPUTextureFormat, whenMade: WhenMade) {
+  const own = gpu.createBindGroupLayout({ entries: PLANES.map((_, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { format } })) });
+  let pipeline: GPUComputePipeline | undefined;
+  whenMade('haze', gpu.createComputePipelineAsync({
+    label: 'haze', layout: gpu.createPipelineLayout({ bindGroupLayouts: [...layouts, own] }), compute: { module: gpu.createShaderModule({ label: 'haze', code: shaderOf(format) }) },
+  }), (made) => { pipeline = made; });
+
+  return {
+    get ready() { return pipeline !== undefined; },
+    /** Prepares the pictures that it is gathered on. */
+    on(textures: readonly GPUTexture[]) {
+      const [{ width, height }] = textures;
+      const group = gpu.createBindGroup({ layout: own, entries: textures.map((texture, binding) => ({ binding, resource: texture.createView({ mipLevelCount: 1 }) })) });
+      return {
+        /** Whether it has to be gathered in this frame. */
+        due: createMistTurns(),
+        /** Gathers it. The bind groups that it shares with all that is drawn have to be set. */
+        gather(pass: GPUComputePassEncoder) {
+          if (!pipeline) return;
+          pass.setPipeline(pipeline);
+          pass.setBindGroup(3, group);
+          pass.dispatchWorkgroups(Math.ceil(width / SIDE), Math.ceil(height / SIDE));
+        },
+      };
+    },
+  };
+}

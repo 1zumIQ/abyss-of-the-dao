@@ -1,10 +1,6 @@
 import 'server-only';
 
-import {
-  verifiedAuthSessionSchema,
-  type AuthPrincipal,
-  type VerifiedAuthSession,
-} from '@daoyuan/auth/contracts';
+import type { AuthPrincipal, VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
   AUTH_SESSION_PRIMARY_ONLY,
@@ -38,7 +34,7 @@ const verifiedSessionContext = Effect.fn('auth.principal.read-verified-session')
   return {
     source,
     sessionKey: session.sessionKey,
-    session: verifiedAuthSessionSchema.parse({
+    session: {
       principal: { provider: 'discord', subject: session.id },
       identitySnapshot: {
         username: session.username,
@@ -46,7 +42,7 @@ const verifiedSessionContext = Effect.fn('auth.principal.read-verified-session')
         avatarHash: session.avatarHash,
       },
       issuedAt: session.issuedAt,
-    }),
+    },
   };
 });
 

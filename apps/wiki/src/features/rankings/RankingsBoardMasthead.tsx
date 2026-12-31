@@ -4,6 +4,7 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Badge } from '@daoyuan/ui/badge';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 /** Whether the displayed board is closed for good or still collecting applause. */
 export type RankingsBoardStatus = 'final' | 'inProgress';
@@ -33,11 +34,7 @@ export function RankingsBoardMasthead({ status }: { status?: RankingsBoardStatus
           ) : null}
         </div>
       </div>
-      <div className="c-character-detail__separator" role="separator" aria-orientation="horizontal">
-        <div className="c-character-detail__separator-line" />
-        <span className="c-character-detail__separator-icon">✦</span>
-        <div className="c-character-detail__separator-line" />
-      </div>
+      <ReaderSeparator />
     </>
   );
 }

@@ -1,22 +1,25 @@
 import 'server-only';
 
-import type {
-  WikiDatasetEntrySummary,
-  WikiWorkshopCharacterIndex,
-  WikiWorkshopLoreIndex,
+import {
+  wikiDatasetEntryReleases,
+  type WikiDatasetEntrySummary,
 } from '@daoyuan/content/wiki-dataset';
-import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { WIKI_ENTRY_KINDS, wikiEntryReferenceKey, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   workshopEntryEditionPath,
   workshopEntryEmbedPath,
   workshopEntryPath,
   workshopListPath,
+  WORKSHOP_WIKI_PATH,
 } from '@daoyuan/content/wiki-dataset/routes';
+import { MARKDOWN_ROOT_PATH } from '@daoyuan/publishing/paths';
 import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
-import { listNeighbours } from '@/shared/catalog/list-neighbours';
+import { workshopCharacterNeighboursAt, workshopLoreList } from '@/features/workshop-dataset/projection';
+import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -42,14 +45,13 @@ export type WikiPageRefreshPlan =
 
 const ALL: WikiPageRefreshPlan = Object.freeze({ kind: 'all' });
 
-/** Both sitemaps list every published Workshop package and entry. */
-const SITEMAP_ROUTES = ['/sitemap.xml', '/sitemap.md'] as const;
+/** Both sitemaps list every published Workshop entry, and the Markdown root counts them. */
+const DISCOVERY_ROUTES = ['/sitemap.xml', '/sitemap.md', MARKDOWN_ROOT_PATH] as const;
 
 type EntryRef = Readonly<{ kind: WikiEntryKind; id: string }>;
 type DatasetEntries = ReadonlyMap<string, WikiDatasetEntrySummary>;
 
 const refKey = ({ kind, id }: EntryRef) => `${kind}\u0000${id}`;
-const citedKey = (datasetId: string, id: string) => `${datasetId}\u0000${id}`;
 
 function entriesOf(dataset: PinnedWikiDataset | null): DatasetEntries {
   return new Map(dataset?.entries.map((entry) => [refKey(entry), entry]));
@@ -62,28 +64,6 @@ function manifestsBySource(catalog: PinnedWikiCatalog, source: 'builtin' | 'work
 
 function sameMap(left: ReadonlyMap<string, string>, right: ReadonlyMap<string, string>): boolean {
   return left.size === right.size && [...left].every(([key, value]) => right.get(key) === value);
-}
-
-/** What a character page shows of its neighbours in the character index: their links and titles. */
-function neighbourFacts(index: WikiWorkshopCharacterIndex | null, id: string): string {
-  const characters = index?.characters ?? [];
-  const { previous, next } = listNeighbours(characters, characters.findIndex((character) => character.id === id));
-  return JSON.stringify([previous?.id, previous?.title, next?.id, next?.title]);
-}
-
-/**
- * What a Lore entry page shows of its neighbours in its category of the Lore
- * index: everything the page renders of them, its aliases as their keys.
- */
-function loreNeighbourFacts(index: WikiWorkshopLoreIndex | null, id: string): string {
-  const lore = index?.lore ?? [];
-  const category = lore.find((entry) => entry.id === id)?.category;
-  const entries = lore.filter((entry) => entry.category === category);
-  const { previous, next } = listNeighbours(entries, entries.findIndex((entry) => entry.id === id));
-  const facts = (entry: (typeof entries)[number] | null) => (
-    entry && [entry.id, entry.packageId, entry.category, entry.title, entry.aliases]
-  );
-  return JSON.stringify([facts(previous), facts(next)]);
 }
 
 /** What a citing page shows of a cited entry: its link and title. */
@@ -102,15 +82,34 @@ class PageSet {
     this.pages.add(`/modal${path}`);
     for (const summary of summaries) {
       if (summary === undefined || summary.source.kind !== 'workshop') continue;
-      for (const version of [summary.source.version, ...(summary.editions ?? []).map(({ source }) => source.version)]) {
+      for (const version of wikiDatasetEntryReleases(summary)) {
         this.routes.add(workshopEntryEditionPath(kind, id, version));
       }
     }
   }
 
-  /** An entry's own page. Its embed and Modal transport render the entry alone. */
-  detail(kind: WikiEntryKind, id: string): void {
-    this.pages.add(workshopEntryPath(kind, id));
+  /** Only the detail page shows neighbours. Walk each ordered list once, including moves between categories. */
+  changedNeighbours<Entry extends { id: string }>(
+    kind: WikiEntryKind,
+    before: readonly (readonly Entry[])[],
+    after: readonly (readonly Entry[])[],
+    neighboursAt: (entries: readonly Entry[], index: number) => ListNeighbours<unknown>,
+  ): void {
+    const previous = new Map<string, ListNeighbours<unknown>>();
+    for (const entries of before) {
+      entries.forEach(({ id }, index) => previous.set(id, neighboursAt(entries, index)));
+    }
+    const missing = neighboursAt([], -1);
+    const compare = (id: string, neighbours: ListNeighbours<unknown>) => {
+      if (JSON.stringify(previous.get(id) ?? missing) !== JSON.stringify(neighbours)) {
+        this.pages.add(workshopEntryPath(kind, id));
+      }
+      previous.delete(id);
+    };
+    for (const entries of after) {
+      entries.forEach(({ id }, index) => compare(id, neighboursAt(entries, index)));
+    }
+    for (const id of previous.keys()) compare(id, missing);
   }
 }
 
@@ -148,9 +147,10 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
     !== (after.workshopSearch?.manifestRevision ?? null);
   if (changed.length === 0 && !charactersChanged && !loreDirectoryChanged && !searchChanged) return true;
 
-  // Both lists and both sitemaps show every published Workshop entry.
+  // The home, both lists and the discovery documents show every published Workshop entry.
+  pages.pages.add(WORKSHOP_WIKI_PATH);
   for (const kind of WIKI_ENTRY_KINDS) pages.pages.add(workshopListPath(kind));
-  for (const route of SITEMAP_ROUTES) pages.routes.add(route);
+  for (const route of DISCOVERY_ROUTES) pages.routes.add(route);
 
   // An entry page shows its Dataset's other entries and title, so every
   // entry a changed Dataset had or has is stale.
@@ -164,7 +164,7 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
       const [summaryBefore, summaryAfter] = [entriesBefore.get(key), entriesAfter.get(key)];
       const { kind, id } = (summaryAfter ?? summaryBefore)!;
       pages.entry(kind, id, [summaryBefore, summaryAfter]);
-      if (citedFacts(summaryBefore) !== citedFacts(summaryAfter)) citedChanged.add(citedKey(datasetId, id));
+      if (citedFacts(summaryBefore) !== citedFacts(summaryAfter)) citedChanged.add(wikiEntryReferenceKey({ datasetId, id }));
     }
   }
 
@@ -173,17 +173,17 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
   // embed and Modal transport render the entry alone.
   if (loreDirectoryChanged || searchChanged) pages.routes.add(WORKSHOP_LORE_DIRECTORY_PATH);
   if (loreDirectoryChanged) {
-    for (const { id } of [...loreBefore?.lore ?? [], ...loreAfter?.lore ?? []]) {
-      if (loreNeighbourFacts(loreBefore, id) !== loreNeighbourFacts(loreAfter, id)) pages.detail('lore', id);
-    }
+    pages.changedNeighbours('lore',
+      workshopLoreList(loreBefore).groups.map(({ entries }) => entries),
+      workshopLoreList(loreAfter).groups.map(({ entries }) => entries),
+      listNeighbours,
+    );
   }
 
   // A character's page links its neighbours in the character index by title;
   // its embed and Modal transport do not.
   if (charactersChanged) {
-    for (const { id } of [...charactersBefore?.characters ?? [], ...charactersAfter?.characters ?? []]) {
-      if (neighbourFacts(charactersBefore, id) !== neighbourFacts(charactersAfter, id)) pages.detail('character', id);
-    }
+    pages.changedNeighbours('character', [charactersBefore?.characters ?? []], [charactersAfter?.characters ?? []], workshopCharacterNeighboursAt);
   }
 
   // A page of another Dataset names the entries it cites by title. Its
@@ -193,7 +193,7 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
     if (citations === null) return false;
     const manifests = new Map<string, Promise<PinnedWikiDataset | null>>();
     const citers = citations.cited
-      .filter(({ datasetId, id }) => citedChanged.has(citedKey(datasetId, id)))
+      .filter(({ datasetId, id }) => citedChanged.has(wikiEntryReferenceKey({ datasetId, id })))
       .flatMap(({ citedBy }) => citedBy)
       .filter(({ datasetId }) => !changed.includes(datasetId));
     yield* Effect.forEach(citers, ({ datasetId, id, kind, version }) => Effect.gen(function* () {
@@ -214,7 +214,8 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
 /**
  * The pages to purge for a refresh target. A target whose catalogs cannot be
  * read plans a full refresh, which is always safe: a purge only makes the
- * next request render again. `onFallback` hears why a scoped target fell back.
+ * next request render again. `onFallback` hears why a scoped target fell back,
+ * and `readFailureKind` tells it a bug from a catalog that cannot be read.
  */
 export function planWikiPageRefresh(
   reader: WikiDatasetReader,
@@ -230,7 +231,7 @@ export function planWikiPageRefresh(
       }
       return true;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         onFallback(error);
         return false;

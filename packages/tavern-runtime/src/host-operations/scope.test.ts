@@ -103,14 +103,14 @@ describe('host operation scopes', () => {
     expect(reports.map((report) => (report.error as Error).message)).toEqual(['first', 'third']);
   });
 
-  it('keeps distinct unclassified failures apart without a shared fingerprint', () => {
+  it('reports distinct unclassified failures of one operation and leaves their grouping to the exception', () => {
     const { reports, reporter } = recordingReporter();
     const scope = createHostOperationScope({ operation: 'content runtime refresh', reporter });
     scope.child('worldbook read').fail(new TypeError('first defect'));
     scope.child('worldbook read').fail(new RangeError('second defect'));
     expect(reports.map((report) => [report.reason, report.fingerprint])).toEqual([
-      ['unexpected-error', undefined],
-      ['unexpected-error', undefined],
+      ['unexpected-error', ['{{ default }}', 'tavern', 'tavern', 'worldbook read']],
+      ['unexpected-error', ['{{ default }}', 'tavern', 'tavern', 'worldbook read']],
     ]);
   });
 
@@ -131,8 +131,7 @@ describe('host operation scopes', () => {
     const { reports, reporter } = recordingReporter();
     const thrown = { code: 'invalid-regex' };
     createHostOperationScope({ operation: 'message handling', reporter }).fail(thrown);
-    expect(reports[0]).toMatchObject({ reason: 'non-error-thrown', error: thrown });
-    expect(reports[0]!.fingerprint).toBeUndefined();
+    expect(reports[0]).toMatchObject({ reason: 'non-error-thrown', classified: false, error: thrown });
   });
 
   it('still reports a failure after its operation completed', async () => {

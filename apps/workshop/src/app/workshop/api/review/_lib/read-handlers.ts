@@ -1,15 +1,15 @@
 import 'server-only';
 
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
-import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
-  getReviewSubmissionCommandSchemaV1,
+  reviewSubmissionParametersSchema,
+  reviewDiffChangeTransportCodec,
   reviewDiffDataTransportCodec,
-  reviewDiffDataTransportResponseSchemaV2,
   reviewQueueTransportResponseSchemaV1,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
+  parseReviewDiffChangeSearch,
   parseReviewSubmissionSectionSearch,
   WorkshopReviewError,
   WorkshopReviewProtocolSchemaVersion,
@@ -21,21 +21,19 @@ import {
 import {
   projectAuthorSubmissionRejectionTransport,
 } from '@daoyuan/review/server/transport';
-import {
-  WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
-} from '@/app/workshop/api/_lib/http';
+import { WORKSHOP_API_NO_STORE_HEADERS, WORKSHOP_PRIVATE_SOURCE_HEADERS } from '@/app/workshop/api/_lib/http';
 import {
   workshopBrowserJsonResponse,
   workshopValidatedBrowserJsonResponse,
 } from '@daoyuan/workshop-client/server/browser-json';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
-  workshopReviewHeadResponse,
   workshopReviewHttpError,
   workshopReviewRawJsonResponse,
 } from './http';
@@ -45,30 +43,22 @@ import {
 } from './query';
 import { readAsActor, readRoute, respond } from './read-route';
 
-const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const submissionEntryParametersSchema = z.object({
-  submissionId: submissionParametersSchema.shape.submissionId,
+  submissionId: reviewSubmissionParametersSchema.shape.submissionId,
   entryId: entryIdSchema,
 });
 const submissionStyleParametersSchema = z.object({
-  submissionId: submissionParametersSchema.shape.submissionId,
+  submissionId: reviewSubmissionParametersSchema.shape.submissionId,
   stylePath: z.array(z.string()).length(2),
 }).transform(({ submissionId, stylePath }) => ({
   submissionId,
-  path: draftStylePathSchemaV1.parse(stylePath.join('/')),
+  path: stylePathSchemaV1.parse(stylePath.join('/')),
 }));
 
 const REVIEW_README_HEADERS = Object.freeze({
-  ...WORKSHOP_API_NO_STORE_HEADERS,
+  ...WORKSHOP_PRIVATE_SOURCE_HEADERS,
   'Content-Type': 'text/markdown; charset=utf-8',
   'Content-Disposition': `inline; filename="README.md"; filename*=UTF-8''README.md`,
-  'Content-Security-Policy': "default-src 'none'; sandbox",
-  'Cross-Origin-Resource-Policy': 'same-origin',
-} satisfies Readonly<Record<string, string>>);
-const REVIEW_SOURCE_HEADERS = Object.freeze({
-  ...WORKSHOP_API_NO_STORE_HEADERS,
-  'Content-Security-Policy': "default-src 'none'; sandbox",
-  'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
@@ -104,7 +94,7 @@ function reportUnavailableDeskRows(
 
 function listQueue(request: Request): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(environment)) {
       return workshopReviewHttpError('NOT_FOUND');
     }
     const query = parseWorkshopReviewQueueQuery(request);
@@ -121,7 +111,7 @@ function listQueue(request: Request): Promise<Response> {
 
 function listDecisions(request: Request): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(environment)) {
       return workshopReviewHttpError('NOT_FOUND');
     }
     const query = parseWorkshopReviewDecisionsQuery(request);
@@ -145,7 +135,7 @@ function getSubmission(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
     if (parameters instanceof Response) return parameters;
     const search = new URL(request.url).searchParams;
     const includeInitialSections = search.get('include') === 'initial-sections';
@@ -177,7 +167,7 @@ function getSubmissionSection(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
     if (parameters instanceof Response) return parameters;
     const query = parseReviewSubmissionSectionSearch(new URL(request.url).searchParams);
     if (!query) return workshopReviewHttpError('INVALID_REQUEST');
@@ -203,7 +193,7 @@ function getSubmissionReadme(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
     if (parameters instanceof Response) return parameters;
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     return yield* portStep(() => respond(request, 'get_submission_readme', () => runPromise(Effect.gen(function* () {
@@ -211,7 +201,7 @@ function getSubmissionReadme(
         workshopReviewReadOperations.getSubmissionReadme(actor, transaction, parameters.submissionId)
       )));
       if (source === null) return workshopReviewHttpError('NOT_FOUND');
-      return new Response(request.method === 'HEAD' ? null : source, {
+      return new Response(source, {
         headers: {
           ...REVIEW_README_HEADERS,
           'Content-Length': String(Buffer.byteLength(source, 'utf8')),
@@ -227,11 +217,9 @@ function getSubmissionEntry(
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
     const parameters = yield* portStep(() => readRoute(params, submissionEntryParametersSchema));
-    if (parameters instanceof Response) return workshopReviewHeadResponse(request, parameters);
-    if (!hasNoQueryParameters(request)) {
-      return workshopReviewHeadResponse(request, workshopReviewHttpError('INVALID_REQUEST'));
-    }
-    return workshopReviewHeadResponse(request, (yield* portStep(() => respond(request, 'get_submission_entry', () => runPromise(Effect.gen(function* () {
+    if (parameters instanceof Response) return parameters;
+    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+    return yield* portStep(() => respond(request, 'get_submission_entry', () => runPromise(Effect.gen(function* () {
       const readEntry = yield* portStep(() => readAsActor(request, (actor, transaction) => (
         workshopReviewReadOperations.openSubmissionEntry(
           actor,
@@ -244,13 +232,10 @@ function getSubmissionEntry(
       return workshopReviewRawJsonResponse(
         entry,
         {
-          headers: {
-            ...REVIEW_SOURCE_HEADERS,
-            'Content-Disposition': `inline; filename="${parameters.entryId}.json"`,
-          },
+          headers: { 'Content-Disposition': `inline; filename="${parameters.entryId}.json"` },
         },
       );
-    }))))));
+    }))));
   }));
 }
 
@@ -272,9 +257,9 @@ function getSubmissionStyle(
         )
       )));
       const filename = parameters.path.slice('assets/'.length);
-      return new Response(request.method === 'HEAD' ? null : source, {
+      return new Response(source, {
         headers: {
-          ...REVIEW_SOURCE_HEADERS,
+          ...WORKSHOP_PRIVATE_SOURCE_HEADERS,
           'Content-Type': 'text/plain; charset=utf-8',
           'Content-Disposition': `inline; filename="${filename}"`,
           'Content-Length': String(Buffer.byteLength(source, 'utf8')),
@@ -289,12 +274,11 @@ function getDiff(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
     if (parameters instanceof Response) return parameters;
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     return yield* portStep(() => respond(request, 'get_submission_diff', () => runPromise(Effect.gen(function* () {
-    return workshopBrowserJsonResponse(
-      reviewDiffDataTransportResponseSchemaV2,
+    return workshopValidatedBrowserJsonResponse(
       reviewDiffDataTransportCodec.encode((yield* portStep(() => readAsActor(request, (actor, transaction) => (
         workshopReviewReadOperations.getDiff(actor, transaction, parameters.submissionId)
       ))))),
@@ -304,12 +288,33 @@ function getDiff(
   }));
 }
 
+function getDiffChange(
+  request: Request,
+  params: Promise<DynamicParameters>,
+): Promise<Response> {
+  return runPromise(Effect.gen(function* () {
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
+    if (parameters instanceof Response) return parameters;
+    const query = parseReviewDiffChangeSearch(new URL(request.url).searchParams);
+    if (!query) return workshopReviewHttpError('INVALID_REQUEST');
+    return yield* portStep(() => respond(request, 'get_submission_diff_change', () => runPromise(Effect.gen(function* () {
+      const readChange = yield* portStep(() => readAsActor(request, (actor, transaction) => (
+        workshopReviewReadOperations.openDiffChange(actor, transaction, parameters.submissionId, query)
+      )));
+      return workshopValidatedBrowserJsonResponse(
+        reviewDiffChangeTransportCodec.encode(yield* portStep(() => readChange())),
+        { headers: WORKSHOP_API_NO_STORE_HEADERS },
+      );
+    }))));
+  }));
+}
+
 function getRejection(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
     if (parameters instanceof Response) return parameters;
     if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
     return yield* portStep(() => respond(request, 'get_rejection', () => runPromise(Effect.gen(function* () {
@@ -340,5 +345,6 @@ export const workshopReviewReadHttpHandlers = Object.freeze({
   getSubmissionEntry,
   getSubmissionStyle,
   getDiff,
+  getDiffChange,
   getRejection,
 });

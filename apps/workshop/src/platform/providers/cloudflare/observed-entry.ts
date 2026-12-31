@@ -1,11 +1,10 @@
 import 'server-only';
 
 import * as Sentry from '@sentry/cloudflare';
-import type { CloudflareOptions } from '@sentry/cloudflare';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
+import { callerReportedSentryOptions, type CloudflareSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
 import {
-  isReturnedToCaller,
   markObservedEntry,
   observeAgentClass,
   observeObjectClass,
@@ -15,12 +14,14 @@ import {
   type ObservedObjectOptions,
   type WorkerHandlerShape,
 } from '@daoyuan/monitoring/entry';
+import { readFailureStage } from '@daoyuan/monitoring/failure-phase';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
+import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
 import type {
   WorkshopFailureContext,
   WorkshopFailureSubsystem,
 } from '@daoyuan/workshop-observability/failure/contract';
-import { reportWorkshopEntryFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { reportWorkshopEntryFailure, reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   registerWorkshopObservability,
@@ -36,7 +37,8 @@ import {
  */
 
 type EntryBoundary = WorkshopFailureContext['boundary'];
-type SentryOptionsCallback = (environment: unknown) => CloudflareOptions;
+/** How the Sentry SDK marks what its Workflow instrumentation captures. */
+const WORKFLOW_CAPTURE = 'auto.faas.cloudflare.workflow';
 type EntryClass = abstract new (...args: never[]) => object;
 type WorkflowClass = abstract new (...args: never[]) => { run(event: never, step: never): Promise<unknown> };
 
@@ -46,17 +48,56 @@ type EntryOwner = Readonly<{
   boundary: EntryBoundary | ((marker: InvocationMarker) => EntryBoundary);
 }>;
 
+/** What every report of an entry's own failure states about the invocation. */
+function markerContext(owner: EntryOwner, marker: InvocationMarker) {
+  return {
+    boundary: typeof owner.boundary === 'function' ? owner.boundary(marker) : owner.boundary,
+    subsystem: typeof owner.subsystem === 'function' ? owner.subsystem(marker) : owner.subsystem,
+    operation: marker.operation,
+    ...(marker.workItemId === undefined ? {} : { workItemId: marker.workItemId }),
+    ...(marker.executionId === undefined ? {} : { executionId: marker.executionId }),
+    ...(marker.attempt === undefined ? {} : { attempt: marker.attempt }),
+  };
+}
+
 function workshopObservation(owner: EntryOwner): EntryObservation {
   return {
     install: registerWorkshopObservability,
-    reportUncaught: (error, marker) => reportWorkshopEntryFailure(error, {
-      boundary: typeof owner.boundary === 'function' ? owner.boundary(marker) : owner.boundary,
-      subsystem: typeof owner.subsystem === 'function' ? owner.subsystem(marker) : owner.subsystem,
-      operation: marker.operation,
-      ...(marker.workItemId === undefined ? {} : { workItemId: marker.workItemId }),
-      ...(marker.executionId === undefined ? {} : { executionId: marker.executionId }),
-      ...(marker.attempt === undefined ? {} : { attempt: marker.attempt }),
-    }),
+    reportUncaught: (error, marker) => reportWorkshopEntryFailure(error, markerContext(owner, marker)),
+  };
+}
+
+/** A step's fixed words as a stage label: step names count rounds and items, which a label must not. */
+function stepStage(step: string): string | undefined {
+  const words = step.toLowerCase().match(/[a-z]+/gu);
+  return words?.join('_').slice(0, 128);
+}
+
+/**
+ * The Sentry options of a Workflow. The Agents SDK can reject a run before
+ * the observed `run` starts, and only the SDK's own capture sees that failure:
+ * it becomes a record of the Workflow instead of an event without identity.
+ */
+function workflowSentryOptions(owner: Readonly<{ subsystem: WorkshopFailureSubsystem; operation: string }>): CloudflareSentryOptions {
+  return (environment) => {
+    const base = workshopCloudflareSentryOptions(environment);
+    return {
+      ...base,
+      beforeSend: (event, hint) => {
+        if (base.beforeSend === undefined) return null;
+        const error = hint.originalException;
+        if (
+          typeof error === 'object' && error !== null && !isFailureRecorded(error)
+          && event.exception?.values?.some(({ mechanism }) => mechanism?.type === WORKFLOW_CAPTURE)
+        ) {
+          registerWorkshopObservability();
+          // The SDK sends one event per error object, so this event carries the record's identity itself.
+          const failure = reportWorkshopFailure(error, { boundary: 'workflow', ...owner });
+          return base.beforeSend({ ...event, contexts: { ...event.contexts, workshop: failure as Record<string, unknown> } }, hint);
+        }
+        return base.beforeSend(event, hint);
+      },
+    };
   };
 }
 
@@ -78,23 +119,44 @@ export function workshopWorkerHandler<Handler extends WorkerHandlerShape>(
 /**
  * A Workflow. The Agents SDK wraps only a `run` the exported class declares
  * itself, which the observed class does, so `ThinkWorkflow`s are instrumented
- * too.
+ * too. A step attempt that failed and will be tried again is a warning; the
+ * last one is an error, as is a failure the run raises itself.
  */
 export function workshopWorkflow<Base extends WorkflowClass>(
   WorkflowClass: Base,
   options: Readonly<{
     operation: string;
     subsystem: WorkshopFailureSubsystem;
+    /** The operations of steps that have one of their own, by step name; the others are stages of the run's. */
+    operations?: Readonly<Record<string, string>>;
     identify?: Parameters<typeof observeWorkflowClass>[1]['identify'];
   }>,
 ): Base {
+  const { operation, subsystem, operations = {} } = options;
+  const owner: EntryOwner = { subsystem, boundary: 'workflow' };
   const observed = observeWorkflowClass(WorkflowClass, {
-    operation: options.operation,
-    observation: workshopObservation({ subsystem: options.subsystem, boundary: 'workflow' }),
+    operation,
+    observation: {
+      ...workshopObservation(owner),
+      // A run that raises its own failure has ended; the runtime repeats steps, not runs.
+      reportUncaught: (error, marker) => reportWorkshopEntryFailure(error, {
+        ...markerContext(owner, marker), terminal: true,
+      }),
+      reportStepFailure: (error, marker, { step, terminal }) => {
+        const stage = readFailureStage(error) ?? stepStage(step);
+        reportWorkshopEntryFailure(error, {
+          ...markerContext(owner, marker),
+          operation: operations[step] ?? marker.operation,
+          level: terminal === false ? 'warning' : 'error',
+          ...(stage === undefined ? {} : { stage }),
+          ...(terminal === undefined ? {} : { terminal }),
+        });
+      },
+    },
     ...(options.identify === undefined ? {} : { identify: options.identify }),
   });
   const instrumented = Sentry.instrumentWorkflowWithSentry(
-    workshopCloudflareSentryOptions,
+    workflowSentryOptions({ subsystem, operation }),
     observed as never,
   ) as unknown as Base;
   return markObservedEntry(instrumented, { kind: 'workflow', name: WorkflowClass.name, sentry: true });
@@ -108,25 +170,6 @@ type ObjectOptions = Readonly<{
   identify?: ObservedObjectOptions['identify'];
   announce?: readonly string[];
 }>;
-
-/**
- * The Sentry options of an entrypoint or Durable Object: a failure that goes
- * back to the caller owning the operation, which reports it (an entrypoint
- * method or fetch, an object's RPC method), drops the event the SDK captures
- * for it (`handled: false`, with no record or failure ID). Reports the entry
- * makes itself are sent as before.
- */
-function callerReportedSentryOptions(options: SentryOptionsCallback): SentryOptionsCallback {
-  return (environment) => {
-    const base = options(environment);
-    return {
-      ...base,
-      beforeSend: (event, hint) => (isReturnedToCaller(hint.originalException)
-        ? null
-        : base.beforeSend?.(event, hint) ?? event),
-    };
-  };
-}
 
 const workshopCallerReportedSentryOptions = callerReportedSentryOptions(workshopCloudflareSentryOptions);
 

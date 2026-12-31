@@ -1,3 +1,7 @@
+import { translate } from '@daoyuan/i18n/core';
+import { messages as routeCopy } from '@/app/composition/route-messages';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { messages as fortuneCopy } from './_components/messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
@@ -8,6 +12,8 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
 }));
 const getFortuneSummaryDataMock = vi.hoisted(() => vi.fn());
 
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
 }); });
@@ -24,8 +30,6 @@ describe('fortune route page', () => {
   beforeEach(() => {
     notFoundMock.mockClear();
     getFortuneSummaryDataMock.mockResolvedValue({
-      sourceVersion: 'v52',
-      generatedAt: '2026-07-27T00:00:00.000Z',
       stats: {
         fortuneCount: 1,
         byCategory: {
@@ -51,7 +55,7 @@ describe('fortune route page', () => {
 
 
   it('renders server-provided fortune data on the first render', async () => {
-    const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
+    const page = await FortunePage({ params: Promise.resolve({ locale: 'en', version: 'v52' }) });
     render(
       <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
         {page}
@@ -65,17 +69,17 @@ describe('fortune route page', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: "Filter actions" });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
-    expect(await screen.findByText("Showing 1 / 1 fortunes")).toBeInTheDocument();
+    expect(await screen.findByText(translate(fortuneCopy, 'en', 'visibleFortuneCountOne', { p0: 1, p1: 1 }))).toBeInTheDocument();
   });
 
   it('returns not found for invalid versions', async () => {
-    await expect(FortunePage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(FortunePage({ params: Promise.resolve({ locale: 'en', version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
   it('generates metadata for the fortune gallery', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v52' }) });
 
-    expect(metadata.title).toBe('Fortune library - 5.2 - Daoyuan WIKI');
+    expect(metadata.title).toBe(formatWikiTitle(routeCopy.en.fortuneLibrary, '5.2'));
     expect(metadata.alternates?.canonical).toBe('/v52/fortunes');
     expect(metadata.openGraph?.url).toBe('/v52/fortunes');
   });

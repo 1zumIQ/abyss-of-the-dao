@@ -8,14 +8,17 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type CSSProperties,
 } from 'react';
 
-import { ImageLightbox, type LightboxImage } from './ImageLightbox';
+import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
+import { ImageLightbox, type LightboxImage } from '@daoyuan/ui/image-lightbox';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 
-export type ReleaseGalleryImage = LightboxImage & Readonly<{
+type ReleaseGalleryImage = LightboxImage & Readonly<{
   /** Thumbnail DOM anchor for exact deep-link scrolling. */
   anchorId?: string;
 }>;
@@ -23,6 +26,7 @@ export type ReleaseGalleryImage = LightboxImage & Readonly<{
 interface ReleaseImageGalleryProps {
   /** Image slots in full inventory order; null renders an unloaded placeholder. */
   images: readonly (ReleaseGalleryImage | null)[];
+  onNeedImage?(index: number): void;
 }
 
 /** Enable horizontal virtualization above this count; render smaller inventories directly. */
@@ -30,13 +34,6 @@ const VIRTUALIZATION_THRESHOLD = 24;
 /** Estimated geometry matches release-content.css and is replaced by measured dimensions. */
 const GALLERY_GAP_REM = 0.75;
 const ESTIMATED_THUMB_WIDTH_REM = 10.75;
-
-function rootFontSize(): number {
-  if (typeof window === 'undefined') return 16;
-  return Number.parseFloat(
-    window.getComputedStyle(document.documentElement).fontSize,
-  ) || 16;
-}
 
 type GalleryItemStyle = CSSProperties & {
   '--virtual-item-start'?: string;
@@ -46,7 +43,7 @@ type GalleryItemStyle = CSSProperties & {
  * Horizontal thumbnail strip with consistent height and responsive width. Arrow buttons advance by viewport;
  * clicking opens the fullscreen lightbox with full-inventory counts.
  */
-export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
+export function ReleaseImageGallery({ images, onNeedImage }: ReleaseImageGalleryProps) {
   const t = useTranslations(releasePresentationMessages);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -65,11 +62,22 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
     // SSR and the first unmeasured frame mount only the initial viewport window.
     initialRect: { width: 1024, height: 160 },
     getScrollElement: () => viewportRef.current,
-    estimateSize: () => ESTIMATED_THUMB_WIDTH_REM * rootFontSize(),
+    estimateSize: () => ESTIMATED_THUMB_WIDTH_REM * getRootFontSize(),
     overscan: 4,
     horizontal: true,
-    gap: GALLERY_GAP_REM * rootFontSize(),
+    gap: GALLERY_GAP_REM * getRootFontSize(),
   });
+
+  // The visible strip includes a short overscan. The lightbox can move
+  // independently, so it asks for its own missing neighbour first.
+  const windowItems = virtualizer.getVirtualItems();
+  const missing = onNeedImage && (selectedIndex === null
+    ? windowItems.find(({ index }) => images[index] === null)?.index
+    : [selectedIndex - 1, selectedIndex + 1].find((index) => images[index] === null));
+  const request = useEffectEvent((index: number) => onNeedImage?.(index));
+  useEffect(() => {
+    if (missing !== undefined) request(missing);
+  }, [missing]);
 
   const syncScrollState = useCallback(() => {
     const viewport = viewportRef.current;
@@ -98,12 +106,9 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
   const scrollByViewport = (direction: -1 | 1) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const reducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
     viewport.scrollBy({
       left: direction * viewport.clientWidth,
-      behavior: reducedMotion ? 'auto' : 'smooth',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
   };
 
@@ -168,7 +173,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
               className="c-pub-gallery__track"
               style={{ inlineSize: `${virtualizer.getTotalSize()}px` }}
             >
-              {virtualizer.getVirtualItems().map((virtualItem) => {
+              {windowItems.map((virtualItem) => {
                 const itemStyle: GalleryItemStyle = {
                   '--virtual-item-start': `${virtualItem.start}px`,
                 };
@@ -202,6 +207,10 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
         </button>
       </div>
       <ImageLightbox
+        closeLabel={t('close_image_preview')}
+        describe={({ width, height }) => (
+          width !== undefined && height !== undefined ? `${width} × ${height}` : t('preview_image')
+        )}
         images={images}
         index={selectedIndex}
         onClose={() => setSelectedIndex(null)}

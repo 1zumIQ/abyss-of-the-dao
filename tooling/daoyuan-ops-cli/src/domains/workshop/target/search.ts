@@ -5,7 +5,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { defineOperation } from '../../../kernel/operation';
 import { workshopTargetSearchContract } from '../package-contract';
 import { searchDependencyTargets } from '../package-client';
-import { operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
 import { step } from '../../../kernel/step';
 
 export default defineOperation(workshopTargetSearchContract, Effect.fn('ops-cli.workshop.target.search')(function* (input, context) {

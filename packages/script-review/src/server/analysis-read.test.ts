@@ -4,6 +4,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   scriptReviewAnalysisViewCodec,
   type ScriptReviewAvailableAnalysisView,
+  type ScriptReviewScriptLabel,
 } from '@daoyuan/script-review/domain/analysis-view';
 import type { ScriptReviewDecisionRecord } from '@daoyuan/script-review/domain/decision-evidence';
 import {
@@ -20,6 +21,7 @@ import { mintScriptReviewViewToken } from './view-token';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const { attemptId, submissionId, snapshotHash, badgeEntryId: scriptEntryId } = scriptReviewReportFixtureIds;
+const replacementEntryId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac36301';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac36001';
 const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac36201';
 const submission = Object.freeze({ submissionId, snapshotHash });
@@ -85,23 +87,25 @@ async function settledAttempt(
 
 function reader(history: Readonly<{
   attempts?: readonly ScriptReviewAttempt[] | 'data_integrity';
-  scripts?: readonly string[];
+  scripts?: readonly ScriptReviewScriptLabel[];
   record?: ScriptReviewDecisionRecord | null;
 }> = {}) {
-  const onReportUnavailable = vi.fn();
+  const onUnavailable = vi.fn();
   const analysis = createScriptReviewAnalysisReader<string>({
     attempts: {
       listSubmissionAttempts: async () => history.attempts === 'data_integrity' ? dataIntegrity : ok(history.attempts ?? []),
-      readSubmissionScriptEntryIds: async () => ok(history.scripts ?? [scriptEntryId]),
-      readSubmissionScriptNames: async () => ok({ [scriptEntryId]: 'Round counter' }),
+      readSubmissionScriptLabels: async () => ok(history.scripts ?? [
+        { entryId: scriptEntryId, name: 'Round counter' },
+        { entryId: replacementEntryId, name: null },
+      ]),
     },
     evidence: { readSubmissionDecisionEvidence: async () => ok(history.record ?? null) },
-    onReportUnavailable,
+    onUnavailable,
   });
   const view = async (viewer: WorkshopActor = admin, reports: Pick<ScriptReviewReportStore, 'get'> = store) => (
     analysis.present(await analysis.readFacts(viewer, 'transaction', submission), reports)
   );
-  return { view, onReportUnavailable };
+  return { view, onUnavailable };
 }
 
 const available = (view: unknown) => view as ScriptReviewAvailableAnalysisView;
@@ -117,12 +121,16 @@ describe('Script Review analysis view', () => {
   });
 
   it('shows unreadable attempts as unavailable beside the decision record', async () => {
-    const view = await reader({ attempts: 'data_integrity', record: decisionRecord }).view();
-    expect(view).toEqual({
+    const unreadable = reader({ attempts: 'data_integrity', record: decisionRecord });
+    expect(await unreadable.view()).toEqual({
       state: 'unavailable',
       viewToken: mintScriptReviewViewToken(submissionId, { kind: 'unavailable' }),
       decisionRecord,
     });
+    expect(unreadable.onUnavailable).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ reason: 'data_integrity' }),
+      { part: 'attempts', submissionId },
+    );
   });
 
   it('shows a script submission whose analysis is not admitted yet', async () => {
@@ -178,7 +186,7 @@ describe('Script Review analysis view', () => {
       status: 'completed',
       report: 'unavailable',
     }));
-    expect(unreadable.onReportUnavailable).toHaveBeenCalledWith(outage, { attemptId, submissionId });
+    expect(unreadable.onUnavailable).toHaveBeenCalledExactlyOnceWith(outage, { part: 'report', attemptId, submissionId });
 
     const replaced = available(await reader({
       attempts: [{ ...completed, report: { ...completed.report!, etag: '"replaced"' } }],

@@ -8,7 +8,7 @@ import {
   encodeApplauseEmbedMessage,
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
 import {
   configureDaoyuanApplauseVersionPolicy,
   DAOYUAN_APPLAUSE_TAG,
@@ -24,8 +24,8 @@ import {
   probeRegionalAvailability,
   readCachedRegionalAvailability,
   recordRegionalAvailability,
-  REGIONAL_AVAILABILITY_HEADER,
 } from '@daoyuan/embed/host/regional-availability';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import {
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
@@ -187,6 +187,34 @@ describe('daoyuan applause V2 web component', () => {
     expect(element.hasAttribute('data-runtime-blocked')).toBe(false);
   });
 
+  it('measures only the buttons under a hit card and gives the smallest hit the press', async () => {
+    document.body.innerHTML = `
+      <div id="card">
+        <${DAOYUAN_APPLAUSE_TAG} character-id="2"></${DAOYUAN_APPLAUSE_TAG}>
+        <${DAOYUAN_APPLAUSE_TAG} character-id="3"></${DAOYUAN_APPLAUSE_TAG}>
+      </div>
+      <${DAOYUAN_APPLAUSE_TAG} character-id="4"></${DAOYUAN_APPLAUSE_TAG}>
+    `;
+    const iframe = await getRuntimeFrame();
+    const { postMessage } = installFrameWindow(iframe);
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
+    const card = document.getElementById('card')!;
+    const [large, small, outside] = document.querySelectorAll(DAOYUAN_APPLAUSE_TAG);
+    const measureLarge = vi.spyOn(large, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 80, 80));
+    vi.spyOn(small, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 40, 40));
+    const measureOutside = vi.spyOn(outside, 'getBoundingClientRect');
+    // jsdom has no hit testing.
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => card });
+    try {
+      card.dispatchEvent(pointerEvent('pointerdown', { clientX: 12, clientY: 18 }));
+      expect(lastPostedHostGesture(postMessage).payload.target?.characterId).toBe(3);
+      expect(measureLarge).toHaveBeenCalledOnce();
+      expect(measureOutside).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+  });
+
   it('keeps the primary pointer as gesture owner when another touch starts', async () => {
     const { postMessage, surface } = await mountReadyApplause();
 
@@ -229,6 +257,41 @@ describe('daoyuan applause V2 web component', () => {
       .some((message) => (
         message.type === 'gesture' && message.payload.intent.kind === 'pointer-start'
       ))).toBe(true);
+  });
+
+  it('sends only the final changed anchor in a frame and stops tracking a released owner', async () => {
+    const { element, surface, postMessage } = await mountReadyApplause();
+    let next = 0;
+    const callbacks = new Map<number, FrameRequestCallback>();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callbacks.set(++next, callback);
+      return next;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { callbacks.delete(id); });
+    const paint = () => {
+      for (const [id, callback] of callbacks) {
+        callbacks.delete(id);
+        callback(0);
+      }
+    };
+    let left = 0;
+    const rect = vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(left, 2, 5, 8));
+    surface.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    rect.mockClear();
+    left = 10;
+    window.dispatchEvent(new Event('scroll'));
+    left = 20;
+    window.dispatchEvent(new Event('resize'));
+    paint();
+    expect(rect).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event('scroll'));
+    paint();
+    left = 30;
+    window.dispatchEvent(new Event('scroll'));
+    element.remove();
+    paint();
+    expect(postedHostMessages(postMessage).filter((message) => message.type === 'anchor'))
+      .toMatchObject([{ payload: { left: 20 } }]);
   });
 
   it('translates a nested iframe anchor into the promoted surface viewport', () => {
@@ -616,6 +679,24 @@ describe('daoyuan applause V2 web component', () => {
       runtime.unregister(contender);
     }
   });
+
+  it('accepts a press from a newly mounted button when the pending owner window disappeared', async () => {
+    const runtime = getApplauseSurfaceRuntime(window)!.runtime;
+    let ownerWindow: Window | null = window;
+    const owner = fakeRuntimeElement('destroyed-owner', () => ownerWindow);
+    runtime.register(owner);
+    try {
+      runtime.beginGesture(owner, { kind: 'key-start', key: 'Enter', elapsedMs: 0 });
+      const frame = await getRuntimeFrame();
+      const { postMessage } = installFrameWindow(frame);
+      ownerWindow = null;
+      mountButton({ 'character-id': '3' }).dispatchEvent(pointerEvent('pointerdown'));
+      dispatchFrameMessage(frame, createApplauseEmbedReadyMessage(getChannelId(frame)));
+      expect(lastPostedHostGesture(postMessage).payload.target?.characterId).toBe(3);
+    } finally {
+      runtime.unregister(owner);
+    }
+  });
 });
 
 function mountButton(attributes: Record<string, string> = {}): HTMLElement & { retry(): void } {
@@ -812,7 +893,7 @@ describe('regional applause prewarm', () => {
     expect(postedHostMessages(postMessage)).toEqual([]);
   });
 
-  it('retains a quiet passive failure across replacement of the last button until cooldown expires', async () => {
+  it('retains a passive failure that raised no event across replacement of the last button until cooldown expires', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const button = mountButton();
     const frame = await getRuntimeFrame();
@@ -825,7 +906,7 @@ describe('regional applause prewarm', () => {
     expect(frame.isConnected).toBe(false);
     expect(document.querySelector(runtimeSelector)).toBeNull();
     expect(errors).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({ code: 'ready-timeout', prewarm: true }));
     replacement.remove();
     clock.advance(15_001);
     mountButton();

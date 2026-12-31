@@ -2,7 +2,7 @@ import {
   AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  decodeDiscordAuthStartResponse,
+  discordAuthStartResponseCodec,
   encodeBoundDpopAttempt,
   encodeDiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
@@ -66,10 +66,9 @@ function postRequest(body: unknown, attested = true): NextRequest {
 }
 
 const FORM_REQUEST = encodeDiscordAuthStartRequest({
-  surface: 'embed',
-  mode: 'popup',
+  surface: 'settings',
+  mode: 'redirect',
   returnTo: '/embed/applause',
-  requestId: 'r'.repeat(32),
   legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
@@ -87,7 +86,7 @@ function formRequest(body: unknown = FORM_REQUEST, origin = ORIGIN): NextRequest
 
 describe('/api/auth/discord/start', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', ORIGIN);
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
@@ -120,6 +119,9 @@ describe('/api/auth/discord/start', () => {
   });
 
   it.each([
+    ['shipped Workshop popup', { ...FORM_REQUEST, data: {
+      ...FORM_REQUEST.data, mode: 'popup', requestId: 'r'.repeat(32), returnTo: '/workshop',
+    } }, ORIGIN, 400],
     ['obsolete consent', { ...FORM_REQUEST, data: { ...FORM_REQUEST.data, legalVersion: '2026-01-01' } }, ORIGIN, 400],
     ['foreign origin', FORM_REQUEST, 'https://other.example', 403],
   ])('renders a readable form error for %s without state cookies', async (_reason, body, origin, status) => {
@@ -131,6 +133,11 @@ describe('/api/auth/discord/start', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
     expect(page.querySelector('h1')?.textContent?.trim()).toBeTruthy();
+    if (status === 400) {
+      const link = page.querySelector('section:not([hidden]) a');
+      expect(link?.getAttribute('href')).toBe('/');
+      expect(link?.hasAttribute('target')).toBe(false);
+    }
   });
 
   it('renders a readable unavailable form error when OAuth configuration is unavailable', async () => {
@@ -149,15 +156,8 @@ describe('/api/auth/discord/start', () => {
   });
 
   it('creates ordinary OAuth state only from an attested current consent POST', async () => {
-    const body = encodeDiscordAuthStartRequest({
-      surface: 'embed',
-      mode: 'popup',
-      returnTo: '/embed/applause',
-      requestId: 'r'.repeat(32),
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    });
-    const response = await POST(postRequest(body));
-    const decoded = decodeDiscordAuthStartResponse(await response.json());
+    const response = await POST(postRequest(FORM_REQUEST));
+    const decoded = discordAuthStartResponseCodec.decode(await response.json()).data;
 
     expect(response.status).toBe(201);
     expect(new URL(decoded!.authorizeUrl).origin).toBe('https://discord.com');

@@ -1,13 +1,10 @@
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { RegistryPublicationContext } from './publication-context';
-import {
-  workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server/registry-publication-business-port';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexCanonicalBytes,
@@ -57,7 +54,7 @@ const failedPointerWrite = new Error('pointer write failed before commit');
 type PointerMode = 'normal' | 'lost-response' | 'write-failed';
 
 function sha256Canonical(value: unknown): string {
-  return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
+  return createHash('sha256').update(canonicalizeJson(value), 'utf8').digest('hex');
 }
 
 async function createHarness(options: Readonly<{
@@ -106,11 +103,13 @@ async function createHarness(options: Readonly<{
     },
   });
 
+  const source = sourceEnvelope.data;
+  if (source.kind === 'release_published') throw new Error('Expected a metadata source');
   let request: RegistryPublicationRequestRead = {
     requestId: IDS.request,
     environment: 'preview',
     trustDomain: 'preview',
-    kind: sourceEnvelope.data.kind,
+    kind: source.kind,
     idempotencyKey: sourceEnvelope.data.kind === 'card_manifests_changed'
       ? `maintenance:v1:card-manifests:base:${options.preparedBeforeHead ? 'bootstrap' : previousDescriptor.identity.sha256}:target:${createRegistryCardManifestSetV1(sourceEnvelope.data.cardManifests).hash}:retry:initial`
       : `metadata:${sourceEnvelope.data.kind}:fixture`,
@@ -121,7 +120,7 @@ async function createHarness(options: Readonly<{
     sourceAvailabilityRevision: null,
     sourceChangedAt: sourceEnvelope.data.kind === 'snapshot_renewal' ? previousDescriptor.descriptor.createdAt : NOW,
     sourceEnvelope,
-    source: sourceEnvelope.data,
+    source,
     sourceHash: sha256Canonical(sourceEnvelope),
     status: 'pending',
     allocatedGeneration: null,
@@ -231,7 +230,6 @@ async function createHarness(options: Readonly<{
       if (snapshot?.snapshotId === snapshotId) return snapshot;
       return previousSnapshot.snapshotId === snapshotId ? previousSnapshot : null;
     },
-    readObject: async (_transaction, objectId) => objects.get(objectId) ?? null,
     readReleaseDocumentObject: unsupported,
     planIndexSnapshot: async (_transaction, input) => {
       if (snapshot !== null) {
@@ -352,8 +350,6 @@ async function createHarness(options: Readonly<{
         snapshot,
         expectedPreviousSnapshot: previousSnapshot,
         head,
-        indexObject: objects.get(snapshot.indexObjectId)!,
-        releaseDocumentObject: null,
       };
     },
     readReleasePackageProjection: unsupported,
@@ -452,7 +448,6 @@ async function createHarness(options: Readonly<{
     signingKeys,
     trustedPublicKeys,
     contentBaseUrl: CONTENT_BASE,
-    publicationBusiness: workshopRegistryPublicationBusinessPort,
     loadCardManifests,
     generateId: () => generatedIds[generatedIdIndex++]!,
     now: () => NOW,

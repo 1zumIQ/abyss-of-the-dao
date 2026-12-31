@@ -108,7 +108,7 @@ export function buildWorkshopSiteNavigation(
       {
         key: 'wiki',
         standalone: true,
-        label: 'WIKI',
+        label: translateCopy('sitenavigation.wikiTab'),
         icon: BookOpen,
         href: '/',
         external: true,
@@ -122,12 +122,6 @@ export function buildWorkshopSiteNavigation(
         : administration
           ? translateCopy('sitenavigation.administration')
           : translateCopy('sitenavigation.publicDirectory'),
-    ...(authoring ? {} : {
-      shortcut: {
-        href: publicPageRoute('/workshop/dashboard'),
-        label: translateCopy('sitenavigation.creationCenter'),
-      },
-    }),
     directory: isDirectoryListing(pathname),
     // Review pages sit in the management frame, which sets its own width like administration.
     workspace: ['/workshop/configurations', '/workshop/drafts']

@@ -2,15 +2,13 @@
 
 import type { ComponentPropsWithRef, MouseEvent } from 'react';
 
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
+
 export type InPageAnchorProps = Omit<ComponentPropsWithRef<'a'>, 'href'> & {
   /** The id of the element on this page to bring into view. */
   targetId: string;
 };
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /**
  * A same-page jump that does not add a history entry. A native fragment link pushes an unmarked entry, so
@@ -21,14 +19,7 @@ function prefersReducedMotion(): boolean {
 export function InPageAnchor({ targetId, onClick, ...props }: InPageAnchorProps) {
   const jump = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
-    if (
-      event.defaultPrevented
-      || event.button !== 0
-      || event.metaKey
-      || event.ctrlKey
-      || event.shiftKey
-      || event.altKey
-    ) return;
+    if (!isPlainPrimaryClick(event)) return;
     const target = document.getElementById(targetId);
     if (target === null) return;
     event.preventDefault();

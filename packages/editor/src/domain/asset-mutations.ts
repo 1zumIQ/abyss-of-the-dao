@@ -6,18 +6,17 @@ import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-r
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { workshopDraftEntryEdits } from '@daoyuan/domain/entry-patch';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityAddition, isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
   WorkshopAuthoringError,
   savedAuthoringDraftSchemaV1,
   draftMutationBodySchemaV1,
-  draftMutationAddressSchemaV1,
-  workshopDraftLocatorSchema,
+  type OnDraft,
+  type workshopDraftAssetLocatorSchema,
 } from './contracts';
 import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
-import { isAddedEntityEntry } from './entry-operations';
 
 const renameDraftAssetBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   path: assetPathSchemaV1,
@@ -28,22 +27,9 @@ export const renameDraftAssetBodySchemaV1 = createEnvelopeSchema(
   renameDraftAssetBodyDataSchemaV1,
 );
 
-export const renameDraftAssetCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  renameDraftAssetBodyDataSchemaV1.extend({
-    ...workshopDraftLocatorSchema.shape,
-    assetId: assetIdSchema,
-  }),
-);
-
 export const deleteDraftAssetBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationBodySchemaV1,
-);
-
-export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({ assetId: assetIdSchema }),
 );
 
 const deleteDraftCoverBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
@@ -55,11 +41,6 @@ export const deleteDraftCoverBodySchemaV1 = createEnvelopeSchema(
   deleteDraftCoverBodyDataSchemaV1,
 );
 
-export const deleteDraftCoverCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  deleteDraftCoverBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
-);
-
 export const renamedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   assetId: assetIdSchema,
   path: assetPathSchemaV1,
@@ -69,13 +50,15 @@ export const deletedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   assetId: assetIdSchema,
 });
 
-export type RenameDraftAssetCommandV1 = z.infer<typeof renameDraftAssetCommandSchemaV1>;
-export type DeleteDraftAssetCommandV1 = z.infer<typeof deleteDraftAssetCommandSchemaV1>;
-export type DeleteDraftCoverCommandV1 = z.infer<typeof deleteDraftCoverCommandSchemaV1>;
+type AssetLocator = z.infer<typeof workshopDraftAssetLocatorSchema>;
+export type RenameDraftAssetCommandV1 = OnDraft<typeof renameDraftAssetBodySchemaV1, AssetLocator>;
+export type DeleteDraftAssetCommandV1 = OnDraft<typeof deleteDraftAssetBodySchemaV1, AssetLocator>;
+export type DeleteDraftCoverCommandV1 = OnDraft<typeof deleteDraftCoverBodySchemaV1>;
 export type RenamedDraftAsset = z.infer<typeof renamedDraftAssetSchemaV1>;
 export type DeletedDraftAsset = z.infer<typeof deletedDraftAssetSchemaV1>;
 
-type RewrittenDraftAssetReferences = Readonly<{
+/** The Draft's text after an asset path is rewritten or removed, read from the Draft at `sourcePath`. */
+export type RewrittenDraftAssetReferences = Readonly<{
   sourcePath: string;
   entryContents: Readonly<Record<string, string>>;
   readme: string | null;
@@ -89,7 +72,7 @@ function withRewrittenReferences(
   // Asset paths are rewritten in the bodies the Draft owns; a replacement's
   // images name assets by ID, which a rename keeps.
   const entityEntries = Object.entries(draft.entries)
-    .filter(([, entry]) => isAddedEntityEntry(entry));
+    .filter(([, entry]) => isWorkshopEntityAddition(entry));
   if (
     entityEntries.length !== Object.keys(references.entryContents).length
     || entityEntries.some(([entryId]) => !(entryId in references.entryContents))
@@ -101,7 +84,7 @@ function withRewrittenReferences(
   }
   const entries = { ...draft.entries };
   for (const [entryId, entry] of entityEntries) {
-    if (!isAddedEntityEntry(entry)) continue;
+    if (!isWorkshopEntityAddition(entry)) continue;
     const content = references.entryContents[entryId];
     if (content === undefined || content === entry.content.worldbook.content) continue;
     entries[entryId] = {
@@ -214,7 +197,7 @@ function deleteDraftAssetWithScope(
       }
       continue;
     }
-    if (!isAddedEntityEntry(entry)) continue;
+    if (!isWorkshopEntityAddition(entry)) continue;
     if (!entry.content.images.some((image) => image.assetId === assetId)) continue;
     entries[entryId] = {
       ...entry,

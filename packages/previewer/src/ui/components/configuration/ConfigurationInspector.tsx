@@ -3,20 +3,24 @@
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
+import { messageParts } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
-import { CircleAlert, CircleCheck, CircleX, Layers3, Package, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleX, FileText, Layers3, LocateFixed, Package, Trash2, TriangleAlert, X } from 'lucide-react';
 import { Fragment, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type {
+  ConfigurationSurface,
   ConfigurationItemStatusV1,
   ConfigurationOverviewGroupNodeV1,
   ConfigurationOverviewMissingNodeV1,
   LocalPreviewBundle,
+  LocalPreviewAnalysis,
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
@@ -24,25 +28,26 @@ import type {
 } from '@daoyuan/previewer/view-model';
 import {
   configurationChecksSummary,
+  configurationItemBlocked,
   configurationItemType,
   configurationPublisherKey,
   localPreviewDiagnosticCategoriesV1,
-  localPreviewOverlayCopyStateV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model/overlay-summary';
 
 import {
   localPreviewConflictNodeAction,
   localPreviewConflictNodeActionLabel,
   type LocalPreviewConflictNodeAction,
 } from '../conflict-action';
-import {
-  getLocalPreviewDiagnosticOverlayCopy,
-  localPreviewDiagnosticFindingCopy,
-  type LocalPreviewDiagnosticFindingCopy,
-} from '../diagnostic-copy';
+import { getLocalPreviewDiagnosticOverlayCopy, localPreviewDiagnosticFindingCopy } from '../diagnostic-copy';
+import { replacementEntryTarget } from '../diagnostic-detail-text';
+import { diagnosticCode, diagnosticText, type LocalPreviewDiagnosticText } from '../diagnostic-text';
 import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticItemMessageKeys } from '../diagnostic-message-keys';
+import { localPreviewNodeLabelText } from '../node-label-text';
 import { ConfigurationDiffList } from './ConfigurationDiffList';
-import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailActions } from './ConfigurationItemDetail';
+import { FindingBody, FindingEvidence, findingItem, FindingGuidance, FindingText, type ConfigurationFindingLinks } from './ConfigurationFinding';
+import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailControls, type ConfigurationItemSelection } from './ConfigurationItemDetail';
 import {
   configurationGroupFacts,
   configurationGroupName,
@@ -64,27 +69,16 @@ export type ConfigurationInspectorTab = 'details' | 'checks' | 'adjustments';
 
 export type ConfigurationInspectorSelection =
   | Readonly<{ kind: 'bundle'; bundle: LocalPreviewBundle; title: string; node: LocalPreviewGraphNodeViewModelV1 | null }>
-  | Readonly<{ kind: 'item'; node: LocalPreviewGraphNodeViewModelV1 }>
+  | (Readonly<{ kind: 'item' }> & ConfigurationItemSelection)
   | Readonly<{ kind: 'group'; group: ConfigurationOverviewGroupNodeV1 }>
   | Readonly<{ kind: 'missing'; missing: ConfigurationOverviewMissingNodeV1 }>
   | null;
 
-type DetailProps = Pick<
-  ConfigurationDetailActions,
-  | 'applyPackageContentAction'
-  | 'applySwitchAction'
-  | 'checking'
-  | 'loadEntryContentDetail'
-  | 'loadNodeDetail'
-  | 'restoreReplacementTargets'
-  | 'revision'
-  | 'setPackageIntent'
->;
-
-export interface ConfigurationInspectorProps extends DetailProps {
+export interface ConfigurationInspectorProps extends ConfigurationDetailControls {
   tab: ConfigurationInspectorTab;
   onTabChange(tab: ConfigurationInspectorTab): void;
   hasCard: boolean;
+  analysis: LocalPreviewAnalysis;
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   diff: LocalPreviewUnifiedDiffViewModelV1;
@@ -96,19 +90,22 @@ export interface ConfigurationInspectorProps extends DetailProps {
   dependentsOf(nodeId: string): readonly string[];
   requirementsOf(nodeId: string): readonly string[];
   conflictsOf(nodeId: string): readonly string[];
-  onSelectItem(nodeId: string): void;
+  /** Selects an item; with an entry, its details open at that entry. */
+  onSelectItem(nodeId: string, entryId?: string): void;
   onOpenGroupList(groupId: string): void;
   /** The group whose members the map draws, if any; Draw members on a group toggles it. */
   drawnGroupId?: string | null;
   onToggleGroupMembers?(group: ConfigurationOverviewGroupNodeV1): void;
   runConflictAction(action: LocalPreviewConflictNodeAction): Promise<boolean>;
+  /** The entries a reimport reset for Workshop Injection, and the action that plans to restore them. */
+  injectionReset?: Readonly<{ text: string; action: ReactNode }>;
   /** The declared range on the line from a dependent to what it builds on, or between two conflicting items. */
   rangeOf?(sourceId: string, targetId: string): string | null;
   /** The overview group an item folds into, when it is not drawn on its own. */
   groupOf?(nodeId: string): ConfigurationOverviewGroupNodeV1 | null;
   onSelectGroup?(group: ConfigurationOverviewGroupNodeV1): void;
   /** Where the card comes from, which words what saving means. */
-  surface?: 'file' | 'tavern';
+  surface?: ConfigurationSurface;
   /** Auto-resolve, in the Checks tab's summary note. */
   checksAction?: ReactNode;
   undoDepth: number;
@@ -215,6 +212,12 @@ function itemBy(node: LocalPreviewGraphNodeViewModelV1, t: ConfigurationTranslat
   return publisher === null ? '' : configurationPublisherText(publisher, node.publisherName, t);
 }
 
+/** Start a newly chosen card or entry at the top, even when a built-in and a group share their title. */
+function itemKey(selection: Extract<ConfigurationInspectorSelection, { kind: 'item' | 'bundle' }>) {
+  return selection.kind === 'bundle' ? selection.bundle.packageId
+    : JSON.stringify([selection.node.nodeId, selection.group?.id, selection.entryId]);
+}
+
 /** The inspector's identity block: the type's tile, the name with its type and version, then who made it and its ID. */
 function ItemIdentity({ selection, labelOf }: Readonly<{
   selection: Extract<ConfigurationInspectorSelection, { kind: 'item' | 'bundle' }>;
@@ -229,7 +232,7 @@ function ItemIdentity({ selection, labelOf }: Readonly<{
     <div className={styles.ihead} data-variant="item">
       <span aria-hidden="true" className={styles.ihead__tile}>{identity.icon}</span>
       <h3>
-        <span className={styles.ihead__name}>{selection.kind === 'bundle' ? selection.title : labelOf(selection.node.nodeId)}</span>
+        <span className={styles.ihead__name}>{selection.kind === 'bundle' ? selection.title : selection.group?.displayName ?? labelOf(selection.node.nodeId)}</span>
         {' '}<span className={styles.tag}>{identity.tag}</span>
         {version ? <>{' '}<span className={cn(styles.tag, styles.tag__mono)}>{version}</span></> : null}
       </h3>
@@ -255,8 +258,9 @@ export function configurationItemSheetIdentity(
   const version = node && configurationItemVersion(node);
   const by = node ? itemBy(node, t) : t('bundle.absent');
   return {
+    key: itemKey(selection),
     icon: <TypeIcon />,
-    tag: selection.kind === 'bundle' ? t('bundle.title') : configurationTypeText(type, t),
+    tag: selection.kind === 'bundle' ? t('bundle.title') : selection.group ? t('entryGroup.kind') : configurationTypeText(type, t),
     meta: (
       <>
         {version ? <code>{version}</code> : null}
@@ -298,6 +302,7 @@ function ItemNote({
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
+  const { locale } = useLocale();
   const [pending, setPending] = useState(false);
   const name = labelOf(node.nodeId);
   const warning = overlay.items.find((item) => item.severity === 'warning' && item.nodeIds.includes(node.nodeId));
@@ -325,11 +330,12 @@ function ItemNote({
       text = [
         t(short ? 'note.conflictWithShort' : 'note.conflictWith', { name: labelOf(partner.nodeId), version: versionOf(partner) }),
         builtOn(),
-      ].filter(Boolean).join(' ');
+      ].filter(Boolean).join(locale === 'zh' ? '' : ' ');
     } else if (missing) {
-      text = t('note.requires', { name: missing.targetOwnerId, range: configurationRangeText(missing.ranges.proposed ?? '*', t) });
+      text = t('note.requires', { name: missing.targetOwnerId, range: configurationRangeText(missing.ranges.proposed, t) });
     } else {
-      const dependents = dependentsOf(node.nodeId).length;
+      // The core can't be removed, so what builds on it is no impact of this status.
+      const dependents = node.kind === 'core' ? 0 : dependentsOf(node.nodeId).length;
       const impact = dependents === 0 ? null
         : dependents === 1 ? t('checks.impactOne', { name }) : t('checks.impact', { count: dependents, name });
       const statusText = configurationItemStatusText(node, status, graphT, t);
@@ -511,9 +517,11 @@ const SUMMARY_ICONS = { danger: CircleX, muted: CircleCheck, warning: TriangleAl
 /**
  * The checks over the whole card: a summary note, then one card per finding, those to resolve first and then
  * notices. Each card names its category, says what is wrong and for whom, and carries the existing fixes and a way
- * to the item on the map. Items the checks mark but no finding names get a card of their own.
+ * to the item on the map; every item it names opens that item. Items the checks mark but no finding names get a card
+ * of their own.
  */
 export function ConfigurationChecksPane({
+  analysis,
   graph,
   overlay,
   statuses,
@@ -521,10 +529,11 @@ export function ConfigurationChecksPane({
   dependentsOf,
   onSelectItem,
   runConflictAction,
+  injectionReset,
   variant = 'inspector',
   summaryAction,
 }: Readonly<Pick<ConfigurationInspectorProps,
-  'graph' | 'overlay' | 'statuses' | 'labelOf' | 'dependentsOf' | 'onSelectItem' | 'runConflictAction'
+  'analysis' | 'graph' | 'overlay' | 'statuses' | 'labelOf' | 'dependentsOf' | 'onSelectItem' | 'runConflictAction' | 'injectionReset'
 > & {
   variant?: 'inspector' | 'sheet';
   /** Auto-resolve, in the inspector's summary note. */
@@ -537,6 +546,8 @@ export function ConfigurationChecksPane({
   const noticeId = useId();
   const [pending, setPending] = useState<string | null>(null);
   const nodes = new Map(graph.nodes.map((node) => [node.nodeId, node] as const));
+  const links: ConfigurationFindingLinks = { has: (nodeId) => nodes.has(nodeId), onSelectItem };
+  const item = (nodeId: string) => findingItem(nodeId, labelOf(nodeId));
   const run = (key: string, action: LocalPreviewConflictNodeAction) => {
     if (pending !== null) return;
     setPending(key);
@@ -547,29 +558,56 @@ export function ConfigurationChecksPane({
     ));
   };
   const sheet = variant === 'sheet';
-  const blocked = overlay.items.filter(({ severity }) => severity === 'blocked');
   const notices = overlay.items.filter(({ severity }) => severity === 'warning');
-  const named = new Set(blocked.flatMap(({ nodeIds }) => nodeIds));
-  const unnamed = graph.nodes.filter(({ nodeId }) => statuses.get(nodeId) === 'action' && !named.has(nodeId));
+  const counts = configurationChecksSummary(graph, overlay, statuses);
+  const { blocked, unnamed } = counts;
 
+  // The core can't be removed, so what builds on it is no impact of a finding.
   const impactOf = (nodeIds: readonly string[]) => {
-    const nodeId = nodeIds.find((id) => dependentsOf(id).length > 0);
+    const nodeId = nodeIds.find((id) => nodes.get(id)?.kind !== 'core' && dependentsOf(id).length > 0);
     if (nodeId === undefined) return null;
     const dependents = dependentsOf(nodeId);
     const count = dependents.length;
-    const name = labelOf(nodeId);
-    if (sheet) {
-      // A phone card says who builds on it in one clause: "36 MODs build on 青云宗扩展."
-      return t('checks.impactShort', { what: dependentsText(dependents, (id) => nodes.get(id), t), name });
-    }
-    return count === 1 ? t('checks.impactOne', { name }) : t('checks.impact', { count, name });
+    const name = item(nodeId);
+    // A phone card says who builds on it in one clause: "36 MODs build on 青云宗扩展."
+    const text = sheet
+      ? messageParts(t('checks.impactShort'), { what: dependentsText(dependents, (id) => nodes.get(id), t), name })
+      : messageParts(t(count === 1 ? 'checks.impactOne' : 'checks.impact'), { count, name });
+    return <p><FindingText links={links} text={text} /></p>;
   };
+  // The items a finding concerns that its lines don't name.
+  const affectedItems = (affected: readonly Readonly<{ nodeId: string; name: string }>[]) => (affected.length === 0 ? null : (
+    <dl className={cn(styles.relations, styles.finding__affected)}>
+      <dt>{t('checks.affects')}</dt>
+      <RelationList pills={affected.map(({ nodeId, name }) => ({ key: nodeId, label: name, range: null, onSelect: () => onSelectItem(nodeId) }))} />
+    </dl>
+  ));
+  const focusLabel = t(sheet ? 'checks.focusMap' : 'checks.focus');
   const focusButton = (nodeId: string | undefined) => (nodeId === undefined || !nodes.has(nodeId) ? null : (
-    <Button onClick={() => onSelectItem(nodeId)} size="sm" type="button" variant={sheet ? 'outline' : 'ghost'}>
-      {t(sheet ? 'checks.focusMap' : 'checks.focus')}
+    <Button aria-label={focusLabel} onClick={() => onSelectItem(nodeId)} size="icon-sm" title={focusLabel} type="button" variant="ghost">
+      <LocateFixed aria-hidden="true" />
     </Button>
   ));
-  // Cancelling a pending installation comes first, as the gentler fix; removing what is installed follows.
+  // A check that names a built-in entry opens it, where its original can be restored.
+  const openEntry = ({ details }: (typeof blocked)[number]) => {
+    const entry = details.map((detail) => (
+      detail.kind === 'replacement' && isCardOwner(detail.packageId) ? replacementEntryTarget(detail) : null
+    )).find((target) => target !== null && nodes.has(target.nodeId));
+    return !entry ? null : (
+      <Button
+        aria-label={t('checks.openEntry')}
+        onClick={() => onSelectItem(entry.nodeId, entry.entryId)}
+        size="icon-sm"
+        title={t('checks.openEntry')}
+        type="button"
+        variant="ghost"
+      >
+        <FileText aria-hidden="true" />
+      </Button>
+    );
+  };
+  // Cancelling a pending installation comes first, as the gentler fix; removing what is installed follows. The
+  // item's name stands by its icon: a conflict offers one for each side, and a touch screen shows no tooltip.
   const fixes = (key: string, nodeIds: readonly string[]) => [...nodeIds].sort((left, right) => (
     Number(nodes.get(right)?.membership.actual === false) - Number(nodes.get(left)?.membership.actual === false)
   )).flatMap((nodeId) => {
@@ -577,18 +615,24 @@ export function ConfigurationChecksPane({
     const action = node ? localPreviewConflictNodeAction(node) : null;
     if (!node || !action) return [];
     const actionKey = `${key}:${nodeId}`;
+    const label = localPreviewConflictNodeActionLabel(action, labelOf(nodeId), graphT);
+    const Icon = action.kind === 'cancel-package-install' ? X : Trash2;
     return [(
-      <Button
-        aria-busy={pending === actionKey || undefined}
-        disabled={pending !== null}
-        key={actionKey}
-        onClick={() => run(actionKey, action)}
-        size="sm"
-        type="button"
-        variant={action.kind === 'cancel-package-install' ? 'destructive' : 'outline'}
-      >
-        {localPreviewConflictNodeActionLabel(action, labelOf(nodeId), graphT)}
-      </Button>
+      <span className={styles.finding__fix} key={actionKey}>
+        <span>{labelOf(nodeId)}</span>
+        <Button
+          aria-busy={pending === actionKey || undefined}
+          aria-label={label}
+          disabled={pending !== null}
+          onClick={() => run(actionKey, action)}
+          size="icon-sm"
+          title={label}
+          type="button"
+          variant="destructive"
+        >
+          <Icon aria-hidden="true" />
+        </Button>
+      </span>
     )];
   });
   const card = (
@@ -598,85 +642,93 @@ export function ConfigurationChecksPane({
     focusId: string | undefined,
     body: ReactNode,
     actions: readonly ReactNode[],
+    entryButton: ReactNode = null,
   ) => (
     <article className={styles.finding} data-sev={severity} key={key}>
       <div className={styles.finding__top}>
-        <span className={styles.finding__category}>{category}</span>
+        <span className={styles.finding__category}>
+          {severity === 'blocked' ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+          {category}
+        </span>
         <span className={styles.spacer} />
-        {sheet ? null : focusButton(focusId)}
+        {entryButton}
+        {focusButton(focusId)}
       </div>
       {body}
-      {actions.length > 0 || (sheet && focusId !== undefined && nodes.has(focusId)) ? (
-        <div className={styles.iacts}>
-          {/* A phone card offers the gentler fix alone, then Focus on map. */}
-          {sheet ? actions.slice(0, 1) : actions}
-          {sheet ? focusButton(focusId) : null}
-        </div>
-      ) : null}
+      {/* A phone card offers the gentler fix alone. */}
+      {actions.length > 0 ? <div className={styles.iacts}>{sheet ? actions.slice(0, 1) : actions}</div> : null}
     </article>
   );
 
   // A conflict between two items reads as the board words it: who can't be installed with whom, what each
   // declares and which of them was chosen; the fixes below say what to do, so the generic guidance goes.
-  const range = (value: string) => configurationRangeText(value, t);
-  const conflictCopy = (item: (typeof blocked)[number]): Readonly<{ title: string; lines: readonly string[]; sentence: string }> | null => {
-    if (item.code !== 'DEPENDENCY_CONFLICT' && item.code !== 'DECLARED_CONFLICT') return null;
-    const pair = item.nodeIds.filter((nodeId) => nodes.has(nodeId));
+  const range = (value: string) => {
+    const text = configurationRangeText(value, t);
+    // "any version" is words, not a recorded range.
+    return text === t('checks.anyVersion') ? text : diagnosticCode(text);
+  };
+  const conflictCopy = (finding: (typeof blocked)[number]): Readonly<{
+    title: LocalPreviewDiagnosticText;
+    lines: readonly LocalPreviewDiagnosticText[];
+  }> | null => {
+    if (finding.code !== 'DEPENDENCY_CONFLICT' && finding.code !== 'DECLARED_CONFLICT') return null;
+    const pair = finding.nodeIds.filter((nodeId) => nodes.has(nodeId));
     if (pair.length !== 2) return null;
     const [first, second] = pair as [string, string];
     const declarations = graph.edges.filter((edge) => (
       edge.kind === 'conflict' && pair.includes(edge.sourceNodeId) && pair.includes(edge.targetNodeId)
     )).flatMap((edge) => edge.declarations.proposed).map((declaration) => {
       const version = nodes.get(declaration.declaredByNodeId)?.versions.proposed;
-      const source = labelOf(declaration.declaredByNodeId);
-      return { source: version ? `${source} ${version}` : source, target: labelOf(declaration.targetNodeId), range: range(declaration.range) };
+      const source = item(declaration.declaredByNodeId);
+      return messageParts(t('checks.declaresConflict'), {
+        source: version ? [source, ' ', diagnosticCode(version)] : source,
+        target: item(declaration.targetNodeId),
+        range: range(declaration.range),
+      });
     });
     const chosen = pair.flatMap((nodeId) => {
       const node = nodes.get(nodeId);
       const version = node?.versions.proposed;
       return node && version && !node.membership.actual && node.membership.proposed && node.provenance === 'user'
-        ? [{ name: labelOf(nodeId), version }]
+        ? [messageParts(t('checks.youChose'), { name: item(nodeId), version: diagnosticCode(version) })]
         : [];
     });
-    // A phone card says it in one sentence, as its board does: "A 0.9.4 declares a conflict with B; you chose to install B 2.4.1."
-    const clauses = [
-      ...declarations.map((params) => t('checks.declaresConflictClause', params)),
-      ...chosen.map((params) => t('checks.youChoseClause', params)),
-    ];
     return {
-      title: t('checks.conflictTitle', { first: labelOf(first), second: labelOf(second) }),
-      lines: [
-        ...declarations.map((params) => t('checks.declaresConflict', params)),
-        ...chosen.map((params) => t('checks.youChose', params)),
-      ],
-      sentence: clauses.length > 0 ? `${clauses.join(t('checks.clauseJoin'))}${t('checks.sentenceEnd')}` : '',
+      title: messageParts(t('checks.conflictTitle'), { first: item(first), second: item(second) }),
+      lines: [...declarations, ...chosen],
     };
   };
   // An item missing a requirement says what it requires and how to settle it.
-  const missingCopy = (nodeId: string): Readonly<{ title: string; guidance: string }> | null => {
+  const missingCopy = (nodeId: string): Readonly<{ title: LocalPreviewDiagnosticText; guidance: LocalPreviewDiagnosticText }> | null => {
     const relation = configurationMissingRelation(graph, nodeId);
     if (!relation) return null;
-    const source = labelOf(nodeId);
-    const target = nodes.has(relation.targetNodeId) ? labelOf(relation.targetNodeId) : relation.targetOwnerId;
+    const source = item(nodeId);
+    // A requirement the registry has no name for reads by its ID, as an item's identity line shows one.
+    const target = nodes.has(relation.targetNodeId) ? item(relation.targetNodeId)
+      : relation.targetLabel.kind === 'unrecognized' ? {
+        kind: 'code' as const,
+        text: configurationIdText({ kind: relation.targetKind === 'package' ? 'package' : 'core', ownerId: relation.targetOwnerId }),
+        title: relation.targetOwnerId,
+      }
+        : findingItem(relation.targetNodeId, localPreviewNodeLabelText(relation.targetLabel, graphT));
     return {
-      title: graphT('diagnostic.relation.missing', { source, target, range: range(relation.ranges.proposed ?? '*') }),
-      guidance: t('checks.missingGuidance', { source, target }),
+      title: diagnosticText(graphT, 'diagnostic.relation.missing', { source, target, range: range(relation.ranges.proposed) }),
+      guidance: messageParts(t('checks.missingGuidance'), { source, target }),
     };
   };
 
-  const state = localPreviewOverlayCopyStateV1(overlay, graph.verdict);
-  const summary = getLocalPreviewDiagnosticOverlayCopy(overlay, graph.verdict, graphT);
+  const tone = localPreviewOverlayToneV1(overlay, analysis);
+  const summary = getLocalPreviewDiagnosticOverlayCopy(overlay, analysis, graphT);
   // A conflict says how many to resolve and how many need nothing, as the board words it.
-  const counts = configurationChecksSummary(graph, overlay, statuses);
-  const summaryDescription = (state === 'blocked' || state === 'conflict') && counts.toResolve > 0
+  const summaryDescription = tone === 'danger' && counts.toResolve > 0
     ? [
         t(counts.toResolve === 1 ? 'checks.summaryResolveOne' : 'checks.summaryResolve', { count: counts.toResolve }),
         blocked.some(({ nodeIds }) => nodeIds.length === 0)
           ? t('checks.summaryWithoutNode')
           : counts.folded ? t('checks.summaryGrouped', { count: counts.needNothing, total: counts.total }) : null,
-      ].filter(Boolean).join(' ')
+      ].filter(Boolean).join(locale === 'zh' ? '' : ' ')
     : summary.description;
-  const summaryTone = state === 'blocked' || state === 'conflict' ? 'danger' : state === 'warning' ? 'warning' : 'muted';
+  const summaryTone = tone === 'danger' || tone === 'warning' ? tone : 'muted';
   const SummaryIcon = SUMMARY_ICONS[summaryTone];
 
   return (
@@ -684,44 +736,41 @@ export function ConfigurationChecksPane({
       {sheet ? null : (
         <div className={styles.note} data-tone={summaryTone === 'warning' ? 'muted' : summaryTone} role="status">
           <SummaryIcon aria-hidden="true" className={styles.note__icon} />
-          <p><strong>{summary.title}.</strong> {summaryDescription}</p>
+          <p><strong>{summary.title}{locale === 'zh' ? '。' : '.'}</strong>{locale === 'zh' ? '' : ' '}{summaryDescription}</p>
           {summaryAction ? <div className={styles.note__actions}>{summaryAction}</div> : null}
         </div>
       )}
-      {blocked.length + unnamed.length > 0 ? (
+      {counts.toResolve > 0 ? (
         <section aria-labelledby={resolveId} className={styles.findings}>
-          <h4 className={styles.section__head} id={resolveId}>{t('checks.affected')} · {blocked.length + unnamed.length}</h4>
-          {blocked.map((item) => {
-            const copy = localPreviewDiagnosticFindingCopy(item, graph, locale, graphT);
-            const impact = impactOf(item.nodeIds);
-            const conflict = conflictCopy(item);
-            return card(item.code, 'blocked', copy.category, item.nodeIds[0], conflict ? (
+          <h4 className={styles.section__head} id={resolveId}>{t('checks.affected')} · {counts.toResolve}</h4>
+          {blocked.map((finding) => {
+            const copy = localPreviewDiagnosticFindingCopy(finding, graph, locale, graphT);
+            const impact = impactOf(finding.nodeIds);
+            const conflict = conflictCopy(finding);
+            const reset = finding.code === 'CHARACTER_POOL_SLOT_INVALID' ? injectionReset : undefined;
+            return card(finding.code, 'blocked', copy.category, finding.nodeIds[0], conflict ? (
               <>
-                <h5>{conflict.title}</h5>
-                {sheet ? <p>{[conflict.sentence, impact].filter(Boolean).join(' ')}</p> : (
-                  <>
-                    {conflict.lines.length > 0 ? (
-                      <ul aria-label={t('checks.details')}>{conflict.lines.map((text, index) => <li key={index}>{text}</li>)}</ul>
-                    ) : null}
-                    {impact ? <p>{impact}</p> : null}
-                  </>
-                )}
+                <h5><FindingText links={links} text={conflict.title} /></h5>
+                <FindingEvidence evidence={conflict.lines} links={links} />
+                {impact}
               </>
             ) : (
-              <FindingBody copy={copy} impact={impact} paragraph={sheet} />
-            ), fixes(item.code, item.nodeIds));
+              <>
+                <FindingBody affected={affectedItems(copy.affected)} copy={copy} impact={impact} links={links} />
+                {reset ? <FindingGuidance>{reset.text}</FindingGuidance> : null}
+              </>
+            ), [...(reset ? [reset.action] : []), ...fixes(finding.code, finding.nodeIds)], openEntry(finding));
           })}
           {unnamed.map((node) => {
             const code = node.diagnosticCodes[0];
             const category = code === undefined ? 'relation' : localPreviewDiagnosticCategoriesV1[code];
-            const blockedNode = node.blocked || node.attention === 'blocked' || node.attention === 'conflict';
-            const impact = impactOf([node.nodeId]);
             const missing = missingCopy(node.nodeId);
-            return card(node.nodeId, blockedNode ? 'blocked' : 'warning', graphT(localPreviewDiagnosticCategoryMessageKeys[category]), node.nodeId, (
+            return card(node.nodeId, configurationItemBlocked(node) ? 'blocked' : 'warning', graphT(localPreviewDiagnosticCategoryMessageKeys[category]), node.nodeId, (
               <>
-                <h5>{missing?.title ?? labelOf(node.nodeId)}</h5>
-                <p>{missing?.guidance ?? configurationItemStatusText(node, 'action', graphT, t)}</p>
-                {impact ? <p>{impact}</p> : null}
+                <h5><FindingText links={links} text={missing?.title ?? [item(node.nodeId)]} /></h5>
+                {missing ? null : <p>{configurationItemStatusText(node, 'action', graphT, t)}</p>}
+                {impactOf([node.nodeId])}
+                {missing ? <FindingGuidance><FindingText links={links} text={missing.guidance} /></FindingGuidance> : null}
               </>
             ), fixes(node.nodeId, [node.nodeId]));
           })}
@@ -730,50 +779,15 @@ export function ConfigurationChecksPane({
       {notices.length > 0 ? (
         <section aria-labelledby={noticeId} className={styles.findings}>
           <h4 className={styles.section__head} id={noticeId}>{t('checks.notice')} · {notices.length}</h4>
-          {notices.map((item) => {
-            const copy = localPreviewDiagnosticFindingCopy(item, graph, locale, graphT);
-            return card(item.code, 'warning', copy.category, item.nodeIds[0], <FindingBody copy={copy} impact={null} paragraph={sheet} />, []);
+          {notices.map((finding) => {
+            const copy = localPreviewDiagnosticFindingCopy(finding, graph, locale, graphT);
+            return card(finding.code, 'warning', copy.category, finding.nodeIds[0], (
+              <FindingBody affected={affectedItems(copy.affected)} copy={copy} impact={null} links={links} />
+            ), []);
           })}
         </section>
       ) : null}
     </div>
-  );
-}
-
-function FindingBody({ copy, impact, paragraph = false }: Readonly<{
-  copy: LocalPreviewDiagnosticFindingCopy;
-  impact: string | null;
-  /** A phone card: everything under the title in one paragraph, as its board draws it. */
-  paragraph?: boolean;
-}>) {
-  const t = useTranslations(configurationWorkbenchMessages);
-  const bullets = [...copy.relations.map(({ text }) => text), ...copy.explanations, ...copy.details];
-  if (paragraph) {
-    const sentences = [
-      copy.subject,
-      copy.explanationsIntro && copy.relations.length === 0 ? copy.explanationsIntro : null,
-      ...bullets,
-      copy.omitted,
-      bullets.length === 0 ? copy.guidance : null,
-      impact,
-    ].filter((text): text is string => Boolean(text));
-    return (
-      <>
-        <h5>{copy.title}</h5>
-        <p>{sentences.join(' ')}</p>
-      </>
-    );
-  }
-  return (
-    <>
-      <h5>{copy.title}</h5>
-      {copy.subject ? <p>{copy.subject}</p> : null}
-      {copy.explanationsIntro && copy.relations.length === 0 ? <p>{copy.explanationsIntro}</p> : null}
-      {bullets.length > 0 ? <ul aria-label={t('checks.details')}>{bullets.map((text, index) => <li key={index}>{text}</li>)}</ul> : null}
-      {copy.omitted ? <p>{copy.omitted}</p> : null}
-      <p>{copy.guidance}</p>
-      {impact ? <p>{impact}</p> : null}
-    </>
   );
 }
 
@@ -789,8 +803,7 @@ type ConfigurationDetailsProps = Pick<
   | 'hasCard'
   | 'isCore'
   | 'labelOf'
-  | 'loadEntryContentDetail'
-  | 'loadNodeDetail'
+  | 'entryContent'
   | 'restoreReplacementTargets'
   | 'onOpenGroupList'
   | 'onToggleGroupMembers'
@@ -799,7 +812,6 @@ type ConfigurationDetailsProps = Pick<
   | 'groupOf'
   | 'rangeOf'
   | 'requirementsOf'
-  | 'revision'
   | 'mutationDisabled'
   | 'selection'
   | 'setPackageIntent'
@@ -861,8 +873,9 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
   } else {
     const { node, kind } = selection;
     const sheet = variant === 'sheet';
+    const group = kind === 'item' && selection.group;
     const id = node?.nodeId;
-    const relations = id && (
+    const relations = !group && id && (
       <section aria-label={t('inspector.relations')} className={styles.section}>
         {(!sheet || kind === 'bundle') && <h4 className={styles.section__head}>{t('inspector.relations')}</h4>}
         <dl className={sheet ? styles.sheetRelations : styles.relations}>
@@ -880,9 +893,9 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
       </section>
     );
     details = (
-      <div className={styles.pane} data-detail="item">
+      <div className={styles.pane} data-detail="item" key={itemKey(selection)}>
         {!sheet && <ItemIdentity selection={selection} labelOf={labelOf} />}
-        {node && props.overlay && (
+        {node && props.overlay && !group && (
           <ItemNote
             conflictsOf={conflictsOf}
             dependentsOf={dependentsOf}
@@ -897,9 +910,8 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
           />
         )}
         {kind === 'bundle' ? (
-          <>
+          <div className={styles.bundle}>
             <BundleDetail
-              key={selection.bundle.packageId}
               bundle={selection.bundle}
               checking={props.checking}
               title={selection.title}
@@ -908,19 +920,19 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
               applySwitchAction={props.applySwitchAction}
             />
             {relations}
-          </>
+          </div>
         ) : (
           <ConfigurationItemDetail
             applyPackageContentAction={props.applyPackageContentAction}
             applySwitchAction={props.applySwitchAction}
             checking={props.checking}
-            key={node.nodeId}
-            loadEntryContentDetail={props.loadEntryContentDetail}
-            loadNodeDetail={props.loadNodeDetail}
+            entryContent={props.entryContent}
+            detail={selection.detail}
+            group={selection.group}
+            entryId={selection.entryId}
             node={node}
             restoreReplacementTargets={props.restoreReplacementTargets}
             relations={relations}
-            revision={props.revision}
             setPackageIntent={props.setPackageIntent}
             variant={variant}
           />
@@ -929,6 +941,25 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
     );
   }
   return details;
+}
+
+/** Undo with its count, and Reset all, under the adjustments they act on. */
+export function AdjustmentActions({ mutationDisabled, undoDepth, onUndo, onResetAll, variant }: Pick<
+  ConfigurationInspectorProps,
+  'mutationDisabled' | 'undoDepth' | 'onUndo' | 'onResetAll'
+> & Readonly<{ variant: 'outline' | 'ghost' }>) {
+  const t = useTranslations(configurationWorkbenchMessages);
+  const disabled = mutationDisabled || undoDepth === 0;
+  return (
+    <>
+      <Button disabled={disabled} onClick={onUndo} size="sm" type="button" variant={variant}>
+        {undoDepth > 0 ? t('adjustments.undo', { count: undoDepth }) : t('adjustments.undoNone')}
+      </Button>
+      <Button disabled={disabled} onClick={onResetAll} size="sm" type="button" variant={variant}>
+        {t('adjustments.reset')}
+      </Button>
+    </>
+  );
 }
 
 const TABS = ['details', 'checks', 'adjustments'] as const;
@@ -955,9 +986,7 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   const baseId = useId();
   const tabRefs = useRef<Partial<Record<ConfigurationInspectorTab, HTMLButtonElement | null>>>({});
-  // The Checks count is what Resolve first lists: blocking findings and the items no finding names.
-  const blocked = configurationChecksSummary(graph, overlay, statuses).toResolve;
-  const checksCount = blocked > 0 ? blocked : overlay.items.length;
+  const { toResolve, badgeCount } = configurationChecksSummary(graph, overlay, statuses);
   const tabId = (value: ConfigurationInspectorTab) => `${baseId}-tab-${value}`;
   const panelId = (value: ConfigurationInspectorTab) => `${baseId}-panel-${value}`;
   // Arrows move between the tabs and select as they go; Home and End reach the ends.
@@ -974,8 +1003,8 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
   };
   const count = (value: ConfigurationInspectorTab) => {
     if (!hasCard) return null;
-    if (value === 'checks' && checksCount > 0) {
-      return <span className={styles.count} data-tone={blocked > 0 ? 'danger' : 'warning'}>{checksCount}</span>;
+    if (value === 'checks' && badgeCount > 0) {
+      return <span className={styles.count} data-tone={toResolve > 0 ? 'danger' : 'warning'}>{badgeCount}</span>;
     }
     if (value === 'adjustments' && diff.summary.changedNodes > 0) {
       return <span className={styles.count} data-tone="gold">{diff.summary.changedNodes}</span>;
@@ -995,12 +1024,12 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
   );
   return (
     <section aria-label={t('inspector.label')} className={`${styles.panel} ${styles.inspector}`}>
-      <div aria-label={t('inspector.label')} className={styles.tabs__bar} role="tablist">
+      <div aria-label={t('inspector.label')} className={`c-segmented c-segmented--fill ${styles.tabs__bar}`} role="tablist">
         {TABS.map((value) => (
           <button
             aria-controls={panelId(value)}
             aria-selected={tab === value}
-            className={styles.tab}
+            className="c-segmented__item"
             id={tabId(value)}
             key={value}
             onClick={() => onTabChange(value)}
@@ -1010,8 +1039,7 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
             tabIndex={tab === value ? 0 : -1}
             type="button"
           >
-            {t(`inspector.${value}`)}
-            {count(value) ? <>{' '}{count(value)}</> : null}
+            {t(`inspector.${value}`)}{' '}{count(value)}
           </button>
         ))}
       </div>
@@ -1020,8 +1048,10 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
       ))}
       {panel('checks', hasCard ? (
         <ConfigurationChecksPane
+          analysis={props.analysis}
           dependentsOf={dependentsOf}
           graph={graph}
+          injectionReset={props.injectionReset}
           labelOf={labelOf}
           onSelectItem={onSelectItem}
           overlay={overlay}
@@ -1045,12 +1075,13 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
           </div>
           {/* Always drawn, so the foot keeps its place; nothing to undo leaves both off. */}
           <div className={styles.foot}>
-            <Button disabled={mutationDisabled || undoDepth === 0} onClick={onUndo} size="sm" type="button" variant="outline">
-              {undoDepth > 0 ? t('adjustments.undo', { count: undoDepth }) : t('adjustments.undoNone')}
-            </Button>
-            <Button disabled={mutationDisabled || undoDepth === 0} onClick={onResetAll} size="sm" type="button" variant="outline">
-              {t('adjustments.reset')}
-            </Button>
+            <AdjustmentActions
+              mutationDisabled={mutationDisabled}
+              onResetAll={onResetAll}
+              onUndo={onUndo}
+              undoDepth={undoDepth}
+              variant="outline"
+            />
           </div>
         </>
       ) : <p className={styles.placeholder}>{t('inspector.noCard')}</p>)}

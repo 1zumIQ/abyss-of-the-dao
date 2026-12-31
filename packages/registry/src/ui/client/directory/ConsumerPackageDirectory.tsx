@@ -3,6 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 import { useMemo, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
@@ -13,8 +14,10 @@ import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 
 import { DirectorySortControl } from './DirectorySortControl';
+import { DirectoryRankingStatus } from './DirectoryRankingStatus';
 import { DirectoryOrderReveal } from './DirectoryOrderReveal';
-import { useDirectoryOrderPending, useDirectorySortedItems } from './use-directory-sort';
+import { useDirectorySortedItems, useProvisionalDirectoryOrder } from './use-directory-sort';
+import { useDirectoryRanking } from './use-directory-ranking';
 import { usePackageDownloadCounts } from '../use-package-download-counts';
 import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
 
@@ -30,14 +33,18 @@ interface ConsumerPackageDirectoryProps<
  */
   collectionLoading?: boolean;
   /**
- * Full-directory collection failed: download sorting stays blocked to avoid ranking missing items as zero;
- * random sorting reveals the partial collection.
+ * Full-directory collection failed: the partial collection stays readable, and download sorting keeps it in
+ * Registry order instead of ranking a subset.
  */
   collectionFailed?: boolean;
+  /** Loads the rest of a failed collection. Omit it while something else on the page owns that recovery. */
+  onRetryCollection?: () => void;
   title: string;
   titleId: string;
   hasActiveFilters?: boolean;
   emptyPending?: boolean;
+  /** Some works could not be searched, so an empty list is not an empty result. */
+  searchFailed?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
   /** Glyph in the empty state's icon circle; a search mark unless the page's scope has its own. */
@@ -70,10 +77,12 @@ export function ConsumerPackageDirectory<
   onSortChange,
   collectionLoading = false,
   collectionFailed = false,
+  onRetryCollection,
   title,
   titleId,
   hasActiveFilters = false,
   emptyPending = false,
+  searchFailed = false,
   emptyTitle: suppliedEmptyTitle,
   emptyDescription: suppliedEmptyDescription,
   emptyIcon: EmptyIcon = Search,
@@ -97,48 +106,62 @@ export function ConsumerPackageDirectory<
   const {
     counts: downloadCounts,
     failed: countsFailed,
+    failure: countsFailure,
+    retrying: countsRetrying,
     unlisted: countsUnlisted,
     retry: retryCounts,
   } = usePackageDownloadCounts(packageIds);
 
   const countsComplete = items.every(({ packageId }) => downloadCounts?.has(packageId));
-  const sortedItems = useDirectorySortedItems(items, sort, countsComplete ? downloadCounts : null);
-  const orderPending = useDirectoryOrderPending();
   const collectionPending = collectionLoading || collectionFailed;
-  const downloadsSortPending = !countsComplete || collectionPending;
-  // Download ranking needs complete counts; missing counts cannot be ranked as zero.
-  // Reuse the ordering reveal while the display order is still incomplete:
-  // keep the grid mounted but hidden under its skeleton, then reveal it again.
-  // A failure remains a visible alert with retry instead of a loading state.
-  const rankingPending = sort === 'downloads' && downloadsSortPending;
-  // Counts that load but leave out works the current Registry no longer lists cannot rank this page's pinned
-  // generation, and asking again returns the same answer. Keep the works browsable in Registry order instead.
-  const rankingUnavailable = rankingPending && !collectionPending && !countsFailed && countsUnlisted;
+  // Download ranking needs the complete directory and every count; missing counts cannot be ranked as zero.
+  const rankingPending = sort === 'downloads' && (!countsComplete || collectionPending);
+  // Waiting cannot complete a ranking after a failed read, or when the counts leave out works the current Registry
+  // no longer lists. The works stay browsable in Registry order while the sort control says so. Failed counts are
+  // worth marking there under any sort.
+  const rankingFailure = countsFailed && !countsComplete ? 'counts'
+    : sort !== 'downloads' ? null
+      : collectionFailed ? 'collection'
+        : countsUnlisted && !collectionLoading ? 'unlisted' : null;
+  const sortedItems = useDirectorySortedItems(items, sort, rankingPending ? null : downloadCounts);
+  const provisional = useProvisionalDirectoryOrder();
   // Stable random ordering applies to any subset, but newly collected entries
   // may insert before visible cards until collection finishes. This shares the
   // pending-order reveal; count failures do not bypass it, since random sorting does not use counts.
   const insertionPending = sort === 'random' && collectionLoading;
-  const displayPending = orderPending || insertionPending
-    || (rankingPending && !countsFailed && !rankingUnavailable);
-  const countsAlert = !orderPending && rankingPending && countsFailed;
-  // The first screen is ready when the revealed grid or settled empty state can show. Visible count or
+  // While the display order can still complete, keep the grid mounted but hidden under its skeleton.
+  // The provisional order is the document's readable first page: no wait hides it.
+  const displayPending = !provisional && (insertionPending || (rankingPending && rankingFailure === null));
+  // The first screen is ready when the arranged grid or settled empty state can show. Visible count or
   // collection failures release a pending site preloader so their retry controls stay reachable.
   useAppEntranceReadiness({
-    ready: items.length === 0 ? !emptyPending : !displayPending,
-    failed: collectionFailed || countsAlert,
+    ready: items.length === 0 ? !emptyPending && !searchFailed : !provisional && !displayPending,
+    failed: collectionFailed || (rankingPending && countsFailed) || (items.length === 0 && !emptyPending && searchFailed),
+  });
+
+  const ranking = useDirectoryRanking({
+    chosen: sort === 'downloads',
+    pending: rankingPending,
+    failure: rankingFailure,
+    retrying: countsRetrying,
+    recoveries: {
+      counts: retryCounts,
+      collection: onRetryCollection,
+      // A fresh document pins the current Registry, whose works all have counts.
+      unlisted: () => window.location.reload(),
+    },
   });
 
   const grid = (
     <DirectoryOrderReveal
       orderPending={displayPending}
       itemCount={sortedItems.length}
-      // Hydration copy must match the ISR shell, which knows only the default order.
-      // Expose order-specific waiting reasons only after ordering is ready.
-      label={!orderPending && rankingPending
-        ? (collectionPending ? t("preparing_the_full_directory_you_can_browse_with_another_sort_order") : t("loading_download_counts"))
+      label={rankingPending
+        ? (collectionLoading ? t("preparing_the_full_directory_you_can_browse_with_another_sort_order") : t("loading_download_counts"))
         : undefined}
     >
       <VirtualizedPackageMasonry
+        deferCovers={provisional}
         downloadCounts={downloadCounts}
         items={sortedItems}
         renderAction={renderAction}
@@ -149,7 +172,7 @@ export function ConsumerPackageDirectory<
   );
 
   const content = items.length === 0
-    ? emptyPending ? null : (
+    ? emptyPending || searchFailed ? null : (
       <section className="c-empty c-directory-empty">
         <span className="c-directory-empty__icon" aria-hidden="true"><EmptyIcon /></span>
         <p className="c-empty__title">
@@ -167,24 +190,14 @@ export function ConsumerPackageDirectory<
         ) : null}
       </section>
     )
-    // The initial seed-less hydration frame always follows the reveal branch,
-    // regardless of ordering. Failure content appears only after ordering is ready.
-    : countsAlert
-      ? <div role="alert" className="c-directory-load-status">
-          {t("download_counts_failed_to_load")}<Button type="button" variant="outline" onClick={retryCounts}>{t("retry_download_counts")}</Button>
-        </div>
-      : !orderPending && rankingUnavailable
-        ? <>
-            <p role="status" className="c-directory-load-status">{t("some_works_changed_after_this_page_loaded_refresh_to_sort_by_downloads")}</p>
-            {grid}
-          </>
-        : grid;
+    : grid;
 
   const sortControlProps = {
     sort,
     onSortChange,
     downloadsDisabled: collectionPending || (!countsComplete && !countsFailed && !countsUnlisted),
     downloadsHint: collectionPending ? t("sorting_available_after_full_directory_loads") : t("download_count_unavailable"),
+    ranking,
   };
 
   const listControls = <>{headingActions}<DirectorySortControl {...sortControlProps} /></>;
@@ -198,10 +211,18 @@ export function ConsumerPackageDirectory<
         {lead ? <div className="c-pub-list-head__controls">{listControls}</div> : listControls}
       </div>
       <DirectorySortMenuContent><DirectorySortControl {...sortControlProps} mobile /></DirectorySortMenuContent>
+      <DirectoryRankingStatus ranking={ranking} />
       {filters}
       {status}
       {content}
       {loadStatus}
+      {/* The sort control holds the reason and the retry; only the copyable report needs a place in the page. */}
+      {ranking.state === 'blocked' && rankingFailure === 'counts' && countsFailure ? (
+        <div className="c-directory-load-status">
+          {t('download_counts_did_not_load')}
+          <FailureDetails {...countsFailure} line />
+        </div>
+      ) : null}
     </section>
   );
 }

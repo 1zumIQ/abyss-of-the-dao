@@ -1,25 +1,32 @@
 'use client';
 
-import {
-  postEmbedClose,
-} from '@daoyuan/modal/embed/ui/modal-bridge';
+import { workshopExactReleasePagePath, workshopModalEntryEmbedPath, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
+import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
+import { EmbedModalBridge, postEmbedClose } from '@daoyuan/modal/embed/ui/modal-bridge';
+import type { PreviewWork } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryModalFrame';
 import { WorkshopEntryModalContent } from './WorkshopEntryModalContent';
 
-type WorkshopModalContentProps = Readonly<{
-  asset: unknown;
-  detailHref?: string;
-}>;
+export type InlinePreviewHost = Readonly<{ work: PreviewWork; onClose(): void }>;
 
-/** Workshop-only projection over the shared entry layout and embed close path. */
-export function WorkshopModalContent({
-  asset,
-  detailHref,
-}: WorkshopModalContentProps) {
+/** Only a standalone document communicates with a parent embed host. */
+export function WorkshopModalContent(props: Readonly<{
+  asset: WorkshopModalAssetEnvelopeV4;
+  inline?: InlinePreviewHost;
+} | { initialAsset: unknown }>) {
+  // The preview client already decoded HTTP. The other input arrives over Flight.
+  const asset = 'asset' in props ? props.asset.data : workshopModalAssetCodecV4.decode(props.initialAsset).data;
+  if ('inline' in props && props.inline) {
+    return <WorkshopEntryModalContent asset={asset} work={props.inline.work} onRequestClose={props.inline.onClose} />;
+  }
+  const { packageId, version, entryId, source } = asset;
   return (
-    <WorkshopEntryModalContent
-      asset={asset}
-      detailHref={detailHref}
-      onRequestClose={postEmbedClose}
-    />
+    <EmbedModalBridge canonicalPath={workshopModalEntryEmbedPath(packageId, version, entryId)}>
+      <WorkshopEntryModalContent
+        asset={asset}
+        detailHref={workshopExactReleasePagePath(packageId, version)}
+        onRequestClose={postEmbedClose}
+        work={{ packageId, version, name: source?.name ?? workshopPackageLocalNameOf(packageId), cover: source?.cover ?? null }}
+      />
+    </EmbedModalBridge>
   );
 }

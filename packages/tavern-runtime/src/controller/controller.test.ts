@@ -1,9 +1,10 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { FakeAdapter, sameFixtureJson } from './__fixtures__/fake-adapter';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernHostMessageCodec,
   workshopTavernHostMessageDataSchemaV8,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernReleaseIdentityV1,
@@ -85,6 +86,7 @@ import {
   reportedOperations,
   createHarness,
   frameBase,
+  applyOutdated,
   applyPreparedMessage,
   capturedSnapshot,
   currentPlan,
@@ -843,6 +845,75 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('apply preparation');
   });
 
+  it.each([
+    { kind: 'character', mvuScope: 'plot', name: '[MOD][Example][1.0.0][小明][mvu_plot]' },
+    { kind: 'worldbook', mvuScope: 'update', name: '[MOD][Example][1.0.0][小明][mvu_update]' },
+  ] as const)('adds the $mvuScope scope only to the installed $kind title', async ({ kind, mvuScope, name }) => {
+    const harness = createHarness();
+    const install = plan((await capture(harness)).snapshotId, { entryKind: kind });
+    const target = install.target.packages[0]!;
+    target.contentVersion = 5;
+    registerSignedEntry(target.release, entryId, {
+      entryId, kind, defaultEnabled: true,
+      content: {
+        displayName: '小明', mvuScope, images: [],
+        worldbook: { ...signedWorldbook('小明的设定'), constant: false, keys: ['小明'] },
+      },
+    });
+    await apply(harness, install, 'install-scoped-entry');
+
+    const installed = await capture(harness);
+    expect(installed.worldbookEntries[0]).toMatchObject({
+      managed: { entryId, kind },
+      entry: { name, content: '小明的设定', strategy: { keys: ['小明'] } },
+    });
+    expect((await runPromise(readWorkshopTavernRuntimeContent(harness.adapter))).entities)
+      .toMatchObject([{ entryId, kind, displayName: '小明', primaryKeys: ['小明'] }]);
+
+    const retain = plan(installed.snapshotId, { entryKind: kind, bodyMode: 'preserve-current', enabled: false });
+    await apply(harness, retain, 'retain-scoped-entry', []);
+    expect((await capture(harness)).worldbookEntries[0]?.entry).toMatchObject({ name, enabled: false });
+  });
+
+  it('uses signed metadata to clear a stale MVU scope while retaining the edited body', async () => {
+    const harness = createHarness();
+    const install = plan((await capture(harness)).snapshotId);
+    await apply(harness, install, 'install-unscoped-entry');
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      worldbooks: harness.adapter.state.worldbooks.map(book => ({
+        ...book,
+        entries: book.entries.map(entry => entry.name.startsWith('[MOD]')
+          ? { ...entry, name: `${entry.name}[mvu_plot]`, content: 'Local edit' } : entry),
+      })),
+    };
+    const repair = plan((await capture(harness)).snapshotId, { bodyMode: 'preserve-current' });
+    await apply(harness, { ...repair, evidence: install.evidence }, 'restore-signed-scope');
+    expect((await capture(harness)).worldbookEntries[0]?.entry).toMatchObject({
+      name: '[MOD][Example][1.0.0][示例世界书]', content: 'Local edit',
+    });
+  });
+
+  it('restores the default title when signed content omits an installed MVU scope', async () => {
+    const harness = createHarness();
+    const install = plan((await capture(harness)).snapshotId);
+    const target = install.target.packages[0]!;
+    target.contentVersion = 5;
+    registerSignedEntry(target.release, entryId, {
+      entryId, kind: 'worldbook', defaultEnabled: true,
+      content: { displayName: '示例世界书', mvuScope: 'plot', images: [], worldbook: signedWorldbook() },
+    });
+    await apply(harness, install, 'install-plot-only');
+    const installed = await capture(harness);
+    const upgrade = plan(installed.snapshotId, {
+      version: '2.0.0', sha256: upgradedArtifactSha256, documentSha256: upgradedReleaseDocumentSha256,
+    });
+    await apply(harness, upgrade, 'upgrade-default-scope');
+    expect((await capture(harness)).worldbookEntries[0]?.entry).toMatchObject({
+      uid: installed.worldbookEntries[0]!.entry.uid, name: '[MOD][Example][2.0.0][示例世界书]',
+    });
+  });
+
   it('keeps same-named entries distinct and preserves brackets in their titles', async () => {
     const harness = createHarness();
     const initial = await capture(harness);
@@ -925,7 +996,8 @@ describe('Workshop Tavern controller', () => {
       harness.adapter.calls.length = 0;
       if (phase === 'preflight') removeMetadata();
       else tamperBeforeFinalCapture(harness.adapter, removeMetadata);
-      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_metadata_loss_01'));
+      const outdated = await applyOutdated(harness, prepared.previewId, 'action_apply_metadata_loss_01');
+      expect(outdated).toEqual(phase === 'preflight' ? expect.objectContaining({ reason: 'source-state-changed' }) : undefined);
       expect(harness.emitted.at(-1)).toMatchObject({
         type: 'failure', code: phase === 'preflight' ? 'stale' : 'partial-apply',
         partial: phase === 'readback',
@@ -1021,9 +1093,13 @@ describe('Workshop Tavern controller', () => {
     const adapter = new FakeAdapter();
     adapter.failGlobalRegex = true;
     const harness = createHarness(adapter);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
+    await capture(harness);
     const snapshot = await capture(harness);
 
+    // The same missing scope is said once, not on every capture.
+    expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({ scope: 'globalRegexes' }));
     expect(snapshot.coverage).toEqual({
       primaryWorldbook: true,
       managedWorldbooks: true,
@@ -1378,9 +1454,12 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('snapshot capture');
   });
 
-  it('keeps Regex execution unknown when the environment capture fails', async () => {
+  it('keeps Regex execution unknown when the host cannot state it', async () => {
     const adapter = new FakeAdapter();
-    adapter.failEnvironment = true;
+    adapter.state = { ...adapter.state,
+      environment: { runtime: null, extensions: [], regexExecution: null, scriptExecution: null },
+      coverage: { ...adapter.state.coverage, runtime: false, extensions: false, regexExecution: false, scriptExecution: false },
+    };
     const snapshot = await capture(createHarness(adapter));
 
     expect(snapshot.coverage).toMatchObject({
@@ -1693,7 +1772,7 @@ describe('Workshop Tavern controller', () => {
     const incompatibleWorldbook = {
       ...baselineWorldbook,
       keys: Array.from(
-        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
+        { length: WORKSHOP_CONTENT_LIMITS.keywords + 1 },
         (_, index) => `key-${index}`,
       ),
     };
@@ -2124,6 +2203,7 @@ describe('Workshop Tavern controller', () => {
           }],
         }, {
           release: planRelease(secondRelease),
+          contentVersion: 5,
           installationOwnership: 'manual',
           entries: [{
             entryId: secondEntryId,
@@ -2151,6 +2231,7 @@ describe('Workshop Tavern controller', () => {
       defaultEnabled: true,
       content: {
         displayName: '保留世界书',
+        mvuScope: 'update',
         images: [],
         worldbook: signedWorldbook(),
       },
@@ -2239,6 +2320,7 @@ describe('Workshop Tavern controller', () => {
 
   it('preserves local edits and physical identities in the surviving package after partial removal', async () => {
     const { adapter, managedName, retainedUid, retainedBefore, retainedRegexBefore } = await removeFirstOfTwoPackages();
+    expect(retainedBefore.name).toBe('[MOD][Example][1.0.0][保留世界书][mvu_update]');
     expect(adapter.state.worldbooks
       .find(({ name }) => name === managedName)?.entries
       .find(({ uid }) => uid === retainedUid))
@@ -2466,13 +2548,13 @@ describe('Workshop Tavern controller', () => {
         : { ...entry(), uid: 900 });
       const before = structuredClone(harness.adapter.state.worldbooks);
 
-      await harness.send(applyPreparedMessage(previewId, 'action_apply_restore'));
+      expect(await applyOutdated(harness, previewId, 'action_apply_restore')).toMatchObject({ reason: 'source-coverage-changed' });
 
       expect(harness.emitted.at(-1)).toMatchObject({
         type: 'failure',
         code: 'stale',
         partial: false,
-        diagnostic: { stage: 'apply-preflight', field: 'snapshot' },
+        diagnostic: { stage: 'apply-preflight', field: 'worldbook' },
       });
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.adapter.state.worldbooks).toEqual(before);
@@ -2788,7 +2870,7 @@ describe('Workshop Tavern controller', () => {
         )),
       })),
     };
-    await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_freshness_stale_01'));
+    expect(await applyOutdated(harness, prepared.previewId, 'action_apply_freshness_stale_01')).toMatchObject({ reason: 'source-state-changed' });
     expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale' });
 
     harness.adapter.readFreshness.length = 0;
@@ -2986,10 +3068,13 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
-      evidence: { verification: { status: 'mismatch', slot: 'blocked' } },
+      evidence: {
+        verification: { status: 'mismatch', slot: 'blocked' },
+        readback: { status: 'recorded', blocked: { reasons: ['installation-drift'], omittedReasonCount: 0 } },
+      },
     });
     const report = failureReports.at(-1);
-    expect(report).toMatchObject({ operation: 'prepared apply' });
+    expect(report).toMatchObject({ operation: 'prepared apply', diagnostics: { outcome: 'partial' } });
     expect(report?.error).toMatchObject({ slot: 'blocked', blockedReasons: ['installation-drift'] });
     expect(JSON.stringify(report?.error)).not.toContain('Private body');
   });
@@ -3020,7 +3105,7 @@ describe('Workshop Tavern controller', () => {
       })),
     };
 
-    await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_preserve_stale_body_01'));
+    expect(await applyOutdated(harness, prepared.previewId, 'action_apply_preserve_stale_body_01')).toMatchObject({ reason: 'source-state-changed', field: 'worldbook' });
 
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
@@ -3138,7 +3223,7 @@ describe('Workshop Tavern controller', () => {
     const expected = await runPromise(readWorkshopTavernRuntimeContent(harness.adapter));
     expect(expected.entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
     if (condition === 'unreadable') {
-      harness.adapter.readCharacterRegexes = () => fromAsync(async () => { throw new Error('Regex unavailable'); });
+      harness.adapter.captureCharacterRegexes = () => fromAsync(async () => { throw new Error('Regex unavailable'); });
     } else {
       harness.adapter.state = { ...harness.adapter.state,
         regexes: condition === 'missing' ? [] : harness.adapter.state.regexes.map(regex => ({ ...regex, scriptName: 'My readable filter' })),
@@ -3707,7 +3792,7 @@ describe('Workshop Tavern controller', () => {
       regexes: [{ ...target, enabled: false }],
     };
 
-    await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_ordinary_drift_01'));
+    expect(await applyOutdated(harness, prepared.previewId, 'action_apply_ordinary_drift_01')).toMatchObject({ reason: 'source-state-changed', field: 'character-regex' });
 
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
@@ -4332,7 +4417,7 @@ describe('Workshop Tavern controller', () => {
       regexes: changeRegexes(existing),
     };
 
-    await harness.send(applyPreparedMessage(prepared.previewId, `action_apply_stale_marker_${_change}_01`));
+    expect(await applyOutdated(harness, prepared.previewId, `action_apply_stale_marker_${_change}_01`)).toMatchObject({ reason: 'source-state-changed', field: 'regexes' });
 
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
@@ -4447,6 +4532,7 @@ describe('Workshop Tavern controller', () => {
     {
       label: 'capture coverage',
       mutate: (adapter: FakeAdapter) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         adapter.failGlobalRegex = true;
       },
     },
@@ -4674,8 +4760,9 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'partial-apply',
       partial: true,
-      // The page receives the same completion, not a generic partial flag.
+      // The requested upgrade and the write outcome are independent.
       evidence: {
+        changes: { kind: 'apply', added: 0, removed: 0, updated: 1 },
         persistence: {
           status: 'recorded',
           completion: 'partial-unknown',
@@ -4697,7 +4784,10 @@ describe('Workshop Tavern controller', () => {
       actionId: 'action_apply_split_recovery_partial_01',
       diagnostics: expect.objectContaining({
         persistence: {
+          status: 'recorded',
           completion: 'partial-unknown',
+          confirmedWriteCount: 1,
+          omittedWriteCount: 0,
           writes: [
             { target: 'character-regexes', outcome: 'confirmed', elapsedMs: expect.any(Number) },
             { target: 'managed-worldbook', outcome: 'unknown', elapsedMs: expect.any(Number) },
@@ -4995,6 +5085,7 @@ describe('Workshop Tavern controller', () => {
           type: 'failure', actionId, code: 'partial-apply', partial: true,
           diagnostic: { stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout' },
           evidence: {
+            hostCheck: { status: 'recorded', checkpoint: 'write-timeout', elapsedMs: 60_000, deadlineMs: 60_000 },
             // Virtual timers run each timer at its due time: 60 000 ms shows the deadline did not fire earlier.
             persistence: { completion: 'unknown', writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 60_000 }] },
             verification: { status: 'not-reached' },
@@ -5203,6 +5294,10 @@ describe('Workshop Tavern controller', () => {
         evidence: {
           persistence: { completion: 'confirmed', confirmedWriteCount: 2 },
           verification: { status: 'unreadable', slot: null },
+          readback: {
+            status: 'recorded',
+            firstRead: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+          },
         },
       };
       expect(harness.emitted.at(-1)).toMatchObject(failure);
@@ -5397,6 +5492,7 @@ describe('Workshop Tavern controller', () => {
       {
         guard: 'a different local edit in the World Info cache',
         reason: 'conflict-cache-diverged',
+        conflict: { origin: 'working-copy-diverged', checkpoint: 'worldbook-cache' },
         refuse: (host: OwnerHost, name: string) => {
           host.worldInfoCache.set(name, { entries: { 0: persistedWorldbookEntry({ uid: 0, comment: 'Local edit' }) } });
         },
@@ -5404,11 +5500,12 @@ describe('Workshop Tavern controller', () => {
       {
         guard: 'an existing book whose name differs only by case',
         reason: 'conflict-target-exists',
+        conflict: { origin: 'target-exists', checkpoint: 'worldbook-create' },
         refuse: (host: OwnerHost, name: string) => {
           host.server.worldNames = [name.toLowerCase()];
         },
       },
-    ])('names $guard as $reason', async ({ reason, refuse }) => {
+    ])('names $guard as $reason', async ({ reason, conflict, refuse }) => {
       const { adapter, harness, applyMessage } = await prepareApply();
       const host = createOwnerHost({ nativeWorldbooks: true });
       const owner = createSillyTavernWorkshopAdapter(
@@ -5420,7 +5517,11 @@ describe('Workshop Tavern controller', () => {
       };
       await harness.send(applyMessage('action_apply_refused_worldbook'));
 
-      expect(harness.emitted.at(-1)).toMatchObject(refusal(reason, 'managed-worldbook'));
+      const refused = harness.emitted.at(-1)!;
+      // The public reason stays; the owner's guard and checkpoint travel as evidence.
+      expect(refused).toMatchObject(refusal(reason, 'managed-worldbook'));
+      expect(refused).toMatchObject({ evidence: { conflict: { status: 'recorded', ...conflict } } });
+      expect(workshopTavernHostMessageCodec.encode(refused).schemaVersion).toBe(13);
       expect(host.writesOf('editWorldbook')).toEqual([]);
       // An expected refusal is no fault to report.
       expect(reportedOperations()).toEqual([]);
@@ -5452,7 +5553,10 @@ describe('Workshop Tavern controller', () => {
       adapter.setWorldbookEntriesEnabled = (...args) => owner.setWorldbookEntriesEnabled(...args);
       await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_changed_switch'));
 
-      expect(harness.emitted.at(-1)).toMatchObject(refusal('conflict-target-changed', 'primary-worldbook'));
+      expect(harness.emitted.at(-1)).toMatchObject({
+        ...refusal('conflict-target-changed', 'primary-worldbook'),
+        evidence: { conflict: { status: 'recorded', origin: 'persisted-target-changed', checkpoint: 'worldbook-persisted-read' } },
+      });
       expect(host.writesOf('editWorldbook')).toEqual([]);
       expect(reportedOperations()).toEqual([]);
     });
@@ -5472,6 +5576,8 @@ describe('Workshop Tavern controller', () => {
       await harness.send(applyMessage('action_apply_shipped_refusal'));
 
       expect(harness.emitted.at(-1)).toMatchObject(refusal('conflict-unclassified', 'managed-worldbook'));
+      // Its guard is unknown, so none is claimed for it.
+      expect(harness.emitted.at(-1)).not.toHaveProperty('evidence.conflict');
       expect(reportedOperations()).toEqual([]);
     });
 
@@ -5785,6 +5891,14 @@ describe('Workshop Tavern controller', () => {
       evidence: {
         persistence: { status: 'recorded', completion: 'confirmed' },
         verification: { status: 'mismatch', slot: 'managed-worldbook' },
+        changes: { kind: 'apply', added: 1, removed: 0, updated: 0 },
+        readback: {
+          status: 'recorded',
+          firstDifference: {
+            path: '$.entries[0].content', firstDifferenceIndex: 0,
+            observedUid: expect.any(Number), targetUid: expect.any(Number),
+          },
+        },
       },
     });
     expect(failureReports).toHaveLength(1);
@@ -5853,6 +5967,8 @@ describe('Workshop Tavern controller', () => {
     });
     const reported = failureReports[0]?.error;
     const masked = { path: '$.entries[0].extra.daoyuanWorkshopEntry[?][?]', observed: 'string', target: 'missing' };
+    expect(harness.emitted.at(-1)).toMatchObject({ evidence: { readback: { firstDifference: masked } } });
+    expect(JSON.stringify(harness.emitted.at(-1))).not.toContain('AliceSecretLore');
     expect(reported).toMatchObject({
       slot: 'managed-worldbook',
       differences: Array.from({ length: 8 }, () => masked),
@@ -5984,7 +6100,7 @@ describe('Workshop Tavern controller', () => {
       artifacts[0].artifactBytes[0] = 255;
       harness.verify.mockImplementationOnce(async (input) => {
         expect(input).toMatchObject({ registrySnapshot, artifacts });
-        throw new WorkshopDymodVerificationError(stage);
+        throw new WorkshopDymodVerificationError('digest-mismatch', { stage });
       });
       await harness.send({
         ...frameBase(),
@@ -6113,6 +6229,33 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('prepared apply');
   });
 
+  it('keeps the exhausted settings receipt deadline in the host report when the page requires a positive budget', async () => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    const rebind = adapter.rebindCurrentCharacter.bind(adapter);
+    adapter.rebindCurrentCharacter = (...args) => fromAsync(async () => {
+      await runPromise(rebind(...args));
+      // The binding readback used the whole budget before the native save receipt arrived.
+      throw new WorkshopTavernAdapterError(
+        { stage: 'apply-write', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+        { cause: Object.assign(new Error(), { hostOperation: 'waitForSettingsReceipt', timeoutMs: 0, elapsedMs: 1 }) },
+      );
+    });
+
+    await harness.send(applyMessage('action_binding_receipt_timeout'));
+
+    expect(failureReports.at(-1)?.diagnostics).toMatchObject({
+      hostRead: { status: 'timed-out', operation: 'waitForSettingsReceipt', deadlineMs: 0, elapsedMs: 1 },
+      outcome: 'unknown',
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'partial-apply',
+      evidence: {
+        hostRead: { status: 'omitted', reason: 'schema-invalid' },
+        persistence: { completion: 'partial-unknown' },
+      },
+    });
+  });
+
   it('keeps the actual write stage when a later operation was not submitted', async () => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
@@ -6170,6 +6313,14 @@ describe('Workshop Tavern controller', () => {
       entries: [localEntry],
     }]);
     expect(adapter.state.bindings.additional).toEqual([]);
+    // The next capture says which book holds the name and that nothing in it proves an installation.
+    expect((await capture(harness)).diagnostics).toContainEqual({
+      code: 'ownership-ambiguous',
+      ownership: {
+        candidates: [expect.objectContaining({ worldbookName: managedName, reasons: ['binding-count', 'ledger-count'] })],
+        omittedCandidateCount: 0,
+      },
+    });
   });
 
   it('preserves a concurrent binding change and reports the partial install', async () => {
@@ -6335,6 +6486,57 @@ describe('Workshop Tavern controller', () => {
       expect(managedLedger(adapter)).toMatchObject({ installationId, revision: 2 });
     },
   );
+
+  // #1402: Regexes and the link were confirmed, then the final read found no single owner.
+  it.each([
+    ['the linked book does not show its controls yet', []],
+    ['another book claims the card', ['multiple-candidates', 'multiple-candidates']],
+  ] as const)('writes nothing more when %s after the binding, and recovers on the next read', async (_cause, reasons) => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    adapter.worldbookWritesSubmitted = true;
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    let installed: typeof adapter.state | undefined;
+    tamperBeforeFinalCapture(adapter, () => {
+      installed = adapter.state;
+      const book = adapter.state.worldbooks.find(({ name }) => name === managedName)!;
+      adapter.state = { ...adapter.state, worldbooks: reasons.length === 0
+        ? [{ ...book, entries: [] }]
+        : [book, { ...book, name: 'Copied Workshop book' }],
+      bindings: reasons.length === 0 ? adapter.state.bindings
+        : { ...adapter.state.bindings, additional: [managedName, 'Copied Workshop book'] } };
+    });
+
+    await harness.send(applyMessage('action_apply_ambiguous_01'));
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'partial-apply',
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot-blocked', reason: 'readback-mismatch' },
+      evidence: {
+        persistence: { completion: 'partial-unknown', writes: [
+          { target: 'managed-worldbook', outcome: 'unknown' },
+          { target: 'character-binding', outcome: 'confirmed' },
+        ] },
+        verification: { status: 'mismatch', slot: 'blocked' },
+      },
+    });
+    expect(adapter.calls).toEqual([`worldbook:${managedName}`, 'rebind']);
+
+    if (reasons.length > 0) {
+      // Both books stay as they are, and the capture names them, until the user removes one.
+      const ambiguous = await capture(harness);
+      expect(ambiguous.installation).toBeNull();
+      expect(ambiguous.diagnostics.flatMap(({ ownership }) => ownership?.candidates.flatMap((item) => item.reasons) ?? []))
+        .toEqual(reasons);
+      await expect(prepare(harness, plan(ambiguous.snapshotId))).rejects.toThrow('Expected prepared');
+    }
+    adapter.state = installed!;
+    const reread = await capture(harness);
+    expect(reread.installation).toMatchObject({ installationId, revision: 1 });
+    expect(reread.diagnostics).not.toContainEqual(expect.objectContaining({ code: 'ownership-ambiguous' }));
+    // The same plan is already installed, so applying it again writes nothing.
+    await apply(harness, plan(reread.snapshotId), 'action_apply_ambiguous_02');
+    expect(adapter.calls).toEqual([`worldbook:${managedName}`, 'rebind']);
+  });
 
   it('releases a cancelled apply for the next capture while the World Info module is still loading', async () => {
     const { adapter, harness, applyMessage } = await prepareApply();

@@ -1,8 +1,10 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import type { LocalPreviewDiagnosticOverlayViewModelV1, LocalPreviewGraphViewModelV1 } from './contracts';
+import type {
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewGraphViewModelV1,
+} from './projection-schema';
 import {
   localPreviewVerdictDiagnosticEffectV1,
-  type LocalPreviewNoVerdictReason,
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
 } from '@daoyuan/previewer/domain/verdict';
@@ -11,7 +13,7 @@ import type { LocalPreviewActualDiagnosticV1 } from '@daoyuan/previewer/domain/a
 import {
   locatorDiagnosticTitleVariant,
   presentLocalPreviewDiagnosticSubjects,
-  type LocalPreviewDiagnosticDetailV1,
+  type LocalPreviewDiagnosticDetailsV1,
 } from './diagnostic-subjects';
 
 export type {
@@ -44,7 +46,7 @@ type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   /** Owner-supplied evidence for check findings that have no actual subject. */
   checkDetails?: Readonly<Partial<Record<
     LocalPreviewVerdictDiagnosticCode,
-    readonly LocalPreviewDiagnosticDetailV1[]
+    LocalPreviewDiagnosticDetailsV1
   >>>;
 }>;
 
@@ -91,11 +93,6 @@ export const localPreviewDiagnosticCategoriesV1 = {
   TAVERN_CAPTURE_NOTICE_UNRECOGNIZED: 'coverage',
   TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE: 'coverage',
   TAVERN_PRIMARY_WORLDBOOK_MISSING: 'coverage',
-  TAVERN_EXTENSION_MISSING: 'environment',
-  TAVERN_EXTENSION_DISABLED: 'environment',
-  TAVERN_EXTENSION_VERSION_UNSUPPORTED: 'environment',
-  TAVERN_RUNTIME_VERSION_UNVERIFIED: 'environment',
-  TAVERN_RUNTIME_VERSION_UNSUPPORTED: 'environment',
   TAVERN_REGEX_EXTENSION_DISABLED: 'environment',
   TAVERN_CHARACTER_REGEX_NOT_ALLOWED: 'environment',
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'environment',
@@ -112,11 +109,8 @@ export const localPreviewDiagnosticCategoriesV1 = {
   DEPENDENCY_MISSING: 'relation',
   DEPENDENCY_RANGE_UNSATISFIED: 'relation',
   DECLARED_CONFLICT: 'relation',
-  CORE_INCOMPATIBLE: 'relation',
   UNAVAILABLE_PACKAGE_RELEASE: 'content',
-  PREPARED_ENTRY_NOT_UNIQUE: 'matching',
   MODIFIED_LOCAL_CONTENT: 'content',
-  SOFT_CONTENT_CONFLICT: 'relation',
   EXTERNAL_SCOPE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_PLAN_INVALID: 'matching',
@@ -126,6 +120,8 @@ export const localPreviewDiagnosticCategoriesV1 = {
   REPLACEMENT_CONFLICT: 'content',
   REPLACEMENT_RESULT_INVALID: 'content',
   CHARACTER_POOL_SLOT_INVALID: 'content',
+  WORLDBOOK_DIRECTORY_MISSING: 'content',
+  WORLDBOOK_DIRECTORY_INVALID: 'content',
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewDiagnosticCategoryV1
@@ -237,39 +233,6 @@ function overlayState(
   return 'clear';
 }
 
-/** The state whose copy summarizes an overlay; the UI translates it. */
-type LocalPreviewOverlayCopyStateV1 =
-  | Exclude<LocalPreviewDiagnosticOverlayViewModelV1['state'], 'checking' | 'no-verdict'>
-  | LocalPreviewNoVerdictReason;
-
-export function localPreviewOverlayCopyStateV1(
-  overlay: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'state'>,
-  verdict: LocalPreviewVerdictResultV1,
-): LocalPreviewOverlayCopyStateV1 {
-  if (overlay.state === 'conflict') return 'conflict';
-  if (verdict.status === 'no-verdict') return verdict.reason;
-  if (overlay.state === 'blocked' || overlay.state === 'warning') return overlay.state;
-  return 'clear';
-}
-
-/** One tone vocabulary for the surfaces that color a verdict: drawer bar, dock badge. */
-export type LocalPreviewOverlayToneV1 = 'success' | 'warning' | 'danger' | 'neutral';
-
-/**
- * The tone that belongs to the summary copy, so a recheck (which still shows the last stable findings) reads
- * neutral beside its "checking" description instead of claiming their old severity.
- */
-export function localPreviewOverlayToneV1(
-  overlay: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'state'>,
-  verdict: LocalPreviewVerdictResultV1,
-): LocalPreviewOverlayToneV1 {
-  const state = localPreviewOverlayCopyStateV1(overlay, verdict);
-  if (state === 'clear') return 'success';
-  if (state === 'blocked' || state === 'conflict') return 'danger';
-  if (state === 'warning') return 'warning';
-  return 'neutral';
-}
-
 function requireUnsatisfiableDependencyExplanations(
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   diagnosticEvidence: LocalPreviewDiagnosticEvidenceV1 | null | undefined,
@@ -333,7 +296,6 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     const explanations = code === 'DEPENDENCY_UNSATISFIABLE'
       ? unsatisfiableDependencyExplanations
       : Object.freeze([]);
-    const checkDetails = input.checkDetails?.[code];
     return {
       code,
       ...(titleVariant ? { titleVariant } : {}),
@@ -342,37 +304,18 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
         : 'warning' as const,
       ...references,
       explanations,
-      ...(checkDetails === undefined
-        ? presentLocalPreviewDiagnosticSubjects(subjects)
-        : { details: checkDetails, omittedDetailCount: 0 }),
+      ...input.checkDetails?.[code] ?? presentLocalPreviewDiagnosticSubjects(subjects),
     };
   }).sort((left, right) => (
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
     || compareUtf16CodeUnits(left.code, right.code)
   ));
-  const conflictReferences = explicitConflict ?? derived;
   const hasConflict = derived.edgeIds.length > 0
     || conflictEvidenceCodes.has('DEPENDENCY_CONFLICT')
     || conflictEvidenceCodes.has('DECLARED_CONFLICT');
-  const state = overlayState(input.verdict, hasConflict);
-  const minimumConflict = hasConflict
-    ? {
-        explicit: explicitConflict !== null,
-        ...conflictReferences,
-      }
-    : null;
-  const highlightedNodeIds = uniqueSortedViewModelText(items.flatMap(({ nodeIds }) => nodeIds));
-  const highlightedEdgeIds = uniqueSortedViewModelText(items.flatMap(({ edgeIds }) => edgeIds));
-  const highlightedUnresolvedRelationIds = uniqueSortedViewModelText(items.flatMap(
-    ({ unresolvedRelationIds }) => unresolvedRelationIds,
-  ));
   return freezeLocalPreviewViewModel({
-    state,
+    state: overlayState(input.verdict, hasConflict),
     ariaLive: 'polite' as const,
     items,
-    minimumConflict,
-    highlightedNodeIds,
-    highlightedEdgeIds,
-    highlightedUnresolvedRelationIds,
   });
 }

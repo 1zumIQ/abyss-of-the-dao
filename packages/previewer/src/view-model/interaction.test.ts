@@ -1,8 +1,9 @@
+import { readInteractionNodes } from '../../testing/interaction-nodes';
+import { commitDirectSwitch } from '../../testing/proposal-actions';
 import { describe, expect, it } from 'vitest';
 
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   rebaseLocalPreviewExactReleaseV1,
   type LocalPreviewProposalStateV1,
@@ -12,8 +13,8 @@ import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 
-import type { LocalPreviewGraphViewModelV1 } from './contracts';
-import { createLocalPreviewInteractionReader, createLocalPreviewInteractionProjectionV1 } from './interaction';
+import type { LocalPreviewGraphViewModelV1 } from './projection-schema';
+import { createLocalPreviewInteractionReader } from './interaction';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 
 const PACKAGE_ID = 'dlc:daoyuan.interaction_test';
@@ -33,7 +34,6 @@ function actual(
     scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '51.0.0',
-    cardManifestHash: `sha256:${'a'.repeat(64)}`,
     closureStatus: availability === 'withdrawn'
       ? 'unverified-withdrawn'
       : 'complete',
@@ -94,9 +94,7 @@ function graph(
       hardExcluded: false,
       provenance: 'actual',
       attention: availability === 'withdrawn' ? 'blocked' : 'none',
-      blocked: availability === 'withdrawn',
       diagnosticCodes: [],
-      statusTokens: ['actual', 'proposed'],
       statusLabels: ['installed'],
     }],
     edges: [],
@@ -108,18 +106,6 @@ function graph(
       reason: 'resolution-incomplete',
       diagnosticCodes: [],
     },
-    summary: {
-      nodeCount: 1,
-      edgeCount: 0,
-      addedNodes: 0,
-      removedNodes: 0,
-      changedNodes: 0,
-      conflictNodes: 0,
-      blockedNodes: availability === 'withdrawn' ? 1 : 0,
-      unresolvedRelations: 0,
-      packagesToInstall: 0,
-      packagesToUninstall: 0,
-    },
   };
 }
 
@@ -130,7 +116,6 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
     version: VERSION,
     availability: 'available',
     entries: [{
-      detailId: ENTRY_ID,
       entryId: ENTRY_ID,
       kind: 'character',
       title: '交互测试条目',
@@ -139,13 +124,7 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
       canRestoreOriginal: true,
       contentChangedFromActual: false,
       actualEnabled: false,
-      proposedEnabled: false,
       defaultEnabled: true,
-      switchChangedFromActual: false,
-      diagnostics: [{
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
-        effect: 'warning',
-      }],
     }],
   };
 }
@@ -192,7 +171,6 @@ function actualWithCore(
     scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '5.6.0',
-    cardManifestHash: `sha256:${'c'.repeat(64)}`,
     closureStatus: 'complete',
     core: {
       kind: 'core',
@@ -246,12 +224,6 @@ function coreNode(state: LocalPreviewProposalStateV1, readOnly = false, graphVie
   })('core', CORE_ID)!;
 }
 
-let actionCount = 0;
-function apply(state: LocalPreviewProposalStateV1, action: Parameters<typeof applyLocalPreviewDirectSwitchActionV1>[1]['action']) {
-  actionCount += 1;
-  return applyLocalPreviewDirectSwitchActionV1(state, { actionId: `action_${actionCount}`, action });
-}
-
 function poolTarget(fields: Partial<LocalPreviewReplacementTargetViewModel> = {}): LocalPreviewReplacementTargetViewModel {
   return {
     target: { packageId: CORE_ID, entryId: POOL_REGEX_ENTRY_ID },
@@ -271,8 +243,6 @@ function poolTarget(fields: Partial<LocalPreviewReplacementTargetViewModel> = {}
     changes: [{ pointer: '/findRegex', contributors: [] }],
     conflicts: [],
     invalidPatches: [],
-    invalidPointers: [],
-    omittedPointerCount: 0,
     observation: 'expected',
     restorePending: false,
     canRestore: false,
@@ -290,14 +260,14 @@ describe('local preview interaction projection', () => {
         installationOwnership: 'automatic' as const,
       })),
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state: createLocalPreviewProposalStateV1(automaticActual),
       graph: graph(),
       packageContent: new Map(),
       readOnly: false,
     });
 
-    expect(projection.nodes[0]?.notice).toEqual({
+    expect(projection[0]?.notice).toEqual({
       unusedAutomaticPackage: true,
       openingPresetCount: 0,
     });
@@ -328,21 +298,18 @@ describe('local preview interaction projection', () => {
           }],
         },
         change: 'added',
-        presence: { actual: 'absent', proposed: 'installed' },
         satisfaction: { actual: 'absent', proposed: 'satisfied' },
-        verification: 'verified',
         attention: 'none',
-        statusLabels: ['dependency-added'],
       }],
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state: createLocalPreviewProposalStateV1(automaticActual),
       graph: dependencyGraph,
       packageContent: new Map(),
       readOnly: false,
     });
 
-    expect(projection.nodes[0]?.notice).toBeNull();
+    expect(projection[0]?.notice).toBeNull();
   });
 
   it('projects bounded switch and content capabilities without locator diagnostics', () => {
@@ -370,7 +337,7 @@ describe('local preview interaction projection', () => {
     };
     const state = createLocalPreviewProposalStateV1(actualWithLocator);
     expect(JSON.stringify(state)).toContain(privateLocatorName);
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state,
       graph: graph(),
       packageContent: new Map([[
@@ -380,14 +347,12 @@ describe('local preview interaction projection', () => {
       readOnly: false,
     });
 
-    expect(projection.schemaVersion).toBe(1);
-    expect(projection.nodes[0]).toMatchObject({
+    expect(projection[0]).toMatchObject({
       editable: true,
       packageType: 'dlc',
       versions: { installed: VERSION, next: VERSION },
       canResetSwitchDefaults: true,
       canRestoreAllOriginal: true,
-      contentStatus: 'modified',
       entries: [{
         entryId: ENTRY_ID,
         title: '交互测试条目',
@@ -412,7 +377,7 @@ describe('local preview interaction projection', () => {
         title: '',
       })),
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -422,7 +387,7 @@ describe('local preview interaction projection', () => {
       readOnly: false,
     });
 
-    expect(projection.nodes[0]?.entries[0]).toMatchObject({
+    expect(projection[0]?.entries[0]).toMatchObject({
       entryId: ENTRY_ID,
       title: null,
     });
@@ -438,7 +403,7 @@ describe('local preview interaction projection', () => {
         runtimeStatus: { actual: null, proposed: 'disabled' },
       }],
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: proposedOnlyGraph,
       packageContent: new Map([[
@@ -448,7 +413,7 @@ describe('local preview interaction projection', () => {
       readOnly: false,
     });
 
-    expect(projection.nodes[0]?.entries[0]).toMatchObject({
+    expect(projection[0]?.entries[0]).toMatchObject({
       entryId: ENTRY_ID,
       title: '交互测试条目',
     });
@@ -468,14 +433,14 @@ describe('local preview interaction projection', () => {
       })),
       diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH', effect: 'blocking' }],
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state: createLocalPreviewProposalStateV1(missing),
       graph: graph(),
       packageContent: new Map(),
       readOnly: false,
     });
 
-    expect(projection.nodes[0]?.entries[0]).toMatchObject({
+    expect(projection[0]?.entries[0]).toMatchObject({
       title: null,
       editable: false,
       content: {
@@ -511,29 +476,28 @@ describe('local preview interaction projection', () => {
       }, { regexExecution: null, scriptExecution: null });
       expect(replacement.entries[0]?.source).toBe('release-default');
 
-      const projection = createLocalPreviewInteractionProjectionV1({
+      const projection = readInteractionNodes({
         state: { ...state, packages: [replacement] },
         graph: graph(),
         packageContent: new Map(),
         readOnly: false,
       });
 
-      expect(projection.nodes[0]?.entries[0]?.content.installedStatus).toBe('pending-verification');
+      expect(projection[0]?.entries[0]?.content.installedStatus).toBe('pending-verification');
     },
   );
 
   it('keeps withdrawn content unverified and non-restorable', () => {
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state: createLocalPreviewProposalStateV1(actual('withdrawn')),
       graph: graph('withdrawn'),
       packageContent: new Map(),
       readOnly: false,
     });
 
-    expect(projection.nodes[0]).toMatchObject({
+    expect(projection[0]).toMatchObject({
       editable: false,
       canRestoreAllOriginal: false,
-      contentStatus: 'unverified-withdrawn',
       entries: [{
         editable: false,
         content: {
@@ -562,7 +526,7 @@ describe('local preview interaction projection', () => {
   });
 
   it('turns every mutation capability off after snapshot expiry', () => {
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = readInteractionNodes({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -572,8 +536,7 @@ describe('local preview interaction projection', () => {
       readOnly: true,
     });
 
-    expect(projection.readOnly).toBe(true);
-    expect(projection.nodes[0]).toMatchObject({
+    expect(projection[0]).toMatchObject({
       editable: false,
       canResetSwitchDefaults: false,
       canRestoreAllOriginal: false,
@@ -611,7 +574,6 @@ describe('local preview interaction projection', () => {
     })], []);
     const node = coreNode(createLocalPreviewProposalStateV1(unknownActual), false, coreGraph({ actual: 'unknown', proposed: 'unknown' }));
     expect(node).toMatchObject({
-      contentStatus: 'unverified',
       entries: [{
         content: { installedStatus: 'unverified', nextStatus: 'unverified', changedFromInstalled: false },
         replacement: null,
@@ -639,25 +601,24 @@ describe('local preview interaction projection', () => {
 
     it('turns all on, restores each member’s own default and keeps single-member edits as ordinary switches', () => {
       const baseline = createLocalPreviewProposalStateV1(actualWithCore());
-      const allOn = apply(baseline, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'enable-all' });
+      const allOn = commitDirectSwitch(baseline, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'enable-all' });
       expect(coreNode(allOn).entryGroups[0]).toMatchObject({
         enabledCount: 10,
         canEnableAll: false,
         canDisableAll: true,
         canRestoreDefaults: true,
       });
-      // The batch is ordinary switch edits under one undo frame.
-      expect(allOn.undoStack).toHaveLength(1);
+      // The batch is ordinary switch edits.
       expect(coreNode(allOn).entries.filter(({ enabled }) => enabled.next === true)).toHaveLength(11);
 
       // Restoring defaults enables the controller and leaves the resources off, still readable by EJS.
-      const restored = apply(allOn, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'restore-defaults' });
+      const restored = commitDirectSwitch(allOn, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'restore-defaults' });
       const restoredNode = coreNode(restored);
       expect(restoredNode.entryGroups[0]).toMatchObject({ enabledCount: 1, canRestoreDefaults: false });
       expect(restoredNode.entries.find(({ entryId }) => entryId === CONTROLLER_ENTRY_ID)?.enabled.next).toBe(true);
 
       // Editing one member after a group action changes only that switch.
-      const one = apply(restored, {
+      const one = commitDirectSwitch(restored, {
         kind: 'set-entry-enabled',
         owner: { kind: 'core', id: CORE_ID },
         entryId: RESOURCE_ENTRY_IDS[0]!,
@@ -668,7 +629,7 @@ describe('local preview interaction projection', () => {
       expect(oneNode.entries.filter(({ enabled }) => enabled.next === true).map(({ entryId }) => entryId).sort())
         .toEqual([CONTROLLER_ENTRY_ID, POOL_REGEX_ENTRY_ID, RESOURCE_ENTRY_IDS[0]!].sort());
 
-      const allOff = apply(one, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'disable-all' });
+      const allOff = commitDirectSwitch(one, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'disable-all' });
       expect(coreNode(allOff).entryGroups[0]).toMatchObject({ enabledCount: 0, canDisableAll: false, canEnableAll: true });
       // The Regex outside the group keeps its switch.
       expect(coreNode(allOff).entries.find(({ entryId }) => entryId === POOL_REGEX_ENTRY_ID)?.enabled.next).toBe(true);
@@ -702,7 +663,7 @@ describe('local preview interaction projection', () => {
         expect.objectContaining({ id: 'daoyuan.worldbook.core.mvu', enabledCount: 1, totalCount: 1, canEnableAll: false }),
       ]);
       // A group whose editable members are all on can still turn them off; the unavailable one is never touched.
-      const off = apply(createLocalPreviewProposalStateV1(actualState), {
+      const off = commitDirectSwitch(createLocalPreviewProposalStateV1(actualState), {
         kind: 'apply-entry-group',
         groupId: 'daoyuan.worldbook.core.mvu',
         action: 'disable-all',
@@ -839,13 +800,13 @@ describe('local preview interaction projection', () => {
       ...inventory,
       entries: inventory.entries.map((entry) => ({ ...entry, kind: 'script' as const })),
     };
-    const sameVersion = createLocalPreviewInteractionProjectionV1({
+    const sameVersion = readInteractionNodes({
       state,
       graph: graph(),
       packageContent: new Map([[`${PACKAGE_ID}\u0000${VERSION}`, scriptInventory]]),
       readOnly: false,
     });
-    expect(sameVersion.nodes[0]?.entries[0]).toMatchObject({
+    expect(sameVersion[0]?.entries[0]).toMatchObject({
       kind: 'script',
       enabled: { installed: true, next: true },
       notRunning: true,
@@ -853,7 +814,7 @@ describe('local preview interaction projection', () => {
     });
 
     const nextVersion = '1.3.0';
-    const upgraded = createLocalPreviewInteractionProjectionV1({
+    const upgraded = readInteractionNodes({
       state: {
         ...state,
         packages: state.packages.map((pkg) => ({ ...pkg, version: nextVersion })),
@@ -868,7 +829,7 @@ describe('local preview interaction projection', () => {
       packageContent: new Map([[`${PACKAGE_ID}\u0000${VERSION}`, scriptInventory]]),
       readOnly: false,
     });
-    expect(upgraded.nodes[0]?.entries[0]).toMatchObject({
+    expect(upgraded[0]?.entries[0]).toMatchObject({
       content: { installedStatus: 'modified' },
       replacesLocalContent: true,
     });

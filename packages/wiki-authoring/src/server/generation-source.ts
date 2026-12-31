@@ -4,9 +4,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import semver from 'semver';
 
-import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
-import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
+import { WORKSHOP_READ_SNAPSHOT, type WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -53,7 +51,6 @@ export type WikiGenerationRelease = Readonly<{
    */
   entries: readonly Readonly<{
     entryId: string;
-    kind: WikiEntryKind;
     refusal: WikiAutomaticSelectionRefusal | null;
     /** Whether the entry's head was written from this release, which only a rewrite replaces. */
     headFromRelease: boolean;
@@ -76,8 +73,6 @@ export type WikiGenerationTargets = Readonly<{
    */
   releases: readonly WikiGenerationRelease[];
 }>;
-
-const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
 /** How often planning reads again when a head it kept as unchanged moved meanwhile. */
 const CONFIRMATION_ATTEMPTS = 3;
@@ -167,7 +162,6 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
       .select({
         releaseId: workshopPackageReleaseEntries.releaseId,
         entryId: workshopPackageReleaseEntries.entryId,
-        kind: workshopPackageReleaseEntries.kind,
         headRevisionId: wikiEntries.headRevisionId,
         visibility: wikiEntryRevisions.visibility,
         contentAuthor: wikiEntryRevisions.contentAuthor,
@@ -218,8 +212,6 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
         .filter((row) => row.releaseId === release.releaseId
           && (fallback ? fallbackSource.get(row.entryId) === release.releaseId : true))
         .map((row) => {
-          const kind = workshopEntryWikiKind(row.kind);
-          if (kind === null) throw new Error(`Release entry ${row.entryId} has no Wiki document kind`);
           const head = row.visibility === null || row.contentAuthor === null || row.sourceVersion === null
             ? null
             : {
@@ -233,7 +225,6 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
           if (refusal === 'unchanged_source') unchanged.set(row.entryId, row.headRevisionId);
           return {
             entryId: row.entryId,
-            kind,
             refusal,
             headFromRelease: row.sourceReleaseId === release.releaseId,
             inProgress: row.inProgress,
@@ -245,7 +236,7 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
       .sort((left, right) => semver.rcompare(left.version, right.version));
     const releases = [plan(latest, false), ...fallbacks.map((release) => plan(release, true))];
     return { targets: { packageId, withdrawn, releases }, unchanged };
-  }), SNAPSHOT));
+  }), WORKSHOP_READ_SNAPSHOT));
 }
 
 /** Which of these revisions exist: the operations of a run that already committed. */

@@ -13,12 +13,14 @@ behavior stays with its App feature, as the
 | Decision | Owner |
 | --- | --- |
 | Colors, status tones, spacing, type, radius and shadow scales, light/dark values | `packages/ui/src/styles/tokens.css` |
-| Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
+| Web fonts and their slices | `packages/ui/src/styles/fonts.css` and `packages/ui/src/fonts`, both generated (see [Web fonts](#web-fonts)) |
+| Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`), the theme variant (`dark:`) and the state variants shared components use (`data-checked:`, `data-disabled:`, `data-horizontal:`, `data-vertical:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
-| Enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
+| Press feedback for buttons and toggles, icon swaps, count ticks, and enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
 | Mobile filter sheet chrome, section labels and choice chips | `@daoyuan/ui/filter-sheet` and `packages/ui/src/styles/drawer.css` |
+| Fullscreen image lightbox (navigation, swipes, transitions, chrome) | `@daoyuan/ui/image-lightbox` and `packages/ui/src/styles/image-lightbox.css`; a surface sets its own values through the `--lightbox-*` variables |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
 | Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
@@ -26,8 +28,9 @@ behavior stays with its App feature, as the
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
 shared component renders identically in each. Apps do not override shared component
-geometry or token values; change the shared owner instead. Workshop's `globals.css`
-adds only layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gutter`).
+geometry or token values; change the shared owner instead. Workshop's document styles and
+layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gutter`) are in
+`@daoyuan/workshop-client/base.css`, which `globals.css` and the package fixtures import.
 
 Dropdown menu actions, checkboxes, radio choices and submenu triggers share their
 row geometry in `@daoyuan/ui/dropdown-menu`. MobileShell uses those same components
@@ -47,7 +50,7 @@ title stays on the bar's centre on every page:
 | Title and status line | The page title, then one line of state: the page's own (autosave) before the session's (Tavern connection) | `MobileShellChrome` `title`, `MobileShellStatus`, `MobileShellSession` `status` |
 | Tools (two controls) | The page's one tool (search or an issues trigger), then the menu | `MobileShellChrome` `search`, `MobileShellTopBarTool`, `MobileShellChrome` `menu` |
 | Dock, above the tab bar | The page's task as labelled actions, one of them primary: create, pick a file, save, confirm, retry | `MobileShellDock` with `MobileShellDockAction` |
-| Float, beside the dock | Back to top, after scrolling | `MobileShell` `scrollToTop` |
+| Float, beside the dock | Back to top, after scrolling | `MobileShell` `scrollToTop`, which shows `ScrollTopButton`; the desktop gallery uses that button too |
 
 Both sides of the bar keep two controls' width, so a long title ends in an
 ellipsis instead of moving. When a back link holds the lead, the session's
@@ -69,17 +72,66 @@ tab bar's clearance so the dock never covers the last content.
   is a hairline, never a glow.
 - **Motion:** `--ease-out` for entrances, reveals and colour; `--ease-spring` (a small
   overshoot) for lifts, presses and toggles; `--duration-fast/base/slow` (140/220/420ms).
-  Content cards lift 0.25rem on the spring; pressed controls scale to 0.92–0.97; skeletons
-  pulse in one flat tone. Everything except colour changes stops under
-  `prefers-reduced-motion`. Feedback motion runs only when the reader acts: a transition, or a
+  Content cards lift 0.25rem on the spring; skeletons pulse in one flat tone. Pressed controls go down in
+  `--motion-press` and spring back with `--motion-release`, to `--press-scale` for text controls and rows
+  or `--press-scale-icon` for icon-only ones; both scales are 1 under reduced motion. Button and Toggle
+  already do this, so their consumers add no press rule.
+  Everything except colour changes and fades stops under `prefers-reduced-motion`. Feedback motion runs only when the reader acts: a transition, or a
   class the action sets and the animation's end clears. A keyframe on a rendered state (a checked
   box, an open panel) replays whenever the browser shows that element again, on hydration and
   each time a styled scroll region remeasures, so a resize would replay it on every frame.
+- **Motion cost:** entrances, reveals and lifts animate only `opacity`, `transform`, `translate`,
+  `scale` and `rotate`. One other property in a keyframe, `transform-origin` and `clip-path`
+  included, takes the whole animation off the compositor; set a static origin beside the animation
+  instead. The lead banner's wipe is the one exception. Regions keep their horizontal box while they
+  enter, because modals and grids measure it. Virtualized grids set `data-scrolling` while the
+  reader scrolls, and card hover rules exclude it, so cards passing under a resting pointer stay
+  flat. On a document load the site entrance owns all content motion and the page's own reveal
+  settles at once.
 - **Status tones:** `--success`, `--warning`, `--error`, `--info`, each with a `-soft`
   surface.
 - **Scales:** `--space-1…16` (0.25rem steps), `--text-xs…2xl`, `--radius-sm…xl/full`,
   `--shadow-sm/md/lg`. The radius steps derive from `--radius`, so the light theme's larger
   base widens every step; it also softens shadows through the same names.
+
+## Web fonts
+
+Both apps show Noto Sans SC and Noto Serif SC from one stylesheet, `@daoyuan/ui/fonts.css`. The files
+are Google's glyphs, unchanged, regrouped so that a page loads the few files its text needs. Google
+slices by how often characters occur across the whole web, which cost a gallery screen about 50 files.
+
+| Slice | Holds |
+| --- | --- |
+| `latin` | Latin letters, digits and punctuation |
+| `marks`, `symbols` | Every other character that is not an ideograph, shown by built-in text or not |
+| `gallery` | One file per family: the characters every version's gallery cards and controls show |
+| `lore`, `fortune`, `common` | Ideographs other built-in text uses, by surface, then by frequency |
+| `rest` | Every other ideograph Google serves, for text people write |
+
+A missing character never disappears: it loads another slice. Regenerate after a game version adds
+many characters, with [uv](https://docs.astral.sh/uv/) installed:
+
+```bash
+pnpm -s --filter @daoyuan/wiki font-corpus | uv run packages/ui/tooling/fonts/slice_fonts.py
+```
+
+`tokens.css` owns the font stacks; `fonts.css` declares only the faces they name.
+`GalleryFontPreload` (`@daoyuan/ui/font-preload`) starts the gallery's files with the document,
+because its cards render after hydration. Render it on gallery pages only: a preload in a shared
+layout would also reach the embeds.
+
+## Feedback motion
+
+| When | Use |
+| --- | --- |
+| A control's icon changes with its state (Copy to Copied) | `IconSwap` (`@daoyuan/ui/icon-swap`): both icons stay mounted and cross-fade |
+| A filter or search changes a count | `ChangingCount` (`@daoyuan/ui/changing-count`); the first count stays still |
+| Short text follows the reader's selection, such as the fortune detail | Key it by the selection and play `c-tick-in` |
+| A collapsible group opens | `c-disclosure`, which moves its content in through `::details-content`; closing hides it at once, so its links leave the tab order |
+| An action finishes or fails | A toast; updating it by `id` with another tone replays its icon |
+
+A card that opens one destination is a target as a whole: its title's link covers the card, and other
+links in it sit above that link, as on the Lore category cards.
 
 ## Shape
 
@@ -105,11 +157,13 @@ item is marked by `aria-current="page"` (links), `aria-pressed` (buttons), `aria
 (tabs) or `data-state="on"` (toggle items). Icon-only switches use `.c-icon-segment`, whose
 indicator slides between options. All of them read the `--segment-*` tokens.
 
-Every segmented track is one control of the shared height, and the whole track is the target:
-an option's hit area spans the track's height and meets its neighbours, whether the option is a
-text pill, an icon or a scope cell. `.c-segmented--fill` spans the container and shares it equally
-between options whose labels may wrap, such as the review decision tabs. Pages do not restate
-option geometry.
+Each row uses the shared control height. An option's hit area spans its row and meets its
+neighbours. `.c-segmented--fill` fills the container and shares space equally where possible,
+keeping each short label and its count together. A crowded track scrolls horizontally.
+Add `.c-segmented--wrap` to move whole options to a new row when all must stay visible.
+For long phrases such as review decisions, also use `.c-segmented--wrap-labels` to allow
+breaks between words. A word can split if it exceeds the entire row. Pages do not
+restate option geometry.
 
 ## Side panels
 
@@ -123,7 +177,8 @@ the drawer through its open state, not a Close part.
 `FilterSheet` owns the shared bottom sheet surface, heading, scrollable body,
 safe-area footer and close action. Bottom drawers span the viewport width and
 meet its bottom edge. Features supply their own controls and keep their existing
-selection state and URL rules.
+selection state and URL rules. The drawer library loads when a sheet first opens;
+footer actions close it through `onOpenChange`, without importing `@daoyuan/ui/drawer`.
 
 Choose controls for the content: short single choices use segments; longer
 single choices use Select; multiple selections use labelled choice chips.
@@ -140,9 +195,10 @@ height. Keep completion and reset actions outside scrolling results.
 Collapsible groups use `<details class="c-disclosure">`: one chevron summary that reaches the touch
 target height, and the mobile control height in mobile layouts. `c-disclosure--boxed` frames a group
 that stands alone, such as a card manifest Entry Group or an entry's raw JSON; the plain one separates
-groups inside a form. `c-disclosure__body` holds the content with the frame's padding. Compact
-"details" links inside content views (`c-pub-entry-detail__settings`) stay with the release-content
-views in `@daoyuan/release-presentation`, which Registry's release pages and Review share.
+groups inside a form. Opening moves the content in; a group rendered open stays still, and closing is immediate.
+`c-disclosure__body` holds the content with the frame's padding. A group in an entry preview states what
+it holds beside its name before it opens; that `Fold` stays with the previews in
+`@daoyuan/release-presentation/ui/client/entry-preview`, which Registry's release pages and Review share.
 
 ## Status tones
 
@@ -165,8 +221,8 @@ availability, finding severity) to neutral variants. The current
 `@daoyuan/workshop-client/static-ui` badge tones are a migration source for those mappings;
 UI owns the variants themselves, not a shared business-policy catalog. Pages reuse
 the owning mapping instead of choosing a variant independently: Review owns the decision tone
-used by its hero and decision card, Release Presentation owns the entry flags (enabled, recursion)
-shared by Registry's release views and Review, and Administration owns account status.
+used by its hero and decision card, Release Presentation owns the badges of an entry preview (its kind
+and switch) shared by Registry's release views and Review, and Administration owns account status.
 
 ## Workshop page anatomy
 
@@ -179,8 +235,8 @@ shared by Registry's release views and Review, and Administration owns account s
 - **Management pages:** review and administration render through `ManagementPage`, which
   owns the header and the management tabs (a segmented control of links).
 - **Sections:** `SectionHead` / `c-section-head` for titled sections with actions;
-  `c-panel` for grouped content; `c-rowlist` with `__main`, `__title`, `__name`, `__id`,
-  `__meta` and `__actions` for record lists; `ListPager` / `c-list-pagination` below lists.
+  `c-panel` for grouped content; `c-rowlist` with `__main`, `__title`, `__name`, `__id`
+  and `__actions` for record lists; `ListPager` / `c-list-pagination` below lists.
 - **Controls:** `@daoyuan/ui` Button, Input, NativeSelect and Badge. Links that look like
   buttons use `Button asChild`; dense card actions use the compact `sm` and `icon-sm` sizes.
   Module stylesheets select shared controls by `data-slot`/`data-variant` only for task layout,

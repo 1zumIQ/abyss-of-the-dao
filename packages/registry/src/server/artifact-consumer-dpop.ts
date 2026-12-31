@@ -11,10 +11,10 @@ import {
   parseAuthOriginRuntimeConfigSchema,
   parseAuthSessionRuntimeConfigSchema,
 } from '@daoyuan/auth/session/config';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import type {
   ArtifactConsumerDpopVerifier,
@@ -73,5 +73,5 @@ export function createArtifactConsumerDpopVerifier(options: Readonly<{
     }
   });
 
-  return (request, resource) => runServerEffect(verify(request, resource));
+  return (request, resource) => runPromise(verify(request, resource));
 }

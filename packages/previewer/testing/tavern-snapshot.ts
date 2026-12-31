@@ -1,4 +1,10 @@
-import type { WorkshopTavernRegexV1, WorkshopTavernSnapshotCoverageV2 } from '@daoyuan/domain/tavern';
+import {
+  normalizeWorkshopTavernSnapshot,
+  type WorkshopTavernRegexV1,
+  type WorkshopTavernSnapshotCoverageV2,
+} from '@daoyuan/domain/tavern';
+import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
+import { createLocalSnapshotFromVerifiedWorkshopTavern } from '@daoyuan/previewer/domain/tavern-local-snapshot';
 
 const legacyCoverage = {
   primaryWorldbook: true, managedWorldbooks: true, characterRegexes: true,
@@ -8,6 +14,11 @@ const legacyCoverage = {
 export const completeTavernCoverage = Object.freeze({
   ...legacyCoverage, characterScripts: true, scriptExecution: true,
 }) satisfies WorkshopTavernSnapshotCoverageV2;
+
+/** The local snapshot of a capture written in any accepted shape. */
+export function createLocalSnapshotFromWorkshopTavern(capture: unknown): LocalSnapshotV1 {
+  return createLocalSnapshotFromVerifiedWorkshopTavern(normalizeWorkshopTavernSnapshot(capture));
+}
 
 /** A fully observed V1 Tavern with no installation or entries. Each capture has fresh collections. */
 export function emptyTavernSnapshot() {

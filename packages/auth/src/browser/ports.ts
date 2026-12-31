@@ -1,5 +1,4 @@
 import type {
-  AuthResultChannelMessage,
   AuthSessionResponse,
   BoundDpopAttemptEnvelope,
   DpopAttemptCreateResponse,
@@ -11,6 +10,8 @@ import type {
   ExternalAuthAttemptCreateResponse,
   ExternalAuthAttemptResultResponse,
   PendingAuthRedirect,
+  PublicEd25519Jwk,
+  PublicP256Jwk,
   ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import type { AuthAdapterFailure } from './types';
@@ -26,10 +27,10 @@ type AuthEmptyHttpResult = AuthHttpResult<undefined>;
  * without native key operations; see the DPoP specification for its weaker protection.
  */
 export type AuthDpopKeyHandle =
-  | Readonly<{ privateKey: CryptoKey; publicJwk: JsonWebKey }>
-  | Readonly<{ privateKeySeed: Uint8Array<ArrayBuffer>; publicJwk: JsonWebKey }>;
+  | Readonly<{ privateKey: CryptoKey; publicJwk: PublicP256Jwk }>
+  | Readonly<{ privateKeySeed: Uint8Array<ArrayBuffer>; publicJwk: PublicEd25519Jwk }>;
 
-type AuthDpopKeyBinding = Readonly<{
+export type AuthDpopKeyBinding = Readonly<{
   key: AuthDpopKeyHandle;
   jkt: string;
 }>;
@@ -54,6 +55,8 @@ export type AuthDpopPersistentState = Readonly<{
 export type AuthDpopStorageFailure = Readonly<{
   kind: 'failure';
   reason: 'storage-unavailable';
+  /** Why, for this browser's report: an operation and an error, never a stored record. */
+  cause?: unknown;
 }>;
 
 type AuthDpopStorageReadResult =
@@ -79,7 +82,6 @@ export type AuthDpopTokenExchangeResult =
   | Readonly<{ kind: 'success'; value: DpopTokenExchangeSuccess }>
   | Readonly<{
       kind: 'error';
-      status: number;
       error: DpopTokenExchangeError;
       retryAfterSeconds?: number;
       diagnostics?: AuthAdapterFailure['diagnostics'];
@@ -99,7 +101,6 @@ export type AuthDpopConsumerPort = Readonly<{
 export type AuthHttpPort = Readonly<{
   readSession(signal?: AbortSignal): Promise<AuthHttpResult<AuthSessionResponse>>;
   probeEmbedCookie(signal: AbortSignal): Promise<AuthHttpResult<'available'>>;
-  bootstrapEmbedSession(grant: string, signal: AbortSignal): Promise<AuthEmptyHttpResult>;
   synchronizeEmbedFallback(signal: AbortSignal): Promise<AuthEmptyHttpResult>;
   logout(signal: AbortSignal): Promise<AuthEmptyHttpResult>;
   createExternalAttempt(
@@ -128,44 +129,28 @@ export type AuthHttpPort = Readonly<{
   ): Promise<AuthDpopTokenExchangeResult>;
 }>;
 
-export type AuthPopupHandle = object;
-
-export type AuthWindowMessage = Readonly<{
-  data: unknown;
-  origin: string;
-  source: unknown;
-}>;
-
 export type AuthNavigationPort = Readonly<{
   currentOrigin(): string;
   currentReturnTo(): string;
-  prefersRedirect(): boolean;
-  createRequestId(): string;
-  /** True means native submission was dispatched, not that a popup was opened. */
+  createAttemptId(): string;
+  /** Leaves this document. True means that native submission was dispatched. */
   submitLoginForm(request: DiscordAuthStartRequest): boolean;
-  /** Dispatches native navigation on a fresh gesture; no popup handle is required. */
+  /** Opens a tab from a click. True means that native navigation was dispatched, not that a tab opened. */
   submitAuthAttempt(href: string): boolean;
-  popupSource(source: unknown): AuthPopupHandle | null;
-  closePopup(popup: AuthPopupHandle): void;
-  isPopupClosed(popup: AuthPopupHandle | null): boolean;
-  isPopupSource(popup: AuthPopupHandle, source: unknown): boolean;
   storePendingRedirect(pending: PendingAuthRedirect): void;
   readStoredRedirectResult(): ResolvedAuthResultMessage | null;
-  subscribeWindowMessages(listener: (message: AuthWindowMessage) => void): () => void;
-  subscribeResultChannel(
-    listener: (message: AuthResultChannelMessage) => void,
-  ): () => void;
 }>;
 
 export type StorageAccessResult = Readonly<{
+  /** Whether the browser was asked, so a refusal may change after a first-party visit. */
   attempted: boolean;
   granted: boolean;
 }>;
 
 export type AuthStorageAccessPort = Readonly<{
   query(): Promise<boolean>;
-  /** The continuation runs in native fulfillment, or synchronously for known access. */
-  request(onResult?: (result: StorageAccessResult) => void): Promise<StorageAccessResult>;
+  /** Asks the browser; call it inside a click. */
+  request(): Promise<StorageAccessResult>;
 }>;
 
 export type ExternalAuthBridge = Readonly<{
@@ -199,19 +184,6 @@ export type AuthLifecyclePort = Readonly<{
  */
 export type AuthClockPort = Readonly<{
   now(): number;
-  /**
-   * @deprecated Pass a `runner` to the facade instead. Given together with
-   * `clearTimeout` and no `runner`, these timers still run the facade's
-   * deadlines and delays.
-   */
-  setTimeout?(callback: () => void, delayMs: number): unknown;
-  /** @deprecated See `setTimeout`. */
-  clearTimeout?(timer: unknown): void;
-  /**
-   * @deprecated Pass a `runner` to the facade instead. Still used for poll
-   * delays when given, so callers that skip waits keep doing so.
-   */
-  delay?(delayMs: number, signal: AbortSignal): Promise<void>;
 }>;
 
 export type BrowserAuthPorts = Readonly<{

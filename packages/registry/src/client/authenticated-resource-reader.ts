@@ -1,6 +1,12 @@
+import * as Cause from 'effect/Cause';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import type { RequestFailureReason } from '@daoyuan/monitoring/request-failure';
+import { declaredLengthApplies } from '@daoyuan/workshop-client/response/declared-length';
 
 import { cancelResponseBodyBestEffort } from './bounded-response';
 
@@ -14,20 +20,35 @@ export type WorkshopAuthenticatedExactResource = Readonly<{
   byteLength: number;
 }>;
 
+export type WorkshopAuthenticatedResourceFailureReason =
+  | Extract<RequestFailureReason, 'request-failed' | 'response-interrupted' | 'http-status'>
+  /** The caller asked for something other than one exact public resource. */
+  | 'resource-invalid'
+  | 'representation' | 'content-length' | 'empty-body' | 'chunk' | 'byte-length';
+
+/**
+ * Every Local Preview action that needs exact document bytes reads them
+ * here. The failure names the shared read independently of that action.
+ */
 export class WorkshopAuthenticatedResourceReadError extends Error {
+  readonly _tag = 'WorkshopAuthenticatedResourceReadError' as const;
+  readonly component = 'registry_release_document' as const;
+  declare readonly httpStatus?: number;
+
   constructor(
+    readonly reason: WorkshopAuthenticatedResourceFailureReason,
+    readonly stage: 'request' | 'fetch' | 'response' | 'body',
     options?: ErrorOptions,
     readonly diagnostic?: Readonly<{
-      stage: 'response' | 'body' | 'fetch';
       expectedBytes: number;
       declaredBytes?: number;
       receivedBytes?: number;
       httpStatus?: number;
-      reason?: 'representation' | 'content-length' | 'empty-body' | 'chunk' | 'byte-length';
     }>,
   ) {
     super('Workshop authenticated resource could not be read safely', options);
     this.name = 'WorkshopAuthenticatedResourceReadError';
+    if (diagnostic?.httpStatus !== undefined) this.httpStatus = diagnostic.httpStatus;
   }
 }
 
@@ -36,7 +57,7 @@ function resolveFetch(
 ): WorkshopAuthenticatedResourceFetch {
   if (fetchOption) return fetchOption;
   if (typeof globalThis.fetch !== 'function') {
-    throw new WorkshopAuthenticatedResourceReadError();
+    throw new WorkshopAuthenticatedResourceReadError('request-failed', 'fetch');
   }
   return globalThis.fetch.bind(globalThis);
 }
@@ -48,7 +69,7 @@ export function assertWorkshopAuthenticatedExactResource(
   try {
     parsedUrl = new URL(input.url);
   } catch (cause) {
-    throw new WorkshopAuthenticatedResourceReadError({ cause });
+    throw new WorkshopAuthenticatedResourceReadError('resource-invalid', 'request', { cause });
   }
   if (
     parsedUrl.protocol !== 'https:'
@@ -60,7 +81,7 @@ export function assertWorkshopAuthenticatedExactResource(
     || !Number.isSafeInteger(input.byteLength)
     || input.byteLength < 1
   ) {
-    throw new WorkshopAuthenticatedResourceReadError();
+    throw new WorkshopAuthenticatedResourceReadError('resource-invalid', 'request');
   }
   return Object.freeze({ ...input });
 }
@@ -76,53 +97,31 @@ function assertAuthenticatedRepresentation(
   response: Response,
   resource: WorkshopAuthenticatedExactResource,
 ): void {
+  const reject = (reason: WorkshopAuthenticatedResourceFailureReason, declaredBytes?: number): never => {
+    throw new WorkshopAuthenticatedResourceReadError(reason, 'response', undefined, {
+      expectedBytes: resource.byteLength,
+      httpStatus: response.status,
+      ...(declaredBytes === undefined ? {} : { declaredBytes }),
+    });
+  };
+  if (!response.ok) reject('http-status');
   if (
-    !response.ok
-    || response.redirected
+    response.redirected
     || response.type === 'opaqueredirect'
     || responseMediaType(response) !== 'application/json'
-  ) {
-    throw new WorkshopAuthenticatedResourceReadError(undefined, {
-      stage: 'response', expectedBytes: resource.byteLength,
-      httpStatus: response.status, reason: 'representation',
-    });
-  }
+  ) reject('representation');
 
   const contentLength = response.headers.get('content-length');
   if (contentLength === null) return;
-  if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) {
-    throw new WorkshopAuthenticatedResourceReadError(undefined, {
-      stage: 'response', expectedBytes: resource.byteLength,
-      httpStatus: response.status, reason: 'content-length',
-    });
-  }
+  if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) reject('content-length');
   const parsedContentLength = Number(contentLength);
-  const contentEncoding = response.headers.get('content-encoding')
-    ?.trim()
-    .toLowerCase();
   if (
     !Number.isSafeInteger(parsedContentLength)
     || (
-      (
-        contentEncoding === undefined
-        || contentEncoding === ''
-        || contentEncoding === 'identity'
-      )
-      && parsedContentLength !== resource.byteLength
+      parsedContentLength !== resource.byteLength
+      && declaredLengthApplies(response, parsedContentLength, resource.byteLength)
     )
-  ) {
-    throw new WorkshopAuthenticatedResourceReadError(undefined, {
-      stage: 'response', expectedBytes: resource.byteLength,
-      httpStatus: response.status, reason: 'content-length',
-      ...(Number.isSafeInteger(parsedContentLength) ? { declaredBytes: parsedContentLength } : {}),
-    });
-  }
-}
-
-function interruptionReason(signal: AbortSignal | undefined): unknown {
-  return signal?.aborted === true
-    ? signal.reason
-    : new DOMException('The operation was interrupted.', 'AbortError');
+  ) reject('content-length', Number.isSafeInteger(parsedContentLength) ? parsedContentLength : undefined);
 }
 
 /**
@@ -150,15 +149,16 @@ function releaseReaderLock(reader: ReadableStreamDefaultReader<Uint8Array>): voi
 const readExactResponseBytes = Effect.fn('registry.read-exact-response-bytes')(function* (
   response: Response,
   expectedByteLength: number,
-  signal: AbortSignal | undefined,
 ): Effect.fn.Return<Uint8Array, unknown> {
+  const bodyFailure = (
+    reason: WorkshopAuthenticatedResourceFailureReason,
+    receivedBytes: number,
+    options?: ErrorOptions,
+  ) => new WorkshopAuthenticatedResourceReadError(reason, 'body', options, {
+    expectedBytes: expectedByteLength, receivedBytes,
+  });
   const reader = response.body?.getReader();
-  if (!reader) {
-    return yield* Effect.fail(new WorkshopAuthenticatedResourceReadError(undefined, {
-      stage: 'body', expectedBytes: expectedByteLength,
-      receivedBytes: 0, reason: 'empty-body',
-    }));
-  }
+  if (!reader) return yield* Effect.fail(bodyFailure('empty-body', 0));
 
   const output = new Uint8Array(expectedByteLength);
   let offset = 0;
@@ -167,70 +167,61 @@ const readExactResponseBytes = Effect.fn('registry.read-exact-response-bytes')(f
       const result = yield* Effect.tryPromise({ try: () => reader.read(), catch: (cause) => cause });
       if (result.done) return;
       if (!(result.value instanceof Uint8Array)) {
-        return yield* Effect.fail(new WorkshopAuthenticatedResourceReadError(undefined, {
-          stage: 'body', expectedBytes: expectedByteLength,
-          receivedBytes: offset, reason: 'chunk',
-        }));
+        return yield* Effect.fail(bodyFailure('chunk', offset));
       }
       if (offset + result.value.byteLength > expectedByteLength) {
-        return yield* Effect.fail(new WorkshopAuthenticatedResourceReadError(undefined, {
-          stage: 'body', expectedBytes: expectedByteLength,
-          receivedBytes: offset + result.value.byteLength, reason: 'byte-length',
-        }));
+        return yield* Effect.fail(bodyFailure('byte-length', offset + result.value.byteLength));
       }
       output.set(result.value, offset);
       offset += result.value.byteLength;
     }
   });
   yield* readChunks.pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.tapError((error) => cancelReaderQuietly(reader, error)),
-    Effect.onInterrupt(() => cancelReaderQuietly(reader, interruptionReason(signal))),
+    Effect.onError((cause) => cancelReaderQuietly(
+      reader,
+      Cause.hasInterruptsOnly(cause) ? new DOMException('The operation was interrupted.', 'AbortError') : Cause.squash(cause),
+    )),
     Effect.mapError((error) => (error instanceof WorkshopAuthenticatedResourceReadError
       ? error
-      : new WorkshopAuthenticatedResourceReadError({ cause: error }, {
-          stage: 'body', expectedBytes: expectedByteLength, receivedBytes: offset,
-        }))),
+      : bodyFailure('response-interrupted', offset, { cause: error }))),
     Effect.ensuring(Effect.sync(() => releaseReaderLock(reader))),
   );
   if (offset !== expectedByteLength) {
-    return yield* Effect.fail(new WorkshopAuthenticatedResourceReadError(undefined, {
-      stage: 'body', expectedBytes: expectedByteLength,
-      receivedBytes: offset, reason: 'byte-length',
-    }));
+    // A response that declared the signed length and ended early was cut off.
+    const cutOff = response.headers.get('content-length') === String(expectedByteLength);
+    return yield* Effect.fail(bodyFailure(cutOff ? 'response-interrupted' : 'byte-length', offset));
   }
   return output;
 });
 
 export type WorkshopAuthenticatedResourceReadOptions = Readonly<{
   fetch?: WorkshopAuthenticatedResourceFetch;
-  /**
-   * The caller's signal, handed to `fetch` as is. Without one the read is
-   * cancelled by interrupting it.
-   */
+  /** Cancel this caller's wait. Only the last reader can cancel the shared transport. */
   signal?: AbortSignal;
 }>;
 
-/**
- * Reads one authenticated immutable JSON resource into one exact-sized buffer.
- * Domain owners remain responsible for their own item and aggregate budgets.
- */
-export const readAuthenticatedExactResource = Effect.fn('registry.read-authenticated-resource')(function* (
-  rawResource: WorkshopAuthenticatedExactResource,
-  options: WorkshopAuthenticatedResourceReadOptions,
-): Effect.fn.Return<Uint8Array, unknown> {
-  const { signal } = options;
-  return yield* Effect.gen(function* (): Effect.fn.Return<Uint8Array, unknown> {
-    const resource = assertWorkshopAuthenticatedExactResource(rawResource);
-    const fetchResource = resolveFetch(options.fetch);
-    if (signal?.aborted === true) return yield* Effect.fail(signal.reason);
+/** A transfer this old may have stalled, so a retry opens its own. */
+const SHARED_TRANSFER_MAX_AGE_MS = 30_000;
+
+type PendingResource = {
+  startedAt: number;
+  fiber: Fiber.Fiber<Uint8Array, unknown>;
+  readers: number;
+};
+
+// These are public immutable GETs without credentials. Only overlap on the
+// same transport is shared. No payload survives here after the read settles.
+const pendingByTransport = new WeakMap<WorkshopAuthenticatedResourceFetch, Map<string, PendingResource>>();
+
+function fetchResourceBytes(resource: WorkshopAuthenticatedExactResource, fetchResource: WorkshopAuthenticatedResourceFetch) {
+  return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: (interrupted) => fetchResource(resource.url, {
         method: 'GET',
         credentials: 'omit',
         redirect: 'error',
         cache: 'force-cache',
-        signal: signal ?? interrupted,
+        signal: interrupted,
         headers: { Accept: 'application/json' },
       }),
       catch: (cause) => cause,
@@ -239,17 +230,57 @@ export const readAuthenticatedExactResource = Effect.fn('registry.read-authentic
       try: () => assertAuthenticatedRepresentation(response, resource),
       catch: (cause) => cause,
     }).pipe(Effect.tapError((error) => Effect.sync(() => cancelResponseBodyBestEffort(response, error))));
-    return yield* readExactResponseBytes(response, resource.byteLength, signal);
+    return yield* readExactResponseBytes(response, resource.byteLength);
   }).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.mapError((error) => {
-      if (signal?.aborted === true) return error;
       if (error instanceof WorkshopAuthenticatedResourceReadError) return error;
-      return new WorkshopAuthenticatedResourceReadError({ cause: error }, {
-        stage: 'fetch', expectedBytes: rawResource.byteLength,
+      return new WorkshopAuthenticatedResourceReadError('request-failed', 'fetch', { cause: error }, {
+        expectedBytes: resource.byteLength,
       });
     }),
   );
+}
+
+/** Overlapping Preview operations can read one public object concurrently. Each
+ * gets an owned buffer so transferring one cannot detach another reader's bytes. */
+export const readAuthenticatedExactResource = Effect.fn('registry.read-authenticated-resource')(function* (
+  rawResource: WorkshopAuthenticatedExactResource,
+  options: WorkshopAuthenticatedResourceReadOptions,
+): Effect.fn.Return<Uint8Array, unknown> {
+  const { resource, fetchResource } = yield* Effect.try({
+    try: () => ({
+      resource: assertWorkshopAuthenticatedExactResource(rawResource),
+      fetchResource: resolveFetch(options.fetch),
+    }),
+    catch: (cause) => cause,
+  });
+  const transport = options.fetch ?? globalThis.fetch;
+  const key = `${resource.byteLength}:${resource.url}`;
+  const acquire = Effect.gen(function* () {
+    let pending = pendingByTransport.get(transport);
+    if (!pending) {
+      pending = new Map();
+      pendingByTransport.set(transport, pending);
+    }
+    const now = yield* Clock.currentTimeMillis;
+    const known = pending.get(key);
+    if (known && now - known.startedAt < SHARED_TRANSFER_MAX_AGE_MS) {
+      known.readers++;
+      return known;
+    }
+    const fiber = yield* Effect.forkDetach(fetchResourceBytes(resource, fetchResource), {
+      startImmediately: true, uninterruptible: false,
+    });
+    const read = { startedAt: now, fiber, readers: 1 };
+    pending.set(key, read);
+    fiber.addObserver(() => { if (pending.get(key) === read) pending.delete(key); });
+    return read;
+  });
+  return yield* untilAborted(Effect.acquireUseRelease(
+    acquire,
+    (read) => Fiber.join(read.fiber).pipe(Effect.map(bytes => read.readers === 1 ? bytes : bytes.slice())),
+    (read) => --read.readers === 0 ? Fiber.interrupt(read.fiber) : Effect.void,
+  ), options.signal);
 });
 
 /**
@@ -263,5 +294,5 @@ export function readWorkshopAuthenticatedExactResourceBytes(
     signal: AbortSignal;
   }>,
 ): Promise<Uint8Array> {
-  return runPromise(readAuthenticatedExactResource(rawResource, options), { signal: options.signal });
+  return runPromise(readAuthenticatedExactResource(rawResource, { fetch: options.fetch }), { signal: options.signal });
 }

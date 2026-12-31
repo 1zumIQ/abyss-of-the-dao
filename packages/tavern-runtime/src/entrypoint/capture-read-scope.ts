@@ -16,14 +16,13 @@ import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
-import { HostOperationEndedError, WorkshopTavernHostError } from '../host-operations/errors';
+import { HOST_READ_TIMEOUT_MS, HostOperationEndedError, WorkshopTavernHostError } from '../host-operations/errors';
 import type {
   TavernBodyProgress,
   TavernFrame,
   TavernResponseObserver,
 } from '../host-operations/tavern-frame';
 import {
-  type BindingSettings,
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
   type PersistedSettingsReader,
@@ -40,18 +39,20 @@ import {
   withoutHostAssignedRegexIds,
   readCharacterScriptTrees,
   characterScriptTreesWritable,
-  readPersistedCharacter,
-  readPersistedTavernSettings,
+  characterExtensions,
+  persistedSettingsReader,
   readTavernHelperScopeScriptIds,
   helperSavesCurrentCard,
   readHelperCharacterKey,
-  projectPersistedAdditionalBindings,
+  additionalBindingsFromRows,
+  fetchPersistedSettings,
+  BindingSettings,
   compareLoadedCharacterScripts,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 import type { CharacterRegexCapture, CharacterScriptCapture } from '../shared/character-bridge';
-import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
-import { describeWorkshopCharacterLinks } from './character-links';
+import type { ReadEvidence, WorkshopTavernReadFreshness, WorldbookSnapshot } from '../shared/read-bridge';
+import { describeWorkshopCharacterLinks, isCompleteRosterCard } from './character-links';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 
 const MAX_TRACKED_READS = 2_048;
@@ -59,16 +60,10 @@ const MAX_TRACKED_READS = 2_048;
 /** A persisted character read; interrupting it releases what it holds. */
 type PersistedCharacterReader = (avatar: string) => Effect.Effect<unknown, unknown>;
 
-/**
- * `durable` reads persistence and compares it with loaded memory. `session`
- * reads what this Tavern page has already loaded; see readSessionCharacter.
- */
-type ReadFreshness = 'session' | 'durable';
-
-type ReadEndpoint = 'settings' | 'character' | 'worldbook';
+type RequestEvidence = ReadEvidence['requests'][number];
 
 type ReadTiming = {
-  readonly endpoint: ReadEndpoint;
+  readonly endpoint: RequestEvidence['endpoint'];
   readonly startedAt: number;
   respondedAt?: number;
   /** Live body progress, once the response headers arrived. */
@@ -105,14 +100,6 @@ function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): r
 export function hasTavernHelperScriptCollection(frame: TavernFrame): boolean {
   return frame.has('getScriptTrees') && frame.has('replaceScriptTrees');
 }
-
-type WorkshopWorldbookSnapshot =
-  | Readonly<{ status: 'absent' }>
-  | Readonly<{
-    status: 'present';
-    raw: unknown;
-    entries: readonly unknown[];
-  }>;
 
 /**
  * Read options are optional so historical adapters keep calling without them.
@@ -181,7 +168,7 @@ function createSharedRead<T>(
 }
 
 /** Unknown or absent options keep a historical adapter's scope durable. */
-export function readScopeFreshness(options: unknown): ReadFreshness {
+export function readScopeFreshness(options: unknown): WorkshopTavernReadFreshness {
   return isRecord(options) && options.freshness === 'session' ? 'session' : 'durable';
 }
 
@@ -201,9 +188,7 @@ function readSessionCharacter(
   frame: TavernFrame,
 ): ReturnType<typeof getCurrentCharacterRegexState> | null {
   const state = getCurrentCharacterRegexState(frame);
-  return state.character.shallow === true || !isRecord(state.character.data)
-    ? null
-    : state;
+  return isCompleteRosterCard(state.character) ? state : null;
 }
 
 function captureSessionCharacterBindings(
@@ -284,7 +269,7 @@ const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot'
   }
   const state = yield* readWorkshopWorldbookState(store, worldbookName);
   if (state.status === 'absent') {
-    return Object.freeze({ status: 'absent' }) as WorkshopWorldbookSnapshot;
+    return Object.freeze({ status: 'absent' }) satisfies WorldbookSnapshot;
   }
   if (!isRecord(state.raw) || !isRecord(state.raw.entries)) {
     throw new WorkshopTavernHostError('worldbook-response-invalid', 'SillyTavern Worldbook data is incompatible');
@@ -295,7 +280,7 @@ const readWorkshopWorldbookSnapshot = Effect.fn('tavern.read-worldbook-snapshot'
     entries: shape === 'fingerprint'
       ? Object.freeze([])
       : projectPersistedWorldbookEntries(frame.window, state.raw),
-  }) as WorkshopWorldbookSnapshot;
+  }) satisfies WorldbookSnapshot;
 }, thrownAsFailure);
 
 /**
@@ -307,9 +292,9 @@ export function createWorkshopReadBridge(
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   runner: EffectRunner,
-  readCharacter: PersistedCharacterReader = (avatar) => hostCall((signal) => readPersistedCharacter(frame, avatar, signal)),
-  readSettings: PersistedSettingsReader = () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
-  freshness: ReadFreshness = 'durable',
+  readCharacter: PersistedCharacterReader = (avatar) => hostCall((signal) => frame.fetchCharacter(avatar, { signal })),
+  readSettings: PersistedSettingsReader = persistedSettingsReader(frame),
+  freshness: WorkshopTavernReadFreshness = 'durable',
   readCachedWorldbook?: (name: string) => Effect.Effect<WorkshopWorldbookState | null, unknown>,
 ) {
   const scriptsAvailable = hasTavernHelperScriptCollection(frame);
@@ -369,7 +354,7 @@ export function createWorkshopReadBridge(
  * response without a body stream cannot separate the two and stays
  * `reading-body`.
  */
-function describePhase(timing: ReadTiming): string {
+function describePhase(timing: ReadTiming): RequestEvidence['phase'] {
   if (timing.settledAt !== undefined) return timing.failed === true ? 'failed' : 'settled';
   if (timing.respondedAt === undefined) return 'awaiting-response';
   return timing.body?.receivedBytes === undefined ? 'reading-body' : 'downloading-body';
@@ -382,43 +367,33 @@ function describePhase(timing: ReadTiming): string {
  * times only: three framing headers, no content. Body progress is stamped on
  * the read scope's clock, which the response observer hands the HTTP reader.
  */
-function describeBody(timing: ReadTiming): Readonly<Record<string, number | string>> {
-  const body = timing.body;
+function describeBody(timing: ReadTiming): Omit<RequestEvidence, 'endpoint' | 'phase' | 'elapsedMs' | 'responseMs'> {
+  const { body } = timing;
   if (body === undefined) return {};
-  const since = (at: number) => Math.round(at - timing.startedAt);
+  const since = (at: number | undefined) => (at === undefined ? undefined : Math.round(at - timing.startedAt));
+  // One literal, so a field the adapter's strict schema does not know fails to compile
+  // instead of dropping the evidence of every request.
   return {
-    ...(body.declaredBytes === undefined ? {} : { declaredBytes: body.declaredBytes }),
-    ...(body.encoding === undefined ? {} : { encoding: body.encoding }),
-    ...(body.serverMs === undefined ? {} : { serverMs: body.serverMs }),
-    ...(body.receivedBytes === undefined ? {} : { receivedBytes: body.receivedBytes }),
-    ...(body.lastChunkAt === undefined ? {} : { lastChunkMs: since(body.lastChunkAt) }),
-    ...(body.downloadedAt === undefined ? {} : { downloadedMs: since(body.downloadedAt) }),
-    ...(body.parsedAt === undefined ? {} : { parsedMs: since(body.parsedAt) }),
+    declaredBytes: body.declaredBytes,
+    encoding: body.encoding,
+    serverMs: body.serverMs,
+    receivedBytes: body.receivedBytes,
+    lastChunkMs: since(body.lastChunkAt),
+    downloadedMs: since(body.downloadedAt),
+    parsedMs: since(body.parsedAt),
   };
 }
 
 /**
- * Each capture owns these requests; mutations never receive this store. A
- * failed request stays failed for the scope, while a request abandoned by all
- * of its consumers is restarted for a later consumer. `close` ends the scope
- * and aborts whatever is still pending. Request timings are read from
- * `timers`, the owner's clock.
+ * Timing only. A capture and each write-side read have independent request
+ * lists, clocks and cancellation. Nothing here owns or shares the response.
  */
-export function createWorkshopReadScope(
-  frame: TavernFrame,
-  freshness: ReadFreshness,
-  hostLoads: Map<string, Promise<unknown>>,
-  runner: EffectRunner = liveRunner,
-  timers: TimerPort = runnerTimers(runner),
-  bindingSettings?: BindingSettings,
-) {
-  const reads = new Map<string, SharedRead<unknown>>();
-  let closed = false;
+export function createReadTimings(timers: TimerPort) {
   // Bounded request timing for timeout diagnostics; no names, bodies or request headers.
   const timings: ReadTiming[] = [];
   let untrackedCount = 0;
   const track = <T>(
-    endpoint: ReadEndpoint,
+    endpoint: RequestEvidence['endpoint'],
     read: (onResponse: TavernResponseObserver) => Effect.Effect<T, unknown>,
   ): Effect.Effect<T, unknown> => Effect.suspend(() => {
     const timing: ReadTiming = { endpoint, startedAt: timers.now() };
@@ -434,6 +409,51 @@ export function createWorkshopReadScope(
       if (!Exit.isSuccess(exit)) timing.failed = true;
     })));
   });
+  function describeWorkshopReads(): ReadEvidence {
+    const now = timers.now();
+    const requests: RequestEvidence[] = [];
+    // Pending first. Even a scan of the whole library only allocates the reported rows.
+    for (const pending of [true, false]) {
+      for (const timing of timings) {
+        if (requests.length === WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT) break;
+        if ((timing.settledAt === undefined) !== pending) continue;
+        requests.push(Object.freeze({
+          endpoint: timing.endpoint,
+          phase: describePhase(timing),
+          elapsedMs: Math.round((timing.settledAt ?? now) - timing.startedAt),
+          ...(timing.respondedAt === undefined
+            ? {}
+            : { responseMs: Math.round(timing.respondedAt - timing.startedAt) }),
+          ...describeBody(timing),
+        }));
+      }
+    }
+    return Object.freeze({
+      requests: Object.freeze(requests),
+      omittedCount: timings.length + untrackedCount - requests.length,
+    });
+  }
+  return { track, describeWorkshopReads };
+}
+
+/**
+ * Each capture owns these requests; mutations never receive this store. A
+ * failed request stays failed for the scope, while a request abandoned by all
+ * of its consumers is restarted for a later consumer. `close` ends the scope
+ * and aborts whatever is still pending. Request timings are read from
+ * `timers`, the owner's clock.
+ */
+export function createWorkshopReadScope(
+  frame: TavernFrame,
+  freshness: WorkshopTavernReadFreshness,
+  hostLoads: Map<string, Promise<unknown>>,
+  runner: EffectRunner = liveRunner,
+  timers: TimerPort = runnerTimers(runner),
+  bindingSettings?: BindingSettings,
+) {
+  const reads = new Map<string, SharedRead<unknown>>();
+  let closed = false;
+  const { track, describeWorkshopReads } = createReadTimings(timers);
   const share = <T>(key: string, start: Effect.Effect<T, unknown>): Effect.Effect<T, unknown> => Effect.suspend(() => {
     if (closed) return Effect.fail(new TypeError('Workshop read scope is closed'));
     let read = reads.get(key) as SharedRead<T> | undefined;
@@ -446,17 +466,32 @@ export function createWorkshopReadScope(
   const readSettings: PersistedSettingsReader = () => share(
     'settings',
     bindingSettings ? Effect.succeed(bindingSettings)
-      : track('settings', (onResponse) => hostCall((signal) => readPersistedTavernSettings(frame, signal, onResponse))),
+      : Effect.map(
+          track('settings', (onResponse) => fetchPersistedSettings(frame, onResponse)),
+          (response) => new BindingSettings(response),
+        ),
   );
-  const readCharacter: PersistedCharacterReader = (avatar) => share(
-    `character:${avatar}`,
-    track('character', (onResponse) => hostCall((signal) => readPersistedCharacter(frame, avatar, signal, onResponse))),
-  );
-  const readRoster = () => share(
-    'roster',
-    track('character', (onResponse) => hostCall((signal) => frame.fetchCharacters({ signal, onResponse }))),
-  );
+  // Only the roster and its missing cards share a budget. The current
+  // bindings and Worldbook scan between them have their own deadlines.
+  let fallbackMs: number | undefined;
+  const readRoster = (deadline?: AbortSignal) => share('roster', Effect.suspend(() => {
+    const load = track('character', (onResponse) => hostCall((signal) => frame.fetchCharacters({ signal, onResponse })));
+    if (!deadline) return load;
+    const start = timers.now();
+    fallbackMs = 0;
+    return untilAborted(load, deadline).pipe(Effect.ensuring(Effect.sync(() => {
+      if (!deadline.aborted) fallbackMs = HOST_READ_TIMEOUT_MS - (timers.now() - start);
+    })));
+  }));
   let characterAvatar: string | undefined;
+  const readCharacter: PersistedCharacterReader = (avatar) => share(`character:${avatar}`, Effect.suspend(() => {
+    const addressed = track('character', (onResponse) => hostCall((signal) => frame.fetchCharacter(avatar, { signal, onResponse })));
+    if (avatar !== characterAvatar || !reads.get('roster')?.succeeded) return addressed;
+    return readRoster().pipe(Effect.flatMap((roster) => {
+      const card: unknown = Array.isArray(roster) && roster.find((row: unknown) => isRecord(row) && row.avatar === avatar);
+      return isRecord(card) && isCompleteRosterCard(card) ? Effect.succeed(card) : addressed;
+    }));
+  }));
   const readCurrentCharacter: PersistedCharacterReader = (avatar) => Effect.suspend(() => {
     if (characterAvatar !== undefined && characterAvatar !== avatar) {
       return Effect.fail(new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading'));
@@ -524,9 +559,13 @@ export function createWorkshopReadScope(
       freshness,
       readCachedWorldbook,
     ),
+    /** Maintenance needs the roster anyway. Keep the raw cards inside this scope. */
+    loadWorkshopCharacterRoster: (options: unknown) => runPromise(
+      Effect.asVoid(readRoster(readOptionalSignal(options))), { runner },
+    ),
     /** Shares settings and character reads with the rest of this scope. */
     describeWorkshopCharacterLinks: (input: unknown) => runPromise(
-      describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter, readRoster),
+      describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter, readRoster, fallbackMs),
       { runner },
     ),
     /**
@@ -547,25 +586,7 @@ export function createWorkshopReadScope(
         if (reads.get(key)?.succeeded === true) reads.delete(key);
       }
     },
-    describeWorkshopReads: () => {
-      const now = timers.now();
-      const ordered = [
-        ...timings.filter((timing) => timing.settledAt === undefined),
-        ...timings.filter((timing) => timing.settledAt !== undefined),
-      ];
-      return Object.freeze({
-        requests: Object.freeze(ordered.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT).map((timing) => Object.freeze({
-          endpoint: timing.endpoint,
-          phase: describePhase(timing),
-          elapsedMs: Math.round((timing.settledAt ?? now) - timing.startedAt),
-          ...(timing.respondedAt === undefined
-            ? {}
-            : { responseMs: Math.round(timing.respondedAt - timing.startedAt) }),
-          ...describeBody(timing),
-        }))),
-        omittedCount: Math.max(0, ordered.length - WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT) + untrackedCount,
-      });
-    },
+    describeWorkshopReads,
     close: () => {
       if (closed) return;
       closed = true;
@@ -623,7 +644,10 @@ function helperIdentifiesCharacter(
 ): boolean | undefined {
   try {
     return readHelperCharacterKey(frame, state) !== null;
-  } catch { return undefined; }
+  } catch {
+    // Undefined is documented above: the owner's write decides and names this failure.
+    return undefined;
+  }
 }
 
 /**
@@ -636,6 +660,7 @@ function helperHoldsStoredScripts(frame: TavernFrame, stored: readonly unknown[]
   try {
     active = frame.readScriptTrees('character');
   } catch {
+    // An unreadable store confirms nothing, as documented above.
     return false;
   }
   return Array.isArray(active) && sameCharacterScriptsIgnoringRuntimeState(active, stored);
@@ -668,7 +693,7 @@ const captureWorkshopCharacterScripts = Effect.fn('tavern.capture-character-scri
   }
   const comparison = compareLoadedCharacterScripts(final.character, persisted);
   const savesCurrentCard = helperSavesCurrentCard(frame, final.character, final.avatar);
-  const synchronization: CharacterScriptSynchronization = Object.freeze({
+  const synchronization = Object.freeze({
     ...comparison,
     ...(savesCurrentCard === undefined ? {} : { helperSavesCurrentCard: savesCurrentCard }),
   });
@@ -687,12 +712,7 @@ const captureWorkshopCharacterScripts = Effect.fn('tavern.capture-character-scri
 }, thrownAsFailure);
 
 function readCharacterPrimaryWorldbookFromPayload(input: unknown): string | null {
-  if (!isRecord(input)) {
-    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
-  }
-  const body = isRecord(input.data) ? input.data : input;
-  const extensions = isRecord(body.extensions) ? body.extensions : undefined;
-  const primary = extensions?.world;
+  const primary = characterExtensions(input)?.world;
   if (primary === undefined || primary === null || primary === '') return null;
   if (typeof primary !== 'string') {
     throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
@@ -733,10 +753,7 @@ const captureWorkshopCharacterBindings = Effect.fn('tavern.capture-character-bin
     primary: readCharacterPrimaryWorldbookFromPayload(persistedCharacter),
     additional: Object.freeze(cloneHostValue(
       frame.window,
-      projectPersistedAdditionalBindings(
-        persistedSettings,
-        initialCharacter.avatar,
-      ),
+      additionalBindingsFromRows(persistedSettings.rows, initialCharacter.avatar),
     )),
   });
   if (!sameHostValue(persistedBindings, finalBindings)) {

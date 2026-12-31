@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type VersionLoreCatchAllPageModule = {
   default: (props: {
     params: Promise<{
+      locale: string;
       version: string;
       catchAll: string[];
     }>;
@@ -34,6 +35,7 @@ describe('version lore catch-all route', () => {
 
     await expect(routeModule.default({
       params: Promise.resolve({
+        locale: 'en',
         version: 'v52',
         catchAll: ['其它底层机制', '1-秘境', '遗迹生成'],
       }),
@@ -51,6 +53,7 @@ describe('version lore catch-all route', () => {
 
     await expect(routeModule.default({
       params: Promise.resolve({
+        locale: 'en',
         version: 'v52',
         catchAll: ['其它底层机制', '1-秘境%2F遗迹生成'],
       }),
@@ -68,6 +71,7 @@ describe('version lore catch-all route', () => {
 
     await expect(routeModule.default({
       params: Promise.resolve({
+        locale: 'en',
         version: 'v52',
         catchAll: ['unknown'],
       }),

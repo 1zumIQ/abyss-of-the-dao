@@ -13,7 +13,7 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -139,8 +139,9 @@ async function switchLocale(locale: 'en' | 'zh') {
   await act(() => setClientLocale(locale));
 }
 
-/** Lets the sockets a closed center delays open, and their hellos land. */
+/** Lets the account runtime load, the sockets a closed center delays open, and their hellos land. */
 async function connectInBackground() {
+  await test.nextWakeUp();
   await advance(CONNECT_DELAY_MS);
   await act(() => server.flush());
 }
@@ -155,7 +156,8 @@ const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONM
 let previousActEnvironment: boolean | undefined;
 
 beforeAll(async () => {
-  // The lazy surface otherwise spends the first test's short find timeouts loading.
+  // The lazy runtime and surface otherwise spend the first test's short find timeouts loading.
+  await import('./account-notifications');
   await import('./notification-surface');
 });
 
@@ -276,13 +278,13 @@ describe('Notification center', () => {
   it.each([false, true])('localizes an active dismissal and a pending Undo result (failed: %s)', async (failed) => {
     server.seed(plainNotice({ title: 'Authored notification' }));
     const restore = server.hold('restore');
-    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
+    render(<LocaleProvider><Center /></LocaleProvider>);
     await connectInBackground();
     fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
     fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Authored notification' }) }));
     await screen.findByText(t('dismissed'));
     await switchLocale('zh');
-    expect(screen.getByText('已隐藏通知。')).toBeTruthy();
+    expect(screen.getByText(notificationMessages.zh.dismissed)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     await waitFor(() => expect(restore.request).toBeDefined());
     expect(screen.getByText('恢复中…')).toBeTruthy();
@@ -290,9 +292,9 @@ describe('Notification center', () => {
     expect(screen.getByText(t('restoring'))).toBeTruthy();
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     // A server error does not prove the Undo was not saved; the list decides.
-    expect(await screen.findByText(failed ? 'Couldn’t confirm restoring. The list shows the actual state.' : 'Restored.')).toBeTruthy();
+    expect(await screen.findByText(failed ? t('restoreUnconfirmed') : t('restored'))).toBeTruthy();
     await switchLocale('zh');
-    expect(screen.getByText(failed ? '未能确认是否已恢复，列表显示实际状态。' : '已恢复通知。')).toBeTruthy();
+    expect(screen.getByText(failed ? notificationMessages.zh.restoreUnconfirmed : notificationMessages.zh.restored)).toBeTruthy();
     expect(screen.queryByText(t('restoring'))).toBeNull();
   });
 
@@ -309,8 +311,8 @@ describe('Notification center', () => {
     await waitFor(() => expect(restore.request).toBeDefined());
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     await screen.findByText(failed
-      ? 'Couldn’t confirm restoring. The list shows the actual state.'
-      : 'Restored.');
+      ? t('restoreUnconfirmed')
+      : t('restored'));
     fireEvent.click(within(screen.getByRole(failed ? 'alertdialog' : 'dialog', { hidden: true })).getByLabelText(tUi('close')));
     dismissal.release(fakeReply.error('UNAVAILABLE'));
     await act(() => server.flush());
@@ -319,7 +321,8 @@ describe('Notification center', () => {
   });
 
   it('keeps open voting notifications visible until their deadline permits dismissing them', async () => {
-    server.seed(details({ closesAt: localNow() + 60_000 }));
+    // Within one heartbeat: a longer single jump would drop the live socket mid-way.
+    server.seed(details({ closesAt: localNow() + 30_000 }));
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const dismiss = await screen.findByRole('button', { name: /^Dismiss notification:/ });
@@ -327,7 +330,7 @@ describe('Notification center', () => {
     fireEvent.click(dismiss);
     expect(screen.getByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
     expect(server.requestsOf('dismiss')).toEqual([]);
-    await advance(60_000);
+    await advance(30_000);
     await waitFor(() => expect(screen.getByRole('button', { name: /^Dismiss notification:/ })).toHaveProperty('disabled', false));
   });
 
@@ -343,7 +346,7 @@ describe('Notification center', () => {
     await waitFor(() => expect(dismissal.request).toBeDefined());
     dismissal.release(fakeReply.error('UNAVAILABLE'));
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
-    expect((await screen.findAllByText(/Couldn’t confirm hiding/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(t('dismissUnconfirmed'))).length).toBeGreaterThan(0);
     await advance(500);
     expect(screen.queryByRole('button', { name: t('view') })).toBeNull();
     expect(screen.queryByText(item.title)).toBeNull();
@@ -586,7 +589,7 @@ describe('Notification center', () => {
   it('localizes a new arrival without changing its authored title and opens its detail from the toast action', async () => {
     const fresh = details({ id: notificationIdFixture(66), title: 'Fresh announcement' });
     server.seed(details());
-    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
+    render(<LocaleProvider><Center /></LocaleProvider>);
     await connectInBackground();
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     // The baseline resolves silently: pre-existing unread items are not arrivals.
@@ -612,7 +615,7 @@ describe('Notification center', () => {
   it('keeps excess arrivals in one summary toast', async () => {
     const arrivals = [1, 2, 3].map((n) => details({ id: notificationIdFixture(70 + n), title: `Arrival ${n}` }));
     server.seed(details());
-    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
+    render(<LocaleProvider><Center /></LocaleProvider>);
     await connectInBackground();
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     for (const arrival of arrivals) server.publish(arrival);
@@ -726,7 +729,7 @@ describe('Notification center', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('submit') }));
 
-    expect(await screen.findByText(/Couldn’t confirm your vote\./u)).toBeTruthy();
+    expect(await screen.findByText(t('voteUnconfirmed'))).toBeTruthy();
     // The reread returned the same saved choices (none); the unsaved draft is gone.
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
   });
@@ -743,12 +746,12 @@ describe('Notification center', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('submit') }));
 
-    expect(await screen.findByText(/or reload the poll/u)).toBeTruthy();
-    expect(screen.queryByText(/saved choices are shown/u)).toBeNull();
+    expect(await screen.findByText(t('voteUnconfirmedUnchecked'))).toBeTruthy();
+    expect(screen.queryByText(t('voteUnconfirmed'))).toBeNull();
     offline = false;
     fireEvent.click(screen.getByRole('button', { name: t('reloadPoll') }));
 
-    expect(await screen.findByText(/saved choices are shown/u)).toBeTruthy();
+    expect(await screen.findByText(t('voteUnconfirmed'))).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
   });
 
@@ -867,15 +870,15 @@ describe('Notification center', () => {
 
     const preview = await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '1' }) });
     expect(within(preview).getByText('1 / 14')).toBeTruthy();
-    expect(within(preview).getByRole('button', { name: t('previousImage') })).toHaveProperty('disabled', true);
+    expect(within(preview).getByRole('button', { name: tUi('previousImage') })).toHaveProperty('disabled', true);
 
     fireEvent.keyDown(preview, { key: 'ArrowRight' });
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 1', number: '2' }) })).toBeTruthy();
 
     // Button navigation crosses option boundaries within the flattened gallery
     // (options are listed in ranked order: Theme 1, 3, 4, 2).
-    fireEvent.click(within(preview).getByRole('button', { name: t('nextImage') }));
-    fireEvent.click(within(preview).getByRole('button', { name: t('nextImage') }));
+    fireEvent.click(within(preview).getByRole('button', { name: tUi('nextImage') }));
+    fireEvent.click(within(preview).getByRole('button', { name: tUi('nextImage') }));
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 3', number: '1' }) })).toBeTruthy();
     expect(within(preview).getByText('4 / 14')).toBeTruthy();
 
@@ -898,8 +901,8 @@ describe('Notification center', () => {
     fireEvent.click(within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 2', number: '2' }) }));
     const last = await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 2', number: '2' }) });
     expect(within(last).getByText('14 / 14')).toBeTruthy();
-    expect(within(last).getByRole('button', { name: t('nextImage') })).toHaveProperty('disabled', true);
-    fireEvent.click(within(last).getByRole('button', { name: t('previousImage') }));
+    expect(within(last).getByRole('button', { name: tUi('nextImage') })).toHaveProperty('disabled', true);
+    fireEvent.click(within(last).getByRole('button', { name: tUi('previousImage') }));
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 2', number: '1' }) })).toBeTruthy();
   });
 
@@ -913,6 +916,19 @@ describe('Notification center', () => {
     expect(within(poll).queryByRole('button', { name: t('submit') })).toBeNull();
     fireEvent.click(within(poll).getByRole('button', { name: t('optionImage', { label: 'Theme 4', number: '5' }) }));
     expect(await screen.findByRole('dialog', { name: t('optionImage', { label: 'Theme 4', number: '5' }) })).toBeTruthy();
+  });
+
+  it('keeps voting open by the server clock when this device runs ahead of it', async () => {
+    const hour = 3_600_000;
+    server.clockSkew = -hour;
+    const now = localNow();
+    server.seed(details({ title: 'Still open', closesAt: now - hour / 2 }), { publishedAt: now - 3 * hour / 2 });
+    render(<Center />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    const entry = await screen.findByRole('button', { name: /^Still open/ });
+    expect(within(entry).getByRole('progressbar', { name: t('votingProgress') }).getAttribute('aria-valuenow')).toBe('50');
+    fireEvent.click(entry);
+    expect(await screen.findByRole('radio', { name: 'Forest' })).toHaveProperty('disabled', false);
   });
 
   it('shows voting progress for read and unread open polls, and omits it once closed', async () => {
@@ -990,7 +1006,7 @@ describe('Notification center', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     fireEvent.click(within(alert).getByRole('button', { name: t('copyDiagnostics') }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Stage: transport')));
-    expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications.read_list');
+    expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications_read_list');
     const retry = within(alert).getByRole('button', { name: t('retry') });
     server.handshakes.feed = 'accept';
     server.handshakes.user = 'accept';
@@ -1024,7 +1040,7 @@ describe('Notification failure diagnostics', () => {
       `Diagnostic ID: ${browserId}`,
       'App: test-app',
       'Time (UTC): 2026-12-08T09:30:00Z',
-      'Operation: notifications.read_list',
+      'Operation: notifications_read_list',
       'Stage: transport',
       'Code: UNAVAILABLE',
     ]));
@@ -1092,7 +1108,7 @@ describe('Notification failure diagnostics', () => {
     expect(lines).toEqual(expect.arrayContaining([
       `Diagnostic ID: ${browserId}`,
       `Server diagnostic ID: ${serverId}`,
-      'Operation: notifications.read_detail',
+      'Operation: notifications_read_detail',
       'Stage: rejected',
       'HTTP status: 404',
     ]));

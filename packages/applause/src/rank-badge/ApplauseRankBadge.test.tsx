@@ -21,20 +21,6 @@ describe('ApplauseRankBadge', () => {
     expect(resolveApplauseRankBadgeVisual(undefined, 'failed')).toEqual({ state: 'failed' });
   });
 
-  it('serves the 2x glyph set for hero placements', () => {
-    render(
-      <ApplauseRankBadge
-        visual={{ state: 'ranked', tier: 'rank-1', rank: 1 }}
-        resolution="2x"
-      />,
-    );
-
-    expect(screen.getByAltText('')).toHaveAttribute(
-      'src',
-      '/rank-logos/runtime/2x/rank-1.webp',
-    );
-  });
-
   it.each([
     ['rank-1', 1, '/rank-logos/runtime/rank-1.webp'],
     ['rank-7', 7, '/rank-logos/runtime/rank-7.webp'],
@@ -43,7 +29,7 @@ describe('ApplauseRankBadge', () => {
     ['rank-100-plus', 101, '/rank-logos/runtime/rank-100-plus.webp'],
   ] as const)('renders the %s runtime asset', (tier, rank, src) => {
     render(
-      <ApplauseRankBadge visual={{ state: 'ranked', tier, rank }} />,
+      <ApplauseRankBadge visual={{ state: 'ranked', tier, rank }} size="2rem" />,
     );
 
     expect(screen.getByAltText('')).toHaveAttribute('src', src);
@@ -53,7 +39,7 @@ describe('ApplauseRankBadge', () => {
   it.each(['unranked', 'loading', 'failed'] as const)(
     'renders the %s state without a misleading ranked image', (state) => {
       render(
-        <ApplauseRankBadge visual={{ state }} />,
+        <ApplauseRankBadge visual={{ state }} size="2rem" />,
       );
 
       expect(screen.queryByAltText('')).not.toBeInTheDocument();

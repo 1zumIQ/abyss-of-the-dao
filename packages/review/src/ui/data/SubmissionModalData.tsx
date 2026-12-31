@@ -1,17 +1,34 @@
 'use client';
-import { useMemo } from 'react';
+import * as Effect from 'effect/Effect';
+import { useMemo, useState } from 'react';
 
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { importClientModule } from '@daoyuan/monitoring/client-module';
 import type {
   ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
-import {
-  ReviewSubmissionModal,
-} from '@daoyuan/review/ui/client/ReviewSubmissionModal';
+import { useToast } from '@daoyuan/ui/toast';
+import type { ReviewSubmissionModalProps } from '@daoyuan/review/ui/client/ReviewSubmissionModal';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   useReviewSubmissionEntry,
   useReviewSubmissionSection,
 } from './hooks';
+import { messages } from './messages';
+
+/**
+ * The modal brings every entry kind's renderer and the media stack; a reader may never open one.
+ * It loads outside React.lazy, which would hold back the page's updates until the code arrives and,
+ * when it does not, replace the page and the decision typed on it with the route's error screen.
+ */
+const submissionModalModule = importClientModule(
+  'review_submission_modal',
+  () => import('@daoyuan/review/ui/client/ReviewSubmissionModal'),
+);
+
+type ReviewSubmissionModal = Effect.Success<typeof submissionModalModule>['ReviewSubmissionModal'];
 
 export type SubmissionModalTarget =
   | Readonly<{ kind: 'entry'; entryId: string }>
@@ -29,16 +46,33 @@ export function isModalTarget(
 
 /** Modal data ownership lazily loads and caches entry source, preset details, and style source by target. Image dimensions reuse the asset SWR cache. The modal only renders. */
 export function SubmissionModalData({
+  hasAssets,
   onClose,
   submissionId,
   target,
   title,
+  work,
 }: Readonly<{
+  /** Whether the submission has assets whose dimensions the entry source can use. */
+  hasAssets: boolean;
   onClose(): void;
   submissionId: string;
   target: SubmissionModalTarget | null;
   title: string;
+  work: ReviewSubmissionModalProps['work'];
 }>) {
+  const translateCopy = useTranslations(messages);
+  const { showToast } = useToast();
+  const [Modal, setModal] = useState<ReviewSubmissionModal | null>(null);
+  useScopedEffect(() => (target === null || Modal !== null ? undefined : submissionModalModule.pipe(
+    Effect.map((module) => { setModal(() => module.ReviewSubmissionModal); }),
+    Effect.catch((error) => Effect.sync(() => {
+      reportWorkshopClientFailure(error, { subsystem: 'review', operation: 'load_submission_modal', retryable: true });
+      showToast({ message: translateCopy('reviewsubmissionmodaldata.detailsCouldNotOpen'), tone: 'error' });
+      // Ending the selection lets the next click ask for the modal again.
+      onClose();
+    })),
+  )), [target, Modal, onClose, showToast, translateCopy]);
   const entryState = useReviewSubmissionEntry(
     submissionId,
     target?.kind === 'entry' ? target.entryId : null,
@@ -55,7 +89,7 @@ export function SubmissionModalData({
   );
   const assetsState = useReviewSubmissionSection(
     submissionId,
-    target?.kind === 'entry' ? { kind: 'assets', offset: 0 } : null,
+    hasAssets && target?.kind === 'entry' ? { kind: 'assets', offset: 0 } : null,
   );
 
   const assetPreviewById = useMemo(() => {
@@ -66,17 +100,13 @@ export function SubmissionModalData({
     ]));
   }, [assetsState.data]);
 
-  if (!isModalTarget(target)) return null;
+  if (!isModalTarget(target) || Modal === null) return null;
 
   const detail = (() => {
     if (target.kind === 'entry') {
       const raw = entryState.data;
       return raw
-        ? {
-          kind: 'entry' as const,
-          entryId: target.entryId,
-          raw,
-        }
+        ? { kind: 'entry' as const, raw }
         : null;
     }
     if (target.kind === 'opening-preset') {
@@ -106,7 +136,7 @@ export function SubmissionModalData({
   };
 
   return (
-    <ReviewSubmissionModal
+    <Modal
       assetPreviewById={assetPreviewById}
       detail={detail}
       failed={failed}
@@ -114,6 +144,7 @@ export function SubmissionModalData({
       onRetry={retry}
       submissionId={submissionId}
       title={title}
+      work={work}
     />
   );
 }

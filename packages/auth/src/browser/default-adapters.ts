@@ -2,14 +2,13 @@ import {
   AUTH_BROWSER_SCHEMA_VERSION,
   readAuthFailureId,
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
-  AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_SCHEMA_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   DPOP_CONSUMER_SCHEMA_VERSION,
-  decodeAuthResultChannelMessage,
+  DPOP_TOKEN_EXCHANGE_ERROR_STATUS,
   decodeAuthSessionBroadcast,
   authSessionResponseCodec,
   externalAuthAttemptCreateResponseCodec,
@@ -22,7 +21,6 @@ import {
   dpopTokenExchangeSuccessCodec,
   decodePendingAuthRedirect,
   encodeAuthSessionBroadcast,
-  encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeRequest,
   encodeDpopAttemptResultRequest,
   encodeDpopTokenExchangeRequest,
@@ -39,6 +37,7 @@ import {
   type AuthSessionResponse,
   type ExternalAuthAttemptCreateResponse,
   type ExternalAuthAttemptResultResponse,
+  type EmbedCookieProbeRequest,
   type EmbedCookieProbeResponse,
   type BoundDpopAttemptEnvelope,
   type DpopAttemptCreateResponse,
@@ -49,10 +48,12 @@ import {
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
+import { readResponseJson } from '@daoyuan/monitoring/request-failure';
 import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
-import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import * as Schedule from 'effect/Schedule';
+import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { createDefaultDpopConsumerPort } from './dpop-adapter';
@@ -135,35 +136,26 @@ const fetchAuthEndpoint = Effect.fn('auth.browser.fetch-auth-endpoint')(function
   return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
 });
 
-const readJsonBody = Effect.fn('auth.browser.read-json-body')(function* (
+/** The response's JSON as an Auth result. An aborted read keeps its own rejection. */
+function readJsonBody(
   response: Response,
   stage: AuthFailureStage,
   signal: RequestInit['signal'],
-): Effect.fn.Return<AuthHttpResult<unknown>, unknown> {
-  const read = yield* Effect.result(portStep(() => response.text()));
-  if (read._tag === 'Failure') {
-    const error = read.failure;
-    if (signal?.aborted) return yield* Effect.fail(error);
-    return {
-      kind: 'failure',
-      failure: {
-        kind: 'retryable', stage, reason: 'network',
-        diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
-      },
-    };
-  }
-  try {
-    return { kind: 'success', value: JSON.parse(read.success) as unknown };
-  } catch (error) {
-    return {
-      kind: 'failure',
-      failure: {
-        kind: 'terminal', stage, reason: 'response-not-json',
-        diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
-      },
-    };
-  }
-});
+): Effect.Effect<AuthHttpResult<unknown>, unknown> {
+  return readResponseJson(response).pipe(
+    Effect.map((value): AuthHttpResult<unknown> => ({ kind: 'success', value })),
+    Effect.catch(({ reason, cause }): Effect.Effect<AuthHttpResult<unknown>, unknown> => {
+      if (reason === 'response-interrupted' && signal?.aborted) return Effect.fail(cause);
+      const diagnostics = { error: cause, status: response.status, failureId: responseFailureId(response) };
+      return Effect.succeed({
+        kind: 'failure',
+        failure: reason === 'response-interrupted'
+          ? { kind: 'retryable', stage, reason, diagnostics }
+          : { kind: 'terminal', stage, reason, diagnostics },
+      });
+    }),
+  );
+}
 
 /** Frees an unread body without waiting; the HTTP status is the failure the caller returns. */
 function discardBody(response: Response): void {
@@ -217,7 +209,29 @@ const requestEmpty = Effect.fn('auth.browser.request-empty')(function* (
 
 export type DefaultBrowserAuthPortsOptions = Readonly<{
   sessionFallbackPath?: string;
+  runner?: EffectRunner;
 }>;
+
+/**
+ * Retries a session read up to three times, after about 0.5, 1 and 2 seconds.
+ * A page often returns before its device has reconnected, and that first read
+ * is rejected at once. The delays end well inside the facade's ten-second
+ * sign-in deadlines.
+ */
+const sessionReadBackoff = Schedule.max([Schedule.exponential('500 millis'), Schedule.recurs(3)]).pipe(
+  Schedule.jittered,
+);
+
+function isRetryableFailure(result: AuthHttpResult<unknown>): boolean {
+  return result.kind === 'failure' && result.failure.kind === 'retryable';
+}
+
+/** Says how many reads were made, so a report tells a failed recovery from a first failure. */
+function withAttempts<Value>(result: AuthHttpResult<Value>, attempts: number): AuthHttpResult<Value> {
+  return result.kind === 'failure' && result.failure.diagnostics !== undefined
+    ? { kind: 'failure', failure: { ...result.failure, diagnostics: { ...result.failure.diagnostics, attempts } } }
+    : result;
+}
 
 function requireSameOriginSessionPath(value: string): string {
   const base = new URL('https://auth.daoyuan.invalid');
@@ -242,6 +256,40 @@ function isMissingSessionEndpoint(
     && result.failure.status === 404;
 }
 
+/** The Cookie and cache rule of the Auth API's JSON writes. */
+function jsonPost(body: unknown, signal: AbortSignal): RequestInit {
+  return {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  };
+}
+
+function probe(request: EmbedCookieProbeRequest, signal: AbortSignal) {
+  return requestJson<EmbedCookieProbeResponse>(
+    '/api/auth/embed/cookie-probe',
+    jsonPost(encodeEmbedCookieProbeRequest(request), signal),
+    'capability-probe',
+    EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+    (value) => embedCookieProbeResponseCodec.decode(value).data,
+  );
+}
+
+function unexpectedProbeOperation(): AuthHttpResult<never> {
+  return {
+    kind: 'failure',
+    failure: {
+      kind: 'terminal',
+      stage: 'capability-probe',
+      reason: 'invalid-schema',
+      diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
+    },
+  };
+}
+
 function createHttpPort(
   options: DefaultBrowserAuthPortsOptions = {},
 ): AuthHttpPort {
@@ -250,7 +298,9 @@ function createHttpPort(
     : requireSameOriginSessionPath(options.sessionFallbackPath);
   return Object.freeze({
     readSession(signal) {
+      let attempts = 0;
       return runPromise(Effect.gen(function* () {
+        attempts += 1;
         const requestOptions: RequestInit = {
           credentials: 'include',
           cache: 'no-store',
@@ -271,73 +321,19 @@ function createHttpPort(
               AUTH_BROWSER_SCHEMA_VERSION,
               (value) => authSessionResponseCodec.decode(value).data,
             )) : primary;
-      }));
+      }).pipe(
+        Effect.repeat({ schedule: sessionReadBackoff, while: isRetryableFailure }),
+        Effect.map((result) => withAttempts(result, attempts)),
+      ), { runner: options.runner, signal });
     },
     probeEmbedCookie(signal) {
       return runPromise(Effect.gen(function* () {
-        const issued = yield* requestJson<EmbedCookieProbeResponse>(
-          '/api/auth/embed/cookie-probe',
-          {
-            method: 'POST',
-            credentials: 'include',
-            cache: 'no-store',
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(encodeEmbedCookieProbeRequest({
-              operation: 'issue',
-            })),
-            signal,
-          },
-          'capability-probe',
-          EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-          (value) => embedCookieProbeResponseCodec.decode(value).data,
-        );
+        const issued = yield* probe({ operation: 'issue' }, signal);
         if (issued.kind === 'failure') return issued;
-        if (issued.value.operation !== 'issued') {
-          return {
-            kind: 'failure',
-            failure: {
-              kind: 'terminal',
-              stage: 'capability-probe',
-              reason: 'invalid-schema',
-              diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
-            },
-          };
-        }
-        const confirmed = yield* requestJson<EmbedCookieProbeResponse>(
-          '/api/auth/embed/cookie-probe',
-          {
-            method: 'POST',
-            credentials: 'include',
-            cache: 'no-store',
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(encodeEmbedCookieProbeRequest({
-              operation: 'confirm',
-              challenge: issued.value.challenge,
-            })),
-            signal,
-          },
-          'capability-probe',
-          EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-          (value) => embedCookieProbeResponseCodec.decode(value).data,
-        );
+        if (issued.value.operation !== 'issued') return unexpectedProbeOperation();
+        const confirmed = yield* probe({ operation: 'confirm', challenge: issued.value.challenge }, signal);
         if (confirmed.kind === 'failure') return confirmed;
-        if (confirmed.value.operation !== 'confirmed') {
-          return {
-            kind: 'failure',
-            failure: {
-              kind: 'terminal',
-              stage: 'capability-probe',
-              reason: 'invalid-schema',
-              diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
-            },
-          };
-        }
+        if (confirmed.value.operation !== 'confirmed') return unexpectedProbeOperation();
         return confirmed.value.cookieRoundTrip === 'available'
           ? { kind: 'success', value: 'available' }
           : {
@@ -348,15 +344,6 @@ function createHttpPort(
               },
             };
       }));
-    },
-    bootstrapEmbedSession(grant, signal) {
-      return runPromise(requestEmpty('/api/auth/embed/bootstrap', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(encodeEmbedBootstrapRequest({ grant })),
-        signal,
-      }, 'credential-establishment'));
     },
     synchronizeEmbedFallback(signal) {
       return runPromise(requestEmpty('/api/auth/embed/fallback', {
@@ -375,20 +362,10 @@ function createHttpPort(
     createExternalAttempt(returnTo, legalVersion, signal) {
       return runPromise(requestJson<ExternalAuthAttemptCreateResponse>(
         '/api/auth/embed/external/attempt',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({
+        jsonPost(encodeExternalAuthAttemptCreateRequest({
             returnTo,
             legalVersion,
-          })),
-          signal,
-        },
+          }), signal),
         'attempt-create',
         EXTERNAL_AUTH_SCHEMA_VERSION,
         (value) => externalAuthAttemptCreateResponseCodec.decode(value).data,
@@ -397,20 +374,10 @@ function createHttpPort(
     pollExternalAttempt(attemptId, pollSecret, signal) {
       return runPromise(requestJson<ExternalAuthAttemptResultResponse>(
         '/api/auth/embed/external/attempt/result',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeExternalAuthAttemptResultRequest({
+        jsonPost(encodeExternalAuthAttemptResultRequest({
             attemptId,
             pollSecret,
-          })),
-          signal,
-        },
+          }), signal),
         'result-poll',
         EXTERNAL_AUTH_SCHEMA_VERSION,
         (value) => externalAuthAttemptResultResponseCodec.decode(value).data,
@@ -419,17 +386,7 @@ function createHttpPort(
     createDpopAttempt(attempt: BoundDpopAttemptEnvelope, signal) {
       return runPromise(requestJson<DpopAttemptCreateResponse>(
         '/api/auth/dpop/attempt',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(attempt),
-          signal,
-        },
+        jsonPost(attempt, signal),
         'attempt-create',
         DPOP_CONSUMER_SCHEMA_VERSION,
         (value) => dpopAttemptCreateResponseCodec.decode(value).data,
@@ -438,20 +395,10 @@ function createHttpPort(
     pollDpopAttempt(attempt, pollSecret, signal) {
       return runPromise(requestJson<DpopAttemptResultResponse>(
         '/api/auth/dpop/attempt/result',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeDpopAttemptResultRequest({
+        jsonPost(encodeDpopAttemptResultRequest({
             attempt,
             pollSecret,
-          })),
-          signal,
-        },
+          }), signal),
         'result-poll',
         DPOP_CONSUMER_SCHEMA_VERSION,
         (value) => dpopAttemptResultResponseCodec.decode(value).data,
@@ -495,15 +442,7 @@ function createHttpPort(
             ),
           };
         }
-        const expectedStatus: Readonly<Record<DpopTokenExchangeError, number>> = {
-          'invalid-request': 400,
-          'invalid-dpop-proof': 400,
-          'reauth-required': 401,
-          'consumer-not-authorized': 403,
-          'rate-limited': 429,
-          'service-unavailable': 503,
-        };
-        if (response.status !== expectedStatus[decoded.error]) {
+        if (response.status !== DPOP_TOKEN_EXCHANGE_ERROR_STATUS[decoded.error]) {
           return {
             kind: 'failure',
             failure: {
@@ -518,7 +457,6 @@ function createHttpPort(
         const retryAfter = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
         return {
           kind: 'error',
-          status: response.status,
           error: decoded.error,
           ...(decoded.error === 'service-unavailable'
             ? { diagnostics: { error: new Error('Auth service returned HTTP 503'), status: response.status, failureId: responseFailureId(response) } }
@@ -537,18 +475,6 @@ function currentReturnTo(): string {
   return normalizeAuthReturnToLocation(window.location) ?? '/';
 }
 
-function isMobileOrEmbeddedBrowser(): boolean {
-  const userAgent = navigator.userAgent;
-  const ipadDesktopMode = /Macintosh/iu.test(userAgent) && navigator.maxTouchPoints > 1;
-  return ipadDesktopMode
-    || /Android|iPhone|iPad|iPod|Mobile|; wv\)|WebView|FBAN|FBAV|Instagram|Line\//iu.test(userAgent)
-    || (
-      typeof window.matchMedia === 'function'
-      && window.matchMedia('(pointer: coarse)').matches
-      && window.innerWidth < 768
-    );
-}
-
 function storePendingRedirect(pending: PendingAuthRedirect): void {
   const encoded = JSON.stringify(encodePendingAuthRedirect(pending));
   try {
@@ -565,19 +491,19 @@ function readPendingRedirect(): PendingAuthRedirect | undefined {
     if (!raw) return undefined;
     return decodePendingAuthRedirect(JSON.parse(raw) as unknown) ?? undefined;
   } catch {
+    // Refused storage or an unreadable record is no pending redirect; the server state decides.
     return undefined;
   }
 }
 
 function readStoredRedirectResult(): ResolvedAuthResultMessage | null {
-  // Only Session Storage access may fail here: it is refused in private mode
-  // and storage-partitioned frames, and the HttpOnly session remains available
-  // to a later explicit session read. Decoding never throws.
   const pending = readPendingRedirect();
   let raw: string | null;
   try {
     raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY);
   } catch {
+    // Private mode and storage-partitioned frames refuse access; a later
+    // explicit session read still finds the HttpOnly session.
     return null;
   }
   if (!raw) return null;
@@ -603,8 +529,7 @@ function createNavigationPort(): AuthNavigationPort {
   return Object.freeze({
     currentOrigin: () => window.location.origin,
     currentReturnTo,
-    prefersRedirect: isMobileOrEmbeddedBrowser,
-    createRequestId() {
+    createAttemptId() {
       const bytes = new Uint8Array(16);
       window.crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -617,8 +542,7 @@ function createNavigationPort(): AuthNavigationPort {
         form.method = 'post';
         form.action = new URL('/api/auth/discord/start', window.location.origin).href;
         form.enctype = 'application/x-www-form-urlencoded';
-        form.target = request.mode === 'popup' ? '_blank' : '_self';
-        if (request.mode === 'popup') form.rel = 'opener';
+        form.target = '_self';
         form.hidden = true;
         const input = document.createElement('input');
         input.type = 'hidden';
@@ -655,68 +579,13 @@ function createNavigationPort(): AuthNavigationPort {
         window.setTimeout(() => submittedLink.remove(), 0);
         return true;
       } catch {
+        // A document that cannot navigate answers false, which fails the login as unavailable navigation.
         link?.remove();
         return false;
       }
     },
-    popupSource(source) {
-      if (typeof source !== 'object' || source === null) return null;
-      try {
-        if (source === window || source === window.parent) return null;
-        const candidate = source as { window?: unknown; postMessage?: unknown };
-        return candidate.window === source && typeof candidate.postMessage === 'function'
-          ? source
-          : null;
-      } catch {
-        return null;
-      }
-    },
-    closePopup(popup) {
-      try {
-        (popup as Window).close();
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A popup that navigated cross-origin or was severed may refuse close(); the generation is cancelled either way.
-      } catch {
-        // The generation is still cancelled even if the popup rejects access.
-      }
-    },
-    isPopupClosed(popup) {
-      if (!popup) return true;
-      try {
-        return (popup as Window).closed;
-      } catch {
-        return false;
-      }
-    },
-    isPopupSource(popup, source) {
-      return source === popup;
-    },
     storePendingRedirect,
     readStoredRedirectResult,
-    subscribeWindowMessages(listener) {
-      const onMessage = (event: MessageEvent<unknown>) => {
-        listener({ data: event.data, origin: event.origin, source: event.source });
-      };
-      window.addEventListener('message', onMessage);
-      return () => window.removeEventListener('message', onMessage);
-    },
-    subscribeResultChannel(listener) {
-      const onMessage = (event: MessageEvent<unknown>) => {
-        const decoded = decodeAuthResultChannelMessage(event.data);
-        if (decoded) listener(decoded);
-      };
-      let channel: BroadcastChannel;
-      try {
-        channel = new BroadcastChannel(AUTH_RESULT_CHANNEL_NAME);
-      } catch {
-        // The opener transport can still deliver the callback result.
-        return () => undefined;
-      }
-      channel.addEventListener('message', onMessage);
-      return () => {
-        channel.removeEventListener('message', onMessage);
-        channel.close();
-      };
-    },
   });
 }
 
@@ -732,28 +601,19 @@ function createStorageAccessPort(): AuthStorageAccessPort {
         Effect.orElseSucceed(() => false),
       ));
     },
-    request(onResult) {
-      const report = (result: StorageAccessResult): StorageAccessResult => {
-        onResult?.(result);
-        return result;
-      };
-      if (granted) return Promise.resolve(report({ attempted: false, granted: true }));
+    request() {
+      if (granted) return Promise.resolve({ attempted: false, granted: true });
       if (typeof document.requestStorageAccess !== 'function') {
-        return Promise.resolve(report({ attempted: false, granted: false }));
+        return Promise.resolve({ attempted: false, granted: false });
       }
-      let nativeRequest: Promise<void>;
-      try {
-        nativeRequest = document.requestStorageAccess();
-      } catch {
-        return Promise.resolve(report({ attempted: true, granted: false }));
-      }
-      // WebKit associates the granted gesture with this native fulfillment
-      // handler; an outer async continuation can lose it before navigation.
-      // oxlint-disable-next-line daoyuan-effect/no-promise-plumbing -- the continuation must run in the native fulfillment handler, which an Effect step would leave
-      return nativeRequest.then(() => {
-        granted = true;
-        return report({ attempted: true, granted: true });
-      }, () => report({ attempted: true, granted: false }));
+      return runPromise(portStep(() => document.requestStorageAccess()).pipe(
+        Effect.map((): StorageAccessResult => {
+          granted = true;
+          return { attempted: true, granted: true };
+        }),
+        // A refusal is the browser's or the user's answer.
+        Effect.orElseSucceed((): StorageAccessResult => ({ attempted: true, granted: false })),
+      ));
     },
   });
 }
@@ -812,6 +672,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
         }), bridge.targetOrigin);
         return true;
       } catch {
+        // A host whose frame is gone cannot open the page; the caller offers its own link.
         return false;
       }
     },
@@ -826,6 +687,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
         }), bridge.targetOrigin);
         return true;
       } catch {
+        // A host whose frame is gone cannot open the browser, which fails the login as unavailable navigation.
         return false;
       }
     },

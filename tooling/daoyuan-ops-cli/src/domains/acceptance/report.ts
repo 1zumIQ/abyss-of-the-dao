@@ -1,8 +1,7 @@
 import { join, relative } from 'node:path';
 import * as Effect from 'effect/Effect';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { writeJsonAtomically } from '../../kernel/run-directory';
+import { writeJsonAtomically, writeTextAtomically } from '../../kernel/run-directory';
 import { defineOperation } from '../../kernel/operation';
 import { acceptanceReportContract } from './contract';
 import { buildReport, renderMarkdown } from './render';
@@ -16,10 +15,7 @@ export default defineOperation(acceptanceReportContract, Effect.fn('ops-cli.acce
   const directory = acceptanceDirectory(context.repositoryRoot, context.environment, input.acceptance);
   yield* step(context, 'write-report', Effect.gen(function* () {
     yield* writeJsonAtomically(join(directory, 'report.json'), report);
-    const { writeFile, rename } = yield* awaitPort(import('node:fs/promises'));
-    const temporary = join(directory, `report.md.${process.pid}.tmp`);
-    yield* awaitPort(writeFile(temporary, renderMarkdown(report), { mode: 0o600 }));
-    yield* awaitPort(rename(temporary, join(directory, 'report.md')));
+    yield* writeTextAtomically(join(directory, 'report.md'), renderMarkdown(report));
   }));
   return {
     status: 'passed',

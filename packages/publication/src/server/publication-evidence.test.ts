@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
@@ -20,7 +21,7 @@ describe('Publication evidence driver values', () => {
     const database = drizzle(client, { schema });
     const transaction = database as unknown as WorkshopDatabaseTransaction;
     const publications = releasePublicationEvidenceSubquery(transaction);
-    const latestAttempt = latestPublicationAttemptSubquery(transaction);
+    const latestAttempt = latestPublicationAttemptSubquery(transaction, sql`(${'01890d57-02d8-7cc1-98a1-123456789ab2'})`);
     const selection = publicationEvidenceSelection(publications, latestAttempt);
 
     await expect(database.select({

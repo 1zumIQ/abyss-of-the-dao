@@ -1,6 +1,9 @@
 import type { WorkshopTavernReplacementRecordV1 } from './contracts';
 import { workshopWorldbookTitle } from './worldbook';
-import { directoryControllersFor, hasWorkshopDirectoryReads, workshopDirectoryController, type WorkshopDirectory } from './directory-contract';
+import {
+  directoryControllersFor, hasWorkshopDirectoryReads, workshopDirectoryController,
+  type DirectoryRowIssue, type WorkshopDirectory,
+} from './directory-contract';
 import { DAOYUAN_CORE_ID, hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 import { isWorkshopCharacterPoolSlotBody, WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
@@ -47,7 +50,23 @@ type PoolTarget = Pick<WorkshopTavernReplacementRecordV1, 'target'> & {
   declarations: readonly WorkshopTavernReplacementRecordV1['declarations'][number][];
   content: unknown;
 };
-type Directory = Readonly<{ entryId: string; name: string; content: string }>;
+/** The card's directory entry, with the primary Worldbook record at its UID when there is one. */
+type Directory = Readonly<{ entryId: string; record?: Readonly<{ name: string; content: string }> | undefined }>;
+
+/**
+ * Why injection cannot run on an installation. `version`: the DLC and card
+ * versions differ. `missing`: the DLC patches no such template. `template`: a
+ * controller or draw slot does not hold the reviewed template.
+ */
+const characterPoolTemplateReasons = ['version', 'missing', 'template'] as const;
+export const characterPoolIssueReasons = [...characterPoolTemplateReasons, 'directory-binding', 'directory'] as const;
+
+export type CharacterPoolInstallationIssue = Readonly<{ entryId: string }> & (
+  | Readonly<{ reason: typeof characterPoolTemplateReasons[number] }>
+  /** The directory's UID holds an entry with another title, or none (null). */
+  | Readonly<{ reason: 'directory-binding'; observedTitle: string | null }>
+  | Readonly<{ reason: 'directory'; rows: readonly DirectoryRowIssue[] }>
+);
 
 /**
  * Both the signed result and the actual records left by reconciliation must
@@ -63,10 +82,10 @@ export function characterPoolInstallationIssues(
     effective(entryId: string): unknown;
     directory(uid: number): Directory | undefined;
     directoryUids: Readonly<Record<WorkshopDirectory, number>>;
-    compileDirectory(kind: WorkshopDirectory, body: string): unknown;
+    directoryRowIssues(kind: WorkshopDirectory, body: string): readonly DirectoryRowIssue[];
   },
-) {
-  const issues: { entryId: string; reason: 'version' | 'missing' | 'template' | 'directory' | 'directory-binding' }[] = [];
+): readonly CharacterPoolInstallationIssue[] {
+  const issues: CharacterPoolInstallationIssue[] = [];
   const { members, dlcPackageId } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
   if (coreVersion !== dlcVersion) {
     issues.push({ entryId: members[0]!.sourceEntryId, reason: 'version' });
@@ -94,13 +113,16 @@ export function characterPoolInstallationIssues(
   }
   if (full) {
     for (const kind of Object.keys(workshopDirectoryController.names) as WorkshopDirectory[]) {
-      const record = read.directory(read.directoryUids[kind]);
-      if (!record || workshopWorldbookTitle(record.name) !== workshopDirectoryController.names[kind]) {
-        const entryId = record?.entryId ?? workshopDirectoryController.controllers.find(item => item.keys.includes(kind))!.entryId;
-        issues.push({ entryId, reason: 'directory-binding' });
-      } else if (!read.compileDirectory(kind, record.content)) {
-        issues.push({ entryId: record.entryId, reason: 'directory' });
+      const directory = read.directory(read.directoryUids[kind]);
+      const entryId = directory?.entryId ?? workshopDirectoryController.controllers.find(item => item.keys.includes(kind))!.entryId;
+      const record = directory?.record;
+      const title = record ? workshopWorldbookTitle(record.name) : null;
+      if (!record || title !== workshopDirectoryController.names[kind]) {
+        issues.push({ entryId, reason: 'directory-binding', observedTitle: title });
+        continue;
       }
+      const rows = read.directoryRowIssues(kind, record.content);
+      if (rows.length) issues.push({ entryId, reason: 'directory', rows });
     }
   }
   return issues;

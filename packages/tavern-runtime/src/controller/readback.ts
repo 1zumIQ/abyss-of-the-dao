@@ -1,8 +1,13 @@
 import { bundleBindingsUnchanged } from './bundle-bindings';
 import {
+  WORKSHOP_TAVERN_READBACK_DEPTH,
+  WORKSHOP_TAVERN_DIAGNOSTIC_FIELD_NAME,
   workshopWorldbookTitle,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlan,
+  type WorkshopTavernApplyReadbackSlot,
+  type WorkshopTavernReadbackDifference as ApplyReadbackDifference,
+  type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import {
@@ -15,6 +20,7 @@ import type { WorkshopDymodVerifiedRegistryAuthority } from '@daoyuan/rules/tran
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernCharacterRegexMutation,
+  WorkshopTavernCharacterScriptCapture,
   WorkshopTavernCharacterScriptMutation,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
@@ -22,8 +28,8 @@ import { workshopTavernCharacterBindingsSchema } from '../adapters';
 import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
 import { assertWorldbookSourceCoverage, builtinMembership } from './plan-materialization';
 import {
+  WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS,
   createWorkshopTavernControlEntry,
-  workshopTavernWorldbookName,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
@@ -60,7 +66,6 @@ export type PreparedPlan = Readonly<{
 type ApplyReadbackScope = Readonly<{
   managedName: string;
   compareManagedRegexBodies: boolean;
-  managedOrderIds: readonly string[];
   cardScripts: ReadonlyMap<string, string>;
   cardRegexes: readonly Readonly<{
     sourceId: string;
@@ -122,29 +127,8 @@ export type PreparedRecord = PreparedPlan & Readonly<{
   snapshotLengths: CanonicalJsonStringLengths;
 }>;
 
-/** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
-export type ApplyReadbackSlot = 'character-id' | typeof finalReadbackSlotComparisons[number]['slot'];
-
-type ApplyReadbackValueShape =
-  | 'missing'
-  | 'null'
-  | 'boolean'
-  | 'number'
-  | 'string'
-  | 'array'
-  | 'object'
-  | 'other';
-
-/** Console/Sentry-only location of a readback difference; never a compared value. */
-type ApplyReadbackDifference = Readonly<{
-  path: string;
-  observed: ApplyReadbackValueShape;
-  target: ApplyReadbackValueShape;
-  observedLength?: number;
-  targetLength?: number;
-  /** First differing UTF-16 index of two strings; equal lengths prove nothing. */
-  firstDifferenceIndex?: number;
-}>;
+export type ApplyReadbackSlot = Exclude<WorkshopTavernApplyReadbackSlot, 'installations'>;
+type ApplyReadbackValueShape = ApplyReadbackDifference['observed'];
 
 type ApplyReadbackDifferences = Readonly<{
   differences: readonly ApplyReadbackDifference[];
@@ -153,10 +137,11 @@ type ApplyReadbackDifferences = Readonly<{
 }>;
 
 export class WorkshopTavernApplyReadbackMismatchError extends TypeError {
+  readonly _tag = 'WorkshopTavernApplyReadbackMismatchError';
   // Present only when differences were located; absence means not computed.
   declare readonly differences?: ApplyReadbackDifferences['differences'];
   declare readonly differencesTruncated?: boolean;
-  /** For the `blocked` slot: the final snapshot's notice codes, which say why. */
+  /** For the `blocked` slot: the final snapshot's notice codes, which say why. The wire carries them too. */
   declare readonly blockedReasons?: readonly string[];
 
   constructor(
@@ -286,7 +271,7 @@ export function createApplyReadbackScope(
   });
   const scripts = capture.locators.scripts;
   const cardScripts = new Map<string, string>();
-  for (const state of plan.source.cardScripts ?? []) {
+  for (const state of plan.source.cardScripts) {
     const ref = capture.sources.get(state.sourceId);
     const script = ref?.kind === 'script' && scripts.byId.get(ref.scriptId);
     if (!script || script.enabled !== state.enabled
@@ -330,9 +315,7 @@ export function createApplyReadbackScope(
     || regexOrderChanged(capture.state.regexes, target.regexIds);
   return Object.freeze({
     compareManagedRegexBodies,
-    managedOrderIds: Object.freeze([...target.regexIds]),
-    managedName: capture.managedWorldbook?.name
-      ?? workshopTavernWorldbookName(capture.installationId),
+    managedName: target.managedName,
     cardScripts,
     cardRegexes: Object.freeze(cardRegexes),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
@@ -452,7 +435,7 @@ export function buildTargetState(
     workshopScripts: Object.freeze(targetScriptOrder(prepared).map(
       omitTavernHelperScriptRuntimeStateV1,
     )),
-    cardScripts: Object.freeze((prepared.plan.target.cardScripts ?? []).map((state) => {
+    cardScripts: Object.freeze(prepared.plan.target.cardScripts.map((state) => {
       const source = sourceScripts.get(state.sourceId);
       if (!source || typeof source.script !== 'object' || source.script === null) throw new TypeError('Card script target has no source');
       const id = scope.cardScripts.get(state.sourceId);
@@ -639,7 +622,7 @@ function buildRegexMutation(
     capture: capture.characterRegexCapture,
     removals: Object.freeze(removals.map((expected) => ({ expected }))),
     updates: Object.freeze(updates),
-    managedOrderIds: prepared.scope.managedOrderIds,
+    managedOrderIds: Object.freeze([...prepared.target.regexIds]),
   });
 }
 
@@ -650,15 +633,15 @@ function capturedManagedScripts(
 }
 
 /**
- * The managed scripts a confirmed write leaves, in collection order: kept
+ * The managed scripts a confirmed write leaves, in collection order: stored
  * scripts stay where they are and new ones follow, as the host writer places
- * them.
+ * them. An interrupted install's script is stored but not yet managed.
  */
 function targetScriptOrder(
   prepared: PreparedPlan,
 ): readonly WorkshopTavernObservedScriptV1[] {
   return [
-    ...capturedManagedScripts(prepared.capture).flatMap(({ id }) => {
+    ...Array.from(prepared.capture.locators.scripts.byId.keys()).flatMap((id) => {
       const target = prepared.target.scriptsById.get(id);
       return target === undefined ? [] : [target];
     }),
@@ -708,41 +691,50 @@ function buildScriptMutation(
     )]),
   });
   if (scriptMutationChangesState(mutation)) {
-    // Saving the scripts again would not help: Helper's next save could still
-    // reach the other card, so this refusal comes first.
-    if (scriptCapture.helperIdentifiesCharacter === false) {
-      targetMaterializationFailure('character-scripts', 'character-scripts-namesake',
-        'Tavern Helper keys character scripts by display name, which another character shares');
-    }
-    // The writer refuses this field too, but only after the character Regex
-    // write that precedes it; capture already saw the shape, so refuse here.
-    if (scriptCapture.containerWritable === false) {
-      targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
-        'Tavern Helper character settings are stored as an entry list that a script write would replace');
-    }
-    if (!scriptCapture.synchronized) {
-      const synchronization = scriptCapture.synchronization;
-      targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
-        synchronization === undefined || synchronization.loaded === 'compared'
-          ? 'Stored and loaded script state differ; native activation could overwrite an unsaved edit'
-          : 'Loaded script state is unreadable; native activation could overwrite an unsaved edit',
-        undefined,
-        synchronization === undefined ? undefined : { kind: 'script-synchronization', ...synchronization });
-    }
-    const occupied = new Set([...capture.state.scriptIds, ...scriptCapture.hostScriptIds]);
-    for (const update of mutation.updates) {
-      if (update.kind === 'content' && !update.existing
-        && (!scriptCapture.hostScriptIdsComplete || occupied.has(update.script.id))) {
-        targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
-          'The new script ID cannot be reserved against the complete host inventory');
-      }
-    }
-    if (!scriptCapture.activationSafe) {
-      targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
-        'Tavern Helper cannot activate the target while preserving an unparseable stored item');
-    }
+    assertScriptsWritable(scriptCapture, {
+      ids: mutation.updates.flatMap((update) => update.kind === 'content' && !update.existing ? [update.script.id] : []),
+      occupied: new Set([...capture.state.scriptIds, ...scriptCapture.hostScriptIds]),
+    });
   }
   return mutation;
+}
+
+/**
+ * Whether the captured script collection may be written, decided before any
+ * write of a plan: the owner's writer refuses these states too, but only once
+ * the writes that precede it have landed. `added` names new script IDs.
+ */
+export function assertScriptsWritable(
+  capture: WorkshopTavernCharacterScriptCapture,
+  added: Readonly<{ ids: readonly string[]; occupied: ReadonlySet<string> }> = { ids: [], occupied: new Set() },
+): void {
+  // Saving the scripts again would not help: Helper's next save could still
+  // reach the other card, so this refusal comes first.
+  if (capture.helperIdentifiesCharacter === false) {
+    targetMaterializationFailure('character-scripts', 'character-scripts-namesake',
+      'Tavern Helper keys character scripts by display name, which another character shares');
+  }
+  if (capture.containerWritable === false) {
+    targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+      'Tavern Helper character settings are stored as an entry list that a script write would replace');
+  }
+  if (!capture.synchronized) {
+    const { synchronization } = capture;
+    targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
+      synchronization === undefined || synchronization.loaded === 'compared'
+        ? 'Stored and loaded script state differ; native activation could overwrite an unsaved edit'
+        : 'Loaded script state is unreadable; native activation could overwrite an unsaved edit',
+      undefined,
+      synchronization === undefined ? undefined : { kind: 'script-synchronization', ...synchronization });
+  }
+  if (added.ids.some((id) => !capture.hostScriptIdsComplete || added.occupied.has(id))) {
+    targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+      'The new script ID cannot be reserved against the complete host inventory');
+  }
+  if (!capture.activationSafe) {
+    targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+      'Tavern Helper cannot activate the target while preserving an unparseable stored item');
+  }
 }
 
 export function scriptMutationChangesState(
@@ -772,35 +764,67 @@ export function regexMutationChangesState(
     || regexOrderChanged(mutation.capture.regexes, target.regexIds);
 }
 
-export function preflightMatches(
+/** What changed since the preview, so the plan it confirmed cannot be applied. */
+export type PreflightMismatch = Readonly<{
+  reason:
+    | 'bundle-bindings-changed'
+    | 'installation-changed'
+    | 'ledger-revision-changed'
+    | 'source-state-changed'
+    /** A source outside the plan now claims an entry of its packages. */
+    | 'source-coverage-changed'
+    | 'target-regex-occupied'
+    | 'target-regex-unusable'
+    | 'target-script-changed';
+  field: NonNullable<WorkshopTavernFailureDiagnostic['field']>;
+  /** The failed comparison, which names a closer field. */
+  cause?: unknown;
+}>;
+
+/** Null when the fresh capture still is what the preview was built from. */
+export function preflightMismatch(
   prepared: PreparedRecord,
   preflight: CaptureRecord,
-): boolean {
-  if (
-    (prepared.plan.target.installedBuiltinDlcs && !bundleBindingsUnchanged(prepared.capture, preflight))
-    || preflight.installationId !== prepared.capture.installationId
-    || preflight.expectedRevision !== prepared.capture.expectedRevision
-  ) return false;
-  try {
-    if (!canonicalJsonEquals(normalizeApplyState(preflight, prepared.scope), prepared.sourceState)) {
-      return false;
-    }
-    assertWorldbookSourceCoverage(preflight, prepared.plan.target.packages, prepared.source.worldbookEntries);
-    // An unreadable twin still occupies its physical locator. Optional
-    // observations outside the write set do not make a plan stale.
-    const regexIds = new Set([
-      ...prepared.target.regexIds,
-      ...prepared.scope.cardRegexes.map(({ identity }) => identity.id),
-    ]);
-    if (prepared.target.regexes.some(({ regex, expected }) => (
-      expected === null && preflight.characterRegexCapture.byId.has(regex.id)
-    ))) return false;
-    return !preflight.state.unusableItems.some(({ scope, id }) => (
-      scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)
-    ));
-  } catch {
-    return false;
+): PreflightMismatch | null {
+  if (prepared.plan.target.installedBuiltinDlcs && !bundleBindingsUnchanged(prepared.capture, preflight)) {
+    return { reason: 'bundle-bindings-changed', field: 'primary-worldbooks' };
   }
+  if (preflight.installationId !== prepared.capture.installationId) {
+    return { reason: 'installation-changed', field: 'worldbook-bindings' };
+  }
+  if (preflight.expectedRevision !== prepared.capture.expectedRevision) {
+    return { reason: 'ledger-revision-changed', field: 'worldbook-control-entry' };
+  }
+  try {
+    assertCaptureMatchesState(prepared.sourceState, preflight, prepared.scope, 'preflight');
+  } catch (cause) {
+    return { reason: 'source-state-changed', field: 'snapshot', cause };
+  }
+  try {
+    assertWorldbookSourceCoverage(preflight, prepared.plan.target.packages, prepared.source.worldbookEntries);
+  } catch (cause) {
+    return { reason: 'source-coverage-changed', field: 'worldbook', cause };
+  }
+  if (prepared.target.regexes.some(({ regex, expected }) => (
+    expected === null && preflight.characterRegexCapture.byId.has(regex.id)
+  ))) return { reason: 'target-regex-occupied', field: 'character-regex' };
+  // The managed source state leaves out a script an interrupted install
+  // stored, so compare what every target ID holds, in collection order.
+  const targetScripts = ({ locators }: CaptureRecord) => Array.from(locators.scripts.byId)
+    .filter(([id]) => prepared.target.scriptsById.has(id))
+    .map(([id, script]) => [id, omitTavernHelperScriptRuntimeStateV1(script)]);
+  if (!canonicalJsonEquals(targetScripts(preflight), targetScripts(prepared.capture))) {
+    return { reason: 'target-script-changed', field: 'character-scripts' };
+  }
+  // An unreadable twin still occupies its physical locator. Optional
+  // observations outside the write set do not make a plan stale.
+  const regexIds = new Set([
+    ...prepared.target.regexIds,
+    ...prepared.scope.cardRegexes.map(({ identity }) => identity.id),
+  ]);
+  return preflight.state.unusableItems.some(({ scope, id }) => (
+    scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)
+  )) ? { reason: 'target-regex-unusable', field: 'character-regex' } : null;
 }
 
 /** The primary Worldbook entries built-in replacements rewrite in place, by book and UID. */
@@ -946,13 +970,9 @@ const finalReadbackSlotComparisons = [
   { slot: 'card-regexes', key: 'cardRegexes' },
   { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
   { slot: 'replacement-targets', key: 'coreTargets' },
-] as const satisfies readonly { slot: string; key: keyof typeof finalReadbackSlotReaders }[];
+] as const satisfies readonly { slot: Exclude<ApplyReadbackSlot, 'character-id'>; key: keyof typeof finalReadbackSlotReaders }[];
 
 const READBACK_DIFFERENCE_LIMIT = 8;
-const READBACK_DIFFERENCE_DEPTH = 16;
-// Normalized slots carry schema field names, except below a controlled `extra`
-// key, whose value the host persists unchecked: every key there is masked.
-const readbackPathKeyPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u;
 
 function readbackValueShape(
   value: unknown,
@@ -979,6 +999,7 @@ function isReadbackRecord(value: unknown): value is Readonly<Record<string, unkn
  * reports bounded paths, value shapes and lengths, never compared values.
  */
 function describeReadbackDifferences(
+  slot: ApplyReadbackSlot,
   observed: unknown,
   target: unknown,
 ): ApplyReadbackDifferences {
@@ -1010,7 +1031,15 @@ function describeReadbackDifferences(
         && left[firstDifferenceIndex] === right[firstDifferenceIndex]
       ) firstDifferenceIndex += 1;
     }
+    // A UID pair distinguishes a moved entry from a changed field at the same index.
+    const entry = slot === 'managed-worldbook' ? /^\$\.entries\[(\d+)\]/u.exec(path) : null;
+    const uid = (book: unknown) => {
+      if (!entry || !isReadbackRecord(book) || !Array.isArray(book.entries)) return undefined;
+      const row: unknown = book.entries[Number(entry[1])];
+      return isReadbackRecord(row) && typeof row.uid === 'number' ? row.uid : undefined;
+    };
     differences.push(Object.freeze({
+      ...(entry === null ? {} : { observedUid: uid(observed), targetUid: uid(target) }),
       path,
       observed: readbackValueShape(left, leftPresent),
       target: readbackValueShape(right, rightPresent),
@@ -1032,20 +1061,25 @@ function describeReadbackDifferences(
     if (truncated) return;
     // `===` matches canonical JSON for leaves (-0 equals 0); NaN cannot be canonical.
     if (leftPresent && rightPresent && left === right) return;
-    if (leftPresent && rightPresent && depth < READBACK_DIFFERENCE_DEPTH) {
+    if (leftPresent && rightPresent && depth < WORKSHOP_TAVERN_READBACK_DEPTH) {
       if (Array.isArray(left) && Array.isArray(right)) {
         if (left.length !== right.length) record(path, left, true, right, true);
-        for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+        for (let index = 0; !truncated && index < Math.min(left.length, right.length); index += 1) {
           visit(`${path}[${index}]`, left[index], true, right[index], true, depth + 1, null, opaque);
         }
         return;
       }
       if (isReadbackRecord(left) && isReadbackRecord(right)) {
+        // Only name Workshop's own extra keys. Everything below them is opaque.
         const childOpaque = opaque || key === 'extra';
         const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort();
         for (const childKey of keys) {
+          if (truncated) break;
+          const named = !opaque && (key === 'extra'
+            ? WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS.some(known => known === childKey)
+            : WORKSHOP_TAVERN_DIAGNOSTIC_FIELD_NAME.test(childKey));
           visit(
-            !opaque && readbackPathKeyPattern.test(childKey) ? `${path}.${childKey}` : `${path}[?]`,
+            named ? `${path}.${childKey}` : `${path}[?]`,
             left[childKey],
             Object.hasOwn(left, childKey),
             right[childKey],
@@ -1072,27 +1106,38 @@ export function assertFinalReadbackMatchesTarget(
   prepared: Pick<PreparedRecord, 'targetState' | 'scope'>,
   finalCapture: CaptureRecord,
 ): void {
-  if (finalCapture.characterId !== prepared.targetState.characterId) {
+  assertCaptureMatchesState(prepared.targetState, finalCapture, prepared.scope, 'readback');
+}
+
+/** Compares a capture with a normalized state, slot by slot, and names the first slot that differs. */
+function assertCaptureMatchesState(
+  expected: NormalizedApplyState,
+  capture: CaptureRecord,
+  scope: ApplyReadbackScope,
+  stage: 'preflight' | 'readback',
+): void {
+  const read = stage === 'preflight' ? 'Apply preflight' : 'Final installation';
+  if (capture.characterId !== expected.characterId) {
     throw new WorkshopTavernApplyReadbackMismatchError(
       'character-id',
       'readback-mismatch',
-      'Final installation verification failed at slot character-id',
+      `${read} verification failed at slot character-id`,
     );
   }
   for (const { slot, key } of finalReadbackSlotComparisons) {
     let observed: unknown;
     try {
-      observed = finalReadbackSlotReaders[key](finalCapture, prepared.scope);
+      observed = finalReadbackSlotReaders[key](capture, scope, stage);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
         'readback-unreadable',
-        `Final installation readback failed while reading slot ${slot}: ${message}`,
+        `${read} readback failed while reading slot ${slot}: ${message}`,
         { cause: error },
       );
     }
-    const target: unknown = prepared.targetState[key];
+    const target: unknown = expected[key];
     let equal = false;
     let comparisonFailure: unknown;
     let comparisonFailed = false;
@@ -1104,22 +1149,22 @@ export function assertFinalReadbackMatchesTarget(
       comparisonFailure = error;
     }
     if (!equal) {
-      const located = describeReadbackDifferences(observed, target);
+      const located = describeReadbackDifferences(slot, observed, target);
       const first = located.differences[0];
       const location = first === undefined ? '' : ` (first difference at ${first.path})`;
       const mismatch = new WorkshopTavernApplyReadbackMismatchError(
         slot,
         comparisonFailed ? 'readback-uncomparable' : 'readback-mismatch',
         comparisonFailed
-          ? `Final installation verification could not compare slot ${slot}${location}`
-          : `Final installation verification failed at slot ${slot}${location}`,
+          ? `${read} verification could not compare slot ${slot}${location}`
+          : `${read} verification failed at slot ${slot}${location}`,
         comparisonFailed ? { cause: comparisonFailure } : undefined,
         located,
       );
       // A boolean difference cannot say why; the snapshot's bounded codes can.
       if (slot === 'blocked') {
         Object.assign(mismatch, {
-          blockedReasons: [...new Set(finalCapture.snapshot.diagnostics.map(({ code }) => code))],
+          blockedReasons: [...new Set(capture.snapshot.diagnostics.map(({ code }) => code))],
         });
       }
       throw mismatch;

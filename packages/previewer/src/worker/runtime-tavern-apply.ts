@@ -3,7 +3,8 @@ import {
   workshopTavernApplyEvidenceOmissionV1,
   workshopTavernApplyPlanFailureEvidenceSchemaV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import type { createLocalPreviewProjectionV1, LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import type { LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import type { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 import type { WorkshopPreviewRegistryState } from './runtime-registry';
 
@@ -102,8 +103,8 @@ export function respondToTavernApplyRequest(
     const failureId = error instanceof WorkshopTavernApplyPlanFailure
       ? null
       : state.reportFailure(error, {
-          subsystem: 'tavern',
-          operation: 'worker apply planning',
+          subsystem: 'session',
+          operation: 'tavern_apply_plan',
         });
     return Object.freeze({
       response: workshopTavernApplyPlanErrorResponse(request, error, failureId),
@@ -190,8 +191,8 @@ export function preflightTavernApplyPlan(
   } catch (error) {
     if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
       state.reportFailure(error, {
-        subsystem: 'tavern',
-        operation: 'worker apply plan preflight',
+        subsystem: 'session',
+        operation: 'tavern_apply_plan_preflight',
       });
     }
     return {

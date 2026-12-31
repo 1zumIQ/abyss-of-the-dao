@@ -43,9 +43,8 @@ type LocalSourceProjection =
 
 type CapturedTavern = NonNullable<LocalSnapshotV1['tavern']>;
 
-type CapturedLedgerEntry = NonNullable<
-  CapturedTavern['installation']
->['packages'][number]['entries'][number];
+type CapturedLedgerPackage = NonNullable<CapturedTavern['installation']>['packages'][number];
+type CapturedLedgerEntry = CapturedLedgerPackage['entries'][number];
 
 type ManagedSourceMarker = NonNullable<
   | CapturedTavern['worldbookSources'][number]['managed']
@@ -105,8 +104,6 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
    * the release lacks stay visible and are replaced on restore.
    */
   wholeFields: boolean;
-  /** The local switch field; an inverted field stores `disabled`. */
-  switchField: Readonly<{ key: 'enabled' | 'disabled'; inverted: boolean }>;
   fields: readonly PreviewerContentField[];
   /**
    * The signed entry its release marker proves. A kind without a marker is
@@ -118,8 +115,10 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
    * restores the exact published Entry Content from registered card source
    * with the Rules inverse projection the Tavern host also uses, reading the
    * captured record only while it still equals the published hash and keeps
-   * its registered locator; `compare` compares a captured record with
-   * expected content on controlled fields, never the switch. A kind without
+   * its registered locator; `comparable` puts a captured record and expected
+   * content in the vocabulary `compareContent` reads, on controlled fields
+   * and never the switch, or is null for another kind's record. It throws on
+   * content that cannot be projected. A kind without
    * it has no built-in originals, so every patch to one blocks.
    */
   core?: Readonly<{
@@ -127,11 +126,16 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
       entry: PreviewerBuiltinEntry,
       exactCapture: PreviewerBuiltinCapture | null,
     ): WorkshopEntryPatchJson | null;
-    compare(capture: LocalEntryContentIdentityV1, expected: WorkshopEntryPatchJson): InstalledContentComparison | null;
+    comparable(
+      capture: LocalEntryContentIdentityV1,
+      expected: WorkshopEntryPatchJson,
+    ): Readonly<{ observed: unknown; expected: unknown }> | null;
   }>;
-  /** Whether the Ledger's recorded metadata equals the signed entry, so a plan may omit evidence. */
+  /** Whether the metadata retained from the Ledger and physical entry matches the signed entry. */
   reusesLedgerMetadata(
     entry: Extract<CapturedLedgerEntry, { kind: Kind }>,
     definition: PreviewerReleaseEntry<Kind>,
+    installed: CapturedLedgerPackage,
+    sourceName: string | undefined,
   ): boolean;
 }>;

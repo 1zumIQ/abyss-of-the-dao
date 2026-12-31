@@ -2,7 +2,7 @@ import { defineOperation } from '../../../kernel/operation';
 import { readPublicKeyRegistry, readRegistryRelease } from '../../creator/release-verification';
 import { workshopPackageGetContract } from '../package-contract';
 import { readPublishedPackage } from '../package-client';
-import { operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { step } from '../../../kernel/step';

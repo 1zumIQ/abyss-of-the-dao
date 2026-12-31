@@ -3,11 +3,12 @@ import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
+import { InvalidDeploymentInputError } from '@daoyuan/cli/target';
 import { assertWorkersBuildArtifact, workersDeployArguments } from '@daoyuan/workers-builds/artifact';
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
 import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -27,7 +28,7 @@ function parseCheckIpWorkersBuildInput(
 ) {
   const parsed = targetSchema.safeParse(environment.DAOYUAN_ENVIRONMENT);
   if (!parsed.success) {
-    throw new Error('Invalid Check IP Workers Builds input');
+    throw new InvalidDeploymentInputError('Check IP Workers Builds', ['DAOYUAN_ENVIRONMENT'], { cause: parsed.error });
   }
   return parsed.data;
 }

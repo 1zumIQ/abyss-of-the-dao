@@ -10,7 +10,7 @@ import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 import type { ReviewQueueItemV1 } from '@daoyuan/review/domain';
 import * as Effect from 'effect/Effect';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { ReviewSubmissionRead } from './persistence';
 import { reviewFailure } from './review-access';
@@ -25,8 +25,8 @@ function onlyInline<Entry extends { type: string }>(
 export type ReviewEntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver | Promise<EntryContentResolver>;
 
 /**
- * The native bodies of the named submitted entries, in the form publication
- * compiles from. Inline entries are returned as stored. A Regex/script entry
+ * The native bodies of the named entries of a submission, or of the release it
+ * is compared with, in the form publication compiles from. Inline entries are returned as stored. A Regex/script entry
  * is a resource reference: its resource is read from the submission's own
  * package and verified, and a frozen record whose bodies moved to resources is
  * first checked against its recorded identity. Any failure is a data integrity failure, never a partial
@@ -36,7 +36,7 @@ export const readNativeSubmissionEntries = Effect.fn('review.read-native-submiss
   submission: Readonly<{
     queueItem: Readonly<Pick<ReviewQueueItemV1, 'packageRecordId'>>;
     content: ReviewSubmissionRead['content'];
-    storedContent: ReviewSubmissionRead['storedContent'];
+    storedContent: Readonly<{ envelope: unknown }> & Parameters<typeof verifyLegacyEntryContentRecord>[1];
   }>,
   entryIds: readonly string[],
   entryContent: ReviewEntryContentResolverFactory,
@@ -47,14 +47,14 @@ export const readNativeSubmissionEntries = Effect.fn('review.read-native-submiss
   )));
   if (onlyInline(selected)) return selected;
   return yield* Effect.gen(function* () {
-    const resolver = yield* awaitPort(entryContent(submission.queueItem.packageRecordId));
+    const resolver = yield* portStep(() => entryContent(submission.queueItem.packageRecordId));
     const { storedContent } = submission;
-    if (!(yield* awaitPort(verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)))) {
-      throw new Error('Frozen submission content does not match its recorded identity');
+    const verified = yield* portStep(() => verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity));
+    if (!verified) {
+      return yield* Effect.fail(new Error('Frozen submission content does not match its recorded identity'));
     }
-    return yield* materializeSubmittedEntries(selected, submission.content.contentVersion, resolver);
+    return yield* materializeSubmittedEntries(selected, submission.content.contentVersion, verified);
   }).pipe(
-    Effect.catchDefect(Effect.fail),
     Effect.mapError((cause) => reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause })),
   );
 });

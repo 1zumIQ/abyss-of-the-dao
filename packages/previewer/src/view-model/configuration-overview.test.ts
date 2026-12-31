@@ -2,23 +2,23 @@ import { describe, expect, it } from 'vitest';
 
 import {
   configurationCategories,
-  configurationEntryTitlesFromDiff,
+  configurationGraphIndex,
   configurationNeighbourhood,
   createConfigurationSearchIndex,
   focusConfigurationGraph,
   foldConfigurationGraph,
   searchConfiguration,
+  type ConfigurationEntryTitleV1,
   type ConfigurationOverviewGroupNodeV1,
 } from './configuration-overview';
-import { heavyConfigurationGraph, configurationTestIds as ids } from '@daoyuan/previewer/testing/configuration-overview-fixture';
-import type { LocalPreviewGraphNodeViewModelV1 } from './contracts';
+import { configurationDiffFixture, heavyConfigurationGraph, configurationTestIds as ids } from '@daoyuan/previewer/testing/configuration-overview-fixture';
 
-const title = (node: LocalPreviewGraphNodeViewModelV1) => (node.label.kind === 'named' ? node.label.name : node.ownerId);
 const groupTitle = (group: ConfigurationOverviewGroupNodeV1) => `${group.memberNodeIds.length} ${group.type} ${group.anchorNodeIds.join(' ')}`;
 
 describe('foldConfigurationGraph', () => {
   const graph = heavyConfigurationGraph();
-  const overview = foldConfigurationGraph(graph);
+  const index = configurationGraphIndex(graph);
+  const overview = foldConfigurationGraph(index);
 
   it('folds a heavy configuration into about sixteen nodes', () => {
     expect(graph.nodes).toHaveLength(312);
@@ -75,15 +75,73 @@ describe('foldConfigurationGraph', () => {
     expect(overview.edges.find((edge) => edge.kind === 'conflict')).toBeDefined();
   });
 
+  it('draws nothing missing for a requirement that only the installed version declared', () => {
+    const installedOnly = foldConfigurationGraph(configurationGraphIndex({
+      ...graph,
+      unresolvedRelations: graph.unresolvedRelations.map((relation) => ({ ...relation, ranges: { actual: '>=0.3.0', proposed: null } })),
+    }));
+    expect(installedOnly.nodes.filter((node) => node.kind === 'missing')).toEqual([]);
+    expect(installedOnly.edges.filter((edge) => edge.kind === 'missing')).toEqual([]);
+  });
+
+  it('keeps the built-in as a folded group’s anchor while drawing its line to the core', () => {
+    const folded = foldConfigurationGraph(index, { builtinNodeIds: new Set([ids.jingjie]) });
+    const realms = folded.nodes.find(node => node.kind === 'group' && node.anchorNodeIds.includes(ids.jingjie));
+    expect(realms).toBeDefined();
+    expect(folded.edges.find(edge => edge.sourceId === realms?.id)).toMatchObject({
+      kind: 'bundle', targetId: ids.core, memberCount: 21,
+    });
+  });
+
+  it('names the built-in that needs a missing package even when the stub starts at the core', () => {
+    const folded = foldConfigurationGraph(configurationGraphIndex({
+      ...graph,
+      unresolvedRelations: graph.unresolvedRelations.map(relation => ({ ...relation, declaredByNodeId: ids.jingjie })),
+    }), { builtinNodeIds: new Set([ids.jingjie]) });
+    const stub = folded.nodes.find(node => node.kind === 'missing');
+    expect(stub).toMatchObject({ requiredByNodeIds: [ids.jingjie] });
+    expect(folded.edges.find(edge => edge.kind === 'missing')).toMatchObject({
+      sourceId: ids.core, targetId: stub?.id, range: '>=0.3.0',
+    });
+  });
+
+  it('paints a conflict with a built-in above an overlapping dependency on the core', () => {
+    const folded = foldConfigurationGraph(configurationGraphIndex({
+      ...graph,
+      edges: graph.edges.map(edge => edge.sourceNodeId === ids.lianchi && edge.targetNodeId === ids.jingjie
+        ? { ...edge, edgeId: `conflict:${ids.lianchi}->${ids.jingjie}`, kind: 'conflict', attention: 'conflict' }
+        : edge),
+    }), { builtinNodeIds: new Set([ids.jingjie]) });
+    const overlapping = folded.edges.filter(edge => edge.sourceId === ids.lianchi && edge.targetId === ids.core);
+    expect(overlapping.map(edge => edge.kind)).toEqual(['dependency', 'conflict']);
+  });
+
   it('draws small graphs whole', () => {
-    const small = foldConfigurationGraph({ ...graph, nodes: graph.nodes.slice(0, 10), edges: [], unresolvedRelations: [] });
+    const small = foldConfigurationGraph(configurationGraphIndex({ ...graph, nodes: graph.nodes.slice(0, 10), edges: [], unresolvedRelations: [] }));
     expect(small.folded).toBe(false);
     expect(small.nodes.every((node) => node.kind === 'item' && node.reason === 'all')).toBe(true);
   });
 });
 
 describe('focusConfigurationGraph', () => {
-  const graph = heavyConfigurationGraph();
+  const graph = configurationGraphIndex(heavyConfigurationGraph());
+
+  it('draws dependencies on built-ins at the core boundary, keeping external DLC and excluding absent offers', () => {
+    const builtinNodeIds = new Set([ids.jingjie, 'package:dlc:daoyuan.absent']);
+    const focus = focusConfigurationGraph(graph, ids.core, 1, { builtinNodeIds });
+    expect(focus.representativeByNodeId.get(ids.jingjie)).toBe(ids.core);
+    expect(focus.representativeByNodeId.has('package:dlc:daoyuan.absent')).toBe(false);
+    expect(focus.nodes.some(node => node.id === ids.jingjie)).toBe(false);
+    expect(focus.edges.some(edge => edge.sourceId === edge.targetId)).toBe(false);
+    const external = focus.representativeByNodeId.get(ids.zongmen);
+    expect(focus.edges).toContainEqual(expect.objectContaining({ sourceId: external, targetId: ids.core }));
+  });
+
+  it('keeps a built-in visible when the focused neighbourhood does not reach its core', () => {
+    const focus = focusConfigurationGraph(graph, ids.zongmen, 1, { builtinNodeIds: new Set([ids.jingjie]) });
+    expect(focus.representativeByNodeId.get(ids.jingjie)).toBe(ids.jingjie);
+    expect(focus.nodes.some(node => node.id === ids.jingjie)).toBe(true);
+  });
 
   it('follows requirements and dependents in their own direction', () => {
     const depthOne = configurationNeighbourhood(graph, ids.qingyun, 1);
@@ -106,7 +164,7 @@ describe('focusConfigurationGraph', () => {
     expect(pinned?.kind === 'item' && pinned.reason).toBe('pinned');
     const group = focus.nodes.find((node) => node.kind === 'group');
     expect(group?.kind === 'group' && group.memberNodeIds).toHaveLength(36);
-    expect(focus.itemCount).toBeLessThan(graph.nodes.length);
+    expect(focus.itemCount).toBeLessThan(graph.nodesById.size);
   });
 
   it('returns nothing for an unknown item', () => {
@@ -115,7 +173,7 @@ describe('focusConfigurationGraph', () => {
 });
 
 describe('configurationCategories', () => {
-  const graph = heavyConfigurationGraph();
+  const graph = configurationGraphIndex(heavyConfigurationGraph());
   const categories = configurationCategories(graph, foldConfigurationGraph(graph));
   const byId = new Map([...categories.needsYou, ...categories.byType, ...categories.groupedBy].map((category) => [category.id, category] as const));
 
@@ -135,13 +193,19 @@ describe('configurationCategories', () => {
 });
 
 describe('configuration search', () => {
-  const graph = heavyConfigurationGraph();
+  const graph = configurationGraphIndex(heavyConfigurationGraph());
   const overview = foldConfigurationGraph(graph);
-  const entries = new Map([[ids.qingyun, [
+  const entries = new Map<string, ConfigurationEntryTitleV1[]>([[ids.qingyun, [
     { entryId: 'qingyun.worldbook.山门', kind: 'worldbook', title: '青云宗·山门' },
     { entryId: 'qingyun.regex.status', kind: 'regex', title: '青云状态栏美化' },
+    { entryId: 'qingyun.regex.office', kind: 'regex', title: 'Oﬃce' },
   ]]]);
-  const index = createConfigurationSearchIndex({ graph, overview, itemTitle: title, groupTitle, entries });
+  const itemTitle = (id: string) => {
+    const node = graph.nodesById.get(id)!;
+    return node.label.kind === 'named' ? node.label.name : node.ownerId;
+  };
+  const input = { graph, overview, itemTitle, groupTitle, diff: configurationDiffFixture(), availableDlcs: [] };
+  const index = createConfigurationSearchIndex({ ...input, entries });
 
   it('finds items, groups and entries, grouped by scope', () => {
     const result = searchConfiguration(index, '青云');
@@ -159,22 +223,22 @@ describe('configuration search', () => {
     expect(searchConfiguration(index, '   ').totals).toEqual({ item: 0, group: 0, entry: 0 });
   });
 
+  it('matches a normalized title without applying expanded offsets to its display text', () => {
+    expect(searchConfiguration(index, 'office').hits.entry).toMatchObject([{ title: 'Oﬃce', match: null }]);
+  });
+
   it('limits each scope but keeps the totals', () => {
     const result = searchConfiguration(index, '凡人', 5);
     expect(result.hits.item).toHaveLength(5);
     expect(result.totals.item).toBeGreaterThan(5);
   });
 
-  it('indexes the entry titles the adjustments carry', () => {
-    const titles = configurationEntryTitlesFromDiff({
-      groups: [{
-        groupId: 'settings-changed',
-        items: [{
-          nodeId: ids.hanshan,
-          entryGroups: [{ groupId: 'enabled-changed', items: [{ entryId: 'dlc:daoyuan.snow.worldbook.雪狐', kind: 'worldbook' }] }],
-        }],
-      }],
-    } as unknown as Parameters<typeof configurationEntryTitlesFromDiff>[0]);
-    expect(titles.get(ids.hanshan)).toEqual([{ entryId: 'dlc:daoyuan.snow.worldbook.雪狐', kind: 'worldbook', title: '雪狐' }]);
+  it('uses the diff until an item loads and then searches each entry only once', () => {
+    const entryId = 'dlc:daoyuan.snow.worldbook.雪狐';
+    expect(searchConfiguration(index, '雪狐').hits.entry).toMatchObject([{ entryId, title: '雪狐' }]);
+    const loaded = createConfigurationSearchIndex({
+      ...input, entries: new Map([[ids.hanshan, [{ entryId, kind: 'worldbook', title: '雪狐传说' }]]]),
+    });
+    expect(searchConfiguration(loaded, '雪狐').hits.entry).toMatchObject([{ entryId, title: '雪狐传说' }]);
   });
 });

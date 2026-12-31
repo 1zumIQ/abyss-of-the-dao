@@ -30,17 +30,6 @@
   align-items: center;
 }
 
-.pageHeading {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.pageTitle {
-  margin: 0;
-}
-
 /* Header actions group file selection/current-character reads and standalone preview actions; align right and wrap. */
 .pageActions {
   display: flex;
@@ -56,11 +45,6 @@
   min-height: 0;
   flex-direction: column;
   gap: var(--space-4);
-}
-
-.setupBar {
-  flex: 0 0 auto;
-  min-width: 0;
 }
 
 /* Setup feedback uses the fileStrip styling and shares that row while active. */
@@ -131,37 +115,9 @@
     grid-row: 1;
   }
 
-  .masthead .pageTitle {
-    font-size: 1.375rem;
-    font-weight: 700;
-    line-height: 1.3;
-  }
-
   .masthead .pageActions {
     grid-column: 3;
     grid-row: 1 / span 2;
-  }
-
-  .masthead > .setupBar {
-    grid-column: 2;
-    grid-row: 2;
-    align-self: start;
-  }
-
-  .masthead > .setupBar :is(p, span) {
-    font-size: var(--text-sm);
-  }
-
-  /* File status and its caution read as one line under the title. */
-  .masthead > .setupBar > p {
-    justify-content: flex-start;
-    gap: var(--space-1) var(--space-2);
-  }
-
-  .masthead > .setupBar > p > span + span::before {
-    margin-inline-end: var(--space-2);
-    color: var(--text-faint);
-    content: "·";
   }
 
   .workspace {
@@ -285,7 +241,7 @@
     position: fixed;
     z-index: 1;
     inset-inline: 0;
-    inset-block: calc(var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, 0rem)) 0;
+    inset-block: calc(var(--mobile-shell-topbar-size) + var(--mobile-shell-safe-area-top)) 0;
     display: flex;
   }
 

@@ -32,17 +32,17 @@ describe('resolveRootSlotModalRoute', () => {
 
   it('maps Workshop detail routes into the shared modal slot without query state', () => {
     const uuid = '0198c0de-0000-7000-8000-000000000001';
-    expect(resolveRootSlotModalRoute(`/characters/workshop/${uuid}?portrait=female#top`)).toEqual({
-      href: `/modal/characters/workshop/${uuid}`,
-      displayPath: `/characters/workshop/${uuid}#top`,
+    expect(resolveRootSlotModalRoute(`/vws/characters/${uuid}?portrait=female#top`)).toEqual({
+      href: `/modal/vws/characters/${uuid}`,
+      displayPath: `/vws/characters/${uuid}#top`,
     });
-    expect(resolveRootSlotModalRoute(`/lore/workshop/${uuid}`)).toEqual({
-      href: `/modal/lore/workshop/${uuid}`,
-      displayPath: `/lore/workshop/${uuid}`,
+    expect(resolveRootSlotModalRoute(`/vws/lore/${uuid}`)).toEqual({
+      href: `/modal/vws/lore/${uuid}`,
+      displayPath: `/vws/lore/${uuid}`,
     });
-    expect(isRootModalSlotPath(`/modal/lore/workshop/${uuid}`)).toBe(true);
-    expect(isRootModalSlotPath(`/lore/workshop/${uuid}`)).toBe(false);
-    expect(resolveRootSlotModalRoute('/lore/workshop/not-an-entry')).toEqual({ href: '/lore/workshop/not-an-entry' });
+    expect(isRootModalSlotPath(`/modal/vws/lore/${uuid}`)).toBe(true);
+    expect(isRootModalSlotPath(`/vws/lore/${uuid}`)).toBe(false);
+    expect(resolveRootSlotModalRoute('/vws/lore/not-an-entry')).toEqual({ href: '/vws/lore/not-an-entry' });
   });
 
   it('falls back to a clean canonical route for unsupported paths', () => {

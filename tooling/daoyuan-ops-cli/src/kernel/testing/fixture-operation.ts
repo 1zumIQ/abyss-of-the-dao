@@ -4,7 +4,7 @@ import { existsSync, unwatchFile, watchFile } from 'node:fs';
 import * as Effect from 'effect/Effect';
 
 import { blocked } from '@daoyuan/cli/operation';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperation, defineOperationContract, inCli } from '../operation';
 import { step } from '../step';
@@ -14,7 +14,7 @@ export const fixtureContract = defineOperationContract({
   id: 'test.fixture',
   summary: 'Supervisor fixture',
   input: z.strictObject({
-    mode: z.enum(['noisy', 'blocked', 'exit', 'hang', 'exit-code', 'composite', 'step-hang', 'step-release']),
+    mode: z.enum(['noisy', 'blocked', 'bug', 'exit', 'killed', 'hang', 'exit-code', 'composite', 'step-hang', 'step-release']),
     secretValue: z.string().optional(),
   }),
   mutating: false,
@@ -33,9 +33,14 @@ export default defineOperation(fixtureContract, Effect.fn('ops-cli.test.fixture'
       console.log('console noise Bearer secret-token-value');
       process.stdout.write('raw stdout noise\n');
       spawnSync('echo', ['inherited child noise'], { stdio: 'inherit' });
-      return { status: 'passed', data: { workspace: context.workspaceRoot } };
+      return { status: 'passed', data: { workspace: context.workspaceRoot, loaderTsconfig: context.environment.TSX_TSCONFIG_PATH ?? null } };
     case 'blocked':
       return yield* Effect.fail(blocked('Provider login is missing', { missing: ['CLOUDFLARE_API_TOKEN'] }));
+    case 'bug':
+      throw new TypeError('fixture bug');
+    case 'killed':
+      process.kill(process.pid, 'SIGKILL');
+      return yield* Effect.promise(forever);
     case 'exit':
       return process.exit(7);
     case 'hang':

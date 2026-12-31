@@ -1,9 +1,16 @@
 import { parseJsonPointer } from '@daoyuan/schema/json-pointer';
-import { DAOYUAN_CORE_ID, isCardOwner, workshopEntryKey as workshopEntryPatchTargetKey, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
+import {
+  DAOYUAN_CORE_ID,
+  isCardOwner,
+  workshopEntryKey as workshopEntryPatchTargetKey,
+  WORKSHOP_PACKAGE_ID_PATTERN,
+  WORKSHOP_RELEASE_ENTRY_ID_PATTERN,
+  builtinEntryIdPattern,
+} from '@daoyuan/content/workshop-identity';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import { blobIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The fixed root owns the card entries outside its built-in DLCs. */
 export { DAOYUAN_CORE_ID };
@@ -46,6 +53,7 @@ function isStrictJson(value: unknown): value is WorkshopEntryPatchJson {
     assertStrictJson(value);
     return true;
   } catch {
+    // The schema reports the value as not strict JSON.
     return false;
   }
 }
@@ -135,7 +143,7 @@ export function workshopReplacementDocument<P extends readonly WorkshopEntryPatc
  * lists the IDs it has; this grammar only tells a built-in ID from a package
  * entry ID and names its kind.
  */
-const BUILTIN_ENTRY_ID_PATTERN = /^daoyuan\.([a-z][a-z0-9]{0,31})\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u;
+const BUILTIN_ENTRY_ID_PATTERN = builtinEntryIdPattern('[a-z][a-z0-9]{0,31}');
 
 /** The kind a built-in entry ID names, or null when the text is not one. */
 export function workshopBuiltinEntryIdKind(entryId: string): string | null {

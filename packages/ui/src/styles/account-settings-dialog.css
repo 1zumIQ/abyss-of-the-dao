@@ -260,7 +260,7 @@
 }
 
 .c-settings-account__action:active {
-  transform: translateY(0.0625rem);
+  transform: scale(var(--press-scale));
 }
 
 .c-settings-account__action:disabled,
@@ -320,11 +320,6 @@
 .c-settings-account__loading svg {
   width: 1rem;
   height: 1rem;
-  animation: c-settings-account-spin 900ms linear infinite;
-}
-
-@keyframes c-settings-account-spin {
-  to { transform: rotate(1turn); }
 }
 
 @media (max-width: 45rem) {
@@ -366,10 +361,6 @@
 @media (prefers-reduced-motion: reduce) {
   .c-settings-account__action {
     transition: none;
-  }
-
-  .c-settings-account__loading svg {
-    animation: none;
   }
 }
 
@@ -479,7 +470,14 @@
   height: 1rem;
   border-radius: var(--radius-full);
   background: var(--text-muted);
-  transition: transform 150ms ease, background-color 150ms ease;
+  transition:
+    transform var(--motion-release),
+    scale var(--motion-release),
+    background-color 150ms ease;
+}
+
+.c-settings-toggle__switch:active:not(:disabled) .c-settings-toggle__switch-thumb {
+  scale: var(--press-scale-icon);
 }
 
 .c-settings-toggle__switch[aria-checked="true"] .c-settings-toggle__switch-thumb {

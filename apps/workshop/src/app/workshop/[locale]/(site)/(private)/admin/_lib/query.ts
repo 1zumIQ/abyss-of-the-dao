@@ -43,10 +43,3 @@ export function parsePublisherAdministrationDetailQueries(
   if (!punishments || !roles || !works.success) return null;
   return { punishments, roles, works: works.data };
 }
-
-export function parseCardManifestCoreVersion(
-  params: WorkshopSearchParams,
-): string | undefined | null {
-  const values = readWorkshopQuery(params, ['coreVersion']);
-  return values && values.get('coreVersion');
-}

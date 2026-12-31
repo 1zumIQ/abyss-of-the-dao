@@ -78,7 +78,10 @@ The reply must contain the native status marker and its actual status iframe mus
 show the configured protagonist. Generated replies include a JSONPatch location
 change; only reply 1 inherits that change, while setup 0 retains the initial state.
 A separate case selects extra-model analysis through MVU’s own settings UI and
-requires both the story and variable-model requests before checking the reply state. It saves creator profile,
+requires both the story and variable-model requests before checking the reply state.
+The tool-call case acts as a preset whose model answers only through a streamed tool
+call: it wraps the streaming processor of Tavern's own generation, and the formatted
+story must become reply 1. The matrix saves creator profile,
 overview and completed-chat screenshots plus initial and final service readbacks.
 Traces and screenshots go to a fresh `/tmp/daoyuan-opening-tavern-playwright-*`
 folder; `OPENING_E2E_OUTPUT` can select a specific output directory.

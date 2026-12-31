@@ -27,7 +27,7 @@ import {
   localPreviewDiagnosticOverlayViewModelSchemaV1,
   localPreviewGraphViewModelSchemaV1,
   localPreviewProjectionSchemaV1,
-} from './contracts';
+} from './projection-schema';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_COMPONENT_ID = 'daoyuan.optional';
@@ -176,9 +176,6 @@ function state(): LocalPreviewProposalStateV1 {
         targetVersions: ['1.0.0'],
       }],
     },
-    sessionRevision: 4,
-    usedActionIds: [],
-    undoStack: [],
   }) as LocalPreviewProposalStateV1;
 }
 
@@ -222,7 +219,7 @@ function release(
   dependencies: Readonly<Record<string, string>>,
   conflicts: Readonly<Record<string, string>> = {},
 ) {
-  return { version, displayName: `Release ${version}`, dependencies, conflicts };
+  return { version, displayName: `Release ${version}`, contentVersion: 1, counts: { worldbookEntries: 1 }, dependencies, conflicts };
 }
 
 function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
@@ -316,9 +313,6 @@ function characterPoolState(withDlc: boolean): LocalPreviewProposalStateV1 {
       diagnosticCodes: [],
       incompleteReason: null,
     },
-    sessionRevision: 0,
-    usedActionIds: [],
-    undoStack: [],
   }) as LocalPreviewProposalStateV1;
 }
 
@@ -434,9 +428,6 @@ function contextState(
       diagnosticCodes: [],
       incompleteReason: null,
     },
-    sessionRevision: 0,
-    usedActionIds: [],
-    undoStack: [],
   }) as LocalPreviewProposalStateV1;
 }
 
@@ -508,16 +499,6 @@ describe('local preview UI view models', () => {
             : item),
         }).success).toBe(false);
       }
-      const historical = {
-        ...graph,
-        nodes: graph.nodes.map(({ availableUpdateVersion: _update, statusLabels, ...rest }) => ({
-          ...rest,
-          statusLabels: statusLabels.filter((label) => label !== 'update-available'),
-        })),
-      };
-      expect(localPreviewGraphViewModelSchemaV1.parse(historical).nodes.every(
-        (item) => item.availableUpdateVersion === null,
-      )).toBe(true);
     }
   });
 
@@ -525,11 +506,12 @@ describe('local preview UI view models', () => {
     const baseline = state();
     const diff = createLocalPreviewDiffV1(baseline);
     const graph = projectGraph(baseline, { diff });
-    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({ state: baseline, diff, graph });
 
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
     expect(graph.nodes.some(({ kind }) => kind !== 'core' && kind !== 'package')).toBe(false);
-    expect(graph.summary).toMatchObject({ packagesToInstall: 1, packagesToUninstall: 1 });
+    expect(unified.groups.map(({ groupId, items }) => [groupId, items.map(({ ownerId }) => ownerId)]))
+      .toEqual(expect.arrayContaining([['added', [ADDED_ID]], ['removed', [REMOVED_ID]]]));
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       nodeId: `core:${CORE_ID}`,
       kind: 'core',
@@ -550,7 +532,6 @@ describe('local preview UI view models', () => {
         ownerId: REMOVED_ID,
         kind: 'package',
         beforeVersion: '1.0.0',
-        status: { kind: 'removed' },
       }),
     ]);
     // The core's own entry switch is a settings change of the core, never a removal.
@@ -627,7 +608,7 @@ describe('local preview UI view models', () => {
       ranges: { actual: null, proposed: '>=5.2.0 <6.0.0' },
       attention: 'blocked',
     })]);
-    expect(graph.nodes.find(({ ownerId }) => ownerId === CHARACTER_PACKAGE_ID)).toMatchObject({ blocked: true });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CHARACTER_PACKAGE_ID)).toMatchObject({ attention: 'blocked' });
   });
 
   it('keeps the core and package roots with conflicts between visible endpoints', () => {
@@ -715,7 +696,7 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID)).toMatchObject({
       membership: { actual: false, proposed: true },
       change: 'added',
-      statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
+      attention: 'blocked',
       statusLabels: expect.arrayContaining(['installation-prepared', 'action-required']),
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === REMOVED_ID)).toBeUndefined();
@@ -724,7 +705,6 @@ describe('local preview UI view models', () => {
       change: 'version-changed',
       hardPinned: true,
       attention: 'conflict',
-      blocked: true,
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       membership: { actual: true, proposed: true },
@@ -747,7 +727,6 @@ describe('local preview UI view models', () => {
       version: '1.0.0',
       availability: 'available',
       entries: [{
-        detailId: ENTRY_OLD,
         entryId: ENTRY_OLD,
         kind: 'regex',
         title: '上下文测试正则',
@@ -756,13 +735,7 @@ describe('local preview UI view models', () => {
         canRestoreOriginal: true,
         contentChangedFromActual: false,
         actualEnabled: true,
-        proposedEnabled: true,
         defaultEnabled: true,
-        switchChangedFromActual: false,
-        diagnostics: [{
-          code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
-          effect: 'warning',
-        }],
       }],
     };
     const contentVerdict: LocalPreviewVerdictResultV1 = {
@@ -802,7 +775,7 @@ describe('local preview UI view models', () => {
     const proposal = state();
     const diff = createLocalPreviewDiffV1(proposal);
     const graph = projectGraph(proposal, { diff });
-    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({ state: proposal, diff, graph });
     const conflictEdge = graph.edges.find(({ attention }) => attention === 'conflict')!;
     const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
@@ -829,13 +802,10 @@ describe('local preview UI view models', () => {
           expect.objectContaining({ groupId: 'removed' }),
         ],
       });
-    expect(overlay).toMatchObject({
-      state: 'conflict',
-      minimumConflict: {
-        explicit: true,
-        nodeIds: [conflictEdge.sourceNodeId, conflictEdge.targetNodeId].sort(),
-        edgeIds: [conflictEdge.edgeId],
-      },
+    expect(overlay.state).toBe('conflict');
+    expect(overlay.items[0]).toMatchObject({
+      nodeIds: [conflictEdge.sourceNodeId, conflictEdge.targetNodeId].sort(),
+      edgeIds: [conflictEdge.edgeId],
     });
     expect(overlay.items.map(({ code }) => code)).toEqual([
       'DECLARED_CONFLICT',
@@ -908,9 +878,10 @@ describe('local preview UI view models', () => {
       ({ code }) => code === 'DEPENDENCY_RANGE_UNSATISFIED',
     );
 
-    expect(cyclicGraph.edges.filter(({ statusLabels }) => (
-      statusLabels.includes('dependency-cycle')
-    ))).toHaveLength(2);
+    // Both edges of the cycle are blocked, the one whose range is satisfied included.
+    expect(cyclicGraph.edges.filter(({ edgeId }) => cycleItem?.edgeIds.includes(edgeId))
+      .map(({ attention, satisfaction }) => [attention, satisfaction.proposed]).sort())
+      .toEqual([['blocked', 'satisfied'], ['blocked', 'unsatisfied']]);
     expect(cycleItem).toMatchObject({
       nodeIds: [`package:${ADDED_ID}`, `package:${CHANGED_ID}`].sort(),
       edgeIds: expect.arrayContaining([
@@ -963,11 +934,8 @@ describe('local preview UI view models', () => {
         ({ targetOwnerId }) => targetOwnerId === CORE_ID,
       );
 
-      expect(coreRelation).toMatchObject({
-        verification: 'core-unverified',
-        attention: 'warning',
-      });
-      expect(graph.nodes[0]).toMatchObject({ attention: 'warning', blocked: false });
+      expect(coreRelation).toMatchObject({ attention: 'warning' });
+      expect(graph.nodes[0]).toMatchObject({ attention: 'warning' });
       expect(JSON.stringify(graph.nodes[0]!.label)).not.toContain(CONTEXT_ID);
     },
   );
@@ -982,6 +950,7 @@ describe('local preview UI view models', () => {
     }
 
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
+      state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
     });
     const changedItems = unified.groups.flatMap(({ items }) => items);
@@ -1008,9 +977,9 @@ describe('local preview UI view models', () => {
 
     const explanation: LocalPreviewResolutionExplanationV1 = {
       kind: 'dependency',
-      source: { kind: 'named', name: 'Extension A' },
+      source: { nodeId: 'package:a', label: { kind: 'named', name: 'Extension A' } },
       sourceVersions: { items: ['1.0.0'], total: 1 },
-      target: { kind: 'named', name: 'Extension B' },
+      target: { nodeId: 'package:b', label: { kind: 'named', name: 'Extension B' } },
       ranges: { items: ['^1.0.0'], total: 1 },
       targetRemoved: false,
       matchingVersions: { items: [], total: 0 },
@@ -1079,8 +1048,8 @@ describe('local preview UI view models', () => {
           (_, index): LocalPreviewResolutionExplanationV1 => ({
             kind: 'locked',
             node: {
-              kind: 'named',
-              name: `${index}${'界'.repeat(localPreviewResolutionExplanationNameMaxLengthV1 - 1)}`,
+              nodeId: `package:${index}`,
+              label: { kind: 'named', name: `${index}${'界'.repeat(localPreviewResolutionExplanationNameMaxLengthV1 - 1)}` },
             },
             version: '1'.repeat(localPreviewResolutionExplanationFactMaxLengthV1),
           }),
@@ -1126,6 +1095,7 @@ describe('local preview UI view models', () => {
       summary: {},
     } as unknown as ReturnType<typeof createLocalPreviewDiffV1>;
     expect(() => createLocalPreviewUnifiedDiffViewModelV1({
+      state: contextState('pending'),
       diff: oversizedEntryDiff,
     })).toThrowError(LocalPreviewViewModelProfileError);
 
@@ -1157,7 +1127,7 @@ describe('local preview UI view models', () => {
         explanations: [],
       },
     });
-    expect(overlay.minimumConflict?.nodeIds).toEqual([]);
+    expect(overlay.items[0]?.nodeIds).toEqual([]);
   });
 
   it('accepts the reserved resolved variant and rejects cross-model drift', () => {
@@ -1166,6 +1136,7 @@ describe('local preview UI view models', () => {
     const registryIndex = verifiedIndex();
     const graph = projectGraph(proposal, { diff, registryIndex });
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
+      state: proposal,
       diff,
       graph,
       registryIndex,
@@ -1211,9 +1182,25 @@ describe('local preview UI view models', () => {
       ...resolved,
       overlay: {
         ...overlay,
-        highlightedNodeIds: ['package:missing'],
+        items: overlay.items.map((item) => ({ ...item, nodeIds: ['package:missing'] })),
       },
     })).toThrow();
+    // A visible conflict edge decides the state, and a conflict state needs a conflict diagnostic.
+    expect(graph.edges.some(({ attention }) => attention === 'conflict')).toBe(true);
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      overlay: { ...overlay, state: 'blocked' },
+    })).toThrow('Overlay state must match the verdict and conflict evidence');
+    const edges = graph.edges.filter(({ attention }) => attention !== 'conflict');
+    expect(localPreviewProjectionSchemaV1.parse({ ...resolved, graph: { ...graph, edges }, overlay: {
+      ...overlay, items: overlay.items.map((item) => ({ ...item, edgeIds: [] })),
+    } }).overlay.state).toBe('conflict');
+    const diagnosticCodes = verdict.diagnosticCodes.filter((code) => code !== 'DECLARED_CONFLICT');
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      graph: { ...graph, edges, verdict: { ...graph.verdict, diagnosticCodes } },
+      overlay: { ...overlay, items: overlay.items.filter(({ code }) => code !== 'DECLARED_CONFLICT') },
+    })).toThrow('Conflict evidence requires a conflict diagnostic');
     const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
     if (!nodeGroup) throw new TypeError('Expected a node diff group');
     const wrongNodeGroupId = nodeGroup.groupId === 'added' ? 'removed' : 'added';
@@ -1267,7 +1254,6 @@ describe('local preview UI view models', () => {
           hasChanges: false,
           changedNodes: 0,
           changedEntries: 0,
-          unchangedNodes: graph.nodes.length,
         },
       },
     })).toThrow();

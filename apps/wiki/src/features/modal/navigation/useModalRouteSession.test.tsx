@@ -1,10 +1,12 @@
+import { translate } from '@daoyuan/i18n/core';
+import { messages as loadingMessages } from '@/features/modal/loading/messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
-import { MODAL_ROUTE_NAVIGATION_OPTIONS } from './modal-history';
-import { ModalInteractionProvider, useModalInteraction } from './ModalInteractionProvider';
+import type { CharacterShare } from '@daoyuan/sharing/domain';
+import { MODAL_ROUTE_NAVIGATION_OPTIONS } from './route-path';
+import { ModalInteractionProvider, useModalInteractionSelector } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
@@ -12,10 +14,10 @@ import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route
 import { useModalRouteSession } from "./useModalRouteSession";
 import {
   RouteModalCoordinatorStateProvider,
-  useRouteModalCoordinator,
+  useRouteModalActions,
   useRouteModalOpeningState,
 } from "./RouteModalCoordinator";
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 import {
   isModalNavigationPendingStale,
   MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
@@ -46,6 +48,8 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 function currentLinPath() {
   return '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
 }
+
+const linShare: CharacterShare = { kind: 'character', name: '林若悠', version: 'v51', rev: 1 };
 
 function currentQiaoPath() {
   return '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
@@ -90,22 +94,23 @@ function waitForAnimationFrame() {
   });
 }
 
+const cancelOpening = translate(loadingMessages, 'en', 'cancelOpeningDetails');
+
 type SessionProbeProps = {
   version?: VersionKey;
   canonicalPath?: import('next').Route;
   variant?: 'gallery' | 'changelog';
   backgroundSearch?: string;
   closeToPath?: import('next').Route;
-  closeStrategy?: 'history-first' | 'replace';
+  closeStrategy?: 'history-first';
   characterSequenceVersion?: VersionKey;
-  shareLanding?: ShareLandingPayload;
+  shareLanding?: CharacterShare;
   routeAdapter?: ModalSurfaceRouteAdapter;
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
   onTransitionReplace?: () => void;
-  completeOpeningWhenMounted?: boolean;
-  syncDisplayPath?: boolean;
-  renderPendingDialog?: boolean;
+  /** What the push and replace buttons open instead of 乔梦玉. */
+  linkedPath?: string;
 };
 
 function SessionProbe({
@@ -115,31 +120,22 @@ function SessionProbe({
   onBeforeClose,
   onBeforeReplace,
   onTransitionReplace,
-  completeOpeningWhenMounted,
-  syncDisplayPath,
-  renderPendingDialog,
+  linkedPath = currentQiaoPath(),
 }: SessionProbeProps) {
-  const { state: modalInteraction } = useModalInteraction();
+  const shareLanding = useModalInteractionSelector((current) => current.shareLanding);
   const session = useModalRouteSession({
     version,
     canonicalPath,
     routeAdapter,
     onBeforeClose,
     onBeforeReplace,
-    completeOpeningWhenMounted,
-    syncDisplayPath,
   });
 
   return (
     <div>
       <output aria-label="depth">{session.modalNavigationDepth}</output>
-      <output aria-label="href">{session.modalRouteTarget.href}</output>
-      <output aria-label="display">{session.modalRouteTarget.displayPath ?? ''}</output>
-      {renderPendingDialog ? (
-        <div role="dialog" aria-label="mounted pending route" aria-busy="true" />
-      ) : null}
-      <button type="button" onClick={() => session.pushLinkedModalRoute(currentQiaoPath())}>push qiao</button>
-      <button type="button" onClick={() => session.replaceModalRoute(currentQiaoPath())}>replace qiao</button>
+      <button type="button" onClick={() => session.pushLinkedModalRoute(linkedPath)}>push qiao</button>
+      <button type="button" onClick={() => session.replaceModalRoute(linkedPath)}>replace qiao</button>
       <button
         type="button"
         onClick={() => session.replaceModalRoute(currentQiaoPath(), {
@@ -153,7 +149,7 @@ function SessionProbe({
       </button>
       <button type="button" onClick={session.goBackToPreviousModalTarget}>linked back</button>
       <button type="button" onClick={session.closeModal}>close modal</button>
-      <output aria-label="share landing">{modalInteraction.shareLanding?.name ?? ''}</output>
+      <output aria-label="share landing">{shareLanding?.kind === 'character' ? shareLanding.name : ''}</output>
     </div>
   );
 }
@@ -164,7 +160,7 @@ function OpeningHandoffProbe({
   backgroundPath?: import('next').Route;
 } = {}) {
   const [stage, setStage] = useState<'idle' | 'pending' | 'ready'>('idle');
-  const { openRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal } = useRouteModalActions();
   const opening = useRouteModalOpeningState();
 
   return (
@@ -175,8 +171,8 @@ function OpeningHandoffProbe({
         onClick={() => {
           const href = currentLinPath() as import('next').Route;
           openRouteModal({
-            source: 'gallery',
             targetRoute: { href, displayPath: href },
+            portrait: undefined,
             backgroundPath,
             context: {},
           });
@@ -187,12 +183,7 @@ function OpeningHandoffProbe({
       </button>
       <button type="button" onClick={() => setStage('ready')}>mount ready route</button>
       <button type="button" onClick={() => setStage('idle')}>unmount route</button>
-      {stage !== 'idle' ? (
-        <SessionProbe
-          completeOpeningWhenMounted={stage === 'ready'}
-          renderPendingDialog={stage === 'pending'}
-        />
-      ) : null}
+      {stage === 'ready' ? <SessionProbe /> : null}
     </div>
   );
 }
@@ -236,22 +227,6 @@ describe('useModalRouteSession', () => {
     prefetchMock.mockClear();
   });
 
-  it.each([
-    { phase: 'loading', completeOpeningWhenMounted: false },
-    { phase: 'failed', completeOpeningWhenMounted: true },
-  ])('retains portrait display state while a $phase route has no resolved portrait path', async ({ completeOpeningWhenMounted }) => {
-    window.history.replaceState({}, '', `${currentLinPath()}?portrait=male`);
-    renderSessionProbe({ syncDisplayPath: false, completeOpeningWhenMounted });
-
-    await act(async () => {
-      await waitForAnimationFrame();
-      await waitForAnimationFrame();
-    });
-
-    expect(window.location.pathname).toBe(currentLinPath());
-    expect(window.location.search).toBe('?portrait=male');
-  });
-
   it.each(['unmounted', 'superseded'] as const)('cancels a queued display projection when its route is %s', async (lifecycle) => {
     const view = renderSessionProbe({
       canonicalPath: `${currentLinPath()}?portrait=female` as import('next').Route,
@@ -261,7 +236,7 @@ describe('useModalRouteSession', () => {
     } else {
       view.rerender(
         <ModalInteractionProvider>
-          <SessionProbe syncDisplayPath={false} />
+          <SessionProbe canonicalPath={`${currentLinPath()}?portrait=male` as import('next').Route} />
         </ModalInteractionProvider>,
       );
     }
@@ -305,43 +280,23 @@ describe('useModalRouteSession', () => {
     });
   });
 
-  it('keeps opening data without stacking its optimistic shell over a mounted pending route', async () => {
+  it('cancels an opening from its loading Modal without reviving it when the route arrives late', async () => {
     render(
       <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <OpeningHandoffProbe />
-        </RouteModalCoordinatorProvider>
-      </ModalInteractionProvider>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
-
-    expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('opening');
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.getByRole('dialog', { name: 'mounted pending route' })).toHaveAttribute(
-      'aria-busy',
-      'true',
-    );
-  });
-
-  it('cancels a mounted pending opening without reviving its optimistic shell after unmount', async () => {
-    render(
-      <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
-          <OpeningHandoffProbe />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
     expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('opening');
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.getByRole('dialog', { name: 'mounted pending route' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: cancelOpening }));
     expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('closed');
     expect(replaceMock).toHaveBeenCalledWith('/v51', MODAL_ROUTE_NAVIGATION_OPTIONS);
 
+    fireEvent.click(screen.getByRole('button', { name: 'mount ready route' }));
     fireEvent.click(screen.getByRole('button', { name: 'unmount route' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -353,28 +308,25 @@ describe('useModalRouteSession', () => {
     });
   });
 
-  it('does not leak a cancelled changelog close target into the next Gallery modal', async () => {
+  it('does not leak a cancelled changelog close target into the next Gallery modal', () => {
     const changelogOpening = render(
       <ModalInteractionProvider
         initialState={{
           variant: 'changelog',
           closeToPath: '/changelog',
-          closeStrategy: 'replace',
           characterSequenceEntries: [],
           resolveRoute: resolveRootSlotModalRoute,
         }}
       >
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <OpeningHandoffProbe backgroundPath="/changelog" />
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
-    await waitFor(() => {
-      expect(readModalCloseToPath()).toBe('/changelog');
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: cancelOpening }));
     expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).toHaveBeenCalledWith('/changelog', MODAL_ROUTE_NAVIGATION_OPTIONS);
     changelogOpening.unmount();
@@ -387,6 +339,32 @@ describe('useModalRouteSession', () => {
 
       expect(replaceMock).toHaveBeenCalledWith('/v51');
       expect(replaceMock).not.toHaveBeenCalledWith('/changelog');
+    } finally {
+      restoreHistoryLength();
+    }
+  });
+
+  it('closes to the current Gallery after browser Back left a Changelog modal', () => {
+    const previous = renderSessionProbe({ variant: 'changelog', closeToPath: '/changelog', closeStrategy: 'history-first' });
+    // Browser Back unmounts the modal without calling its close action.
+    previous.unmount();
+    window.history.replaceState({}, '', '/zh/v51?sort=ranked');
+    const restoreHistoryLength = mockHistoryLength(3);
+    try {
+      render(
+        <ModalInteractionProvider>
+          <RouteModalCoordinatorStateProvider>
+            <OpeningHandoffProbe backgroundPath="/v51?sort=ranked" />
+          </RouteModalCoordinatorStateProvider>
+        </ModalInteractionProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
+      window.history.replaceState({}, '', currentLinPath());
+      fireEvent.click(screen.getByRole('button', { name: 'mount ready route' }));
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(backMock).toHaveBeenCalledOnce();
+      expect(replaceMock).not.toHaveBeenCalled();
     } finally {
       restoreHistoryLength();
     }
@@ -478,6 +456,68 @@ describe('useModalRouteSession', () => {
     });
   });
 
+  describe('with a portrait chosen, which the display path keeps in its query', () => {
+    const qiaoFemale = `${currentQiaoPath()}?portrait=female`;
+    const suPath = '/v51/characters/%E8%8B%8F%E8%BE%B0';
+    const suFemale = `${suPath}?portrait=female`;
+
+    /** Follows a link from 林若悠 to 乔梦玉 and on to 苏辰, each committing before the next. */
+    async function openTwoLinkedCharacters() {
+      const first = renderSessionProbe({ linkedPath: qiaoFemale });
+      fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+      first.unmount();
+      window.history.replaceState({}, '', qiaoFemale);
+      const second = renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route, linkedPath: suFemale });
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('1'));
+      fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+      second.unmount();
+      window.history.replaceState({}, '', suFemale);
+    }
+
+    it('keeps every linked page, so Back returns through them one by one', async () => {
+      await openTwoLinkedCharacters();
+      const third = renderSessionProbe({ canonicalPath: suPath as import('next').Route });
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('2'));
+      expect(readModalNavigationState().session?.pathStack).toEqual([currentLinPath(), qiaoFemale, suFemale]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'linked back' }));
+      third.unmount();
+      window.history.replaceState({}, '', qiaoFemale);
+      renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route });
+
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('1'));
+      expect(readModalNavigationState()).toEqual({
+        depth: 1,
+        session: { currentPath: qiaoFemale, pathStack: [currentLinPath(), qiaoFemale] },
+      });
+    });
+
+    it('keeps the linked history when the open page is replaced, as a version change does', async () => {
+      await openTwoLinkedCharacters();
+      const otherVersion = '/v52/characters/%E8%8B%8F%E8%BE%B0?portrait=female';
+      renderSessionProbe({ canonicalPath: suPath as import('next').Route, linkedPath: otherVersion });
+      await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('2'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'replace qiao' }));
+
+      expect(readModalNavigationState()).toEqual({
+        depth: 2,
+        session: { currentPath: otherVersion, pathStack: [currentLinPath(), qiaoFemale, otherVersion] },
+      });
+    });
+
+    it('drops the session of another page', async () => {
+      await openTwoLinkedCharacters();
+      window.history.replaceState({}, '', currentLinPath());
+      window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
+      renderSessionProbe({ canonicalPath: currentLinPath() as import('next').Route });
+
+      fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+
+      expect(readModalNavigationState().session?.pathStack).toEqual([currentLinPath(), currentQiaoPath()]);
+    });
+  });
+
   it('accepts fresh pending changelog navigation on hidden route remount', async () => {
     const firstRender = renderSessionProbe({ variant: 'changelog' });
     const changelogModalPath = '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
@@ -525,6 +565,22 @@ describe('useModalRouteSession', () => {
     expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
   });
 
+  it.each([
+    { address: currentQiaoPath(), pending: currentLinPath() },
+    { address: currentQiaoModalPath(), pending: currentQiaoPath() },
+  ])('keeps the linked depth when a pending navigation expires at /zh$address', async ({ address, pending }) => {
+    const linkedPath = `${currentQiaoPath()}?portrait=female`;
+    window.history.replaceState({}, '', `/zh${address}`);
+    setModalNavigationSession(1, linkedPath);
+    setModalNavigationPending(pending, 60_000);
+
+    renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route });
+
+    await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('1'));
+    expect(readModalNavigationPendingPath()).toBeNull();
+    expect(readModalNavigationSessionPath()).toBe(linkedPath);
+  });
+
   it('clears stale pending navigation state', async () => {
     window.history.replaceState({}, '', currentQiaoPath());
     setLegacyModalNavigationSession(1, currentQiaoPath());
@@ -570,7 +626,7 @@ describe('useModalRouteSession', () => {
     window.history.replaceState({}, '', '/share/example');
     renderSessionProbe({
       closeToPath: '/v51',
-      shareLanding: { name: '林若悠', version: 'v51' },
+      shareLanding: linShare,
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
@@ -585,7 +641,7 @@ describe('useModalRouteSession', () => {
     window.history.replaceState({}, '', '/share/example');
     renderSessionProbe({
       closeToPath: '/v51',
-      shareLanding: { name: '林若悠', version: 'v51' },
+      shareLanding: linShare,
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'replace qiao' }));
@@ -601,7 +657,7 @@ describe('useModalRouteSession', () => {
     ['replace qiao', replaceMock],
     ['transition replace qiao', replaceMock],
   ] as const)('ends a share landing when %s leaves the shared character', (buttonName, navigationMock) => {
-    renderSessionProbe({ shareLanding: { name: '林若悠', version: 'v51' } });
+    renderSessionProbe({ shareLanding: linShare });
     expect(screen.getByRole('status', { name: 'share landing' })).toHaveTextContent('林若悠');
 
     fireEvent.click(screen.getByRole('button', { name: buttonName }));
@@ -613,7 +669,7 @@ describe('useModalRouteSession', () => {
   it('ends a share landing when the modal closes', () => {
     const restoreHistoryLength = mockHistoryLength(2);
     try {
-      renderSessionProbe({ shareLanding: { name: '林若悠', version: 'v51' } });
+      renderSessionProbe({ shareLanding: linShare });
 
       fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
 
@@ -676,25 +732,6 @@ describe('useModalRouteSession', () => {
     } finally {
       restoreHistoryLength();
     }
-  });
-
-  it('cancels a pending opening only once when close is triggered twice', () => {
-    render(
-      <ModalInteractionProvider>
-        <RouteModalCoordinatorProvider>
-          <OpeningHandoffProbe />
-        </RouteModalCoordinatorProvider>
-      </ModalInteractionProvider>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
-    expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('opening');
-
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
-    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
-
-    expect(replaceMock).toHaveBeenCalledTimes(1);
-    expect(replaceMock).toHaveBeenCalledWith('/v51', MODAL_ROUTE_NAVIGATION_OPTIONS);
   });
 
   it('keeps a close deferred by an in-flight linked navigation retryable', async () => {
@@ -835,55 +872,5 @@ describe('useModalRouteSession', () => {
     expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBeNull();
     expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
-  });
-
-  it('restores a pending routeAdapter display path after its query-free route commits', async () => {
-    const pendingDisplayPath = `/embed${currentQiaoPath()}?portrait=male`;
-    window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
-    setModalNavigationSession(1, pendingDisplayPath);
-    setModalNavigationPending(pendingDisplayPath);
-
-    renderSessionProbe({
-      canonicalPath: currentQiaoPath() as import('next').Route,
-      routeAdapter: createEmbedRouteAdapter(),
-    });
-
-    expect(window.location.pathname).toBe(`/embed${currentQiaoPath()}`);
-    expect(screen.getByLabelText('href')).toHaveTextContent(`/embed${currentQiaoPath()}`);
-    await waitFor(() => {
-      expect(window.location.search).toBe('?portrait=male');
-      expect(screen.getByLabelText('depth')).toHaveTextContent('1');
-    });
-  });
-
-  it('does not restore an orphaned routeAdapter pending display path', async () => {
-    const pendingDisplayPath = `/embed${currentQiaoPath()}?portrait=male`;
-    window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
-    setModalNavigationPending(pendingDisplayPath);
-
-    renderSessionProbe({
-      canonicalPath: currentQiaoPath() as import('next').Route,
-      routeAdapter: createEmbedRouteAdapter(),
-    });
-
-    await waitForAnimationFrame();
-
-    expect(window.location.search).toBe('');
-  });
-
-  it('does not reinterpret another surface pending path through routeAdapter', async () => {
-    const pendingDisplayPath = `${currentQiaoPath()}?portrait=female`;
-    window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
-    setModalNavigationSession(1, pendingDisplayPath);
-    setModalNavigationPending(pendingDisplayPath);
-
-    renderSessionProbe({
-      canonicalPath: currentQiaoPath() as import('next').Route,
-      routeAdapter: createEmbedRouteAdapter(),
-    });
-
-    await waitForAnimationFrame();
-
-    expect(window.location.search).toBe('');
   });
 });

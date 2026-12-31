@@ -10,7 +10,6 @@ import type { ReviewDiffMetadataTransportV1 } from '@daoyuan/review/domain';
 
 import {
   reviewClientMessages as clientMessages,
-  reviewDisplayMessages as displayMessages,
 } from '@daoyuan/review/testing/messages';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
@@ -25,9 +24,6 @@ const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageP
 );
 const tc = (key: keyof typeof clientMessages.en, parameters?: MessageParameters) => (
   translate(clientMessages, 'en', key, parameters)
-);
-const td = (key: keyof typeof displayMessages.en, parameters?: MessageParameters) => (
-  translate(displayMessages, 'en', key, parameters)
 );
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -54,7 +50,8 @@ const metadata: ReviewDiffMetadataTransportV1 = {
     textFileChanges: 0,
   },
 };
-const diff: ReviewDiffDataTransport = {
+const diff: ReviewDiffDataTransport & { entryLabels: Record<string, string> } = {
+  entryLabels: { [entryId]: 'Snowfield' },
   ...metadata,
   contentVersion: 2,
   packageChanges: [{ kind: 'added', pointer: '/displayName', after: 'Snow' }],
@@ -105,7 +102,7 @@ function renderDiff() {
 const expand = () => {
   fireEvent.click(screen.getByRole('button', { name: t('reviewdiffdata.viewCompleteDiff') }));
 };
-const summary = () => screen.getByRole('region', { name: td('reviewdiffsummary.changeSummary') });
+const summary = () => screen.getByRole('region', { name: t('reviewdiffdata.versionDiff') });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -124,7 +121,7 @@ describe('DiffData', () => {
       .toBeInTheDocument();
     expect(screen.getByRole('tab', { name: (name) => name.startsWith(tc('reviewsubmissionmodal.entry')) }))
       .toBeInTheDocument();
-    expect(screen.getByText('/displayName')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Snowfield/u })).toBeInTheDocument();
     expect(fetchStub).toHaveBeenCalledWith(diffPath, expect.anything());
   });
 
@@ -154,8 +151,8 @@ describe('DiffData', () => {
 
     fireEvent.click(within(alert).getByRole('button', { name: shell('failurestate.tryAgain') }));
 
-    expect(await screen.findByText('/displayName')).toBeInTheDocument();
-    expect(fetchStub).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('button', { name: /Snowfield/u })).toBeInTheDocument();
+    expect(fetchStub.mock.calls.filter(([input]) => input === diffPath)).toHaveLength(2);
   });
 
   it('keeps the summary instead of rendering a complete diff for a different version', async () => {

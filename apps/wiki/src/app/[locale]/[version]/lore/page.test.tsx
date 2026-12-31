@@ -1,3 +1,4 @@
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import LorePage, { generateMetadata } from './page';
@@ -7,12 +8,14 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
 }));
 const loreIndexRouteContentMock = vi.hoisted(() => vi.fn());
 
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
 }); });
 
-vi.mock('@/app/composition/lore/LoreIndexRouteContent', () => ({
-  LoreIndexRouteContent: (props: { version: string }) => (
+vi.mock('@/app/composition/lore/LoreCatalogContent', () => ({
+  LoreCatalogContent: (props: { version: string }) => (
     loreIndexRouteContentMock(props)
   ),
 }));
@@ -33,7 +36,7 @@ describe('lore index route', () => {
 
 
   it('renders the lore index page with category links', async () => {
-    render(await LorePage({ params: Promise.resolve({ version: 'v51' }) }));
+    render(await LorePage({ params: Promise.resolve({ locale: 'en', version: 'v51' }) }));
 
     expect(screen.getByRole('heading', { name: "Lore", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '境界体系' })).toHaveAttribute(
@@ -48,14 +51,14 @@ describe('lore index route', () => {
     });
 
     render(await LorePage({
-      params: Promise.resolve({ version: 'v51' }),
+      params: Promise.resolve({ locale: 'en', version: 'v51' }),
     }));
 
     expect(screen.getByRole('status')).toHaveTextContent("Loading lore");
   });
 
   it('returns not found for invalid versions', async () => {
-    await expect(LorePage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(LorePage({ params: Promise.resolve({ locale: 'en', version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
   it.each([
@@ -64,7 +67,7 @@ describe('lore index route', () => {
   ])('generates $locale metadata for the lore index at its language address', async ({ locale, title, description, canonical }) => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
 
-    expect(metadata.title).toBe(`${title} - 5.1 - Daoyuan WIKI`);
+    expect(metadata.title).toBe(formatWikiTitle(title, '5.1'));
     expect(metadata.description).toContain(description);
     expect(metadata.alternates?.canonical).toBe(canonical);
     expect(metadata.alternates?.languages).toEqual({ en: '/v51/lore', zh: '/zh/v51/lore', 'x-default': '/v51/lore' });

@@ -23,7 +23,6 @@ type ImageSizing =
 export type ImageProps = NativeImageProps & ImageSizing & {
   src: string;
   alt: string;
-  quality?: number;
   unoptimized?: boolean;
   placeholder?: 'empty' | 'blur';
   blurDataURL?: string;

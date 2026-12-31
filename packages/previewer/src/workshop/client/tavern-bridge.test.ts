@@ -2,7 +2,6 @@ import { emptyTavernSnapshot } from '../../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
-  encodeWorkshopTavernSnapshotBytesV1,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
@@ -15,6 +14,7 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
+import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
@@ -674,10 +674,11 @@ describe('Workshop Tavern iframe bridge', () => {
         harness.dispatchHostMessage(ready('mismatched_attempt_0123456789'), [mismatched.port1]);
 
         expect(closeMismatchedPort).toHaveBeenCalledOnce();
-        expect(bridge.getSnapshot()).toEqual({
+        expect(bridge.getSnapshot()).toMatchObject({
           status: 'invalidated',
           reason: 'protocol',
           dismissible: true,
+          failure: { failureId: expect.any(String) },
         });
         expect(consoleError).toHaveBeenCalledOnce();
         expect(consoleError).toHaveBeenCalledWith(
@@ -689,6 +690,40 @@ describe('Workshop Tavern iframe bridge', () => {
       }
     } finally {
       disconnect();
+      channel.port2.close();
+    }
+  });
+
+  it.each([
+    ['another extension object', { source: 'other-extension', type: 'connect' }],
+    ['an unrelated versioned envelope', { schemaVersion: 1, data: { source: 'other-extension' } }],
+    ['an unrelated unknown version', { schemaVersion: 99, data: null }],
+    ['a string', 'connect'],
+    ['nothing', null],
+  ])('ignores %s the Tavern page sends with a port, before and after connecting', async (_label, message) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
+    const channels = [new MessageChannel(), new MessageChannel()] as const;
+    const closed = channels.map(({ port1 }) => vi.spyOn(port1, 'close'));
+
+    try {
+      harness.dispatchHostMessage(message, [channels[0].port1]);
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      harness.dispatchHostMessage(ready(), [channel.port1]);
+      await vi.waitFor(() => {
+        expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+      });
+      harness.dispatchHostMessage(message, [channels[1].port1]);
+
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+      // The port belongs to whoever sent it.
+      for (const close of closed) expect(close).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      disconnect();
+      for (const { port1, port2 } of channels) { port1.close(); port2.close(); }
       channel.port2.close();
     }
   });
@@ -740,10 +775,11 @@ describe('Workshop Tavern iframe bridge', () => {
 
     harness.dispatchHostMessage(modalState(true));
     channel.port1.dispatchEvent(new MessageEvent('messageerror'));
-    expect(bridge.getSnapshot()).toEqual({
+    expect(bridge.getSnapshot()).toMatchObject({
       status: 'invalidated',
       reason: 'protocol',
       dismissible: true,
+      failure: { failureId: expect.any(String) },
     });
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
@@ -969,14 +1005,15 @@ describe('Workshop Tavern iframe bridge', () => {
       expect(error).toMatchObject({ controllerCode: 'partial-apply', partial: true, evidence: null });
     });
 
-    it('keeps v8 host evidence on the rejected action', async () => {
+    it('keeps v8 host evidence and the announcing host release on the rejected action', async () => {
       const error = await rejectCapture((actionId) => workshopTavernHostMessageCodec.encode({
         source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
         type: 'failure', actionId, code: 'host-incompatible', partial: false,
         diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-request-failed' },
         evidence: hostEvidence,
       }));
-      expect(error).toMatchObject({ controllerCode: 'host-incompatible', evidence: hostEvidence });
+      // The release the connected host announced, so the failure names its own Tavern runtime.
+      expect(error).toMatchObject({ controllerCode: 'host-incompatible', evidence: hostEvidence, hostRelease: 'release-1' });
     });
   });
 
@@ -1057,9 +1094,10 @@ describe('Workshop Tavern iframe bridge', () => {
         schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION + 1,
       }, [futureChannel.port1]);
 
-    expect(bridge.getSnapshot()).toEqual({
+    expect(bridge.getSnapshot()).toMatchObject({
       status: 'failed',
       reason: 'controller-incompatible',
+      failure: { failureId: expect.any(String) },
     });
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
@@ -1127,7 +1165,7 @@ describe('Workshop Tavern iframe bridge', () => {
       await clock().advance(19_999);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
       await clock().advance(1);
-      expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'failed', reason: 'controller-incompatible', failure: { failureId: expect.any(String) } });
     } finally {
       disconnect();
     }
@@ -1173,7 +1211,7 @@ describe('Workshop Tavern iframe bridge', () => {
       await clock().advance(12_999);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
       await clock().advance(1);
-      expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'failed', reason: 'controller-incompatible', failure: { code: 'window-message-ports-invalid' } });
     } finally {
       disconnect();
       channel.port1.close();
@@ -1199,7 +1237,7 @@ describe('Workshop Tavern iframe bridge', () => {
       await clock().advance(19_999);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
       await clock().advance(1);
-      expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'failed', reason: 'controller-incompatible', failure: { failureId: expect.any(String) } });
     } finally {
       disconnectAgain();
     }
@@ -1235,9 +1273,10 @@ describe('Workshop Tavern iframe bridge', () => {
 
     harness.dispatchHostMessage(ready(), [channel.port1]);
 
-    expect(bridge.getSnapshot()).toEqual({
+    expect(bridge.getSnapshot()).toMatchObject({
       status: 'failed',
       reason: 'controller-incompatible',
+      failure: { failureId: expect.any(String) },
     });
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('handshake_delivery'),
@@ -1283,6 +1322,8 @@ describe('Workshop Tavern iframe bridge', () => {
         reason: 'not-delivered',
         cause: deliveryError,
         diagnostic: { stage: 'bridge-delivery', durationMs: 0 },
+        actionId: expect.any(String),
+        hostRelease: 'release-1',
       });
       await clock().advance(20_000);
       expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -1351,7 +1392,9 @@ describe('Workshop Tavern iframe bridge', () => {
     await expect(first).resolves.toMatchObject({
       operation,
       reason: 'timeout',
-      diagnostic: { stage: 'bridge-response', durationMs: 60_000, budgetMs: 60_000 },
+      diagnostic: { stage: 'bridge-response', durationMs: 60_000, budgetMs: 60_000, dispatchMs: 0 },
+      actionId: expect.any(String),
+      hostRelease: 'release-1',
     });
     const retry = performAction();
     await vi.waitFor(() => expect(actionRequests).toBe(2));
@@ -1381,10 +1424,11 @@ describe('Workshop Tavern iframe bridge', () => {
 
     bridge.dismissModal();
 
-    expect(bridge.getSnapshot()).toEqual({
+    expect(bridge.getSnapshot()).toMatchObject({
       status: 'invalidated',
       reason: 'protocol',
       dismissible: true,
+      failure: { failureId: expect.any(String) },
     });
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('dismissal_delivery'),
@@ -1403,9 +1447,10 @@ describe('Workshop Tavern iframe bridge', () => {
 
     channel.port1.dispatchEvent(new MessageEvent('messageerror'));
 
-    expect(bridge.getSnapshot()).toEqual({
+    expect(bridge.getSnapshot()).toMatchObject({
       status: 'failed',
       reason: 'controller-incompatible',
+      failure: { failureId: expect.any(String) },
     });
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
@@ -1430,9 +1475,9 @@ describe('Workshop Tavern iframe bridge', () => {
     const pending = bridge.captureSnapshot().catch((error: unknown) => error);
     channel.port1.dispatchEvent(new MessageEvent('messageerror'));
 
-    await expect(pending).resolves.toBeInstanceOf(
-      WorkshopTavernSessionTerminatedError,
-    );
+    const terminated = await pending;
+    expect(terminated).toBeInstanceOf(WorkshopTavernSessionTerminatedError);
+    expect(terminated).toMatchObject({ actionId: 'capture_pending_0123456789', hostRelease: 'release-1' });
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('port_messageerror'),
@@ -1882,9 +1927,10 @@ describe('Workshop Tavern iframe bridge', () => {
     await expect(outcome).resolves.toBeInstanceOf(WorkshopTavernSessionTerminatedError);
     // The apply was already mutating, so its completion is unknown.
     await expect(outcome).resolves.toMatchObject({ interruptedOperation: 'apply' });
-    expect(bridge.getSnapshot()).toEqual({
+    expect(bridge.getSnapshot()).toMatchObject({
       status: 'failed',
       reason: 'controller-incompatible',
+      failure: { failureId: expect.any(String) },
     });
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
@@ -2137,6 +2183,7 @@ describe('Workshop Tavern iframe bridge', () => {
       code: 'WORKSHOP_TAVERN_BRIDGE_ACTION_FAILED',
       controllerCode: 'apply-outcome-unknown',
       partial: true,
+      hostRelease: 'release-1',
     });
     expect(bridge.getSnapshot()).toEqual({
       status: 'invalidated',
@@ -2335,7 +2382,8 @@ describe('Workshop Tavern installation maintenance client', () => {
     const failure = await connection.bridge.inspectInstallations().catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WorkshopTavernBridgeTransportError);
-    expect(failure).toMatchObject({ operation: 'inspect', reason: 'unsupported' });
+    expect(failure).toMatchObject({ operation: 'inspect', reason: 'unsupported', hostRelease: 'release-1' });
+    expect(failure).not.toHaveProperty('actionId');
     expect(connection.received).toEqual(['handshake']);
     expect(connection.bridge.getSnapshot().status).toBe('ready');
     connection.close();

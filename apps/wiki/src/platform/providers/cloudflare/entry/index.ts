@@ -1,11 +1,10 @@
 import 'server-only';
 
 import * as Sentry from '@sentry/cloudflare';
-import type { CloudflareOptions } from '@sentry/cloudflare';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
+import { callerReportedSentryOptions, type CloudflareSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
 import {
-  isReturnedToCaller,
   markObservedEntry,
   observeObjectClass,
   observeWorkerHandler,
@@ -14,9 +13,9 @@ import {
   type ObservedObjectOptions,
   type WorkerHandlerShape,
 } from '@daoyuan/monitoring/entry';
-import { recordedServerFailureId } from '@daoyuan/monitoring/failure-record';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { isFailureRecorded } from '@daoyuan/monitoring/recorded-failures';
+import { logWikiServerFailure, type WikiServerFailureRecord } from '@daoyuan/wiki-observability/server';
 
 /**
  * The one way a Wiki Worker export is written: each entry kind has one
@@ -26,28 +25,39 @@ import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
  * `cloudflare-worker.ts` and fails on an export that bypassed them.
  */
 
+function entryFailure(marker: InvocationMarker): WikiServerFailureRecord {
+  const { trigger, operation, workItemId, executionId, attempt } = marker;
+  return {
+    event: 'wiki_entry_failure',
+    operation,
+    trigger,
+    ...(workItemId === undefined ? {} : { workItemId }),
+    ...(executionId === undefined ? {} : { executionId }),
+    ...(attempt === undefined ? {} : { attempt }),
+  };
+}
+
 /** The Wiki logs through `logWikiServerFailure`, which needs no installation. */
 const wikiObservation: EntryObservation = {
   install: () => undefined,
   reportUncaught(error, marker: InvocationMarker) {
     // An owner that logged the failure before rethrowing keeps its record.
-    if (recordedServerFailureId(error) !== undefined) return;
-    logWikiServerFailure({
-      event: 'wiki_entry_failure',
-      operation: marker.operation,
-      trigger: marker.trigger,
-      ...(marker.workItemId === undefined ? {} : { workItemId: marker.workItemId }),
-    }, error);
+    if (isFailureRecorded(error, 'error')) return;
+    logWikiServerFailure(entryFailure(marker), error);
+  },
+  // An attempt the runtime repeats is a warning; the last one is the failure.
+  reportStepFailure(error, marker, { step, terminal }) {
+    if (isFailureRecorded(error, terminal === false ? 'warning' : 'error')) return;
+    logWikiServerFailure({ ...entryFailure(marker), step, terminal }, error, terminal === false ? 'warning' : 'error');
   },
 };
 
 type EntryClass = abstract new (...args: never[]) => object;
-type SentryOptions = (environment: unknown) => CloudflareOptions;
 type ObjectOptions = Pick<ObservedObjectOptions, 'label' | 'operations' | 'identify' | 'announce'>;
 
 /** The default export: fetch and Cron handlers. */
 export function wikiWorkerHandler<Handler extends WorkerHandlerShape>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   handler: Handler,
   markers: Readonly<{
     scheduled?: (controller: Parameters<NonNullable<Handler['scheduled']>>[0]) => Omit<InvocationMarker, 'trigger'>;
@@ -61,28 +71,9 @@ export function wikiWorkerHandler<Handler extends WorkerHandlerShape>(
   return markObservedEntry(instrumented, { kind: 'worker', name: 'default', sentry: true });
 }
 
-/**
- * The Sentry options of an entrypoint or Durable Object: a failure that goes
- * back to the caller owning the operation, which reports it (an entrypoint
- * method or fetch, an object's RPC method), drops the event the SDK captures
- * for it (`handled: false`, with no record or failure ID). Reports the entry
- * makes itself are sent as before.
- */
-function callerReportedSentryOptions(options: SentryOptions): SentryOptions {
-  return (environment) => {
-    const base = options(environment);
-    return {
-      ...base,
-      beforeSend: (event, hint) => (isReturnedToCaller(hint.originalException)
-        ? null
-        : base.beforeSend?.(event, hint) ?? event),
-    };
-  };
-}
-
 /** A Durable Object: its methods, alarm and fetch. */
 export function wikiDurableObject<Base extends EntryClass>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   ObjectClass: Base,
   options: ObjectOptions,
 ): Base {
@@ -105,7 +96,7 @@ export function wikiDurableObject<Base extends EntryClass>(
  * itself reach Sentry through its own client.
  */
 export function wikiEntrypoint<Base extends EntryClass>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   EntrypointClass: Base,
   options: ObjectOptions,
 ): Base {
@@ -123,7 +114,7 @@ export function wikiEntrypoint<Base extends EntryClass>(
 }
 
 export function wikiWorkflow<Base extends abstract new (...args: never[]) => { run(event: never, step: never): Promise<unknown> }>(
-  sentryOptions: SentryOptions,
+  sentryOptions: CloudflareSentryOptions,
   WorkflowClass: Base,
   operation: string,
 ): Base {

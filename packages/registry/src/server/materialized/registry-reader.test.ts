@@ -1,5 +1,5 @@
 import { contentBaseUrl, createSignedChain, emptyIndex, keyId } from '../../../testing/signed-snapshot';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
@@ -90,7 +90,7 @@ describe('materialized Registry SSR reader', () => {
 
     expect(readCurrentPointer).toHaveBeenCalledOnce();
     expect(fetchImmutableBytes.mock.calls).toEqual([
-      [chain.indexUrl, { cache: 'force-cache' }],
+      [chain.indexUrl, { cache: 'force-cache', expectedByteLength: chain.indexBytes.byteLength }],
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
     expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
@@ -145,7 +145,7 @@ describe('materialized Registry SSR reader', () => {
   });
 
   describe('concurrent cold reads of one generation', () => {
-    // A sleep on the virtual clock is a read waiting for another read's lease.
+    // The owner renews its lease and a concurrent reader polls it.
     let clock: TestRunner;
     beforeEach(() => { clock = makeTestRunner(); });
     afterEach(async () => { await clock.dispose(); });
@@ -160,7 +160,7 @@ describe('materialized Registry SSR reader', () => {
 
     /** Waits until a read polls for another read's lease on the virtual clock. */
     async function waitingForLease() {
-      await vi.waitFor(() => clock.nextWakeUp(), verification);
+      await until(() => clock.pendingSleeps() >= 2);
     }
 
     async function blockedReader() {
@@ -198,6 +198,21 @@ describe('materialized Registry SSR reader', () => {
       expect(indexDecodes.count - decodesBefore).toBe(1);
     });
 
+    it('keeps one active slow Index read until it settles', async () => {
+      const { chain, fetches, fetchImmutableBytes, load } = await blockedReader();
+      const first = load();
+      await until(() => fetches.length === 1);
+      const second = load();
+      await waitingForLease();
+      await clock.advance(4_000);
+      expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+      fetches[0]!.resolve(chain.indexBytes);
+      const snapshot = await first;
+      await clock.advance(100);
+      await expect(second).resolves.toBe(snapshot);
+      expect(clock.pendingSleeps()).toBe(0);
+    });
+
     it('take over at once when the reading request fails', async () => {
       const { chain, fetches, fetchImmutableBytes, load } = await blockedReader();
 
@@ -223,8 +238,8 @@ describe('materialized Registry SSR reader', () => {
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const waiting = load();
       await waitingForLease();
-      // Well past any lease: the first request's I/O is treated as stranded.
-      await clock.advance(60_000);
+      // Past the longest hold, but before the first request's own timeout.
+      await clock.advance(11_000);
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
       // Both bytes then arrive before either read has verified them.
       for (const fetch of fetches) fetch.resolve(chain.indexBytes);
@@ -499,7 +514,7 @@ describe('materialized Registry SSR reader', () => {
 
   it('fails closed on unknown schema, signature, domain, key, or content base', async () => {
     const chain = await createSignedChain();
-    const unknownSchemaBytes = utf8Encoder.encode(requireCanonicalJson({
+    const unknownSchemaBytes = utf8Encoder.encode(canonicalizeJson({
       ...chain.descriptor,
       schemaVersion: 2,
     }));
@@ -563,7 +578,7 @@ describe('materialized Registry SSR reader', () => {
 
   it('rejects a displaced Index and hides provider and verification detail', async () => {
     const chain = await createSignedChain();
-    const wrongIndex = utf8Encoder.encode(requireCanonicalJson({
+    const wrongIndex = utf8Encoder.encode(canonicalizeJson({
       ...emptyIndex,
       packages: [],
       displaced: 'private payload',

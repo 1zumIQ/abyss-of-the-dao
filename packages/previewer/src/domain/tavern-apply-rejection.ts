@@ -1,5 +1,5 @@
-import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern';
-import { z } from 'zod';
+import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern/artifact-identity';
+import * as z from 'zod';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindsAt,
@@ -21,7 +21,6 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'target-release-evidence-incomplete',
   'installed-package-ambiguous',
   'physical-release-ambiguous',
-  'physical-inventory-ambiguous',
   'physical-inventory-not-recoverable',
   'package-body-state-unavailable',
   'package-body-intent-mismatch',
@@ -180,7 +179,6 @@ const entryInventoryEvidenceSchemaV1 = z.strictObject({
   kind: z.literal('entry-inventory'),
   /** Which observed inventory was compared with which expected one. */
   comparison: z.enum([
-    'physical-unique',
     'physical-against-signed',
     'body-intent-against-physical',
     'preserve-intent-against-physical',

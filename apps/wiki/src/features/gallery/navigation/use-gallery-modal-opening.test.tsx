@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider, useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
-import type { GalleryCharacter } from '@/features/gallery/gallery';
+import type { BuiltinGalleryCharacter, GalleryCharacter } from '@/features/gallery/gallery';
 import { useGalleryModalOpening } from "./use-gallery-modal-opening";
 
 const router = vi.hoisted(() => ({
@@ -22,7 +22,7 @@ vi.mock('next/navigation', async () => {
 const SOURCE = { kind: 'builtin', version: 'v51' } as const;
 const portrait = { url: '/portraits/x.webp', width: 720, height: 1080 };
 
-function makeCharacter(id: number, name: string, extra: Partial<GalleryCharacter> = {}): GalleryCharacter {
+function makeCharacter(id: number, name: string, extra: Partial<BuiltinGalleryCharacter> = {}): BuiltinGalleryCharacter {
   return {
     id,
     entryId: `wiki:${id}`,

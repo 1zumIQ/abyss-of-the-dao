@@ -1,3 +1,8 @@
+import { translate } from '@daoyuan/i18n/core';
+import { messages as modalCopy } from '@/features/modal/navigation/messages';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
+import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
+import { messages as rankingsCopy } from '@/features/rankings/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,6 +11,7 @@ import type { RankingsBoardPresentationEntry } from '@/features/rankings/ranking
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
 
+import { createBoardPresentation } from './rankings-board-presentation';
 import { RankingsBoard } from "./RankingsBoard";
 import { RankingsBoardChrome } from "./RankingsBoardChrome";
 import { RankingsBoardList } from "./RankingsBoardList";
@@ -14,6 +20,7 @@ import { RankingsPeriodNav } from "./RankingsPeriodNav";
 import { RankingsPodium } from "./RankingsPodium";
 
 const pushMock = vi.hoisted(() => vi.fn());
+const prefetchMock = vi.hoisted(() => vi.fn());
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
 
@@ -39,7 +46,7 @@ vi.mock('next/link', async () => {
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({
-    useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+    useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn(), prefetch: prefetchMock }),
   });
 });
 
@@ -59,24 +66,87 @@ function entryOf(
   };
 }
 
-describe('RankingsPodium', () => {
-  it('seats the top three with rank badges and character links', () => {
-    const { container } = render(
-      <ModalInteractionProvider>
-        <RouteModalCoordinatorStateProvider>
-          <RankingsPodium
-            entries={[
-              entryOf({ rank: 1, name: '甲', count: 9, formattedCount: '9' }),
-              entryOf({ rank: 2, name: '乙', count: 5, formattedCount: '5' }),
-              entryOf({ rank: 3, name: '丙', count: 3, formattedCount: '3' }),
-            ]}
-          />
-        </RouteModalCoordinatorStateProvider>
-      </ModalInteractionProvider>,
+describe('opening character details from the rankings', () => {
+  const portrait = { url: '/weekly.image.abc0123456.webp', width: 720, height: 1080 };
+  const thumbnail = '/weekly-small.webp';
+
+  it.each([1, 4, 8])('keeps the weekly portrait and its loaded thumbnail at rank %i', async (rank) => {
+    const name = '公孙清';
+    const { tryResolveBoardPresentation } = createBoardPresentation({
+      getGalleryCharacters: vi.fn().mockResolvedValue([{
+        id: rank,
+        portrait: { ...portrait, url: '/default.image.1234567890.webp' },
+        weeklyPortraits: { 'WIKI-2026-W33': portrait },
+      }]),
+    });
+    const entries = await tryResolveBoardPresentation({
+      period: 'weekly',
+      periodId: '2026-W33',
+      entries: Array.from({ length: rank }, (_, i) => ({
+        characterId: i + 1, name: i + 1 === rank ? name : `c${i}`, count: rank - i,
+      })),
+    });
+    render(
+      <TestImageAdapterProvider>
+        <ModalInteractionProvider>
+          <RouteModalCoordinatorStateProvider>
+            <RankingsBoard entries={entries} />
+            <RouteModalOpeningView />
+          </RouteModalCoordinatorStateProvider>
+        </ModalInteractionProvider>
+      </TestImageAdapterProvider>,
     );
+    const link = screen.getByRole('link', { name: new RegExp(name) });
+    // Both the badge and the portrait are already loaded when the reader clicks.
+    for (const image of within(link).getAllByAltText(/.*/)) {
+      Object.defineProperties(image, {
+        complete: { value: true },
+        naturalWidth: { value: 128 },
+        currentSrc: { value: image.getAttribute('src')?.includes('weekly') ? thumbnail : '/badge.webp' },
+      });
+    }
+    fireEvent.click(link);
+    const dialog = screen.getByRole('dialog', {
+      name: translate(modalCopy, 'en', 'openingCharacterDetails', { name }),
+    });
+    const images = within(dialog).getAllByAltText('').map((image) => image.getAttribute('src'));
+    expect(images).toContain(thumbnail);
+    expect(images).toContain(portrait.url);
+  });
+});
+
+describe('RankingsPodium', () => {
+  const renderPodium = () => render(
+    <ModalInteractionProvider>
+      <RouteModalCoordinatorStateProvider>
+        <RankingsPodium
+          entries={[
+            entryOf({ rank: 1, name: '甲', count: 9, formattedCount: '9' }),
+            entryOf({ rank: 2, name: '乙', count: 5, formattedCount: '5' }),
+            entryOf({ rank: 3, name: '丙', count: 3, formattedCount: '3' }),
+          ]}
+        />
+      </RouteModalCoordinatorStateProvider>
+    </ModalInteractionProvider>,
+  );
+
+  it('prefetches the modal route once the reader points at a character', () => {
+    prefetchMock.mockClear();
+    renderPodium();
+    expect(prefetchMock).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(screen.getByRole('link', { name: /甲/ }));
+
+    expect(prefetchMock).toHaveBeenCalledExactlyOnceWith(
+      `/modal/v53/characters/${encodeURIComponent('甲')}`,
+      { kind: 'full' },
+    );
+  });
+
+  it('seats the top three with rank badges and character links', () => {
+    renderPodium();
 
     const firstLink = screen.getByRole('link', { name: /甲/ });
-    expect(container.querySelector('img[src*="rank-logos/runtime/2x/rank-1.webp"]')).not.toBeNull();
     expect(firstLink).toHaveAttribute(
       'href',
       `/v53/characters/${encodeURIComponent('甲')}`,
@@ -132,7 +202,7 @@ describe('RankingsBoard', () => {
       expect.stringContaining('乙'),
       expect.stringContaining('丙'),
     ]);
-    const standings = screen.getByRole('region', { name: 'Standings' });
+    const standings = screen.getByRole('region', { name: rankingsCopy.en.standings });
     expect(within(standings).getByText('5 characters ranked')).toBeInTheDocument();
     expect(within(standings).getAllByRole('listitem')).toHaveLength(2);
   });
@@ -150,7 +220,6 @@ describe('RankingsPeriodNav', () => {
     render(
       <RankingsPeriodNav
         active="weekly"
-        latest={{ weekly: '2026-W31', monthly: '2026-07', yearly: '2026' }}
         periods={{ weekly: ['2026-W30', '2026-W31'], monthly: ['2026-07'], yearly: ['2026'] }}
         currentPeriodId="2026-W31"
         previousHref={'/applause/rankings/weekly/2026-W30'}
@@ -177,7 +246,6 @@ describe('RankingsPeriodNav', () => {
     render(
       <RankingsPeriodNav
         active="weekly"
-        latest={{ weekly: '2026-W31' }}
         periods={{ weekly: ['2026-W31'], monthly: [], yearly: [] }}
         currentPeriodId="2026-W31"
       />,
@@ -190,7 +258,6 @@ describe('RankingsPeriodNav', () => {
     render(
       <RankingsPeriodNav
         active="yearly"
-        latest={{ yearly: '2026' }}
         periods={{ weekly: [], monthly: [], yearly: ['2026'] }}
       />,
     );
@@ -201,7 +268,6 @@ describe('RankingsPeriodNav', () => {
 });
 
 describe('RankingsBoardChrome', () => {
-  const latest = { weekly: '2026-W31', monthly: '2026-07', yearly: '2026' };
   const periods = {
     weekly: ['2026-W30', '2026-W31'],
     monthly: ['2026-06', '2026-07'],
@@ -209,7 +275,7 @@ describe('RankingsBoardChrome', () => {
   } as const;
 
   it('shows the active kind, period and chronological siblings of the board the page shows', () => {
-    render(<RankingsBoardChrome period={{ kind: 'weekly', periodId: '2026-W31' }} latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'weekly', periodId: '2026-W31' }} periods={periods} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Rankings' })).toBeInTheDocument();
     expect(screen.getByText('Final results')).toBeInTheDocument();
@@ -223,7 +289,7 @@ describe('RankingsBoardChrome', () => {
   });
 
   it('exposes both siblings for a middle period of another kind', () => {
-    render(<RankingsBoardChrome period={{ kind: 'monthly', periodId: '2026-06' }} latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'monthly', periodId: '2026-06' }} periods={periods} />);
 
     expect(screen.getByRole('link', { name: 'Monthly' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Select period/ })).toHaveTextContent('June 2026');
@@ -234,14 +300,14 @@ describe('RankingsBoardChrome', () => {
   });
 
   it('marks the open year as in progress', () => {
-    render(<RankingsBoardChrome period={{ kind: 'yearly', periodId: '2026' }} latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome period={{ kind: 'yearly', periodId: '2026' }} periods={periods} />);
 
     expect(screen.getByText('In progress')).toBeInTheDocument();
     expect(screen.queryByText('Final results')).toBeNull();
   });
 
   it('falls back to the weekly board without siblings on a page that shows no board', () => {
-    render(<RankingsBoardChrome latest={latest} periods={periods} />);
+    render(<RankingsBoardChrome periods={periods} />);
 
     expect(screen.getByRole('link', { name: 'Weekly' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('link', { name: 'Previous period' })).toBeNull();
@@ -255,7 +321,6 @@ describe('RankingsPeriodPicker', () => {
     render(
       <RankingsPeriodNav
         active="weekly"
-        latest={{ weekly: '2026-W31' }}
         periods={{ weekly: ['2026-W30', '2026-W31'], monthly: [], yearly: ['2026'] }}
         currentPeriodId="2026-W30"
       />,
@@ -276,7 +341,6 @@ describe('RankingsPeriodPicker', () => {
     render(
       <RankingsPeriodNav
         active="monthly"
-        latest={{ monthly: '2026-08' }}
         periods={{ weekly: [], monthly: ['2026-07', '2026-08'], yearly: ['2026'] }}
         currentPeriodId="2026-07"
       />,
@@ -292,7 +356,6 @@ describe('RankingsPeriodPicker', () => {
     render(
       <RankingsPeriodNav
         active="monthly"
-        latest={{ monthly: '2026-08' }}
         periods={{ weekly: [], monthly: ['2026-07', '2026-08'], yearly: ['2026'] }}
         currentPeriodId="2026-08"
       />,

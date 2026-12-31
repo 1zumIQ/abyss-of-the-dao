@@ -7,14 +7,12 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import type { WorkshopConsumerReleaseContentClient } from '@daoyuan/registry/client';
-import type {
-  ConsumerReleaseContentV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+import { releaseBrowseCodec, type ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-browse';
 import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@daoyuan/registry/domain/public-index-query';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
@@ -87,9 +85,7 @@ const history: ConsumerPackagePageV1['history'] = {
 };
 
 const overview: ConsumerReleaseContentV1 = {
-  packageId,
-  version,
-  availability: 'available',
+  openingPresets: [],
   readme: {
     preview: '# Verified README',
     totalByteLength: 17,
@@ -106,42 +102,32 @@ const overview: ConsumerReleaseContentV1 = {
       label: '示例条目',
     }],
     totalCount: 1,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
   assets: {
     items: [{
       assetId: 'asset_018f0000-0000-7000-8000-000000000001',
       label: '封面',
-      path: 'assets/cover.webp',
-      blobId: `sha256:${'b'.repeat(64)}`,
-      sha256: 'b'.repeat(64),
-      mimeType: 'image/webp',
       width: 64,
       height: 96,
-      byteLength: 128,
       url: 'https://workshop-content.example/assets/cover.webp',
     }],
     totalCount: 1,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
   styles: {
     items: [{ path: 'assets/style-000.css', ordinal: 0, byteLength: 128 }],
     totalCount: 1,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
-  relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
 };
 
 const back = { fallbackHref: '/workshop' as Route, label: t('back_to_directory') };
 
-/** The release content service: opens with the given overview, or never when none; detail reads never settle. */
-function registrySession(document: ConsumerReleaseContentV1 | null) {
-  const releaseContent: WorkshopConsumerReleaseContentClient = {
-    matchesEntries: () => Promise.resolve(false),
-    open: () => (document ? Promise.resolve(document) : new Promise(() => undefined)),
-    query: () => new Promise(() => undefined),
-  };
-  const session = { releaseContent } as unknown as WorkshopConsumerRegistryContextValue;
+const identity = { packageId, version, availability: 'available' as const, documentSha256: 'a'.repeat(64) };
+
+function registrySession() {
+  const session = { status: 'loading' } as WorkshopConsumerRegistryContextValue;
   return function RegistrySession({ children }: Readonly<{ children: ReactNode }>) {
     return <WorkshopConsumerRegistryContext.Provider value={session}>{children}</WorkshopConsumerRegistryContext.Provider>;
   };
@@ -153,6 +139,10 @@ function renderReleaseView(
 ) {
   return render(
     <ReleaseView
+      initialContent={document && releaseBrowseCodec.encode({
+        ...identity, availability: overrides.availability ?? identity.availability,
+        view: { kind: 'overview', projection: document },
+      })}
       actions={<button type="button">安装 v1.0.0</button>}
       back={back}
       downloadCount={null}
@@ -160,7 +150,7 @@ function renderReleaseView(
       isLatest
       release={{ ...release, ...overrides }}
     />,
-    { wrapper: registrySession(document) },
+    { wrapper: registrySession() },
   );
 }
 
@@ -195,7 +185,7 @@ describe('ReleaseView preset-only releases', () => {
     await settleShowcase();
 
     const usage = screen.getByRole('link', { name: t('view_usage') });
-    expect(targetOf(usage)).toBe(screen.getByRole('region', { name: t('opening_presets') }));
+    expect(targetOf(usage)).toBe(screen.getByRole('region', { name: entryKindLabel('openingPreset', 'en') }));
     expect(screen.queryByRole('button', { name: '安装 v1.0.0' })).not.toBeInTheDocument();
   });
 
@@ -203,7 +193,7 @@ describe('ReleaseView preset-only releases', () => {
     renderReleaseView(presetOnlyDocument, presetOnly);
     await settleShowcase();
 
-    const presets = screen.getByRole('region', { name: t('opening_presets') });
+    const presets = screen.getByRole('region', { name: entryKindLabel('openingPreset', 'en') });
     expect(within(presets).getByRole('status'))
       .toHaveTextContent(t('contains_only_presets_and_no_installable_content_selected_presets_are_'));
     expect(within(presets).getAllByRole('button')).toHaveLength(2);
@@ -224,7 +214,7 @@ describe('ReleaseView releases that only change existing entries', () => {
           label: coreTarget.entryId,
         }],
         totalCount: 1,
-        truncated: false,
+        offset: 0, nextOffset: null,
       },
       openingPresets: [
         { entryId: 'entry_018f0000-0000-7000-8000-000000000011', displayName: '青丘来客', scope: 'complete' },
@@ -244,8 +234,8 @@ describe('ReleaseView releases that only change existing entries', () => {
 describe('ReleaseView content index', () => {
   const chipSections = [
     { count: 1, label: t('image_assets'), section: t('image_assets') },
-    { count: 1, label: t('worldbook'), section: t('entries') },
-    { count: 1, label: t('styles'), section: t('styles') },
+    { count: 1, label: entryKindLabel('worldbook', 'en'), section: t('entries') },
+    { count: 1, label: entryKindLabel('style', 'en'), section: entryKindLabel('style', 'en') },
   ];
 
   it('lists the release themes', () => {
@@ -281,7 +271,7 @@ describe('ReleaseView content index', () => {
     renderReleaseView(overview);
     await settleShowcase();
     const chip = within(screen.getByRole('navigation', { name: t('content_breakdown') }))
-      .getByRole('link', { name: new RegExp(t('worldbook'), 'u') });
+      .getByRole('link', { name: new RegExp(entryKindLabel('worldbook', 'en'), 'u') });
     const target = targetOf(chip)!;
     target.scrollIntoView = vi.fn();
     const historyLength = window.history.length;
@@ -298,7 +288,7 @@ describe('ReleaseView content index', () => {
     renderReleaseView(overview);
     await settleShowcase();
 
-    const sections = [t('image_assets'), t('release_notes'), t('entries'), t('styles')];
+    const sections = [t('image_assets'), t('release_notes'), t('entries'), entryKindLabel('style', 'en')];
     const shown = screen.getAllByRole('region')
       .map((region) => sections.find((name) => region === screen.getByRole('region', { name })))
       .filter((name) => name !== undefined);

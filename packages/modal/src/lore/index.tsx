@@ -4,35 +4,25 @@ import { fork } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { modalMessages } from '@daoyuan/modal/messages';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
+import { useMediaQuery } from '@daoyuan/ui/use-media-query';
 import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from '../vertical-cover/cover-motion';
 
 /** A control in the Lore bar (back, source, Wiki link), drawn like its close button. */
 export const MODAL_LORE_CONTROL_CLASS_NAME = 'c-lore__control';
 
 /** The Lore Modal's phone layout, as `lore/styles.css` draws it. */
-const PHONE_QUERY = '(max-width: 47.99rem)';
+const MODAL_LORE_PHONE_QUERY = '(max-width: 47.99rem)';
 const READING_MOTION_MS = 520;
-
-function subscribePhoneViewport(onChange: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
-  const query = window.matchMedia(PHONE_QUERY);
-  query.addEventListener('change', onChange);
-  return () => query.removeEventListener('change', onChange);
-}
-
-function isPhoneViewport(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    && window.matchMedia(PHONE_QUERY).matches;
-}
 
 export type ModalLoreLayoutProps = Readonly<{
   /** The dialog's accessible name: the entry's title. */
@@ -46,11 +36,13 @@ export type ModalLoreLayoutProps = Readonly<{
   /** The bar's leading control (back); the slot stays empty without one. */
   leadingControl?: ReactNode;
   /** Further bar controls, before close; give them `MODAL_LORE_CONTROL_CLASS_NAME`. */
-  actions?: ReactNode;
+  actions?: (context: { isMobileViewport: boolean }) => ReactNode;
   /** The artwork. Without it the entry is text only: its body is open and its title sits on the bar's axis. */
   media?: (context: { isMobileViewport: boolean }) => ReactNode;
+  /** What precedes the body: the entry's keywords and other panels. */
   keywords?: ReactNode;
-  summary?: ReactNode;
+  /** `code` is wide and tall enough for lines of code; reading is the default. */
+  size?: 'reading' | 'code';
   /** The entry's body. */
   children: ReactNode;
 }>;
@@ -69,7 +61,7 @@ export function ModalLoreLayout({
   actions,
   media,
   keywords,
-  summary,
+  size = 'reading',
   children,
 }: ModalLoreLayoutProps) {
   const t = useTranslations(modalMessages);
@@ -78,12 +70,12 @@ export function ModalLoreLayout({
   const reading = hasArtwork && readingKey === resetKey;
   const dialogRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const previousCover = useRef<CoverLayout | null>(null);
-  const isMobileViewport = useSyncExternalStore(subscribePhoneViewport, isPhoneViewport, () => false);
+  const isMobileViewport = useMediaQuery(MODAL_LORE_PHONE_QUERY, false);
   const toggleReading = useCallback(() => {
     const dialog = dialogRef.current;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (dialog && typeof dialog.animate === 'function' && !reduceMotion) {
+    if (dialog && typeof dialog.animate === 'function' && !prefersReducedMotion()) {
       previousCover.current = captureCoverLayout(dialog);
     }
     setReadingKey(reading ? null : resetKey);
@@ -98,10 +90,20 @@ export function ModalLoreLayout({
     fork(ignoreCancelledMotion(motion.finished));
     return motion.cancel;
   }, [reading, resetKey]);
+  // The header keeps its place over the scrolling body, so sticky code tools stop below its one or two lines.
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!hasArtwork || !header || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      header.parentElement?.style.setProperty('--code-viewer-start', `${header.offsetHeight}px`);
+    });
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [hasArtwork]);
   const bodyHidden = hasArtwork && !reading;
   const toggleLabel = reading ? t('hideEntry') : t('readEntry');
   const heading = <h2 className="c-lore__title" title={ariaLabel}>{title}</h2>;
-  const className = ['c-lore', !hasArtwork && 'c-lore--text', reading && 'is-collapsed']
+  const className = ['c-lore', size === 'code' && 'c-lore--code', !hasArtwork && 'c-lore--text', reading && 'is-collapsed']
     .filter(Boolean).join(' ');
 
   return (
@@ -123,14 +125,14 @@ export function ModalLoreLayout({
       controls={(
         <>
           {hasArtwork ? <span className="c-lore__lead">{leadingControl}</span> : <>{leadingControl}{heading}</>}
-          {actions}
+          {actions?.({ isMobileViewport })}
         </>
       )}
     >
       {media ? <div className="c-lore__media">{media({ isMobileViewport })}</div> : null}
       <div ref={contentRef} className="c-lore__content c-scroll-region">
         {hasArtwork ? (
-          <header className="c-lore__header">
+          <header ref={headerRef} className="c-lore__header">
             {heading}
             <button
               type="button"
@@ -149,7 +151,6 @@ export function ModalLoreLayout({
         ) : null}
         {badges ? <div className="c-lore__badges">{badges}</div> : null}
         {keywords}
-        {summary}
         <div className="c-lore__body" aria-hidden={hasArtwork ? bodyHidden : undefined} inert={bodyHidden || undefined}>
           {children}
         </div>

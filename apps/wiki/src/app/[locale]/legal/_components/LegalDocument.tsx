@@ -1,23 +1,22 @@
-'use client';
-
 import {
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
   DAOYUAN_WIKI_LEGAL_VERSION,
 } from '@daoyuan/auth/contracts';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { legalPageMessages } from './legal-messages';
 import type { ReactNode } from 'react';
 
 export function LegalDocument({
   children,
+  locale,
   summary,
 }: Readonly<{
   children: ReactNode;
+  locale: Locale;
   summary: string;
 }>) {
-  const { locale } = useLocale();
-  const t = useTranslations(legalPageMessages);
+  const t = (key: keyof typeof legalPageMessages.en) => translate(legalPageMessages, locale, key);
   const document = getDaoyuanWikiLegalDocument(locale);
   return (
     <article className="c-legal-document">

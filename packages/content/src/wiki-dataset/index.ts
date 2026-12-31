@@ -1,11 +1,11 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createEnvelopeSchema, createSingleVersionEnvelopeCodec, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 // Type-only: the Dataset reader's closure stays out of the search runtime.
 import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { characterRecordSchema } from '@daoyuan/content/character/domain/contracts';
-import { managedImageSchema } from '@daoyuan/content/images';
+import { managedImageAssetSchema, managedImageSchema } from '@daoyuan/content/images';
 import { loreRecordSchema } from '@daoyuan/content/lore/domain/contracts';
 import {
   WORKSHOP_UUID_PATTERN,
@@ -14,6 +14,7 @@ import {
 
 import { WIKI_CHARACTER_FACET_FIELDS, type WikiCharacterFacetField } from './character-facets';
 import {
+  WIKI_SEARCH_SCOPE_SOURCE,
   wikiDatasetIdSchema,
   wikiEntryIdSchema,
   wikiEntryKindSchema,
@@ -36,8 +37,6 @@ export const WIKI_DATASET_SCHEMA_VERSION = 1 as const;
 
 /** Pattern source of a resource revision, for patterns that embed one. */
 export const WIKI_RESOURCE_REVISION_SOURCE = '[a-f0-9]{64}';
-/** Pattern source of a search scope name. */
-const WIKI_SEARCH_SCOPE_SOURCE = '[a-z][a-z0-9-]{0,31}';
 
 /** Lowercase hex SHA-256 of a resource's stored UTF-8 bytes. */
 export const wikiResourceRevisionSchema = z.string().regex(new RegExp(`^${WIKI_RESOURCE_REVISION_SOURCE}$`, 'u'));
@@ -54,6 +53,7 @@ export const WIKI_DATASET_RESOURCES = Object.freeze({
   changelog: 'changelog',
   datasetIndex: 'dataset-index',
   fortuneIndex: 'fortune-index',
+  gallery: 'gallery',
   loreIndex: 'lore-index',
   searchManifest: 'search-manifest',
   termSummaries: 'term-summaries',
@@ -230,11 +230,40 @@ export function wikiEntryCitations(document: Pick<WikiEntryDocument, 'sources'>)
   return document.sources.filter((source) => source.kind === 'entry');
 }
 
-/** `wiki:entry:<revision>` and the document held by an editorial revision row. */
+/** Workshop entry documents, including permanent editorial history and the v1 OG exchange. */
 export const wikiEntryDocumentCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
   dataSchema: wikiEntryDocumentDataSchema,
 });
+
+// Builtin KV documents store prose and images once, on the document.
+const [characterEntry, loreEntry] = wikiEntryDocumentDataSchema.options;
+const storedEntry = z.discriminatedUnion('kind', [
+  characterEntry.extend({
+    builtin: z.object(characterRecordSchema.omit({ rawText: true, images: true }).shape).optional(),
+  }),
+  loreEntry.extend({
+    builtin: loreRecordSchema.omit({ rawText: true, images: true }).optional(),
+  }),
+]);
+
+/** Builtin KV entries retain their v1 reader while old catalogs are reachable. */
+export const wikiStoredEntryCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: storedEntry,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    wikiEntryDocumentCodec.currentSchema,
+    createEnvelopeSchema(2, storedEntry),
+  ]),
+  migrate: ({ data }) => data,
+});
+
+/** Share the decoded image array between the page's record and its generic document. */
+export function wikiEntryFromStorage(entry: z.infer<typeof storedEntry>): WikiEntryDocument {
+  return Object.assign({}, entry, {
+    builtin: entry.builtin && { ...entry.builtin, rawText: entry.body, images: entry.images },
+  });
+}
 
 /**
  * A Workshop entry as an earlier available release of its package had it:
@@ -291,6 +320,17 @@ export function wikiDatasetEntryDocuments(summary: WikiDatasetEntrySummary): Wik
 }
 
 /**
+ * The package release versions an entry can be shown as: its own source's,
+ * then its editions', newest first.
+ */
+export function wikiDatasetEntryReleases({
+  source,
+  editions = [],
+}: Pick<WikiDatasetEntrySummary, 'source' | 'editions'>): string[] {
+  return [source, ...editions.map((edition) => edition.source)].map(({ version }) => version);
+}
+
+/**
  * One search artifact at `wiki:search:<resource>:<scope>`: the scope's
  * native Orama index or its document set, in the existing search formats.
  */
@@ -317,15 +357,25 @@ const wikiWorkshopPackageShape = {
   title: z.string().min(1),
 };
 
+/** The cover of a package's highest available release. */
+const wikiPackageCoverSchema = z.object(managedImageAssetSchema.pick({ url: true, blurDataURL: true }).shape);
+export type WikiPackageCover = Readonly<z.infer<typeof wikiPackageCoverSchema>>;
+
 export const wikiDatasetPresentationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('builtin'),
     /** Registered game version key; Wiki lists the Dataset only when it registers this key. */
     version: z.string().min(1),
   }),
-  z.object({ kind: z.literal('workshop'), ...wikiWorkshopPackageShape }),
+  z.object({
+    kind: z.literal('workshop'),
+    ...wikiWorkshopPackageShape,
+    /** Absent for a release without an image, and in manifests older than the field. */
+    cover: wikiPackageCoverSchema.optional(),
+  }),
 ]);
 export type WikiDatasetPresentation = z.infer<typeof wikiDatasetPresentationSchema>;
+export type WikiWorkshopPresentation = Readonly<Extract<WikiDatasetPresentation, { kind: 'workshop' }>>;
 
 /**
  * Reports every repeated identity of the list at `path`, at the index it
@@ -520,7 +570,10 @@ export function projectWikiWorkshopCitationIndex(
  * UTF-16 code units. An entry's Dataset ID is `workshopWikiDatasetId` of its
  * package ID.
  */
-const wikiWorkshopIndexPackagesSchema = z.array(z.object(wikiWorkshopPackageShape));
+const wikiWorkshopPackageSchema = z.object(wikiWorkshopPackageShape);
+export type WikiWorkshopPackage = Readonly<z.infer<typeof wikiWorkshopPackageSchema>>;
+
+const wikiWorkshopIndexPackagesSchema = z.array(wikiWorkshopPackageSchema);
 
 function refineWorkshopIndex(
   index: Readonly<{ packages: readonly Readonly<{ packageId: string }>[] }>,
@@ -598,6 +651,19 @@ export const wikiWorkshopLoreIndexCodec = createSingleVersionEnvelopeCodec({
   dataSchema: wikiWorkshopLoreIndexDataSchema,
 });
 
+/**
+ * The catalog fields that each name one Workshop index resource. The schema's
+ * presence rule, the resources retention keeps and the indexes a publication
+ * carries over all follow this list.
+ */
+export const WIKI_CATALOG_WORKSHOP_INDEXES = [
+  'workshopEntries',
+  'workshopCharacters',
+  'workshopLore',
+  'workshopCitations',
+] as const;
+export type WikiCatalogWorkshopIndex = typeof WIKI_CATALOG_WORKSHOP_INDEXES[number];
+
 export const wikiCatalogDataSchema = z.object({
   /** Canonical hash of the selections this catalog projects. */
   fingerprint: wikiResourceRevisionSchema,
@@ -630,8 +696,7 @@ export const wikiCatalogDataSchema = z.object({
     'datasetId',
   );
   const listsWorkshop = catalog.datasets.some(({ source }) => source === 'workshop');
-  const fields = ['workshopEntries', 'workshopCharacters', 'workshopLore', 'workshopSearch', 'workshopCitations'] as const;
-  for (const field of fields) {
+  for (const field of [...WIKI_CATALOG_WORKSHOP_INDEXES, 'workshopSearch'] as const) {
     const present = catalog[field] !== undefined;
     // Retained catalogs may predate partitioned search. The
     // other indexes may be absent while catalogs written before them are stored.

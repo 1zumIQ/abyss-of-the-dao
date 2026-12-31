@@ -1,9 +1,7 @@
 import 'server-only';
 
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { hasWorkshopReviewCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  requirePublicationRetryCapability,
   reviewSubmissionIdSchema,
   submissionRejectionReadModelSchemaV1,
   WorkshopReviewError,
@@ -50,31 +48,11 @@ export function unwrapReviewPersistence<Value>(
   throw reviewFailure(result.code, undefined, { cause: result.cause });
 }
 
-function canReviewPackageType(
-  actor: WorkshopActor,
-  packageType: WorkshopPackageType,
-): boolean {
-  try {
-    requirePublicationRetryCapability(actor, packageType);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function allowedReviewPackageTypes(
-  actor: WorkshopActor,
-): readonly WorkshopPackageType[] {
-  return WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
-    canReviewPackageType(actor, packageType)
-  ));
-}
-
 function canReviewSubmission(
   actor: WorkshopActor,
   submission: ReviewSubmissionAccessRead,
 ): boolean {
-  return canReviewPackageType(actor, submission.queueItem.packageType);
+  return hasWorkshopReviewCapability(actor, submission.queueItem.packageType);
 }
 
 export function requireVisibleReviewAccess(
@@ -146,21 +124,5 @@ export const readReviewSubmissionRejection = Effect.fn('review.read-review-submi
   if (decision?.outcome !== 'rejected') {
     throw reviewFailure('SUBMISSION_NOT_REVIEWABLE');
   }
-  return submissionRejectionReadModelSchemaV1.parse({
-    decisionId: decision.decisionId,
-    submissionId: decision.submissionId,
-    packageRecordId: decision.packageRecordId,
-    workItemId: decision.workItemId,
-    snapshotId: decision.snapshotId,
-    snapshotHash: decision.snapshotHash,
-    validationRunId: decision.validationRunId,
-    rulesetVersion: decision.rulesetVersion,
-    reportHash: decision.reportHash,
-    contentHash: decision.contentHash,
-    packageId: decision.packageId,
-    version: decision.version,
-    reason: decision.reason,
-    feedback: decision.feedback,
-    decidedAt: decision.decidedAt,
-  });
+  return submissionRejectionReadModelSchemaV1.parse(decision);
 });

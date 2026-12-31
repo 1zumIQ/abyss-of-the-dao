@@ -4,7 +4,7 @@ import {
   createCurrentVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   scriptReviewCommentSchema,

@@ -11,12 +11,9 @@ import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
-import { CharacterCardApplausePill } from '@daoyuan/applause/ui';
+import type { CharacterCardApplausePill } from '@daoyuan/applause/ui';
 import { useImageComponents } from '@daoyuan/ui/image/components';
-import {
-  decodedImageHandoffFrom,
-  type DecodedImageHandoff,
-} from '@/shared/character/portrait';
+import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
 import {
   galleryHasFemalePortrait,
   galleryPreferredPortraitVariant,
@@ -28,13 +25,13 @@ import {
 import { galleryCharacterPath } from '@/features/gallery/gallery-source';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
+import { preloadCharacterBodyFonts } from '@daoyuan/ui/font-preload';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 
-export type CharacterCardRouteTarget = {
-  href: import('next').Route;
-  displayPath?: import('next').Route;
-};
+export type CardApplause = typeof CharacterCardApplausePill;
 
 interface CharacterCardProps {
+  CardApplause?: CardApplause;
   transitionName?: string;
   /** Initial reveal delay derived from the grid row and column; inactive outside the reveal window. */
   revealDelay?: string;
@@ -44,23 +41,32 @@ interface CharacterCardProps {
   source: GallerySource;
   favorite: boolean;
   onToggleFavorite: (id: WikiEntryId) => void;
-  onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
-  onRouteIntent?: (target: CharacterCardRouteTarget) => void;
-  routeTarget?: CharacterCardRouteTarget;
-  getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
+  onOpen: (character: GalleryCharacter, trigger: HTMLAnchorElement) => void;
+  onRouteIntent?: (target: ScopedModalRouteTarget) => void;
+  routeTarget?: ScopedModalRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => ScopedModalRouteTarget;
   portraitPreferences?: PortraitPreferences;
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
 }
 
+/** The width of a card for each number of columns up to `most`, in a grid that has all of the viewport but `beside`. All in rem. */
+const cardWidths = (beside: number, cardMin: number, gap: number, most: number) => Array.from({ length: most }, (_, index) => ({
+  /** From here on one column more fits. */
+  until: beside + index * gap + gap + (index + 2) * cardMin,
+  width: `(100vw - ${beside + index * gap}rem) / ${index + 1}`,
+}));
+
+/**
+ * How wide the cards are where the browser does not take that from the layout. Above 45rem the filter panel lies beside them unless
+ * the reader has closed it. Without it the cards are never wider than 11.75rem where they would be narrower beside it. A scroll
+ * bar takes up to 1rem of a desktop, where the next column only comes once it fits beside that. The first of these steps stays
+ * where it is: tablets have that width and no such bar, and would get portraits twice as wide as their cards.
+ */
 const GALLERY_PORTRAIT_SIZES = [
-  '(max-width: 24.25rem) calc(100vw - 1.25rem)',
-  '(max-width: 36.625rem) calc((100vw - 2.25rem) / 2)',
-  '(max-width: 50.5rem) calc((100vw - 3.25rem) / 3)',
-  '(max-width: 62.625rem) calc((100vw - 5rem) / 4)',
-  '(max-width: 74.75rem) calc((100vw - 6rem) / 5)',
-  '(max-width: 86.875rem) calc((100vw - 7rem) / 6)',
-  '11.5rem',
+  ...cardWidths(1.25, 9.0625, 0.625, 4).map(({ until, width }) => `(width < ${Math.min(until, 45.001)}rem) calc(${width})`),
+  ...cardWidths(27.5, 11.125, 1, 7).map(({ until, width }, index) => `(width < ${until + Math.min(index, 1)}rem) max(11.75rem, ${width})`),
+  '12.75rem',
 ].join(', ');
 
 const GALLERY_PORTRAIT_ASPECT_RATIO = 2 / 3;
@@ -79,6 +85,7 @@ function cardStyle(transitionName?: string, revealDelay?: string, entranceDelay?
 }
 
 function CharacterCardComponent({
+  CardApplause,
   character,
   transitionName,
   revealDelay,
@@ -111,20 +118,17 @@ function CharacterCardComponent({
       <IntentLink
         href={displayHref}
         prefetch={false}
-        onIntent={() => onRouteIntent?.(resolvedRouteTarget)}
+        onIntent={() => {
+          onRouteIntent?.(resolvedRouteTarget);
+          if (onRouteIntent && source.kind === 'builtin') preloadCharacterBodyFonts(character.aliases);
+        }}
         className="c-character-card__open-btn"
         aria-label={t('viewCharacterDetails', { p0: character.name })}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (!isPlainPrimaryClick(event)) return;
 
           event.preventDefault();
-          onOpen(
-            character,
-            decodedImageHandoffFrom(
-              portrait?.url,
-              event.currentTarget.querySelector<HTMLImageElement>('img'),
-            ),
-          );
+          onOpen(character, event.currentTarget);
         }}
       >
         <ThumbnailImage
@@ -159,7 +163,7 @@ function CharacterCardComponent({
           </div>
         </div>
       </IntentLink>
-      {isBuiltinGalleryCharacter(character) ? <CharacterCardApplausePill character={character} /> : null}
+      {CardApplause && isBuiltinGalleryCharacter(character) ? <CardApplause character={character} /> : null}
       <FavoriteButton
         characterName={character.name}
         favoriteId={character.entryId}

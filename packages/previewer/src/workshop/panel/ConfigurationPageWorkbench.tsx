@@ -12,10 +12,12 @@ import { useHeaderSidebarToggle } from '@daoyuan/workshop-client/shell/HeaderAct
 import {
   ConfigurationWorkbench,
   type ConfigurationEmptyCanvasFile,
+  type ConfigurationRailToggle,
   type ConfigurationWorkbenchPhoneControls,
 } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { ConfigurationCommandBar, useConfigurationVerdict } from '@daoyuan/previewer/ui/components/ConfigurationCommandBar';
-import { configurationChecksSummary, localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model';
+import { type ConfigurationSurface, configurationChecksSummary } from '@daoyuan/previewer/view-model';
+import { localPreviewOverlayToneV1 } from '@daoyuan/previewer/view-model/overlay-summary';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   MobileShellChrome,
@@ -27,7 +29,6 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { useConfigurationSession } from './configuration-session';
-import type { WorkshopPreviewHeaderStat } from './presentation';
 import styles from './workshop-preview-panel.module.css';
 
 export interface ConfigurationPageWorkbenchProps {
@@ -38,9 +39,8 @@ export interface ConfigurationPageWorkbenchProps {
   title: string;
   menuLabel: string;
   busy: boolean;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
   layout: 'desktop' | 'phone';
-  headerStats: readonly WorkshopPreviewHeaderStat[];
   /** Auto-resolve, Undo and Reset all: the command bar's on the desktop, the Checks sheet's on a phone. */
   actions: ReactNode;
   /** The file picker, or Tavern's read and save steps. */
@@ -83,7 +83,7 @@ function PhoneChrome({
   title: string;
   menuLabel: string;
   preview: WorkshopPreviewContextValue;
-  surface: 'file' | 'tavern';
+  surface: ConfigurationSurface;
   hasCard: boolean;
   fileName: string | null;
   feedback: string | null;
@@ -107,8 +107,8 @@ function PhoneChrome({
     onCancel: phoneSearch.onCancel,
     resetIcon: 'clear',
   } : undefined), [phoneSearch]);
-  const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, projection.graph.verdict, translateGraph);
-  const tone = localPreviewOverlayToneV1(projection.overlay, projection.graph.verdict);
+  const verdict = getLocalPreviewDiagnosticOverlayCopy(projection.overlay, state.analysis, translateGraph);
+  const tone = localPreviewOverlayToneV1(projection.overlay, state.analysis);
   const blocked = useMemo(
     () => configurationChecksSummary(projection.graph, projection.overlay).toResolve,
     [projection.graph, projection.overlay],
@@ -191,6 +191,12 @@ function PhoneChrome({
   );
 }
 
+/** One collapse control: the top bar's leading toggle opens and collapses the Browse rail. */
+function HeaderRailToggle(control: ConfigurationRailToggle) {
+  useHeaderSidebarToggle(control);
+  return null;
+}
+
 /**
  * The configuration workbench as the page draws it: on the desktop a 56px command bar over the browse rail, the
  * folded overview map and the inspector; on a phone the map fills the page, the shell's status line carries the
@@ -204,7 +210,6 @@ export function ConfigurationPageWorkbench({
   busy,
   surface,
   layout,
-  headerStats,
   actions,
   task,
   phoneChecksAction,
@@ -216,13 +221,13 @@ export function ConfigurationPageWorkbench({
   selectedNodeId,
   onSelectedNodeIdChange,
 }: ConfigurationPageWorkbenchProps) {
-  const session = useConfigurationSession(preview, { busy, headerStats });
+  const session = useConfigurationSession(preview, { busy });
   const { hasCard, mutationDisabled } = session;
   const verdict = useConfigurationVerdict({ ...session, surface });
   return (
     <ConfigurationWorkbench
       {...session}
-      useRailToggle={useHeaderSidebarToggle}
+      railToggle={HeaderRailToggle}
       checksActions={phoneChecksAction ?? actions}
       commandBar={({ openChecks }) => (
         <ConfigurationCommandBar

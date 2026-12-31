@@ -10,52 +10,35 @@ import { publicStoreIdentityForEnvironment } from '@daoyuan/publication/domain/s
 import {
   resolveWorkshopR2RuntimeConfig,
 } from '@daoyuan/blob/workshop/server/r2-runtime-config';
-import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
-import type { WorkshopRuntimeDatabaseConfig } from '@daoyuan/database/workshop/contract';
 
-import {
-  resolveWorkshopPublicationRuntimeConfiguration,
-  type WorkshopPublicationRuntimeConfiguration,
-} from './runtime-config';
 import { assertWorkshopPublicationSigningKeyIsolation } from './runtime-key-isolation';
 
 type WorkshopResolvedPublicationRuntimeComponents = Readonly<{
-  publication: WorkshopPublicationRuntimeConfiguration;
-  database: WorkshopRuntimeDatabaseConfig;
   blob: ReturnType<typeof resolveWorkshopR2RuntimeConfig>;
   signing: WorkshopDymodSigningConfiguration;
   planSelection: PublicationPlanSelection;
 }>;
 
+/**
+ * Publication's deployment is the one its R2 configuration names; the signing
+ * keys are checked against the same deployment's trust domain as they are read.
+ */
 export function resolveWorkshopPublicationRuntimeComponents(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopResolvedPublicationRuntimeComponents {
-  const publication = resolveWorkshopPublicationRuntimeConfiguration(environment);
-  const database = resolveWorkshopRuntimeDatabaseConfig(environment);
   const blob = resolveWorkshopR2RuntimeConfig(environment);
   const signing = readWorkshopDymodSigningConfiguration(environment);
-
-  if (
-    database.environment !== publication.environment
-    || blob.environment !== publication.environment
-    || signing.signingKeys.trustDomain !== publication.trustDomain
-    || signing.trustedPublicKeys.trustDomain !== publication.trustDomain
-  ) {
-    throw new Error('Workshop publication runtime environment isolation is invalid');
-  }
   assertWorkshopPublicationSigningKeyIsolation(signing.signingKeys, environment);
 
   return Object.freeze({
-    publication,
-    database,
     blob,
     signing,
     planSelection: Object.freeze({
-      environment: publication.environment,
-      trustDomain: publication.trustDomain,
+      environment: blob.environment,
+      trustDomain: blob.environment,
       activeKeyId: signing.signingKeys.activeKeyId,
-      publicStoreIdentity: publicStoreIdentityForEnvironment(publication.environment),
-      publicOrigin: publication.publicOrigin,
+      publicStoreIdentity: publicStoreIdentityForEnvironment(blob.environment),
+      publicOrigin: blob.publicOrigin,
       buildProfile: PUBLICATION_BUILD_PROFILE_V4,
     }),
   });

@@ -1,46 +1,19 @@
 'use client';
 
-import { truncateCodePoints } from '@daoyuan/schema/text';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import type { WorkshopModalAssetDataV4 } from '@daoyuan/domain/modal-asset';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { EntityEntryModal } from '@daoyuan/release-presentation/ui/client/entry-preview/EntityEntry';
+import type { PreviewWork } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryModalFrame';
+import { DocumentLink } from '@daoyuan/ui/document-link';
+import { ExternalLink } from 'lucide-react';
+import { useMemo } from 'react';
 
-import dynamic from 'next/dynamic';
-import { ArrowRight, ExternalLink } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
-
-import {
-  workshopModalAssetCodecV4,
-  type WorkshopModalAssetDataV4,
-} from '@daoyuan/domain/modal-asset';
-import { ModalEntryLayout } from '@daoyuan/modal/entry';
-import {
-  MODAL_FRAME_ACTION_CLASS_NAME,
-} from '@daoyuan/modal/frame';
-import { ModalLoreLayout, MODAL_LORE_CONTROL_CLASS_NAME } from '@daoyuan/modal/lore';
-import { ModalMedia } from '@daoyuan/modal/media';
-import { ModalPortraitControls } from '@daoyuan/modal/portrait-controls';
-
-import { registryModalAssetPresentation } from './release/kinds/entity';
-import {
-  renderWorkshopModalImage,
-  renderWorkshopModalPreviewImage,
-} from '@daoyuan/release-presentation/ui/client/workshop-modal-images';
-
-const SafeMarkdown = dynamic(() => (
-  import('@daoyuan/release-presentation/ui/SafeMarkdown').then((module) => module.SafeMarkdown)
-));
-
-type WorkshopModalSourceImage = WorkshopModalAssetDataV4['document']['images'][number];
-
-type WorkshopModalImage = WorkshopModalSourceImage & Readonly<{
-  label: string;
-}>;
-
-function WorkshopDetailAction({ detailHref, className = '' }: { detailHref: string; className?: string }) {
+function WorkshopDetailAction({ detailHref, className }: Readonly<{ detailHref: string; className: string }>) {
   const t = useTranslations(registryMessages);
   return (
-    <a
-      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__detail-action ${className}`.trim()}
+    <DocumentLink
+      className={`${className} c-workshop-modal__detail-action`}
       href={detailHref}
       target="_blank"
       rel="noopener noreferrer"
@@ -48,184 +21,44 @@ function WorkshopDetailAction({ detailHref, className = '' }: { detailHref: stri
       title={t("view_this_version_in_workshop")}
     >
       <ExternalLink aria-hidden="true" />
-    </a>
+    </DocumentLink>
   );
 }
 
-type WorkshopEntryModalContentProps = Readonly<{
-  asset: unknown;
-  onRequestClose(): void;
+/** A released character or worldbook entry, as the package page and the embed both show it. */
+export function WorkshopEntryModalContent({ asset, detailHref, onRequestClose, work }: Readonly<{
+  /** Validated by the owning preview or browse decoder at the HTTP or RSC boundary. */
+  asset: WorkshopModalAssetDataV4;
+  /** The release's page, for a preview outside it. */
   detailHref?: string;
-  allowedImageUrls?: readonly string[];
-  renderHeaderMeta?(data: WorkshopModalAssetDataV4): ReactNode;
-  renderSummaryMeta?(data: WorkshopModalAssetDataV4): ReactNode;
-  renderBodySupplement?(data: WorkshopModalAssetDataV4): ReactNode;
-}>;
-
-/**
- * Workshop character/worldbook presentation shared by the embed adapter and
- * the in-page package dialog. Host lifecycle and optional package metadata are
- * injected; frame, media, Markdown, and mobile-cover ownership stay singular.
- * Characters use the shared entry layout; worldbook entries the shared Lore
- * layout the Wiki's Lore Modal draws.
- */
-export function WorkshopEntryModalContent({
-  allowedImageUrls,
-  asset,
-  detailHref,
-  onRequestClose,
-  renderBodySupplement,
-  renderHeaderMeta,
-  renderSummaryMeta,
-}: WorkshopEntryModalContentProps) {
-  const { locale } = useLocale();
-  const t = useTranslations(registryMessages);
-  const data = useMemo(
-    () => workshopModalAssetCodecV4.decode(asset).data,
-    [asset],
-  );
-  const images = useMemo<readonly WorkshopModalImage[]>(() => (
-    data.document.images.map((image) => ({
-      ...image,
-      label: image.comment ?? image.theme,
-    }))
-  ), [data.document.images]);
-  const presentation = registryModalAssetPresentation(data.entryType);
-  const imageGroups = useMemo(
-    () => presentation.groupImages(images, locale),
-    [presentation, images, locale],
-  );
-  const entryTypeLabel = t(presentation.labelKey);
-  const displayName = data.document.displayName;
-  const body = (
-    <>
-      {data.document.worldbook.content.length > 0 ? (
-        <SafeMarkdown
-          className="c-workshop-modal__markdown"
-          source={data.document.worldbook.content}
-          allowedImageUrls={allowedImageUrls ?? data.document.images.map(
-            (image) => image.url,
-          )}
-          fragmentIdPrefix={`workshop-modal-${data.entryId}-`}
-        />
-      ) : (
-        <p className="c-workshop-modal__empty" role="status">{t("this_entry_has_no_content")}</p>
-      )}
-      {renderBodySupplement?.(data)}
-    </>
-  );
-
-  // A worldbook entry is Lore: the Wiki's Lore Modal layout, shared, not a copy.
-  if (data.entryType === 'worldbook') {
-    const firstGroup = imageGroups.find((group) => group.images.length > 0);
-    return (
-      <ModalLoreLayout
-        ariaLabel={displayName}
-        resetKey={`${data.packageId}:${data.version}:${data.entryId}`}
-        onRequestClose={onRequestClose}
-        title={displayName}
-        badges={(
-          <>
-            <span className="c-lore__badge">{entryTypeLabel}</span>
-            {renderHeaderMeta?.(data)}
-          </>
-        )}
-        actions={detailHref ? (
-          <WorkshopDetailAction detailHref={detailHref} className={MODAL_LORE_CONTROL_CLASS_NAME} />
-        ) : null}
-        media={firstGroup ? ({ isMobileViewport }) => (
-          <ModalMedia
-            label={displayName}
-            groups={imageGroups}
-            renderImage={renderWorkshopModalImage}
-            renderControls={firstGroup.images.length > 1 ? (controls) => (
-              <ModalPortraitControls
-                controls={controls}
-                isMobileViewport={isMobileViewport}
-                renderPreviewImage={renderWorkshopModalPreviewImage}
-              />
-            ) : undefined}
-            fallback={(
-              <div
-                className="c-lore__media-fallback"
-                role="img"
-                aria-label={t("value_image_unavailable", { value1: displayName })}
-              >
-                {displayName}
-              </div>
-            )}
-          />
-        ) : undefined}
-        summary={renderSummaryMeta?.(data)}
-      >
-        {body}
-      </ModalLoreLayout>
-    );
-  }
-
+  onRequestClose(): void;
+  work: PreviewWork;
+}>) {
+  const { document, entryId, entryType, packageId, version, textImages: extraImages } = asset;
+  const images = useMemo(() => (
+    document.images.map((image) => ({ ...image, label: image.comment ?? image.theme }))
+  ), [document.images]);
+  const textImages = useMemo(() => {
+    // A v4 response predating the release allowlist knew only its own images.
+    const allowed = extraImages === undefined
+      ? images
+      : [...images.filter((image) => image.width !== undefined), ...extraImages];
+    return new Map(allowed.map((image) => [image.url, image]));
+  }, [extraImages, images]);
   return (
-    <ModalEntryLayout
-      ariaLabel={displayName}
-      resetKey={`${data.packageId}:${data.version}:${data.entryId}`}
-      onRequestClose={onRequestClose}
-      dialogClassName="c-workshop-modal"
-      summaryClassName="c-workshop-modal__summary"
-      mobileRevealInSummary
-      controls={({ isMobileViewport }) => (!isMobileViewport && detailHref ? (
-        <WorkshopDetailAction detailHref={detailHref} />
-      ) : null)}
-      media={images.length > 0 ? {
-        label: displayName,
-        placement: 'side',
-        groups: imageGroups,
-        renderImage: renderWorkshopModalImage,
-        renderControls: (controls, { isMobileViewport }) => (
-          <ModalPortraitControls
-            controls={controls}
-            isMobileViewport={isMobileViewport}
-            renderPreviewImage={renderWorkshopModalPreviewImage}
-          />
-        ),
-        fallback: (
-          <span
-            className="c-workshop-modal__image-fallback"
-            role="img"
-            aria-label={t("value_image_unavailable", { value1: displayName })}
-          >
-            {truncateCodePoints(displayName, 2)}
-          </span>
-        ),
-      } : undefined}
-      summary={({ canRevealContent, revealContent, isMobileViewport }) => (
-        <>
-          <header className="c-workshop-modal__header">
-            <span className="c-workshop-modal__badge">{entryTypeLabel}</span>
-            <h1 className="c-workshop-modal__title">{displayName}</h1>
-            {renderHeaderMeta?.(data)}
-            {(detailHref && isMobileViewport) || canRevealContent ? (
-              <span className="c-modal-entry__summary-actions">
-                {detailHref && isMobileViewport ? (
-                  <WorkshopDetailAction detailHref={detailHref} />
-                ) : null}
-                {canRevealContent ? (
-                  <button
-                    type="button"
-                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action`}
-                    aria-label={t("expand_entry_content")}
-                    title={t("expand_entry_content")}
-                    onClick={revealContent}
-                  >
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                ) : null}
-              </span>
-            ) : null}
-          </header>
-          {renderSummaryMeta?.(data)}
-        </>
+    <EntityEntryModal
+      kind={entryType}
+      name={document.displayName}
+      worldbook={document.worldbook}
+      images={images}
+      textImages={textImages}
+      fragmentIdPrefix={`workshop-modal-${entryId}-`}
+      resetKey={`${packageId}:${version}:${entryId}`}
+      onClose={onRequestClose}
+      source={{ work, entryId }}
+      renderAction={detailHref === undefined ? undefined : (className) => (
+        <WorkshopDetailAction className={className} detailHref={detailHref} />
       )}
-    >
-      {body}
-    </ModalEntryLayout>
+    />
   );
 }

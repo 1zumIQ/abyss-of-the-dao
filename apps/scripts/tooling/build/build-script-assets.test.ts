@@ -23,12 +23,10 @@ import {
 import {
   type TermSummaryFile,
   readTermSummaryFile,
-  termSummaryOutputPath,
   writeTermSummaryFile,
 } from '@daoyuan/data/term-summaries';
-import { generateTermSummaries } from '@daoyuan/data/term-summaries/generate';
-import { catalogDataPackageRoot } from '@daoyuan/data/paths';
-import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
+import { catalogSeriesPath } from '@daoyuan/data/paths';
+import { PREVIEW_DIAGNOSTICS_MARKER } from '@daoyuan/terms-widget/loader/preview-diagnostics/marker';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -74,7 +72,7 @@ function makeStrictSummaryRoot(): string {
   const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
   for (const version of PUBLISHED_VERSION_KEYS) {
     const source = readTermSummaryFile(
-      path.join(catalogDataPackageRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json'),
+      catalogSeriesPath(version, 'term-summaries.json'),
     );
     const strictFile: TermSummaryFile = {
       ...source,
@@ -89,7 +87,7 @@ function makeStrictSummaryRoot(): string {
         },
       ])),
     };
-    const outputPath = termSummaryOutputPath(summaryRoot, version);
+    const outputPath = catalogSeriesPath(version, 'term-summaries.json', summaryRoot);
     writeTermSummaryFile(outputPath, strictFile);
   }
   return summaryRoot;
@@ -248,6 +246,11 @@ describe('buildScriptAssets', () => {
         && fs.readFileSync(path.join(paths.channelRoot, relativePath), 'utf8').includes(PREVIEW_DIAGNOSTICS_MARKER));
       expect(diagnosticFiles.sort()).toEqual(channel === 'preview'
         ? [manifest.files.loader, manifest.files.loaderMin].sort() : []);
+      const diagnosticMessages = [...outputSources].filter(([, sources]) => (
+        sources.some((source) => source.endsWith('/preview-diagnostics/messages.ts'))
+      )).map(([file]) => file);
+      expect(diagnosticMessages.sort()).toEqual(channel === 'preview'
+        ? [paths.loaderBundle, paths.loaderMinBundle].sort() : []);
 
       expect(manifest.files.workshopSentry).toBe('daoyuan-workshop-sentry.js');
       for (const file of [paths.workshopBundle, paths.workshopMinBundle,
@@ -262,6 +265,14 @@ describe('buildScriptAssets', () => {
       }
       for (const file of [paths.runtimeMinBundle, paths.workshopMinBundle]) {
         expect(outputSources.get(file)!.filter(source => source.includes('/fast-json-patch/')), file).toEqual([]);
+      }
+      // Zod's named `z` export keeps every locale; English is the only one its errors use.
+      for (const [file, sources] of outputSources) {
+        expect(sources.filter(source => /\/zod\/v4\/locales\/(?!en\.js$)/u.test(source)), file).toEqual([]);
+      }
+      // The Applause widget only exchanges messages with its frame, which knows the characters.
+      for (const file of [paths.applauseBundle, paths.applauseMinBundle]) {
+        expect(outputSources.get(file)!.filter(source => source.includes('character-registry')), file).toEqual([]);
       }
       // Terms Widget reaches Tavern only through the host-operations entry,
       // whose closure holds no installation, controller or schema code.
@@ -480,12 +491,13 @@ describe('buildScriptAssets', () => {
   it('rejects no-llm baseline summaries by default', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const baselineSummaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-baseline-'));
+    fs.cpSync(summaryRoot, baselineSummaryRoot, { recursive: true });
+    const summaryPath = catalogSeriesPath(TERM_INDEX_LATEST_VERSION_KEY, 'term-summaries.json', baselineSummaryRoot);
+    const summaryFile = readTermSummaryFile(summaryPath);
+    summaryFile.records[Object.keys(summaryFile.records)[0]].generatedBy = 'no-llm-baseline';
+    writeTermSummaryFile(summaryPath, summaryFile);
 
     try {
-      await generateTermSummaries({
-        noLlm: true,
-        outputRoot: baselineSummaryRoot,
-      });
 
       await expect(buildScriptAssets({
         outputRoot,
@@ -502,9 +514,10 @@ describe('buildScriptAssets', () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const staleSummaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-stale-'));
     fs.cpSync(summaryRoot, staleSummaryRoot, { recursive: true });
-    const summaryPath = termSummaryOutputPath(
-      staleSummaryRoot,
+    const summaryPath = catalogSeriesPath(
       TERM_INDEX_LATEST_VERSION_KEY,
+      'term-summaries.json',
+      staleSummaryRoot,
     );
     const summaryFile = readTermSummaryFile(summaryPath);
     const firstRecordId = Object.keys(summaryFile.records)[0];

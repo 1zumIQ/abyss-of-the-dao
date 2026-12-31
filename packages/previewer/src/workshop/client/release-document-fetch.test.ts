@@ -110,7 +110,7 @@ describe('Preview closure resource admission and scheduling', () => {
       url: `https://content.example/${index}.json`, byteLength: 1,
     })), { signal: new AbortController().signal });
     const outcome = expect(fetching).rejects.toMatchObject({
-      cause: { name: 'TimeoutError' },
+      reason: 'request-timeout',
       workload: { completedDocumentCount: 0 },
     });
     await vi.waitFor(() => expect(signals).toHaveLength(6));

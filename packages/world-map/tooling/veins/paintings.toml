@@ -1,0 +1,79 @@
+# What GPT Image painted for the nine veins: the prompts of the two paintings from which the outcrops are cut, each of
+# them the first take. It was used through a tool that chooses the size of a picture itself: they have 1529 x 1029 and
+# 1643 x 957 pixels.
+#
+# Before each of them the painter was shown a piece of the map, and the same piece with the lines of a guide on it. The
+# pieces are no originals, for the map still has them: README.md says how to cut them out.
+
+# Each of them was told in its own words.
+[shared]
+
+# All the hills around the city. The outcrops north, west and east of it come from this one.
+[north]
+by = "gpt"
+size = "1664x1120"
+shows = ["made/north-before", { lines = "guides/north.svg", over = "made/north-before" }]
+prompt = '''
+Use case: precise-object-edit, in-place color and light study of a tiny local area of an existing painted Chinese
+fantasy atlas.
+
+Image 1 is the EDIT TARGET, the original painting of the fortified capital Luoyang embedded in the mountain basin.
+Image 2 is the exact SAME crop with nine temporary yellow alignment lines I drew by hand for placement only. Remove
+every guide line from the final painting. Return ONE finished picture, same framing and exact same content and scale
+as image 1.
+
+Make a beautifully integrated final map art study of 九条至尊龙脉, the very land itself breathing gold. Golden mineral
+seams buried inside the actual nine mountain ridges are briefly shining from the stone. The nine mountain ranges ARE
+the dragons. Close to the city, use changes of light and structure in the existing natural stepped rocks to SUGGEST the
+sweeping profile of a sleeping Chinese imperial dragon in each ridge, in the way an old Chinese landscape scroll hides
+creatures in mountains. Stone brows, one or two wedge-shaped slabs suggesting a snout and the slightest glint beneath
+each brow, two forked crags that vaguely suggest swept-back horns. A very few gold-edged layers of slate read as
+scales. Each spine disappears under its own city gate. Everything reads as mountains first, then on second look there
+are implied dragons.
+
+Paint this as subtle physical light INSIDE the existing rock, small irregular branching fractures of finely ground
+ochre-gold in the faces of the crags immediately below the crests. The fault lines repeatedly go into shadow and
+emerge again, broken by dark pines, roads, opaque rocks, falling water and banks of mist. Foreshorten and occlude the
+effect exactly with the terrain. Keep the elegant fine-line gold of the actual existing spiral above the central spire
+as your standard for the color and luminosity of the richest highlights. Let reflected warmth graze nearby rock. Match
+all existing detailing, fine brushwork, blue-gray ink cliffs, pine greens, jade valleys, soft milky haze, warm windows
+and cloudy daylight. Preserve every building, tower and wall, the existing spiral, waterfalls, streams, forest cover,
+point of view, original palette and overall brightness. No new objects or upright creatures. NO floating dragons, no
+literal animal heads, no drawn eyes or whiskers, no monsters, no bones, no decorative emblems. NO outlines or uniform
+lines on the ridgeline itself, no bands of flowing neon energy or explosions, no lightning, no lava, no glowing rails.
+No change of viewpoint or architecture, no vignetting, text, inset, borders, markers or labels.
+'''
+
+# The four ridges south of it once more, for in the first painting two of their heads look away from the city.
+[south]
+by = "gpt"
+size = "1488x864"
+shows = ["made/south-before", { lines = "guides/south.svg", over = "made/south-before" }, "north"]
+prompt = '''
+Use case: precise-object-edit. Retouch only the four mountain spines of IMAGE 1. Return ONE harmonious landscape, same
+crop, aspect ratio and perspective as IMAGE 1.
+
+Image 1 is the original, a detail of a painted Chinese fantasy atlas: four slender southern ridges beneath the walls
+of a city, seen from behind, leading UP the image towards the city. Image 2 is a temporary draw-over of this same
+detail to show the four placement lines and the forked silhouettes on the ridges that must point UPWARD INTO THE CITY.
+Image 3 (wider view) is a material reference only for the lovely elegant gold-tipped slate and mineral seams in the
+rock in its TOP HALF. Keep Image 1's crop, landscape, colors, architecture, water, cliffs, bridges, trees, ground and
+camera. DO NOT leave any guide lines from Image 2 in the result.
+
+Depict the four subtle geomantic mountain spines of dragon energy viewed from BEHIND. Each one is an existing dark
+pine-covered rocky ridge, its natural slate slabs forming the brow and elegant long paired antler-like spurs of an
+almost imperceptible dragon. Seen from BEHIND, heads pointing away from the viewer and merging INTO THE WALLS at the
+TOP of this image. The present city walls in the upper center are the destination. Use the four long narrow wedges in
+image 2 as a placement plan. On the two LEFT RANGES the rock nose points up and slightly to the right, antler-like
+crags trailing back DOWN LEFT into the foreground. On the two RIGHT RANGES the rock nose points up and to the LEFT
+towards the palace, stone fins trailing DOWN and to the RIGHT.
+
+Make the shapes a discovery in the existing rock, part of the natural mountain forms. They are formed by broken
+striations, tiny veins of metallic gold and shadow in the rock. Only the thinnest gold leaf highlights on facets of
+stone, warm slender gold edges, short angular cracks, a few seams under the rock that catch a gentle inner light.
+Steely blue-grey and overgrown with dark green pine trees, embedded with the same depth, perspective and light as the
+surrounding landscape, real terrain first. Gaps in the mist, forests and waterfalls interrupt those gold veins.
+Preserve the original atmospheric haze and palette. No distinct animal, no floating gold streams, no eyes facing the
+viewer, no heads coming down towards the viewer, no eyes, no separate figures, no gold ornaments on buildings, no
+extra buildings or paths, no text, no line overlays, no graphics.
+'''

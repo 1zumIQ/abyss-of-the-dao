@@ -191,31 +191,28 @@ function createImageService(attachedAt: Date) {
       actor: WorkshopActor,
       transaction: WorkshopDatabaseTransaction,
       command: Readonly<{
-        schemaVersion: 1;
-        data: Readonly<{
-          draftId: string;
-          uploadIntentId: string;
-          expectedRevision: number;
-          operation:
-            | Readonly<{ kind: 'create'; label: string; path: string }>
-            | Readonly<{ kind: 'replace'; assetId: string }>;
-        }>;
+        draftId: string;
+        uploadIntentId: string;
+        expectedRevision: number;
+        operation:
+          | Readonly<{ kind: 'create'; label: string; path: string }>
+          | Readonly<{ kind: 'replace'; assetId: string }>;
       }>,
     ) {
-      const operation = command.data.operation.kind === 'create'
-        ? { ...command.data.operation, assetId: `asset_${assetRecordId}` }
-        : command.data.operation;
+      const operation = command.operation.kind === 'create'
+        ? { ...command.operation, assetId: `asset_${assetRecordId}` }
+        : command.operation;
       const persisted = unwrapImagePersistenceResult(await persistence.attachImage(
         transaction,
         {
           actor,
           environment: 'preview',
-          draftId: command.data.draftId,
-          uploadIntentId: command.data.uploadIntentId,
-          expectedRevision: command.data.expectedRevision,
+          draftId: command.draftId,
+          uploadIntentId: command.uploadIntentId,
+          expectedRevision: command.expectedRevision,
           operation,
           mutationFingerprint: createHash('sha256')
-            .update(JSON.stringify(command.data))
+            .update(JSON.stringify(command))
             .digest('hex'),
           attachedAt: new Date(attachedAt),
           gcOutboxId: assetRecordId,
@@ -247,10 +244,8 @@ describe('Editor and Assets private image attachment transactions', () => {
     const before = await readOpeningSlices();
     await seedReadyPrivateImage({ ownerProfileId: profileId, uploadIntentId: newUploadIntentId,
       clientRequestId: newClientRequestId, privateObjectId: newPrivateObjectId, sha256: '2'.repeat(64) });
-    const result = await inTransaction((transaction) => createImageService(new Date()).attachImage(admin, transaction, {
-      schemaVersion: 1, data: { draftId, uploadIntentId: newUploadIntentId, expectedRevision: 1,
-        operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' } },
-    }));
+    const result = await inTransaction((transaction) => createImageService(new Date()).attachImage(admin, transaction, { draftId, uploadIntentId: newUploadIntentId, expectedRevision: 1,
+      operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' } }));
     expect(result.data.revision).toBe(2);
     expect(before.rows).toHaveLength(2);
     expect(JSON.stringify(before.rows)).toContain('狐族');
@@ -309,13 +304,10 @@ describe('Editor and Assets private image attachment transactions', () => {
         admin,
         transaction,
         {
-          schemaVersion: 1,
-          data: {
-            draftId,
-            uploadIntentId: newUploadIntentId,
-            expectedRevision: 0,
-            operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
-          },
+          draftId,
+          uploadIntentId: newUploadIntentId,
+          expectedRevision: 0,
+          operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
         },
       ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
 
@@ -343,13 +335,10 @@ describe('Editor and Assets private image attachment transactions', () => {
       otherAdmin,
       transaction,
       {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          uploadIntentId: oldUploadIntentId,
-          expectedRevision: 0,
-          operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
-        },
+        draftId,
+        uploadIntentId: oldUploadIntentId,
+        expectedRevision: 0,
+        operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
       },
     ));
 
@@ -358,13 +347,10 @@ describe('Editor and Assets private image attachment transactions', () => {
       admin,
       transaction,
       {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          uploadIntentId: newUploadIntentId,
-          expectedRevision: 1,
-          operation: { kind: 'replace', assetId: created.data.assetId },
-        },
+        draftId,
+        uploadIntentId: newUploadIntentId,
+        expectedRevision: 1,
+        operation: { kind: 'replace', assetId: created.data.assetId },
       },
     ))).resolves.toMatchObject({ data: { revision: 2, assetId: created.data.assetId } });
 
@@ -472,13 +458,10 @@ describe('Editor and Assets private image attachment transactions', () => {
       otherAdmin,
       transaction,
       {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          uploadIntentId: oldUploadIntentId,
-          expectedRevision: 0,
-          operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
-        },
+        draftId,
+        uploadIntentId: oldUploadIntentId,
+        expectedRevision: 0,
+        operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
       },
     ));
     const readCommittedState = () => database.query(`
@@ -505,13 +488,10 @@ describe('Editor and Assets private image attachment transactions', () => {
       admin,
       withPreliminaryOwnerDrift(transaction, profileId),
       {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          uploadIntentId: newUploadIntentId,
-          expectedRevision: 1,
-          operation: { kind: 'replace', assetId: created.data.assetId },
-        },
+        draftId,
+        uploadIntentId: newUploadIntentId,
+        expectedRevision: 1,
+        operation: { kind: 'replace', assetId: created.data.assetId },
       },
     ))).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
 

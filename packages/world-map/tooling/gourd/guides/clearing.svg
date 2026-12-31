@@ -1,0 +1,18 @@
+<!-- What the ground tells of the scene that is played on it again and again, drawn by hand over the restored slope, 48 pixels to a map unit.
+     The gourd stands at 653,617 both times, the beast sits at 521,615, and the tamer crouches at 898,603. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024">
+  <g fill="none" stroke="#ff7a18" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Turf worn short and pale, with two spots almost bare: where the gourd rocks and where the beast sits. -->
+    <path d="M452 640 Q476 612 560 606 Q650 598 742 606 Q800 612 812 630 Q796 654 716 664 Q610 676 520 670 Q462 662 452 640Z"/>
+    <path d="M484 638 Q500 628 524 628 Q552 630 560 639 Q548 649 520 649 Q492 648 484 638Z"/>
+    <path d="M622 642 Q634 633 654 633 Q678 634 686 642 Q676 651 652 651 Q630 650 622 642Z"/>
+    <!-- Longer blades along its near edge. -->
+    <path d="M470 672 l-7 -15 M477 674 l1 -17 M484 675 l8 -14 M530 681 l-6 -15 M537 682 l2 -17 M544 682 l8 -13 M598 684 l-6 -14 M605 684 l2 -17 M612 684 l8 -13
+      M672 680 l-7 -14 M679 680 l1 -16 M686 679 l8 -13 M744 673 l-6 -14 M751 672 l2 -16 M758 671 l8 -13"/>
+    <!-- The cushion of broad low leaves in which the silver grass is rooted. -->
+    <path d="M806 640 Q812 612 846 602 Q878 588 936 584 Q1010 580 1058 594 Q1098 606 1106 628 Q1094 652 1040 660 Q956 672 880 664 Q820 658 806 640Z"/>
+    <path d="M824 640 q-14 -10 -26 -6 M850 612 q-10 -16 -24 -16 M900 594 q-6 -14 -18 -18 M960 586 q2 -14 14 -20 M1020 588 q8 -12 22 -14 M1070 602 q12 -8 24 -6 M860 662 q-8 -10 -22 -8 M930 668 q-4 -12 -16 -14 M1000 664 q8 -10 20 -8 M1060 652 q12 -6 22 -2"/>
+    <!-- Worn slabs of the path along the edge of the rock. -->
+    <path d="M838 690 L900 678 L914 692 L850 704Z M908 678 L972 668 L990 682 L922 692Z M980 666 L1046 654 L1062 668 L996 680Z M1052 652 L1110 626 L1128 640 L1070 666Z M1116 622 L1164 578 L1184 592 L1136 634Z"/>
+  </g>
+</svg>

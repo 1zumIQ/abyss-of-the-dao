@@ -11,24 +11,27 @@
 | daoyuan-check-ip | main-cf | disabled; no Preview Worker |
 | daoyuan-notifications-preview | dev-cf | disabled |
 | daoyuan-notifications | main-cf | disabled |
+| daoyuan-og-preview | dev-cf | disabled |
+| daoyuan-og | main-cf | disabled |
 
-All seven projects are connected. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, apps/check-ip, or apps/notification-worker workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop/Notification Worker uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
+All nine are connected. `daoyuan-og` holds a placeholder without a route until its [first `main-cf` build](./og-image-worker.md#deployment-order). `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, apps/check-ip, apps/notification-worker, or apps/og-worker workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop/Notification/OG Worker uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
 
 Preview Wrangler routes use example hosts in Git. Wiki replaces the host from
 `NEXT_PUBLIC_SITE_URL` and derives the Workshop object host by prepending
 `workshop-objects.`. Workshop uses `PUBLIC_SITE_ORIGIN`. The notification
-Preview trigger uses the private `DAOYUAN_PREVIEW_ORIGIN` build variable
-for its route and auth origin. The three values must identify the same
+and OG Preview triggers use the private `DAOYUAN_PREVIEW_ORIGIN` build variable
+for their routes, and the notification one for its auth origin. The three values must identify the same
 origin. Use the project build commands to render the routes before deployment.
 For manual bucket policy changes, substitute the configured Preview object
 host for the example in the public bucket cache rule.
 
-The notification Workers' prepare step runs the checks and a Wrangler dry run, and
+The notification and OG Workers' prepare step runs the checks and a Wrangler dry run, and
 Wrangler bundles again at deploy or upload. Builds need no session secret:
-`keep_vars` retains `DAOYUAN_AUTH_SESSION_SECRET` from the first hand deployment.
+`keep_vars` retains `DAOYUAN_AUTH_SESSION_SECRET`, or the OG Worker's Redis
+variables, already stored on the Worker.
 
-Each trigger watches its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*` or
-`apps/notification-worker/*` path, one `<workspace>/*` rule for every
+Each trigger watches its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*`,
+`apps/notification-worker/*` or `apps/og-worker/*` path, one `<workspace>/*` rule for every
 workspace the app depends on, directly or through another workspace (any
 dependency field, since a build installs and may build each with its own dev
 dependencies), and the following shared build inputs:
@@ -70,6 +73,11 @@ bootstrap values need explicit operation; local declarations alone do not update
 them. Each hosted Workers Builds entrypoint checks its running Node.js version
 against the root pin before preparing, uploading or deploying an artifact.
 
+The Wiki build downloads the [Git LFS files](../development/local-development.md#1-install-dependencies)
+when it compiles, about 58 MB each time. A Turbo cache hit downloads nothing. An app that starts
+to bundle LFS files needs the same step before its compiler, as in Wiki's
+[`run-build.ts`](../../apps/wiki/tooling/build/platform/run-build.ts).
+
 ## Configuration planes
 
 Build API credentials authenticate the build uploader/deployer and remain separate from application/runtime config. Shared build variables are NODE_VERSION, PNPM_VERSION and explicit DAOYUAN_ENVIRONMENT. Wiki adds strict platform selector, asset/site/canonical origins, agent toggle, and Web Analytics token. Workshop adds strict selector/zone enable/Registry trust root/public Blob/site origins and NODE_OPTIONS max-old-space-size=4096 within 8 GiB build memory for typed lint. Check IP needs no provider selector, public origin, runtime vars or bindings. The Notification Worker needs only the shared variables.
@@ -92,6 +100,6 @@ An uploaded version is not an active deployment. PR and version builds cannot pu
 
 Wrangler JSONC and owned scripts are repository configuration authority; provider readback verifies actual binding/project/trigger state, not a parallel handwritten resource inventory. Branch lifecycle is dev-cf Preview and main-cf Production; neither changes historic Vercel projects/domains/environments/redirects. Scripts stays Vercel-only; explicit script release owns CDN.
 
-Workers Builds GitHub checks/previews are deployment feedback. The [CI workflows](../operations/ci.md) own verification. Use `pnpm verify:local` to reproduce the full gate. Every remote write/push/deploy/resource change requires explicit authorization; dry-run/build/readback can proceed independently. Keep independent delivery rollback, fail-closed zone behavior and no automatic migration/CDN publishing.
+Workers Builds GitHub checks/previews are deployment feedback. The [CI workflows](../operations/ci.md) own verification. Use `pnpm verify:local` to reproduce the full gate. Every remote write/push/deploy/resource change requires explicit authorization; dry-run/build/readback can proceed independently. Keep independent delivery rollback, fail-closed zone behavior and no automatic migration/CDN publishing. A Workshop build stops before `wrangler deploy` when its database lacks a table or column it reads ([order](../operations/releases.md)).
 
-Follow the [contribution guide](../../CONTRIBUTING.md#commits-issues-and-pull-requests) for issue-linked commits, release PR summaries and automatic issue closure, and the [README](../../README.md#contributions-and-releases) for release commands.
+Follow the [contribution guide](../../CONTRIBUTING.md#commits-issues-and-pull-requests) for issue-linked commits, release PR summaries and automatic issue closure, and the [release guide](../operations/releases.md) for release commands.

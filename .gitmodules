@@ -1,0 +1,4 @@
+[submodule "world-map-originals"]
+	path = packages/world-map/tooling/originals
+	url = https://github.com/1zumIQ/daoyuan-art-sources.git
+	update = none

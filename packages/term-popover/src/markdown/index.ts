@@ -2,7 +2,6 @@
 
 export {
   MarkdownSection,
-  type MarkdownLinkComponentProps,
   type MarkdownSectionProps,
+  type RenderedMarkdownBody,
 } from './MarkdownSection';
-export type { MarkdownTermLink } from './markdown-term-links';

@@ -1,8 +1,4 @@
-import {
-  CATALOG_VERSION_REGISTRY,
-  getCatalogVersionRegistration,
-  type RegisteredVersionKey,
-} from './registry';
+import type { RegisteredVersionKey } from './registry';
 import { VERSION_DEFINITIONS } from './definitions';
 
 export type CatalogVersionPolicy = {
@@ -15,18 +11,8 @@ export const CATALOG_VERSION_POLICY = VERSION_DEFINITIONS.catalogPolicy satisfie
 
 export type PublishedVersionKey = (typeof CATALOG_VERSION_POLICY.published)[number];
 export type VersionKey = PublishedVersionKey;
-type CatalogVersionRegistration = (typeof CATALOG_VERSION_REGISTRY)[number];
-export type PublishedCoreVersion = Extract<
-  CatalogVersionRegistration,
-  { key: PublishedVersionKey }
->['coreVersion'];
 
 export const PUBLISHED_VERSION_KEYS = CATALOG_VERSION_POLICY.published;
-export const PUBLISHED_CORE_VERSIONS = Object.freeze(
-  PUBLISHED_VERSION_KEYS.map(
-    (version) => getCatalogVersionRegistration(version).coreVersion as PublishedCoreVersion,
-  ),
-) as readonly PublishedCoreVersion[];
 
 function deriveVersionSelectorOrder<const Key extends string>(
   published: readonly Key[],

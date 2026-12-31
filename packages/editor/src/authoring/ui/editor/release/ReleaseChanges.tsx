@@ -1,11 +1,14 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { useMemo, useState } from 'react';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { retryRead } from '../data/retry-read';
 import type { useDraftDiffProjection } from '../data/release-data';
 import {
   RELEASE_CHANGE_CATEGORY_IDS,
@@ -16,7 +19,6 @@ import {
   type ReleaseChangeRow,
 } from './release-changes';
 import { messages } from './messages';
-import { useReleaseEntryLabels } from './use-release-entry-labels';
 
 const OP_GLYPH: Readonly<Record<ReleaseChangeOp, string>> = {
   added: '+',
@@ -62,7 +64,6 @@ function ChangeRow({ row }: Readonly<{ row: ReleaseChangeRow }>) {
 }
 
 export interface ReleaseChangesProps {
-  draftId: string;
   projectionRevision: number | null;
   /** The release the Draft builds on, which the diff compares with; the page header reads the same one. */
   baseVersion: string | null;
@@ -71,7 +72,6 @@ export interface ReleaseChangesProps {
 
 /** "Changes in this version": category rail, then the bounded change list of the open category. */
 export function ReleaseChanges({
-  draftId,
   projectionRevision,
   baseVersion,
   diffState,
@@ -79,30 +79,25 @@ export function ReleaseChanges({
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const [current, setCurrent] = useState<ReleaseChangeCategoryId>('work');
-  const diff = diffState.data?.diff ?? null;
-  const entryLabels = useReleaseEntryLabels(
-    draftId,
-    diffState.data?.revision ?? null,
-    (diff?.entryChanges.length ?? 0) > 0,
-  );
+  const projection = diffState.data;
   const categories = useMemo(
-    () => (diff ? releaseChangeCategories(diff, entryLabels, locale) : null),
-    [diff, entryLabels, locale],
+    () => (projection ? releaseChangeCategories(projection.diff, projection.entryLabels, locale) : null),
+    [projection, locale],
   );
   const category = categories?.[current] ?? null;
-  const number = (value: number) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
+  const number = (value: number) => value.toLocaleString(locale);
   const comparedLabel = baseVersion
     ? translateCopy('releasechanges.latestRelease', { value1: baseVersion })
     : translateCopy('versionsubmissionworkspace.firstPublication');
 
   let state: string | null = null;
-  let stateWarning = false;
+  let unavailable = false;
   if (projectionRevision === null) {
     state = translateCopy('versionsubmissionworkspace.saveToViewTheLatestDiff');
-  } else if (!diff && diffState.isLoading) {
+  } else if (!projection && diffState.isLoading) {
     state = translateCopy('versionsubmissionworkspace.generatingVersionDiff');
-  } else if (!diff) {
-    stateWarning = true;
+  } else if (!projection) {
+    unavailable = true;
     state = diffState.error instanceof WorkshopDataError
       && (diffState.error.status === 404 || diffState.error.status === 422)
       ? translateCopy('versionsubmissionworkspace.theDiffCouldNotBeGeneratedCheckTheDraft')
@@ -158,7 +153,17 @@ export function ReleaseChanges({
             ) : null}
           </div>
           {state !== null ? (
-            <p className="c-hint c-changes__more" data-tone={stateWarning ? 'warning' : undefined} role="status">{state}</p>
+            <div className="c-hint c-changes__more" data-tone={unavailable ? 'warning' : undefined} role="status">
+              <p>{state}</p>
+              {unavailable ? (
+                <>
+                  <AuthoringFailureReport error={diffState.error} operation="get_draft_diff" />
+                  <Button disabled={diffState.isValidating} onClick={() => { retryRead(() => diffState.mutate()); }} size="sm" type="button" variant="link">
+                    {translateCopy('commonrelationshortcut.retry')}
+                  </Button>
+                </>
+              ) : null}
+            </div>
           ) : category && category.rows.length === 0 ? (
             <p className="c-hint c-changes__more">{translateCopy('releasechanges.none')}</p>
           ) : category ? (

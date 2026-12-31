@@ -34,6 +34,7 @@ const COMPILER_ORIGIN_VARIABLE = 'DAOYUAN_BROWSER_FIXTURE_COMPILER';
 
 function contentType(path: string): string {
   if (extname(path) === '.css') return 'text/css; charset=utf-8';
+  if (extname(path) === '.woff2') return 'font/woff2';
   return 'text/javascript; charset=utf-8';
 }
 
@@ -75,8 +76,9 @@ async function compileSpa(request: Extract<CompileRequest, { kind: 'spa' }>): Pr
       },
     }],
     publicPath: '/',
-    // The Cloudflare graph-layout provider imports its ELK worker with a Vite-style `?url` suffix.
-    loader: { '.min.js': 'file' },
+    // Keep stylesheet fonts external. Vite `?url` imports for preloads and the ELK worker need asset URLs.
+    external: ['*.woff2?no-inline'],
+    loader: { '.min.js': 'file', '.woff2': 'file' },
     sourcemap: 'inline',
     target: 'es2022',
     write: false,

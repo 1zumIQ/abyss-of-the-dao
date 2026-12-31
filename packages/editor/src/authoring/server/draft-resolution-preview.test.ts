@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/domain/resolution/contracts';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { WorkshopValidationCatalogPort } from '@daoyuan/validation/server/catalog';
+import { freezeWorkshopValidationCatalog, type WorkshopValidationCatalogPort } from '@daoyuan/validation/server/catalog';
 
 import type { CurrentDraftSource } from './current-draft-source';
 import {
@@ -36,11 +36,7 @@ vi.mock('./current-draft-source', async (importOriginal) => {
 const transaction = {} as WorkshopDatabaseTransaction;
 // The cached validation catalog; only its data takes part in resolution.
 const catalogPort: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> = {
-  readCurrent: async (current) => ({
-    envelope: { schemaVersion: 2, data: await mocks.loadTrustedCatalog(current) },
-    catalogHash: 'a'.repeat(64),
-    canonicalBytes: 0,
-  }),
+  readCurrent: async (current) => freezeWorkshopValidationCatalog(await mocks.loadTrustedCatalog(current)),
 };
 
 function arrange(

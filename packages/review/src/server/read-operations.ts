@@ -1,15 +1,15 @@
 import 'server-only';
 
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { reviewableWorkshopPackageTypes, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  listReviewDecisionsQuerySchemaV1,
-  listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV3,
   reviewSubmissionSectionTransportSchemaV3,
   WorkshopReviewError,
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
   type ReviewDecisionsTransportV1,
+  type ReviewDiffChangeQueryV1,
+  type ReviewDiffChangeTransport,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransport,
   type ReviewSubmissionEntryRawTransport,
@@ -27,12 +27,21 @@ import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';
 
-import { createReviewDiff, createReviewDiffMetadata } from '@daoyuan/domain/content-diff/computation';
+import {
+  createReviewDiff,
+  createReviewDiffMetadata,
+  createReviewEntryDiff,
+  createReviewPackageDiff,
+  type ReviewDiffContentSource,
+} from '@daoyuan/domain/content-diff/computation';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { readReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
+import { validationCheckStaleReasons } from '@daoyuan/validation/domain';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
+import { readReleaseDiffBaseline, type ReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 
 import {
   resolveSubmissionPublicationCandidate,
@@ -54,7 +63,6 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import {
-  allowedReviewPackageTypes,
   canReadSubmissionDiff,
   readReviewSubmission,
   readReviewSubmissionAccess,
@@ -70,6 +78,7 @@ import {
   projectReviewDiffTransport,
   projectReviewFeedbackSectionTransport,
   projectReviewQueueTransport,
+  projectReviewResolutionSummaryTransport,
   projectReviewSubmissionDetailTransport,
   projectReviewSubmissionSectionTransport,
   projectReviewValidationSectionTransport,
@@ -126,6 +135,16 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
   ) => Promise<ReturnType<typeof projectReviewDiffTransport>>;
+  /**
+   * Authorizes the read of one change with all its values, for the actors `getDiff`
+   * admits; the returned read runs after the transaction, since it may fetch resources.
+   */
+  openDiffChange: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    submissionId: unknown,
+    query: ReviewDiffChangeQueryV1,
+  ) => Promise<() => Promise<ReviewDiffChangeTransport>>;
   getRejection: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -152,24 +171,84 @@ type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   replacementOriginals?: ReviewReplacementOriginalReader;
 }>;
 
+const readDiffBaseline = Effect.fn('review.read-diff-baseline')(function* <Transaction>(
+  transaction: Transaction,
+  submission: Pick<ReviewSubmissionContentRead, 'queueItem' | 'baseReleaseId'>,
+  baseline: ReviewBaselinePort<Transaction>,
+) {
+  if (submission.baseReleaseId === null) return null;
+  const persisted = yield* awaitPort(baseline.readBaseline(transaction, {
+    packageRecordId: submission.queueItem.packageRecordId,
+    baseReleaseId: submission.baseReleaseId,
+  }));
+  if (persisted === null) {
+    throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  return persisted;
+});
+
 const readDiffContent = Effect.fn('review.read-diff-content')(function* <Transaction>(
   transaction: Transaction,
   submission: Pick<ReviewSubmissionContentRead, 'queueItem' | 'baseReleaseId' | 'content'>,
   baseline: ReviewBaselinePort<Transaction>,
 ) {
-  let baselineContent = null;
-  if (submission.baseReleaseId !== null) {
-    const persisted = yield* awaitPort(baseline.readBaseline(transaction, {
-      packageRecordId: submission.queueItem.packageRecordId,
-      baseReleaseId: submission.baseReleaseId,
-    }));
-    if (persisted === null) {
-      throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    baselineContent = persisted;
-  }
-  return { baseline: baselineContent, current: submission.content };
+  const persisted = yield* readDiffBaseline(transaction, submission, baseline);
+  return { baseline: persisted === null ? null : persisted.content, current: submission.content };
 });
+
+/** Content whose named entry holds its Regex/script body in place of the reference to it. */
+const withNativeEntry = Effect.fn('review.with-native-entry')(function* (
+  source: Parameters<typeof readNativeSubmissionEntries>[0],
+  entryId: string,
+  entryContent: ReviewEntryContentResolverFactory,
+) {
+  const native = yield* readNativeSubmissionEntries(source, [entryId], entryContent);
+  return {
+    ...source.content,
+    entries: { ...source.content.entries, ...native } as ReviewDiffContentSource['entries'],
+  };
+});
+
+/** One entry's complete change. A Regex/script entry compares by its body rather than its resource identity. */
+const readEntryChange = Effect.fn('review.read-entry-change')(function* (
+  submission: ReviewSubmissionContentRead,
+  baseline: ReleaseDiffBaseline | null,
+  entryId: string,
+  entryContent: ReviewEntryContentResolverFactory,
+): Effect.fn.Return<ReviewDiffChangeTransport, unknown> {
+  const { content, queueItem } = submission;
+  const stored = { baseline: baseline?.content ?? null, current: content };
+  const native = {
+    baseline: baseline === null ? null : yield* withNativeEntry({ ...baseline, queueItem }, entryId, entryContent),
+    current: yield* withNativeEntry(submission, entryId, entryContent),
+  };
+  // Two resources can hold the same body in different bytes; their identities are then the whole change.
+  const change = createReviewEntryDiff(native, entryId) ?? createReviewEntryDiff(stored, entryId);
+  if (change === null) throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry change not found');
+  const values = JSON.stringify(change);
+  return {
+    kind: 'entry',
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    change,
+    imageLabels: Object.fromEntries(
+      Object.entries({ ...baseline?.content.assets, ...content.assets })
+        .flatMap(([assetId, { label }]) => (values.includes(assetId) ? [[assetId, label]] : [])),
+    ),
+  };
+});
+
+function textChange(
+  stored: Readonly<{ baseline: StoredSubmissionContentData | null; current: StoredSubmissionContentData }>,
+  path: string,
+): ReviewDiffChangeTransport {
+  const side = (content: StoredSubmissionContentData | null) => (
+    content === null ? null : path === 'README.md' ? content.readme : content.styles[path] ?? null
+  );
+  const before = side(stored.baseline);
+  const after = side(stored.current);
+  if (before === null && after === null) throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review text change not found');
+  return { kind: 'text', path, before, after };
+}
 
 function initialSectionQueries(submission: ReviewSubmissionRead): ReviewSubmissionSectionQueryV2[] {
   const content = submission.content;
@@ -187,6 +266,21 @@ function initialSectionQueries(submission: ReviewSubmissionRead): ReviewSubmissi
 export function createWorkshopReviewReadOperations<Transaction>(
   options: CreateWorkshopReviewReadOperationsOptions<Transaction>,
 ): WorkshopReviewReadOperations<Transaction> {
+  // The same verified content and frozen catalog yield the same summary within this build.
+  // Keep the last summary only. Approval still resolves against the live catalog under its lock.
+  let lastResolution: { key: string; value: ReviewSubmissionDetailTransport['resolution'] } | undefined;
+  function frozenResolution(submission: ReviewSubmissionRead) {
+    const key = `${submission.storedContent.storedSha256}:${submission.validationSnapshot.catalogHash}`;
+    if (lastResolution?.key === key) return lastResolution.value;
+    const catalog = submission.validationSnapshot.trustedCatalog;
+    const value = projectReviewResolutionSummaryTransport(resolveSubmissionPublicationCandidate(
+      submission.content,
+      catalog.schemaVersion === 2 ? catalog.data : trustedCatalogSnapshotCodec.decode(catalog).data,
+    ));
+    lastResolution = { key, value };
+    return value;
+  }
+
   const readVisibleSubmission = Effect.fn('review.read-visible-submission')(function* (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -227,11 +321,24 @@ export function createWorkshopReviewReadOperations<Transaction>(
     ))));
   });
 
+  // A diff compares the verified frozen content with its baseline release, so the report,
+  // snapshot and decision it does not show neither load nor block it.
+  const readDiffSubmission = Effect.fn('review.read-diff-submission')(function* (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    rawSubmissionId: unknown,
+  ): Effect.fn.Return<ReviewSubmissionContentRead, unknown> {
+    const access = yield* awaitPort(readReviewSubmissionAccess(options.persistence, transaction, rawSubmissionId));
+    if (!canReadSubmissionDiff(actor, access)) {
+      throw reviewFailure('SUBMISSION_NOT_FOUND');
+    }
+    return unwrapReviewPersistence((yield* awaitPort(options.persistence.readSubmissionContent(transaction, access))));
+  });
+
   return Object.freeze({
-    listQueue(actor, transaction, rawQuery) {
+    listQueue(actor, transaction, query) {
       return runPromise(Effect.gen(function* () {
-        const query = listReviewQueueQuerySchemaV1.parse(rawQuery);
-        const allowedPackageTypes = allowedReviewPackageTypes(actor);
+        const allowedPackageTypes = reviewableWorkshopPackageTypes(actor);
         if (allowedPackageTypes.length === 0) {
           throw reviewFailure('REVIEW_FORBIDDEN');
         }
@@ -246,14 +353,13 @@ export function createWorkshopReviewReadOperations<Transaction>(
             currentCatalogHash: currentCatalog.catalogHash,
           },
         ))));
-        return projectReviewQueueTransport(queue, actor);
+        return projectReviewQueueTransport(queue, actor, allowedPackageTypes);
       }));
     },
 
-    listDecisions(actor, transaction, rawQuery) {
+    listDecisions(actor, transaction, query) {
       return runPromise(Effect.gen(function* () {
-        const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery);
-        const allowedPackageTypes = allowedReviewPackageTypes(actor);
+        const allowedPackageTypes = reviewableWorkshopPackageTypes(actor);
         if (allowedPackageTypes.length === 0) {
           throw reviewFailure('REVIEW_FORBIDDEN');
         }
@@ -269,25 +375,17 @@ export function createWorkshopReviewReadOperations<Transaction>(
       return runPromise(Effect.gen(function* () {
         const submission = yield* readVisibleSubmission(actor, transaction, submissionId);
         const currentCatalog = yield* awaitPort(options.catalog.readCurrent(transaction));
-        let resolutionEvidence;
+        let resolution;
         try {
-          resolutionEvidence = resolveSubmissionPublicationCandidate(
-            submission.content,
-            submission.validationSnapshot.trustedCatalog.schemaVersion === 2
-              ? submission.validationSnapshot.trustedCatalog.data
-              : trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
-          );
+          resolution = frozenResolution(submission);
         } catch (cause) {
           throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
         }
         const report = submission.validationReportEnvelope.data;
-        const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];
-        if (report.rulesetVersion !== options.currentRulesetVersion) {
-          staleReasons.push('ruleset_changed');
-        }
-        if (report.catalogHash !== currentCatalog.catalogHash) {
-          staleReasons.push('catalog_changed');
-        }
+        const staleReasons = validationCheckStaleReasons(report, {
+          rulesetVersion: options.currentRulesetVersion,
+          catalogHash: currentCatalog.catalogHash,
+        });
         return projectReviewSubmissionDetailTransport({
           submission: submission.queueItem,
           publisher: submission.owner,
@@ -297,7 +395,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
           diff: createReviewDiffMetadata((yield* readDiffContent(
             transaction, submission, options.baseline,
           ))),
-          resolutionEvidence,
+          resolution,
           ...(queryOptions?.includeInitialSections ? {
             initialSections: initialSectionQueries(submission).map((query) => (
               projectReviewSubmissionSectionTransport({
@@ -394,23 +492,26 @@ export function createWorkshopReviewReadOperations<Transaction>(
       }));
     },
 
-    // A diff compares the verified frozen content with its baseline release, so the report,
-    // snapshot and decision it does not show neither load nor block it.
     getDiff(actor, transaction, submissionId) {
       return runPromise(Effect.gen(function* () {
-        const access = yield* awaitPort(readReviewSubmissionAccess(
-          options.persistence,
-          transaction,
-          submissionId,
-        ));
-        if (!canReadSubmissionDiff(actor, access)) {
-          throw reviewFailure('SUBMISSION_NOT_FOUND');
-        }
-        const submission = unwrapReviewPersistence((yield* awaitPort(
-          options.persistence.readSubmissionContent(transaction, access),
-        )));
+        const submission = yield* readDiffSubmission(actor, transaction, submissionId);
         const sides = yield* readDiffContent(transaction, submission, options.baseline);
         return projectReviewDiffTransport(createReviewDiff(sides), sides);
+      }));
+    },
+
+    openDiffChange(actor, transaction, submissionId, query) {
+      return runPromise(Effect.gen(function* () {
+        const submission = yield* readDiffSubmission(actor, transaction, submissionId);
+        const baseline = yield* readDiffBaseline(transaction, submission, options.baseline);
+        if ('entryId' in query) {
+          return () => runPromise(readEntryChange(submission, baseline, query.entryId, options.entryContent));
+        }
+        const stored = { baseline: baseline?.content ?? null, current: submission.content };
+        const change: ReviewDiffChangeTransport = 'path' in query
+          ? textChange(stored, query.path)
+          : { kind: 'package', changes: createReviewPackageDiff(stored) };
+        return () => Promise.resolve(change);
       }));
     },
 

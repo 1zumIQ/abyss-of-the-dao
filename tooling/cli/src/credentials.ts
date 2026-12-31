@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 

@@ -1,6 +1,6 @@
 import { DAOYUAN_EMBED_MESSAGE_SOURCE } from '@daoyuan/embed/protocol/messages';
 import type { EmbedFrameFallbackReason } from '@daoyuan/embed/host/frame-copy';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { EmbedFrameFailureReason } from './embed-frame-state';
 
 const MAX_LABEL_LENGTH = 64;

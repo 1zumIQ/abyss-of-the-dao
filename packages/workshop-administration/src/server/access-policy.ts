@@ -1,8 +1,10 @@
 import 'server-only';
 
+import { workshopAdministrationDestinationCapability } from '@daoyuan/workshop-administration/domain';
 import {
   requireWorkshopCapability,
   WorkshopIdentityError,
+  type WorkshopActor,
   type WorkshopCapability,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
@@ -13,6 +15,7 @@ import {
 import {
   verifyWorkshopOperatorBearer,
 } from '@daoyuan/workshop-governance/identity/server/operator-credential';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -59,12 +62,12 @@ const requireAdministrationCapability = Effect.fn('administration.require-capabi
   capability: WorkshopCapability,
   deniedMessage: string,
   now: WorkshopIdentityClock | undefined,
-): Effect.fn.Return<string, unknown> {
+): Effect.fn.Return<WorkshopActor, unknown> {
   yield* primaryAdministrationSession(request, environment, now);
   const actor = yield* portStep(() => requestIdentity.readActor(request, environment));
   if (!actor) return yield* Effect.fail(new WorkshopIdentityError('FORBIDDEN', deniedMessage));
   requireWorkshopCapability(actor, capability);
-  return actor.profileId;
+  return actor;
 });
 
 export function requireCardManifestAdministrationAccess(
@@ -77,7 +80,7 @@ export function requireCardManifestAdministrationAccess(
     request,
     requestIdentity,
     environment,
-    'manage_dlc',
+    workshopAdministrationDestinationCapability('card-manifests'),
     'Workshop administration permission is required',
     now,
   )));
@@ -100,22 +103,25 @@ export function requireScriptReviewAdministrationAccess(
   )));
 }
 
-/** Notifications are managed by current active administrators with a primary session. */
+/** The authorized administrator's publisher ID also identifies the sender. */
 export function requireNotificationAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
-): Promise<void> {
-  return runPromise(Effect.asVoid(requireAdministrationCapability(
+): Promise<string> {
+  return runPromise(Effect.map(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
-    'manage_notifications',
+    workshopAdministrationDestinationCapability('notifications'),
     'Notification administration permission is required',
     now,
-  )));
+  ), (actor) => actor.publisherId));
 }
+
+const wikiCapability = workshopAdministrationDestinationCapability('wiki');
+const wikiDenied = 'Workshop moderation permission is required';
 
 /** Returns the authorized moderator or administrator profile ID for Wiki operations. */
 export function requireWikiContentAdministrationAccess(
@@ -124,12 +130,31 @@ export function requireWikiContentAdministrationAccess(
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
 ): Promise<string> {
-  return runPromise(requireAdministrationCapability(
+  return runPromise(Effect.map(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
-    'moderate_packages',
-    'Workshop moderation permission is required',
+    wikiCapability,
+    wikiDenied,
     now,
-  ));
+  ), (actor) => actor.profileId));
+}
+
+/** Reads Wiki data in the snapshot that authorizes the moderator. */
+export function readAsWikiModerator<Transaction, Result>(
+  request: Request,
+  requestIdentity: Pick<WorkshopRequestIdentity<Transaction>, 'withExistingActor'>,
+  environment: WorkshopEnvironment,
+  read: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
+  now?: WorkshopIdentityClock,
+): Promise<Result> {
+  return runPromise(Effect.gen(function* () {
+    yield* primaryAdministrationSession(request, environment, now);
+    const outcome = yield* portStep(() => requestIdentity.withExistingActor(request, (actor, transaction) => {
+      requireWorkshopCapability(actor, wikiCapability);
+      return read(actor, transaction);
+    }, environment));
+    if (!outcome) return yield* Effect.fail(new WorkshopIdentityError('FORBIDDEN', wikiDenied));
+    return outcome.result;
+  }));
 }

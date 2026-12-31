@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
-import { validateDecodedCardManifestCoreIntegrity } from '@daoyuan/rules/card-manifest-integrity';
+import { validateCardManifestIntegrity } from '@daoyuan/rules/card-manifest-integrity';
 import { publishedCardManifestSources } from './published-loaders';
 import {
   createPublishedCardManifestLoader,
@@ -28,18 +28,20 @@ export function isPublishedCardCoreVersion(
 export function loadPublishedCardCoreSnapshot(coreVersion: unknown) {
   return getPublishedCardManifestLoader().loadCoreSnapshot(coreVersion);
 }
+/**
+ * The single-core snapshot after its integrity proof. A card published as v1
+ * first passes the proof of its own components; then its single core, like
+ * every other, must hold each character-pool target its version supports.
+ */
 export const loadVerifiedCardCoreSnapshot = promiseFunction(Effect.fn('card-data.load-verified-core')(function* (version: unknown) {
   const snapshot = yield* portStep(() => loadPublishedCardCoreSnapshot(version));
   if (snapshot.published.schemaVersion === 1) yield* portStep(() => loadPublishedCardManifestSnapshot(version));
-  else validateDecodedCardManifestCoreIntegrity(snapshot.card);
+  yield* portStep(() => validateCardManifestIntegrity(snapshot.card));
   return snapshot;
 }));
 
 export function loadPublishedCardManifest(coreVersion: unknown) {
   return getPublishedCardManifestLoader().load(coreVersion);
-}
-export function loadPublishedCardManifestReviewedSnapshot(coreVersion: unknown) {
-  return getPublishedCardManifestLoader().loadReviewedSnapshot(coreVersion);
 }
 export function loadPublishedCardManifestSnapshot(coreVersion: unknown) {
   return getPublishedCardManifestLoader().loadSnapshot(coreVersion);

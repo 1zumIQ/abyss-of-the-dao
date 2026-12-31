@@ -1,12 +1,7 @@
 import { replacementOwnerChanged, retainedBuiltinReplacement } from '@daoyuan/domain/tavern/installation';
-import { injectionForCard, injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { declaresInjection, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-  workshopCharacterPoolLegacyReplaceStrings,
-} from '@daoyuan/domain/tavern/character-regex-contract';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
@@ -19,7 +14,8 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
-import { matchesLegacyPoolSlot, type createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
+import type { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
+import { cardEntryOwner } from '@daoyuan/domain/card-manifest';
 import { capturedInstallationIndex } from '@daoyuan/previewer/domain/installed-package-recognition';
 import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
@@ -183,8 +179,8 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
  * How each proposed target's captured content compares with what the current
  * installation expects of it, on controlled content only. `modified` is a
  * local edit that changing its patches or a restore discards; a target the
- * proposal newly patches still holds its expected original, so it never
- * reads as edited. A package-owned target is read through its package body
+ * proposal newly patches still holds its expected original or already holds
+ * the patched content, so it never reads as edited. A package-owned target is read through its package body
  * workspace, which judges observed content against the installed expected
  * content. A recorded target whose owner version changes (the card was
  * replaced or its owner package changes version) is `owner-changed`: the
@@ -208,14 +204,12 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
     if (replacementOwnerChanged(recordedOwnerVersion, target.ownerVersion)) {
       observation = 'owner-changed';
     } else if (physicalId && input.core && input.installed) {
-      const expected = before ? before.content : input.core.original(physicalId);
-      if (expected !== null) observation = input.core.compare(physicalId, expected) ?? 'unverified';
-      // The retired injection component wrote the reviewed template in place: not a local edit.
-      const core = input.core;
-      if (observation === 'modified' && !before
-        && legacyPoolTemplates(target, core.original(physicalId)).some(body => core.compare(physicalId, body) === 'exact')) {
-        observation = 'exact';
-      }
+      const comparison = !before ? input.core.observe(physicalId)
+        : before.content === null ? null : input.core.observe(physicalId, before);
+      // An unrecorded target that already holds the planned content loses nothing when it is recorded.
+      const planned = !before && comparison === 'modified' && target.content !== null
+        && input.core.compare(physicalId, target.content) === 'exact';
+      observation = planned ? 'exact' : comparison ?? 'unverified';
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
       const content = input.packageContent.get(localPreviewPackageContentKeyV1(
         target.target.packageId,
@@ -230,25 +224,44 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
 }
 
 /**
- * The reviewed Workshop bodies a legacy card may hold in a slot Regex that
- * injection now patches: its current template and the superseded ones.
+ * The built-in targets no installed or proposed patch writes whose local edit
+ * a restore can replace. An entry of a built-in DLC counts only while the
+ * proposal keeps that DLC.
  */
-function legacyPoolTemplates(
-  target: LocalPreviewReplacementTarget,
-  original: WorkshopEntryPatchJson | null,
-): readonly WorkshopEntryPatchJson[] {
-  const slot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(member => member.sourceEntryId === target.target.entryId);
-  if (slot < 0 || !target.content || !target.declarations.some(({ packageId }) => packageId === injectionId)) return [];
-  const content = target.content;
-  const replaceStrings = workshopCharacterPoolLegacyReplaceStrings(target.ownerVersion, slot);
-  const originalObject = original && typeof original === 'object' && !Array.isArray(original)
-    ? original as Record<string, unknown>
-    : null;
-  return [
-    content,
-    ...replaceStrings.map(replaceString => ({ ...content, replaceString })),
-    ...(originalObject ? replaceStrings.map(replaceString => ({ ...originalObject, replaceString })) : []),
-  ];
+function restorableOriginals(
+  core: WorkshopPreviewReplacementSession['core'],
+  proposal: LocalPreviewProposalStateV1 | null,
+  comparisons: LocalPreviewReplacementPreview['comparisons'],
+): ReadonlyMap<string, WorkshopEntryPatchTarget> {
+  const restorable = new Map<string, WorkshopEntryPatchTarget>();
+  if (!core || !proposal?.core) return restorable;
+  for (const entryId of core.modifiedEntries()) {
+    const target = { packageId: cardEntryOwner(core, entryId), entryId };
+    const key = localPreviewReplacementTargetKey(target);
+    if (comparisons.has(key)) continue;
+    if (target.packageId === DAOYUAN_CORE_ID || proposal.core.installedBuiltinDlcs?.includes(target.packageId)) {
+      restorable.set(key, target);
+    }
+  }
+  return restorable;
+}
+
+/**
+ * The recorded injection targets that hold the card's verified original
+ * again, as a reimport of the same version leaves them. An ordinary save
+ * keeps that content like any local edit, so only a restore patches it again.
+ */
+function resetInjectionTargets(
+  core: WorkshopPreviewReplacementSession['core'],
+  comparisons: LocalPreviewReplacementPreview['comparisons'],
+  observed: LocalPreviewReplacementPreview['observed'],
+): ReadonlyMap<string, WorkshopEntryPatchTarget> {
+  return new Map([...comparisons].flatMap(([key, { before, after }]) => {
+    if (!core || !before || !after || observed.get(key) !== 'modified'
+      || !declaresInjection(before.declarations) || !declaresInjection(after.declarations)) return [];
+    const original = core.original(after.target.entryId);
+    return original !== null && core.compare(after.target.entryId, original) === 'exact' ? [[key, after.target] as const] : [];
+  }));
 }
 
 type HashedReplacement = Pick<LocalPreviewReplacementTarget, 'target' | 'kind' | 'declarations'>
@@ -267,8 +280,8 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   source: readonly WorkshopPreviewLedgerReplacement[];
   releases: readonly LocalPreviewReplacementRelease[] | null;
   analysis: LocalPreviewReplacementAnalysis | null;
-  /** Whether the captured card predates Ledger-recorded built-in DLC membership. */
-  legacyPool?: boolean;
+  /** Unpatched built-in targets the player asked to restore. */
+  restored?: readonly WorkshopEntryPatchTarget[];
 }>): Promise<ReplacementPlan> {
   const { source, releases, analysis } = input;
   if (!analysis || !releases) {
@@ -289,23 +302,22 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
       pending.push({ target, kind, declarations: [], content });
     }
   }
-  // Legacy captures (Ledger v2-v4 or unrecorded) did not store pool patches.
-  // If the captured Core still holds a reviewed pool template and the new
-  // proposal no longer selects the injection DLC, force-restore the original
-  // slot Regexes so Tavern writes them back even when source.replacements is empty.
-  const injectionSelected = analysis.targets.some(({ declarations }) => (
-    declarations.some(({ packageId }) => packageId === injectionId)
-  ));
-  const compare = input.core?.compare;
-  if (input.legacyPool !== false && !injectionSelected && input.core && compare && injectionForCard(input.core.version)) {
+  // A historical injection effect has no recorded provider to remove. When
+  // the target no longer selects injection, restore each affected slot once.
+  const injectionSelected = analysis.targets.some(({ declarations }) => declaresInjection(declarations));
+  const historical = injectionSelected ? [] : input.core?.historicalInjections?.() ?? [];
+  const originals = [
+    ...historical.map(entryId => ({ packageId: DAOYUAN_CORE_ID, entryId })),
+    ...input.restored ?? [],
+  ];
+  if (originals.length) {
     const pendingKeys = new Set(pending.map(({ target }) => localPreviewReplacementTargetKey(target)));
-    for (const [slot, { sourceEntryId: entryId }] of WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.entries()) {
-      const target = { packageId: DAOYUAN_CORE_ID, entryId };
+    for (const target of originals) {
       if (pendingKeys.has(localPreviewReplacementTargetKey(target))) continue;
-      const original = input.core.original(entryId);
-      if (matchesLegacyPoolSlot(input.core.version, slot, original, candidate => compare(entryId, candidate) === 'exact')) {
-        pending.push({ target, kind: 'regex', declarations: [], write: 'restore', content: original });
-      }
+      const content = input.core!.original(target.entryId);
+      const kind = input.core!.definitions.get(target.entryId)?.kind;
+      if (content === null || !kind) return { status: 'blocked', target };
+      pending.push({ target, kind, declarations: [], write: 'restore', content });
     }
   }
   if (!pending.length) return emptyPlan;
@@ -334,7 +346,11 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   return deepFreezeLocalPreviewValue({ status: 'planned' as const, replacements });
 }
 
-export type WorkshopPreviewReplacementView = LocalPreviewReplacementPreview & Readonly<{ plan: ReplacementPlan }>;
+export type WorkshopPreviewReplacementView = LocalPreviewReplacementPreview & Readonly<{
+  plan: ReplacementPlan;
+  /** Injection targets a reimport reset, whether or not the player asked to restore them. */
+  resets: ReturnType<typeof resetInjectionTargets>;
+}>;
 
 type ReplacementInputs = Readonly<{
   snapshot: LocalSnapshotV1 | null;
@@ -356,9 +372,12 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
 }>): Promise<WorkshopPreviewReplacementView> {
   const { core, installed, restores } = input.replacements;
   const { previous, proposal, snapshot, binding, evidenceClosure } = input;
-  const effectiveRestores = (observed: LocalPreviewReplacementPreview['observed'], plan: ReplacementPlan) => {
-    const keys = new Set([...restores].filter(key => canRestoreObservedContent(observed.get(key))));
-    // Legacy pool removals are physical restores without a recorded provider to compare.
+  const effectiveRestores = (
+    { observed, restorable }: Pick<LocalPreviewReplacementPreview, 'observed' | 'restorable'>,
+    plan: ReplacementPlan,
+  ) => {
+    const keys = new Set([...restores].filter(key => restorable.has(key) || canRestoreObservedContent(observed.get(key))));
+    // Historical injection effects are physical restores without a recorded provider to compare.
     if (plan.status === 'planned') {
       for (const item of plan.replacements) {
         if (item.write === 'restore') keys.add(localPreviewReplacementTargetKey(item.target));
@@ -376,9 +395,11 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
     && previous.replacementView) {
     const view = previous.replacementView;
     if (previous.replacements.restores === restores) return view;
-    const nextRestores = effectiveRestores(view.observed, view.plan);
-    // Restoring a slot, controller or directory changes the effective injection.
-    const recheck = view.proposed?.injectionReads?.some(key => view.restores.has(key) !== nextRestores.has(key));
+    const nextRestores = effectiveRestores(view, view.plan);
+    // Restoring a slot, controller or directory changes the effective injection,
+    // and an unpatched entry enters the plan only while its restore is asked for.
+    const recheck = [...view.proposed?.injectionReads ?? [], ...view.restorable]
+      .some(key => previous.replacements.restores.has(key) !== restores.has(key));
     if (!recheck) return { ...view, restores: nextRestores };
   }
   const installedPackages = binding?.status === 'unsupported-card' ? snapshot?.tavern?.installation?.packages : undefined;
@@ -394,6 +415,8 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   const observed = workshopPreviewReplacementObservations({
     snapshot, core, installed, comparisons, packageContent: input.packageContent,
   });
+  const originals = restorableOriginals(proposed ? core : null, proposal, comparisons);
+  const restorable = new Set(originals.keys());
   const source = workshopPreviewRemovalSource(snapshot, removing);
   const plan = binding?.status === 'exact' || removing
     ? await planWorkshopPreviewReplacements({
@@ -401,8 +424,11 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
         source,
         releases,
         analysis: proposed,
-        legacyPool: snapshot?.tavern?.installation?.installedBuiltinDlcs === undefined,
+        restored: [...originals].flatMap(([key, target]) => restores.has(key) ? [target] : []),
       })
     : emptyPlan;
-  return { proposed, comparisons, observed, restores: effectiveRestores(observed, plan), plan };
+  return {
+    proposed, comparisons, observed, restorable, restores: effectiveRestores({ observed, restorable }, plan), plan,
+    resets: resetInjectionTargets(core, comparisons, observed),
+  };
 }

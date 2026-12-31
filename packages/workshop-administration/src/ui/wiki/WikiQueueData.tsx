@@ -24,19 +24,12 @@ export function WikiQueueData({ query }: Readonly<{ query: WikiQueueQuery }>) {
   const number = useWikiNumber();
   const reload = useWorkshopDataReload();
   const [generateOpen, setGenerateOpen] = useState(false);
-  const filter = {
-    queue: query.queue,
-    search: query.search,
-    packageRecordId: query.packageRecordId,
-    kind: query.kind,
-    model: query.model,
-  };
   const pages = useCursorPages({
     initial: { entries: query.cursor },
-    hrefFor: (cursors) => wikiAdministrationRoute({ ...filter, cursor: cursors.entries }),
+    hrefFor: (cursors) => wikiAdministrationRoute({ ...query, cursor: cursors.entries }),
   });
   const search = useAdministrationSearch({
-    hrefFor: (text) => wikiAdministrationRoute({ ...filter, search: text }),
+    hrefFor: (text) => wikiAdministrationRoute({ ...query, cursor: null, search: text }),
     label: t('queue.searchLabel'),
     placeholder: t('queue.searchPlaceholder'),
     value: query.search,

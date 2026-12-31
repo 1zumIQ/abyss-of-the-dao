@@ -1,5 +1,4 @@
-/* Workshop overlay family: shared chrome, distinct centered-modal, right-drawer and
-   bottom-drawer geometry. */
+/* Workshop overlay family: shared chrome, distinct centered-modal and right-drawer geometry. */
 .c-dialog__overlay.c-workshop-overlay__backdrop,
 .c-drawer__overlay.c-workshop-overlay__backdrop {
   background: color-mix(in srgb, var(--bg) 78%, transparent);
@@ -8,7 +7,6 @@
 }
 
 .c-dialog__content.c-workshop-overlay__surface,
-.c-drawer__content.c-workshop-overlay__surface,
 .c-side-drawer__content.c-workshop-overlay__surface,
 .c-workshop-overlay__card {
   display: flex;
@@ -43,27 +41,8 @@
   max-block-size: 100%;
 }
 
-.c-workshop-overlay__surface--side-drawer-compact {
-  --workshop-drawer-width: 21rem;
-}
-
 .c-workshop-overlay__surface--side-drawer-wide {
   --workshop-drawer-width: 36rem;
-}
-
-/* Bottom drawer: anchored flush to the bottom edge, centered with a wide max width,
-   top corners rounded and bottom edge flat/borderless so it reads as sliding up
-   from the bottom of the viewport. */
-.c-drawer__content.c-workshop-overlay__surface--sheet {
-  inset-inline: 0;
-  width: auto;
-  max-width: none;
-  max-height: min(76dvh, 60rem);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  border-bottom-width: 0;
-  box-shadow:
-    0 -0.75rem 2.25rem color-mix(in srgb, var(--shadow-color) 42%, transparent),
-    0 0 0 0.0625rem var(--line-strong);
 }
 
 .c-workshop-overlay__header {
@@ -229,14 +208,6 @@
 /* A landscape keyboard can leave less room than the regular drawer header.
    Keep its information and close control, using the available height for inputs. */
 @media (max-height: 24rem) {
-  .c-drawer__content.c-workshop-overlay__surface--sheet {
-    max-height: 100dvh;
-  }
-
-  .c-workshop-overlay__surface--sheet .c-drawer__handle {
-    display: none;
-  }
-
   .c-workshop-overlay__header {
     /* Keep the existing close target and its top offset out of the body. */
     min-height: calc(var(--control-block-size-mobile) + var(--space-4));
@@ -251,8 +222,7 @@
 @media (prefers-reduced-motion: reduce) {
   .c-dialog__overlay.c-workshop-overlay__backdrop,
   .c-drawer__overlay.c-workshop-overlay__backdrop,
-  .c-dialog__content.c-workshop-overlay__surface,
-  .c-drawer__content.c-workshop-overlay__surface {
+  .c-dialog__content.c-workshop-overlay__surface {
     transition-duration: 0.01ms;
     animation-duration: 0.01ms;
   }

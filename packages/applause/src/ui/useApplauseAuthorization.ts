@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Effect from 'effect/Effect';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { useApplauseAuthorizationSource } from '@daoyuan/applause/client/ui-dependencies';
-import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+import { WIKI_APPLAUSE_CONSUMER_POLICY_ID, hasConsumerAuthorization } from '@daoyuan/auth/contracts';
 
 /**
  * De-duplicates one embedded or first-party authentication attempt and drops
@@ -44,14 +45,7 @@ export function useApplauseAuthorization(identity: number): {
   useEffect(() => invalidate, [invalidate]);
 
   const authorize = useCallback((): boolean | Promise<boolean> => {
-    if (
-      session
-      || consumerAuthorizations.some(
-        (authorization) => (
-          authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID
-        ),
-      )
-    ) return true;
+    if (session || hasConsumerAuthorization(consumerAuthorizations, WIKI_APPLAUSE_CONSUMER_POLICY_ID)) return true;
     if (promiseRef.current) return promiseRef.current;
 
     const attempt = attemptRef.current + 1;
@@ -62,8 +56,12 @@ export function useApplauseAuthorization(identity: number): {
     setBusy(true);
     // portStep settles asynchronously, so the cleanup always sees `request` assigned.
     const request: Promise<boolean> = runPromise(portStep(() => result).pipe(
-      // A failed or abandoned sign-in reads as not authenticated.
-      Effect.orElseSucceed(() => false),
+      // A refused or abandoned sign-in resolves to false, so a rejection is
+      // unexpected: it is raised, and the gesture ends as not authenticated.
+      Effect.catch((error) => Effect.sync(() => {
+        reportDefect(error);
+        return false;
+      })),
       Effect.map((authenticated) => attempt === attemptRef.current && authenticated),
       Effect.ensuring(Effect.sync(() => {
         if (attempt !== attemptRef.current || promiseRef.current !== request) return;

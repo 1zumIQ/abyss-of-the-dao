@@ -4,17 +4,27 @@ import { v7 as uuidV7 } from 'uuid';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { workshopDataErrorEnvelopeSchema } from '@daoyuan/workshop-client/data';
+import {
+  parseRetryAfterMilliseconds,
+  recordWorkshopRequestFailure,
+  workshopDataErrorEnvelopeSchema,
+  workshopRequestFailureContext,
+  type WorkshopRequestFailureFacts,
+  type WorkshopRequestReport,
+} from '@daoyuan/workshop-client/data';
+import { readInterruption } from '@daoyuan/monitoring/failure-facts';
 import {
   FAILURE_ID_HEADER,
   LEGACY_WORKSHOP_FAILURE_ID_HEADER,
+  RAY_ID_HEADER,
   readFailureIdHeader,
+  readRayIdHeader,
 } from '@daoyuan/monitoring/failure-reference';
+import { noteWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   attachedNormalizedImageSchemaV1,
   begunImageUploadSchemaV1,
-  cancelledImageUploadSchemaV1,
   normalizedImageUploadSchemaV1,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   detectWorkshopSourceImageMediaType,
@@ -33,25 +43,8 @@ import {
   WorkshopAuthoringApiError,
 } from './request';
 import { DraftMutationRequestError } from '../state/draft-mutation-coordinator';
-import { recordImageUploadFailureStep } from './image-upload-step';
-import { requestWithin } from './request-deadline';
-
-const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
-
-function cancelImageUploadBestEffort(uploadIntentId: string): Effect.Effect<void, unknown> {
-  return requestWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
-    `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
-    cancelledImageUploadSchemaV1,
-    {
-      ...jsonRequest('POST', {
-        schemaVersion: 1,
-        data: {},
-      }),
-      keepalive: true,
-      signal,
-    },
-  ));
-}
+import { authoringMutationOutcome } from '../failures';
+import { releaseFailedIntent } from './upload-intent';
 
 /**
  * Early browser feedback from the size and the file's magic number only. The
@@ -79,6 +72,17 @@ const validateSourceImageBeforeUpload = Effect.fn('editor.authoring.validate-sou
   return mediaType;
 });
 
+const NORMALIZE_UPLOAD: WorkshopRequestReport = { subsystem: 'assets', operation: 'normalize_upload' };
+
+type NormalizeUploadFailure = Readonly<{
+  error: DraftMutationRequestError | WorkshopAuthoringApiError;
+  facts: WorkshopRequestFailureFacts;
+}>;
+
+/**
+ * Uploads the image bytes with `XMLHttpRequest`, which reports upload progress
+ * as `fetch` cannot, and files a failure as the request client does.
+ */
 function normalizeImageUpload(
   pathname: string,
   file: File,
@@ -89,7 +93,7 @@ function normalizeImageUpload(
 ): Effect.Effect<NormalizedImageUploadV1, unknown> {
   const remainingMs = new Date(deadlineAt).getTime() - now();
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
-    return Effect.fail(new WorkshopAuthoringApiError(
+    const expired = new WorkshopAuthoringApiError(
       410,
       'UPLOAD_INTENT_EXPIRED',
       'The image upload intent has expired',
@@ -97,12 +101,19 @@ function normalizeImageUpload(
       null,
       undefined,
       'not-sent',
-    ));
+    );
+    noteWorkshopClientFailure(expired, workshopRequestFailureContext(expired, NORMALIZE_UPLOAD, {
+      endpoint: pathname, status: null, code: expired.code, outcome: authoringMutationOutcome(expired),
+    }));
+    return Effect.fail(expired);
   }
   // Interrupting the upload aborts the request.
-  return Effect.callback<NormalizedImageUploadV1, unknown>((resume) => {
+  return Effect.callback<NormalizedImageUploadV1, NormalizeUploadFailure>((resume) => {
     const resolve = (value: NormalizedImageUploadV1) => { resume(Effect.succeed(value)); };
-    const reject = (error: unknown) => { resume(Effect.fail(error)); };
+    const reject = (
+      error: NormalizeUploadFailure['error'],
+      facts: WorkshopRequestFailureFacts = { status: null },
+    ) => { resume(Effect.fail({ error, facts })); };
     const request = new XMLHttpRequest();
     request.open('POST', pathname);
     request.withCredentials = true;
@@ -121,37 +132,68 @@ function normalizeImageUpload(
     request.addEventListener('abort', () => reject(new DraftMutationRequestError(
       "Image upload was interrupted. Aborting this upload.",
       true,
+      null,
+      null,
+      { cause: new DOMException('The upload was aborted', 'AbortError') },
     )));
     request.addEventListener('timeout', () => reject(new DraftMutationRequestError(
       "Image upload exceeded the three-minute deadline. Aborting this upload.",
       true,
+      null,
+      null,
+      { cause: new DOMException('The upload deadline passed', 'TimeoutError') },
     )));
     request.addEventListener('load', () => {
       // Both headers, like every other reader: the shared one wins, Workshop's original is the fallback.
-      const failureId = readFailureIdHeader(new Headers({
-        [FAILURE_ID_HEADER]: request.getResponseHeader(FAILURE_ID_HEADER) ?? '',
-        [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: request.getResponseHeader(LEGACY_WORKSHOP_FAILURE_ID_HEADER) ?? '',
-      }));
+      const headers = new Headers([FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER, RAY_ID_HEADER]
+        .map((name): [string, string] => [name, request.getResponseHeader(name) ?? '']));
+      const failureId = readFailureIdHeader(headers);
+      const retryAfterMilliseconds = parseRetryAfterMilliseconds(request.getResponseHeader('Retry-After'));
+      const answered = { status: request.status, failureId, requestId: readRayIdHeader(headers) };
       if (request.status >= 200 && request.status < 300) {
+        // `responseType` json answers null for a body that is not JSON.
+        if (request.response === null) {
+          reject(new DraftMutationRequestError(
+            "The server returned an unrecognized image response", true, failureId, null,
+            undefined, request.status, 'response-not-json',
+          ), answered);
+          return;
+        }
         const parsed = normalizedImageUploadSchemaV1.safeParse(request.response);
         if (!parsed.success) {
-          reject(new DraftMutationRequestError("The server returned an incompatible image response", true, failureId, null, undefined, request.status, 'result'));
+          reject(new DraftMutationRequestError(
+            "The server returned an incompatible image response", true, failureId, null,
+            { cause: parsed.error }, request.status, 'response-incompatible',
+          ), answered);
           return;
         }
         onProgress?.(100);
         resolve(parsed.data);
         return;
       }
-      const error = workshopDataErrorEnvelopeSchema.safeParse(request.response);
-      const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
-      const message = error.success
-        ? error.data.data.message
-        : "The Workshop image service is temporarily unavailable";
-      reject(mutationFailureError(request.status, code, message, failureId));
+      const decoded = workshopDataErrorEnvelopeSchema.safeParse(request.response);
+      const rejection = decoded.data?.data;
+      reject(mutationFailureError(
+        request.status,
+        rejection?.code ?? 'SERVICE_UNAVAILABLE',
+        rejection?.message ?? "The Workshop image service is temporarily unavailable",
+        failureId,
+        retryAfterMilliseconds,
+        decoded.success ? undefined : { cause: decoded.error },
+      ), { ...answered, code: rejection?.code });
     });
     request.send(file);
     return Effect.sync(() => { request.abort(); });
-  });
+  }).pipe(Effect.catch(({ error, facts }) => Effect.suspend(() => {
+    const known = { endpoint: pathname, ...facts, outcome: authoringMutationOutcome(error) };
+    // A page that closes aborts its upload: that is named for a surface still open, and is no incident.
+    if (readInterruption(error) === 'aborted') {
+      noteWorkshopClientFailure(error, workshopRequestFailureContext(error, NORMALIZE_UPLOAD, known));
+    } else {
+      recordWorkshopRequestFailure(error, NORMALIZE_UPLOAD, known);
+    }
+    return Effect.fail(error);
+  })));
 }
 
 type ImageUploadInput = Readonly<{
@@ -178,9 +220,10 @@ export function uploadAndAttachImage(input: ImageUploadInput): Promise<ImageUplo
 const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(function* (input: ImageUploadInput) {
   const mediaType = yield* validateSourceImageBeforeUpload(input.file);
   const clientRequestId = uuidV7();
-  const begun = yield* recordImageUploadFailureStep('begin_image_upload', portStep(() => requestEnvelope(
+  const begun = yield* portStep(() => requestEnvelope(
     '/workshop/api/assets/upload-intents',
     begunImageUploadSchemaV1,
+    { subsystem: 'assets', operation: 'begin_upload' },
     jsonRequest('POST', {
       schemaVersion: 1,
       data: {
@@ -190,19 +233,20 @@ const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(fu
         declaredMediaType: mediaType,
       },
     }),
-  )));
+  ));
   return yield* Effect.gen(function* () {
-    const normalized = yield* recordImageUploadFailureStep('normalize_image_upload', Effect.suspend(() => normalizeImageUpload(
+    const normalized = yield* normalizeImageUpload(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
       input.file,
       mediaType,
       begun.data.uploadDeadlineAt,
       input.onProgress,
       input.now ?? Date.now,
-    )));
-    const attached = yield* recordImageUploadFailureStep('attach_image_upload', portStep(() => requestEnvelope(
+    );
+    const attached = yield* portStep(() => requestEnvelope(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
       attachedNormalizedImageSchemaV1,
+      { subsystem: 'assets', operation: 'attach_image' },
       jsonRequest('POST', {
         schemaVersion: 1,
         data: {
@@ -211,12 +255,10 @@ const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(fu
           operation: input.operation,
         },
       }),
-    )));
+    ));
     const result: ImageUploadResult = { normalized: normalized.data, attached: attached.data };
     return result;
   }).pipe(
-    // Cancelling frees the reservation early; a failed cancellation leaves the
-    // intent to expire on the server, and the caller reports the upload failure.
-    Effect.tapError(() => cancelImageUploadBestEffort(begun.data.uploadIntentId).pipe(Effect.ignore)),
+    Effect.tapError(() => releaseFailedIntent(begun.data.uploadIntentId)),
   );
 });

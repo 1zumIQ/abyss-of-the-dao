@@ -7,7 +7,7 @@ import {
   type AgentSdkDefinition,
 } from '@daoyuan/agent-runtime/sdk';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * The Wiki SDK as Workshop takes it: an independent repository of writing

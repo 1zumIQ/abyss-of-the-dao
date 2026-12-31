@@ -138,6 +138,12 @@ function createEnvironment(
   };
 }
 
+/** The store notes each failed read on the console; a test that provokes one says which. */
+function expectConsoleNotes(): (note: string) => void {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  return (note) => { expect(warn.mock.calls.map(([line]) => line)).toContain(note); };
+}
+
 function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
   const store = new ApplauseStore(env);
   store.bindAuthSession('test_auth_session_key_1234');
@@ -229,6 +235,7 @@ describe('ApplauseStatsPopover', () => {
   });
 
   it('renders a failed weekly ranking as unavailable instead of unranked', async () => {
+    const expectNote = expectConsoleNotes();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const env = createEnvironment(vi.fn(async () => {
       throw new TypeError('network unavailable');
@@ -245,6 +252,7 @@ describe('ApplauseStatsPopover', () => {
     });
     expect(trigger).toHaveAttribute('aria-busy', 'false');
     expect(trigger).toHaveTextContent('?');
+    expectNote('[applause] Reading the weekly applause rankings failed.');
   });
 
   it('loads the weekly badge first, then lazily renders five ranked values on click', async () => {
@@ -315,6 +323,7 @@ describe('ApplauseStatsPopover', () => {
   });
 
   it('switches between confirmed stats and transient like feedback without swallowing the like', async () => {
+    const expectNote = expectConsoleNotes();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     render(
       <ApplauseProvider store={authenticatedStore(createEnvironment())} enableLifecycle={false}>
@@ -341,6 +350,7 @@ describe('ApplauseStatsPopover', () => {
       expect(feedback()).not.toBeInTheDocument();
       expect(screen.getByRole('dialog', { name: `${character.name} popularity` })).toBeInTheDocument();
     });
+    expectNote('[applause] Reading the applause quota failed.');
   });
 
   it('lets another real action-band trigger take over in the same pointer action', async () => {
@@ -434,6 +444,7 @@ describe('ApplauseStatsPopover', () => {
   });
 
   it('keeps a successful weekly row when the full ranking read fails', async () => {
+    const expectNote = expectConsoleNotes();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const responses = rankingResponses();
     const env = createEnvironment(vi.fn(async (input) => {
@@ -459,6 +470,7 @@ describe('ApplauseStatsPopover', () => {
     await waitFor(() => {
       expect(screen.getAllByText("Popularity unavailable")).toHaveLength(4);
     });
+    expectNote('[applause] Reading the applause rankings failed.');
   });
 
   it('invalidates an expired period badge together with its count while preserving total rank', async () => {

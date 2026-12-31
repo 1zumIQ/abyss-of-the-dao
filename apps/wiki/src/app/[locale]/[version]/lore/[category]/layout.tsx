@@ -1,9 +1,10 @@
-import { Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { LoreCatalogContent } from '@/app/composition/lore/LoreCatalogContent';
 import { notFound } from 'next/navigation';
 import { publishedVersionOfStaticRoute, wikiCatalog } from '@/platform/catalog';
 import { resolveLoreCategory } from '@/shared/catalog/lore-reads';
+import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -23,18 +24,18 @@ export default function LoreCategoryLayout({
     if (version === null) return children;
     const category = resolveLoreCategory(rawCategory);
     if (category) {
-      // Above the Suspense boundary, so a category without entries in this
-      // catalog is a stored 404 rather than a streamed 200.
+      // Before the content, so a category without entries in this catalog is
+      // a stored 404.
       const { entries } = yield* portStep(() => wikiCatalog.getLoreIndexData(version));
       if (!entries.some((entry) => entry.category === category)) notFound();
     }
 
     return (
-      <Suspense fallback={<CatalogShellLoadingState section="lore" />}>
+      <NavigationSuspense fallback={<CatalogShellLoadingState section="lore" />}>
         <LoreCatalogContent version={version}>
           {children}
         </LoreCatalogContent>
-      </Suspense>
+      </NavigationSuspense>
     );
   }));
 }

@@ -12,9 +12,9 @@ import { and, eq, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { entryContentObjectHeldByReadyUpload } from './drizzle-entry-content-primitives';
 import { lockMaintenanceLedgers } from './drizzle-persistence-primitives';
 import type { ExpireUploadRecord } from './persistence';
+import { privateObjectHeldByReadyUpload } from './private-image-gc-transition';
 
 type DrizzleUploadExpirationResult =
   | Readonly<{
@@ -158,7 +158,12 @@ export const expireDrizzleWorkshopImageUpload = Effect.fn('assets.expire-drizzle
   let scheduleObjectGc = false;
   if (intent.resourceKind !== 'image') {
     const heldByOtherUpload = object?.state === 'active' && object.referenceCount === 0
-      && (yield* entryContentObjectHeldByReadyUpload(transaction, object.privateObjectId, intent.uploadIntentId));
+      && (yield* awaitPort(transaction.select({ privateObjectId: workshopPrivateImageObjects.privateObjectId })
+        .from(workshopPrivateImageObjects)
+        .where(and(
+          eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
+          privateObjectHeldByReadyUpload(transaction, intent.uploadIntentId),
+        )))).length > 0;
     ({ transitionObject, scheduleObjectGc } = settleEntryContentObject(intent, object, heldByOtherUpload));
   } else if (intent.state === 'reserved') {
     if (object) return yield* Effect.fail(new Error('Workshop reserved upload allocation is inconsistent'));

@@ -6,18 +6,14 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import type { DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
 import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
-import {
-  dymodManifestCodec,
-  migrateVerifiedDymodManifest,
-} from '@daoyuan/domain/dymod/manifest-codec';
+import { dymodManifestWireSchema } from '@daoyuan/domain/dymod/manifest-wire';
 
 import {
   assertDymodArtifactSize,
   DymodArchiveError,
-  isDymodArchiveError,
 } from '@daoyuan/domain/dymod/archive-profile';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 
@@ -28,7 +24,7 @@ import {
   sha256,
   type DymodArchiveVerificationContextV1,
 } from './closure';
-import { readDymodZip, type DymodArchiveContentFile } from './zip/read';
+import { archiveCheck, readDymodZip, type DymodArchiveContentFile } from './zip/read';
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -111,7 +107,7 @@ function decodeCanonicalManifest(bytes: Uint8Array, build?: SignedBuild): DymodM
   }
   let wireManifest;
   try {
-    wireManifest = dymodManifestCodec.decodeWireJson(json);
+    wireManifest = dymodManifestWireSchema.parse(JSON.parse(json));
   } catch (error) {
     throw new DymodArchiveError(
       'MANIFEST_INVALID',
@@ -119,7 +115,7 @@ function decodeCanonicalManifest(bytes: Uint8Array, build?: SignedBuild): DymodM
       { cause: error },
     );
   }
-  if (requireCanonicalJson(wireManifest) !== json) {
+  if (canonicalizeJson(wireManifest) !== json) {
     throw new DymodArchiveError(
       'MANIFEST_NOT_CANONICAL',
       'manifest.json must use RFC 8785 canonical JSON bytes',
@@ -173,13 +169,15 @@ export function verifyDymodArchiveSnapshot(
   build?: SignedBuild,
 ): Promise<VerifiedDymodArchive> {
   return runPromise(Effect.gen(function* () {
-    options.signal?.throwIfAborted();
-    // Reject oversize inputs before allocating a private copy or hashing the bytes.
-    assertDymodArtifactSize(artifact);
-    const snapshot = ownership === 'owned' ? artifact : Uint8Array.from(artifact);
-    const artifactSha256 = sha256(snapshot);
-    assertExpectedArtifactHash(artifactSha256, options.expectedArtifactSha256);
-    const { manifest: wireManifest, files: extracted } = yield* readDymodZip(snapshot, (bytes) => {
+    const { snapshot, artifactSha256 } = yield* archiveCheck(() => {
+      // Reject oversize inputs before allocating a private copy or hashing the bytes.
+      assertDymodArtifactSize(artifact);
+      const owned = ownership === 'owned' ? artifact : Uint8Array.from(artifact);
+      const hash = sha256(owned);
+      assertExpectedArtifactHash(hash, options.expectedArtifactSha256);
+      return { snapshot: owned, artifactSha256: hash };
+    });
+    const { manifest: wireManifest, files: extracted } = yield* readDymodZip(snapshot, (bytes) => archiveCheck(() => {
       const manifest = deepFreeze(decodeCanonicalManifest(bytes, build));
       if (
         options.expectedSigningKeyId !== undefined
@@ -192,29 +190,24 @@ export function verifyDymodArchiveSnapshot(
       }
       verifyManifestSignature(manifest, options.signatureVerifier);
       return manifest;
-    }, options.signal);
-    // Closure is dispatched on the verified historical wire version. Only
-    // after those bytes pass do we migrate to the current in-memory model.
-    assertFileInventory(wireManifest, extracted);
-    const context = parseVerificationContext(options.verificationContext);
-    if (!build || (build.context !== context && !canonicalJsonEquals(build.context, context))) {
-      assertDymodArchiveClosure(wireManifest, extracted, context);
-    }
-    // Public files can outlive ownership of the input archive.
+    }));
+    // Closure is dispatched on the verified historical wire version.
+    yield* archiveCheck(() => {
+      assertFileInventory(wireManifest, extracted);
+      const context = parseVerificationContext(options.verificationContext);
+      if (!build || (build.context !== context && !canonicalJsonEquals(build.context, context))) {
+        assertDymodArchiveClosure(wireManifest, extracted, context);
+      }
+    });
+    // A build retains the writer's read-only ZIP, so its files can borrow
+    // the verified STORE ranges. Public reads can outlive input ownership.
     const files = extracted.map(({ path, bytes }, i) => (
-      immutableVerifiedFile(path, Uint8Array.from(bytes), wireManifest.payload.files[i].sha256)
+      immutableVerifiedFile(path, build ? bytes : Uint8Array.from(bytes), wireManifest.payload.files[i].sha256)
     ));
     return Object.freeze({
       artifactSha256,
-      manifest: deepFreeze(migrateVerifiedDymodManifest(wireManifest)),
+      manifest: deepFreeze(wireManifest),
       files: Object.freeze(files),
     });
-  }).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.mapError((error) => (options.signal?.aborted || isDymodArchiveError(error) ? error : new DymodArchiveError(
-      'ARCHIVE_STRUCTURE_INVALID',
-      'Dymod archive verification failed',
-      { cause: error },
-    ))),
-  ));
+  }), { signal: options.signal });
 }

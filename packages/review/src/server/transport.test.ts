@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import {
-  reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
@@ -63,7 +62,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
     packageId: content.package.id,
     version: content.package.version,
   };
-  const detail = reviewSubmissionDetailReadModelSchemaV2.parse({
+  const detail = {
     submission: {
       ...lineage,
       packageType: 'mod',
@@ -93,12 +92,6 @@ function reviewDetail(draft = createReviewTestDraft()) {
       isInitialRelease: true,
       baselinePackage: null,
       currentPackage: content.package,
-      packageChanges: [],
-      relationChanges: [],
-      entryChanges: [],
-      assetChanges: [],
-      readmeChange: null,
-      styleChanges: [],
       summary: {
         packageFieldChanges: 0,
         relationChanges: 0,
@@ -107,7 +100,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
         textFileChanges: 0,
       },
     },
-    resolutionEvidence: {
+    resolution: projectReviewResolutionSummaryTransport({
       resolvable: true,
       compatibleCoreVersions: ['5.2.0'],
       attempts: [{
@@ -128,18 +121,15 @@ function reviewDetail(draft = createReviewTestDraft()) {
           range: '^5.2.0',
         }],
       }],
-    },
+    }),
     validationEvidence: { isStale: false, staleReasons: [] },
-  });
-  return {
-    ...detail,
-    content: { schemaVersion: detail.content.schemaVersion, data: detail.content.data },
     publisher: {
       publisherId: `pub_v1_${'a'.repeat(32)}`,
       displayName: '雪原工作室',
       username: 'snowfield',
     },
-  };
+  } satisfies Parameters<typeof projectReviewSubmissionDetailTransport>[0];
+  return detail;
 }
 
 function regexEntry(scriptName: string) {
@@ -383,9 +373,7 @@ describe('Workshop review server transport', () => {
   });
 
   it('reduces resolver attempts to bounded counts', () => {
-    const projected = projectReviewResolutionSummaryTransport(
-      reviewDetail().resolutionEvidence,
-    );
+    const projected = reviewDetail().resolution;
     expect(projected).toEqual({
       resolverVersion: 2,
       resolvable: true,
@@ -447,7 +435,7 @@ describe('Workshop review server transport', () => {
 
     expect(projectReviewSubmissionSectionTransport(detail, { kind: 'entries', offset: 0 })).toEqual({
       kind: 'entries',
-      contentVersion: 4,
+      contentVersion: base.contentVersion,
       total: 2,
       nextOffset: null,
       items: [

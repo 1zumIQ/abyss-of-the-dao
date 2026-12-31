@@ -1,316 +1,208 @@
 'use client';
-import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
-import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-
-import {
-  type KeyboardEvent,
-  useRef,
-} from 'react';
-
-import type { ReviewSubmissionDiffTransport } from '@daoyuan/review/domain';
 import {
   reviewDiffAssetLabel,
   reviewDiffAssetSubject,
-  reviewDiffChangeTotals,
   reviewDiffRelationRanges,
-  reviewDiffScalarText,
 } from '@daoyuan/domain/content-diff';
-import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import {
-  TextDiffScopeHint,
-} from '@daoyuan/review/ui/text-diff-scope-hint';
+import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
+import { ChangeList, ChangeRow } from '@daoyuan/release-presentation/ui/client/entry-preview/change-rows';
+import type { ReviewDiffMetadataTransportV1 } from '@daoyuan/review/domain';
+import { useReviewDiffChange } from '@daoyuan/review/ui/data/hooks';
+import { reviewDiffCounts } from '@daoyuan/review/ui/display/diff-counts';
+import { ReviewErrorNote, ReviewSkeleton } from '@daoyuan/review/ui/display/ReviewSection';
+import { ChangeWord, TextChange, ValueChange } from '@daoyuan/review/ui/display/ValueChange';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 import { useHistoryEntryState } from '@daoyuan/workshop-client/shell/use-history-entry-state';
-import { Badge } from '@daoyuan/ui/badge';
+import { type KeyboardEvent, useMemo, useRef } from 'react';
+
+import { packageChangeFields } from './change-fields';
+import { ReviewDiffEntries } from './ReviewDiffEntries';
+import { VisibilityNotice, type ReviewDiffDisplayData } from './review-diff-parts';
+import { usePages } from './use-pages';
 
 import './ReviewDiffCompact.css';
 
-// Draft and Review share the bounded diff. Only Review supplies replacement targets.
-type ReviewDiffDisplayData = ReadonlyData<
-  Omit<ReviewSubmissionDiffTransport, 'contentVersion' | 'replacements'>
-  & Partial<Pick<ReviewSubmissionDiffTransport, 'replacements'>>
->;
-type AuthorVisibleValueChange = ReviewDiffDisplayData['packageChanges'][number];
-type AuthorVisibleEntryChange = ReviewDiffDisplayData['entryChanges'][number];
-type AuthorVisibleAssetChange = ReviewDiffDisplayData['assetChanges'][number];
-type AuthorVisibleTextChange = ReviewDiffDisplayData['styleChanges'][number];
-type AuthorVisibleReplacement = NonNullable<ReviewDiffDisplayData['replacements']>[number];
-type AuthorVisibleReplacementSide = AuthorVisibleReplacement['before'];
-type DiffSectionVisibility = ReviewDiffDisplayData['sections']['entryChanges'];
-type ChangeKind = AuthorVisibleValueChange['kind'];
-
-const KIND_GLYPH: Readonly<Record<ChangeKind, string>> = {
-  added: '+',
-  removed: '−',
-  changed: '~',
-};
-
-function KindGlyph({ kind }: Readonly<{ kind: ChangeKind }>) {
-  const translateCopy = useTranslations(messages);
-  const KIND_LABEL: Readonly<Record<ChangeKind, string>> = {
-  added: translateCopy("kindLabel.added"),
-  removed: translateCopy("feedbacklocatoreditor.remove"),
-  changed: translateCopy("kindLabel.modified"),
-};
-  return (
-    <span className="c-review-compact__glyph" data-kind={kind}>
-      <span aria-hidden="true">{KIND_GLYPH[kind]}</span>
-      <span className="sr-only">{KIND_LABEL[kind]}</span>
-    </span>
-  );
-}
-
-function ValueChangeRow({ change }: Readonly<{ change: AuthorVisibleValueChange }>) {
-  return (
-    <li className="c-review-compact__row c-review-compact__row--value">
-      <KindGlyph kind={change.kind} />
-      <code className="c-mono c-review-compact__pointer" title={change.pointer || '/'}>
-        {change.pointer || '/'}
-      </code>
-      <span className="c-review-compact__values">
-        {'before' in change ? (
-          <code className="c-mono" title={reviewDiffScalarText(change.before)}>
-            {reviewDiffScalarText(change.before)}
-          </code>
-        ) : null}
-        {'before' in change && 'after' in change ? (
-          <span aria-hidden="true" className="c-review-compact__arrow">→</span>
-        ) : null}
-        {'after' in change ? (
-          <code className="c-mono" title={reviewDiffScalarText(change.after)}>
-            {reviewDiffScalarText(change.after)}
-          </code>
-        ) : null}
-      </span>
-    </li>
-  );
-}
-
-function RelationChangeRow({
-  change,
-}: Readonly<{ change: ReviewDiffDisplayData['relationChanges'][number] }>) {
-  const translateCopy = useTranslations(messages);
-  const ranges = reviewDiffRelationRanges(change);
-  return (
-    <li className="c-review-compact__row">
-      <KindGlyph kind={change.kind} />
-      <span className="c-review-compact__name">
-        {change.relation === 'dependency' ? translateCopy("relationchangerow.dependency") : translateCopy("relationchangerow.conflict")}
-      </span>
-      <code className="c-mono c-review-compact__pointer" title={change.targetId}>
-        {change.targetId}
-      </code>
-      <span className="c-review-compact__values">
-        <code className="c-mono">{ranges.before}</code>
-        <span aria-hidden="true" className="c-review-compact__arrow">→</span>
-        <code className="c-mono">{ranges.after}</code>
-      </span>
-    </li>
-  );
-}
-
-function entryMeta(change: AuthorVisibleEntryChange, locale: Locale = DEFAULT_LOCALE): string {
-  if (change.kind === 'added') return translate(messages, locale, "entrymeta.newPosition", { value1: String(change.afterType), value2: String(change.afterIndex) });
-  if (change.kind === 'removed') return translate(messages, locale, "entrymeta.previousPosition", { value1: String(change.beforeType), value2: String(change.beforeIndex) });
-  const parts = [
-    `${change.beforeType} → ${change.afterType}`,
-    translate(messages, locale, "entrymeta.position", { value1: String(change.beforeIndex), value2: String(change.afterIndex) }),
-  ];
-  if (change.moved) parts.push(translate(messages, locale, "textchangerow.orderChanged"));
-  if (change.fieldChangeCount === 1) parts.push(translate(messages, locale, "entrymeta.fieldsOne"));
-  else if (change.fieldChangeCount > 0) parts.push(translate(messages, locale, "entrymeta.fields", { value1: String(change.fieldChangeCount) }));
-  return parts.join(' · ');
-}
-
-function replacementTargetText(replacement: AuthorVisibleReplacement): string {
-  const format = (side: AuthorVisibleReplacementSide) => (
-    side === null ? null : `${side.target.packageId} · ${side.target.entryId}`
-  );
-  const before = format(replacement.before);
-  const after = format(replacement.after);
-  if (before !== null && after !== null && before !== after) return `${before} → ${after}`;
-  return (after ?? before)!;
-}
-
-function EntryChangeRow({
-  change,
-  replacement,
-}: Readonly<{ change: AuthorVisibleEntryChange; replacement?: AuthorVisibleReplacement }>) {
-  const { locale } = useLocale();
-  const translateCopy = useTranslations(messages);
-  return (
-    <li className="c-review-compact__row c-review-compact__row--block">
-      <div className="c-review-compact__line">
-        <KindGlyph kind={change.kind} />
-        <code className="c-mono c-review-compact__pointer" title={change.entryId}>
-          {change.entryId}
-        </code>
-        <span className="c-review-compact__meta">{entryMeta(change, locale)}</span>
-      </div>
-      {replacement ? (
-        <div className="c-review-compact__line">
-          <Badge variant="outline">{translateCopy("entrychangerow.inPlaceReplacement")}</Badge>
-          <code className="c-mono c-review-compact__pointer" title={replacementTargetText(replacement)}>
-            {replacementTargetText(replacement)}
-          </code>
-        </div>
-      ) : null}
-      {change.kind === 'changed' && change.fieldChanges.length > 0 ? (
-        <ul className="c-review-compact__chips">
-          {change.fieldChanges.map((field, index) => (
-            <li key={`${field.kind}:${field.pointer}:${index}`}>
-              <KindGlyph kind={field.kind} />
-              <code className="c-mono" title={field.pointer || '/'}>{field.pointer || '/'}</code>
-            </li>
-          ))}
-          {change.fieldChangesTruncated ? (
-            <li className="c-review-compact__meta">
-              {translateCopy("entrychangerow.total")}{change.fieldChangeCount} {translateCopy("entrychangerow.fieldPaths")}</li>
-          ) : null}
-        </ul>
-      ) : null}
-    </li>
-  );
-}
-
-function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange }>) {
-  const translateCopy = useTranslations(messages);
-  const subject = reviewDiffAssetSubject(change);
-  return (
-    <li className="c-review-compact__row c-review-compact__row--block">
-      <div className="c-review-compact__line">
-        <KindGlyph kind={change.kind} />
-        <span className="c-review-compact__name" title={change.assetId}>
-          {reviewDiffAssetLabel(subject)}
-        </span>
-        {change.kind === 'changed' && change.pathChange ? (
-          <span className="c-review-compact__values">
-            <code className="c-mono" title={change.pathChange.before}>{change.pathChange.before}</code>
-            <span aria-hidden="true" className="c-review-compact__arrow">→</span>
-            <code className="c-mono" title={change.pathChange.after}>{change.pathChange.after}</code>
-          </span>
-        ) : (
-          <code className="c-mono c-review-compact__pointer" title={subject.path}>
-            {subject.path}
-          </code>
-        )}
-        {change.kind === 'changed' && change.contentChanged ? (
-          <Badge variant="outline">{translateCopy("assetchangerow.contentReplaced")}</Badge>
-        ) : null}
-        {change.kind === 'changed' && change.metadataChangeCount > 0 ? (
-          <span className="c-review-compact__meta">{change.metadataChangeCount} {translateCopy("assetchangerow.specificFields")}</span>
-        ) : null}
-      </div>
-      {change.kind === 'changed' && change.metadataChanges.length > 0 ? (
-        <ol className="c-review-compact__sublist">
-          {change.metadataChanges.map((field) => (
-            <ValueChangeRow change={field} key={`${field.kind}:${field.pointer}`} />
-          ))}
-        </ol>
-      ) : null}
-      {change.kind === 'changed' && change.metadataChangesTruncated ? (
-        <p className="c-review-compact__meta">
-          {translateCopy("assetchangerow.specificFieldsCurrentlyShown")}{change.metadataChanges.length} / {change.metadataChangeCount} {translateCopy("assetchangerow.itemsCheckRemainingFieldsInImagesAndFiles")}</p>
-      ) : null}
-    </li>
-  );
-}
-
-function DiffStat({ added, removed }: Readonly<{ added: number; removed: number }>) {
-  const total = added + removed;
-  const addedPercent = total === 0 ? 0 : (added / total) * 100;
-  return (
-    <span className="c-review-compact__diffstat">
-      <span className="c-review-compact__diffstat-count" data-kind="added">+{added}</span>
-      <span className="c-review-compact__diffstat-count" data-kind="removed">−{removed}</span>
-      <span aria-hidden="true" className="c-review-compact__diffstat-bar">
-        {total === 0 ? (
-          <span data-kind="unchanged" style={{ inlineSize: '100%' }} />
-        ) : (
-          <>
-            <span data-kind="added" style={{ inlineSize: `${addedPercent}%` }} />
-            <span data-kind="removed" style={{ inlineSize: `${100 - addedPercent}%` }} />
-          </>
-        )}
-      </span>
-    </span>
-  );
-}
-
-function TextChangeRow({ change }: Readonly<{ change: AuthorVisibleTextChange }>) {
-  const translateCopy = useTranslations(messages);
-  return (
-    <li className="c-review-compact__row c-review-compact__row--text">
-      <KindGlyph kind={change.kind} />
-      <code className="c-mono c-review-compact__pointer" title={change.path}>
-        {change.path}
-      </code>
-      {change.moved ? <Badge variant="outline">{translateCopy("textchangerow.orderChanged")}</Badge> : null}
-      {change.contentChanged ? <DiffStat added={change.addedLineCount} removed={change.removedLineCount} /> : null}
-      <span className="c-review-compact__meta">
-        {change.beforeLineCount} → {change.afterLineCount} {translateCopy("textchangerow.linesContentSize")} {change.beforeByteLength} → {change.afterByteLength} {translateCopy("textchangerow.bytes")}</span>
-    </li>
-  );
-}
-
-function VisibilityNotice({
-  section,
-  subject,
-}: Readonly<{ section: DiffSectionVisibility; subject: string }>) {
-  const translateCopy = useTranslations(messages);
-  return section.truncated ? (
-    <p className="c-review-compact__notice">
-      {translateCopy("visibilitynotice.currentlyShowing")}{section.visibleCount} / {section.totalCount} {translateCopy("visibilitynotice.items")}{subject}{translateCopy("visibilitynotice.checkCompleteContentInItsIndividualSection")}</p>
-  ) : null;
-}
-
-function getDiffTabs(locale: Locale = DEFAULT_LOCALE) {
-  return [
-  { id: 'package', label: translate(messages, locale, "diffTabs.workInformation") },
-  { id: 'relations', label: translate(messages, locale, "relationchangerow.dependency") },
-  { id: 'entries', label: translate(messages, locale, "reviewsubmissionmodal.entry") },
-  { id: 'assets', label: translate(messages, locale, "diffTabs.imageAndFileInformation") },
-  { id: 'text', label: translate(messages, locale, "diffTabs.text") },
+const DIFF_TABS = [
+  { id: 'package', label: 'diffTabs.workInformation' },
+  { id: 'relations', label: 'arealabels.dependenciesAndConflicts' },
+  { id: 'entries', label: 'reviewsubmissionmodal.entry' },
+  { id: 'assets', label: 'diffTabs.imageAndFileInformation' },
+  { id: 'text', label: 'diffTabs.text' },
 ] as const;
-}
-
-
-type DiffTabId = ReturnType<typeof getDiffTabs>[number]['id'];
+type DiffTabId = (typeof DIFF_TABS)[number]['id'];
 
 function decodeDiffTab(value: unknown): DiffTabId | null {
-  return getDiffTabs().find((tab) => tab.id === value)?.id ?? null;
+  return DIFF_TABS.find((tab) => tab.id === value)?.id ?? null;
+}
+
+const CHANGES_PER_PAGE = 12;
+/** Each open text file is read on its own. */
+const TEXT_FILES_PER_PAGE = 6;
+
+type Sides = Readonly<{ before: string; after: string }>;
+
+/** The two versions a diff compares. */
+export function ReviewDiffIdentity({ diff }: Readonly<{ diff: Pick<ReviewDiffMetadataTransportV1, 'baselinePackage' | 'currentPackage'> }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <div className="c-review-diff-identity">
+      <p>
+        {diff.baselinePackage
+          ? <>{translateCopy("reviewdiffcompact.comparisonVersion")}<code className="c-mono">{diff.baselinePackage.version}</code></>
+          : translateCopy("reviewdiffcompact.firstPublication")}
+      </p>
+      <p>{translateCopy("reviewdiffcompact.currentVersion")}<code className="c-mono">{diff.currentPackage.version}</code></p>
+    </div>
+  );
+}
+
+function CountBadge({ count }: Readonly<{ count: number }>) {
+  return <span className="c-review-compact__count" data-zero={count === 0 ? 'true' : undefined}>{count}</span>;
+}
+
+/** How many changes each part of the diff has, before the diff is read. */
+export function ReviewDiffCounts({ diff }: Readonly<{ diff: ReviewDiffMetadataTransportV1 }>) {
+  const translateCopy = useTranslations(messages);
+  const counts = reviewDiffCounts(diff);
+  return (
+    <dl className="c-review-compact__counts">
+      {DIFF_TABS.map(({ id, label }) => (
+        <div key={id}>
+          <dt>{translateCopy(label)}</dt>
+          <dd><CountBadge count={counts[id]} /></dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function PackageChanges({ sides, submissionId }: Readonly<{ sides: Sides; submissionId: string }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const { data, error, mutate } = useReviewDiffChange(submissionId, { section: 'package' });
+  const fields = useMemo(() => (data?.kind === 'package' ? packageChangeFields(data.changes, locale) : []), [data, locale]);
+  const pages = usePages(fields, CHANGES_PER_PAGE);
+  if (!data) return error ? <ReviewErrorNote onRetry={() => { void mutate(); }} /> : <ReviewSkeleton />;
+  if (fields.length === 0) return <p className="c-empty-note">{translateCopy("reviewdiffcompact.noSpecificFieldChanges")}</p>;
+  return (
+    <>
+      <ChangeList>
+        {pages.items.map((change) => <ValueChange change={change} key={`${change.kind}:${change.pointer}`} sides={sides} />)}
+      </ChangeList>
+      <ConsumerReleaseInventoryPager {...pages.pager} />
+    </>
+  );
+}
+
+function RelationChanges({ diff }: Readonly<{ diff: ReviewDiffDisplayData }>) {
+  const translateCopy = useTranslations(messages);
+  const pages = usePages(diff.relationChanges, CHANGES_PER_PAGE);
+  if (diff.relationChanges.length === 0) return <p className="c-empty-note">{translateCopy("reviewdiffcompact.noDependencyChanges")}</p>;
+  return (
+    <>
+      <ChangeList>
+        {pages.items.map((change) => {
+          const ranges = reviewDiffRelationRanges(change);
+          return (
+            <ChangeRow
+              key={`${change.relation}:${change.targetId}`}
+              label={translateCopy(change.relation === 'dependency' ? "relationchangerow.dependency" : "relationchangerow.conflict")}
+              pointer={change.targetId}
+              value={(
+                <>
+                  <ChangeWord kind={change.kind} />{' '}
+                  {change.kind === 'changed' ? `${ranges.before} → ${ranges.after}` : change.kind === 'added' ? ranges.after : ranges.before}
+                </>
+              )}
+            />
+          );
+        })}
+      </ChangeList>
+      <ConsumerReleaseInventoryPager {...pages.pager} />
+      <VisibilityNotice section={diff.sections.relationChanges} subject={translateCopy("reviewdiffcompact.dependencyChanges")} />
+    </>
+  );
+}
+
+function AssetChanges({ diff }: Readonly<{ diff: ReviewDiffDisplayData }>) {
+  const translateCopy = useTranslations(messages);
+  const pages = usePages(diff.assetChanges, CHANGES_PER_PAGE);
+  if (diff.assetChanges.length === 0) return <p className="c-empty-note">{translateCopy("reviewdiffcompact.noImageOrFileInformationChanges")}</p>;
+  return (
+    <>
+      <ChangeList>
+        {pages.items.map((change) => {
+          const subject = reviewDiffAssetSubject(change);
+          const details = change.kind === 'changed' ? [
+            ...(change.before.label === change.after.label ? [] : [`${change.before.label} → ${change.after.label}`]),
+            ...(change.pathChange ? [`${change.pathChange.before} → ${change.pathChange.after}`] : []),
+            ...(change.contentChanged ? [translateCopy("assetchangerow.contentReplaced")] : []),
+          ] : [];
+          return (
+            <ChangeRow
+              key={change.assetId}
+              label={reviewDiffAssetLabel(subject)}
+              pointer={subject.path}
+              value={<><ChangeWord kind={change.kind} /> {details.join(' · ')}</>}
+            />
+          );
+        })}
+      </ChangeList>
+      <ConsumerReleaseInventoryPager {...pages.pager} />
+      <VisibilityNotice section={diff.sections.assetChanges} subject={translateCopy("reviewdiffcompact.imageAndFileInformationChanges")} />
+    </>
+  );
+}
+
+type TextFile = ReviewDiffDisplayData['styleChanges'][number];
+
+function TextFileChange({ file, submissionId }: Readonly<{ file: TextFile; submissionId: string }>) {
+  const translateCopy = useTranslations(messages);
+  const { data, error, mutate } = useReviewDiffChange(submissionId, { path: file.path });
+  const name = file.path === 'README.md' ? 'README' : file.path.split('/').at(-1)!;
+  const label = file.moved ? `${name} · ${translateCopy("textchangerow.orderChanged")}` : name;
+  if (data?.kind === 'text' && file.contentChanged) {
+    return <TextChange after={data.after} before={data.before} label={label} pointer={file.path} />;
+  }
+  return (
+    <ChangeRow label={label} pointer={file.path} value={<ChangeWord kind={file.kind} />}>
+      {!file.contentChanged ? null : error ? <ReviewErrorNote onRetry={() => { void mutate(); }} /> : <ReviewSkeleton />}
+    </ChangeRow>
+  );
+}
+
+function TextChanges({ diff, submissionId }: Readonly<{ diff: ReviewDiffDisplayData; submissionId: string }>) {
+  const translateCopy = useTranslations(messages);
+  const files = [...(diff.readmeChange === null ? [] : [diff.readmeChange]), ...diff.styleChanges];
+  const pages = usePages(files, TEXT_FILES_PER_PAGE);
+  if (files.length === 0) return <p className="c-empty-note">{translateCopy("reviewdiffcompact.noTextChanges")}</p>;
+  return (
+    <>
+      <ChangeList>
+        {pages.items.map((file) => <TextFileChange file={file} key={file.path} submissionId={submissionId} />)}
+      </ChangeList>
+      <ConsumerReleaseInventoryPager {...pages.pager} />
+      <VisibilityNotice section={diff.sections.styleChanges} subject={translateCopy("reviewdiffcompact.textFileChanges")} />
+    </>
+  );
 }
 
 export interface ReviewDiffCompactProps {
   diff: ReviewDiffDisplayData;
+  submissionId: string;
 }
 
-export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
-  const { locale } = useLocale();
+export function ReviewDiffCompact({ diff, submissionId }: ReviewDiffCompactProps) {
   const translateCopy = useTranslations(messages);
-  const textChanges = [
-    ...(diff.readmeChange === null ? [] : [diff.readmeChange]),
-    ...diff.styleChanges,
-  ];
-  const totals = reviewDiffChangeTotals(diff);
-  const textVisibility = {
-    totalCount: totals.textFiles,
-    visibleCount: totals.readme + diff.sections.styleChanges.visibleCount,
-    truncated: diff.sections.styleChanges.truncated,
-  };
-  const counts: Readonly<Record<DiffTabId, number>> = {
-    package: totals.packageFields,
-    relations: totals.relations,
-    entries: totals.entries,
-    assets: totals.assets,
-    text: totals.textFiles,
-  };
+  const counts = reviewDiffCounts(diff);
+  const sides = { before: diff.baselinePackage?.version ?? '', after: diff.currentPackage.version };
   // The open tab is recorded on the history entry, so returning to the diff reopens it.
   const [active, setActive] = useHistoryEntryState<DiffTabId>(
     'review-diff-tab',
-    () => getDiffTabs(locale).find((tab) => counts[tab.id] > 0)?.id ?? 'package',
+    () => (counts.entries > 0 ? 'entries' : DIFF_TABS.find((tab) => counts[tab.id] > 0)?.id ?? 'package'),
     decodeDiffTab,
   );
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -319,61 +211,39 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
     event: KeyboardEvent<HTMLButtonElement>,
     currentIndex: number,
   ): void {
-    const nextIndex = resolveRovingFocusIndex(
-      event.key,
-      currentIndex,
-      getDiffTabs(locale).length,
-      'horizontal',
-    );
+    const nextIndex = resolveRovingFocusIndex(event.key, currentIndex, DIFF_TABS.length, 'horizontal');
     if (nextIndex === null) return;
-    const nextTab = getDiffTabs(locale)[nextIndex];
-    if (!nextTab) return;
     event.preventDefault();
-    setActive(nextTab.id);
+    setActive(DIFF_TABS[nextIndex]!.id);
     tabRefs.current[nextIndex]?.focus({ preventScroll: true });
   }
 
   return (
     <div className="c-review-compact">
-      <div className="c-review-diff-identity">
-        {diff.baselinePackage ? (
-          <p>
-            {translateCopy("reviewdiffcompact.comparisonVersion")}<code className="c-mono">{diff.baselinePackage.version}</code>
-          </p>
-        ) : (
-          <p>{translateCopy("reviewdiffcompact.firstPublication")}</p>
-        )}
-        <p>
-          {translateCopy("reviewdiffcompact.currentVersion")}<code className="c-mono">{diff.currentPackage.version}</code>
-        </p>
-      </div>
-
       <div
         aria-label={translateCopy("reviewdiffcompact.diffSection")}
         aria-orientation="horizontal"
         className="c-segmented c-review-compact__tabs"
         role="tablist"
       >
-        {getDiffTabs(locale).map((tab, index) => (
+        {DIFF_TABS.map(({ id, label }, index) => (
           <button
-            aria-controls={`review-compact-panel-${tab.id}`}
-            aria-selected={active === tab.id}
+            aria-controls={`review-compact-panel-${id}`}
+            aria-selected={active === id}
             className="c-segmented__item c-review-compact__tab"
-            id={`review-compact-tab-${tab.id}`}
-            key={tab.id}
-            onClick={() => setActive(tab.id)}
+            id={`review-compact-tab-${id}`}
+            key={id}
+            onClick={() => setActive(id)}
             onKeyDown={(event) => handleTabKeyDown(event, index)}
             ref={(node) => {
               tabRefs.current[index] = node;
             }}
             role="tab"
-            tabIndex={active === tab.id ? 0 : -1}
+            tabIndex={active === id ? 0 : -1}
             type="button"
           >
-            {tab.label}
-            <span className="c-review-compact__count" data-zero={counts[tab.id] === 0 ? 'true' : undefined}>
-              {counts[tab.id]}
-            </span>
+            {translateCopy(label)}
+            <CountBadge count={counts[id]} />
           </button>
         ))}
       </div>
@@ -385,100 +255,11 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         role="tabpanel"
         tabIndex={0}
       >
-        {active === 'package' ? (
-          <>
-            {diff.packageChanges.length === 0 ? (
-              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noSpecificFieldChanges")}</p>
-            ) : (
-              <ol className="c-review-compact__list">
-                {diff.packageChanges.map((change) => (
-                  <ValueChangeRow change={change} key={`${change.kind}:${change.pointer}`} />
-                ))}
-              </ol>
-            )}
-            <VisibilityNotice section={diff.sections.packageChanges} subject={translateCopy("reviewdiffcompact.specificFieldChanges")} />
-          </>
-        ) : null}
-
-        {active === 'relations' ? (
-          <>
-            {diff.relationChanges.length === 0 ? (
-              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noDependencyChanges")}</p>
-            ) : (
-              <ul className="c-review-compact__list">
-                {diff.relationChanges.map((change) => (
-                  <RelationChangeRow change={change} key={`${change.relation}:${change.targetId}`} />
-                ))}
-              </ul>
-            )}
-            <VisibilityNotice section={diff.sections.relationChanges} subject={translateCopy("reviewdiffcompact.dependencyChanges")} />
-          </>
-        ) : null}
-
-        {active === 'entries' ? (
-          <>
-            {diff.entryChanges.length === 0 ? (
-              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noEntryChanges")}</p>
-            ) : (
-              <ol className="c-review-compact__list">
-                {diff.entryChanges.map((change) => (
-                  <EntryChangeRow
-                    change={change}
-                    key={change.entryId}
-                    replacement={diff.replacements?.find(({ entryId }) => entryId === change.entryId)}
-                  />
-                ))}
-              </ol>
-            )}
-            <VisibilityNotice section={diff.sections.entryChanges} subject={translateCopy("reviewdiffcompact.entryChanges")} />
-            {diff.sections.entryFieldChanges.truncated ? (
-              <p className="c-review-compact__notice">
-                {translateCopy("assetchangerow.specificFieldsCurrentlyShown")}{diff.sections.entryFieldChanges.visibleCount} /
-                {' '}{diff.sections.entryFieldChanges.totalCount} {translateCopy("reviewdiffcompact.itemsCheckRemainingPathsInTheCorrespondingEntrySection")}</p>
-            ) : null}
-          </>
-        ) : null}
-
-        {active === 'assets' ? (
-          <>
-            {diff.assetChanges.length === 0 ? (
-              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noImageOrFileInformationChanges")}</p>
-            ) : (
-              <ol className="c-review-compact__list">
-                {diff.assetChanges.map((change) => (
-                  <AssetChangeRow change={change} key={change.assetId} />
-                ))}
-              </ol>
-            )}
-            <VisibilityNotice section={diff.sections.assetChanges} subject={translateCopy("reviewdiffcompact.imageAndFileInformationChanges")} />
-            {diff.sections.styleChanges.totalCount > 0 ? (
-              <p className="c-review-compact__notice">
-                {translateCopy("reviewdiffcompact.cssStyleChangesAreSummarizedInText")}</p>
-            ) : null}
-            {diff.assetChanges.some((c) => c.kind === 'changed' && c.metadataChangesTruncated) ? (
-              <p className="c-review-compact__notice">
-                {translateCopy("reviewdiffcompact.someImagesHaveTooManySpecificFieldsAndAre")}</p>
-            ) : null}
-          </>
-        ) : null}
-
-        {active === 'text' ? (
-          <>
-            <div className="c-review-compact__panel-hint">
-              <TextDiffScopeHint label={translateCopy("reviewdiffcompact.textDiff")} />
-            </div>
-            {textChanges.length === 0 ? (
-              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noTextChanges")}</p>
-            ) : (
-              <ol className="c-review-compact__list">
-                {textChanges.map((change) => (
-                  <TextChangeRow change={change} key={change.path} />
-                ))}
-              </ol>
-            )}
-            <VisibilityNotice section={textVisibility} subject={translateCopy("reviewdiffcompact.textFileChanges")} />
-          </>
-        ) : null}
+        {active === 'package' ? <PackageChanges sides={sides} submissionId={submissionId} /> : null}
+        {active === 'relations' ? <RelationChanges diff={diff} /> : null}
+        {active === 'entries' ? <ReviewDiffEntries diff={diff} sides={sides} submissionId={submissionId} /> : null}
+        {active === 'assets' ? <AssetChanges diff={diff} /> : null}
+        {active === 'text' ? <TextChanges diff={diff} submissionId={submissionId} /> : null}
       </div>
     </div>
   );

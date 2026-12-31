@@ -18,13 +18,13 @@ import {
   builtinEntryRegistrySchema,
   getReviewedBuiltinEntriesForCoreVersion,
 } from './builtin-entry-registry';
-import { generateBuiltinEntryRegistryCandidate } from './generate-entry-registry-candidates';
 import {
-  createReviewedCardManifestSourcePlan,
+  planReviewedCardSource,
   ReviewedBuiltinEntrySourceError,
 } from './reviewed-source-plan';
 import {
-  buildCardManifestFromSource,
+  buildCardManifestFromParsedSource,
+  cardSourceJsonSchema,
   CardManifestSourceCoverageError,
 } from './source-builder';
 
@@ -51,11 +51,11 @@ function copySource(coreVersion: CardManifestCoreVersion): unknown {
 }
 
 const reviewedPlan = onceByVersion((coreVersion) => (
-  createReviewedCardManifestSourcePlan(readSource(coreVersion), coreVersion)
+  planReviewedCardSource(cardSourceJsonSchema.parse(readSource(coreVersion)), coreVersion).plan
 ));
 
 const reviewedManifest = onceByVersion((coreVersion) => (
-  buildCardManifestFromSource(readSource(coreVersion), reviewedPlan(coreVersion)).data
+  buildCardManifestFromParsedSource(cardSourceJsonSchema.parse(readSource(coreVersion)), reviewedPlan(coreVersion)).data
 ));
 
 function sourceLocatorKey(locator: Readonly<{
@@ -354,7 +354,7 @@ describe('reviewed built-in entry registry', () => {
     expect(target).toBeDefined();
     target!.replaceString = '{{random::}}';
 
-    expect(() => createReviewedCardManifestSourcePlan(source, '5.2.0'))
+    expect(() => planReviewedCardSource(cardSourceJsonSchema.parse(source), '5.2.0').plan)
       .toThrow('empty or non-canonical name');
   });
 
@@ -370,7 +370,7 @@ describe('reviewed built-in entry registry', () => {
       regex.replaceString = '{{random::同名人物}}';
     });
 
-    expect(() => createReviewedCardManifestSourcePlan(source, '5.2.0'))
+    expect(() => planReviewedCardSource(cardSourceJsonSchema.parse(source), '5.2.0').plan)
       .toThrow('cannot produce eight unique legacy names');
   });
 
@@ -500,15 +500,9 @@ describe('reviewed built-in entry registry', () => {
     ))).toBe(false);
   });
 
-  it('keeps generated name-based candidates outside the reviewed authority', () => {
-    const candidate = generateBuiltinEntryRegistryCandidate() as {
-      reviewState: string;
-      entries: unknown[];
-    };
-
-    expect(candidate.reviewState).toBe('candidate');
-    expect(candidate.entries.length).toBeGreaterThan(0);
-    expect(builtinEntryRegistrySchema.safeParse(candidate).success).toBe(false);
+  it('admits only a registry whose identities were reviewed', () => {
+    expect(builtinEntryRegistrySchema.safeParse(BUILTIN_ENTRY_REGISTRY).success).toBe(true);
+    expect(builtinEntryRegistrySchema.safeParse({ ...BUILTIN_ENTRY_REGISTRY, reviewState: 'candidate' }).success).toBe(false);
   });
 
   it('preserves v54 renamed identities but gives a repurposed source slot a new identity', () => {
@@ -562,7 +556,7 @@ describe('reviewed built-in entry registry', () => {
     };
     source.data.character_book.entries[227]!.comment = '[mvu_update] renamed';
 
-    expect(() => createReviewedCardManifestSourcePlan(source, '5.2.0')).toThrow(
+    expect(() => planReviewedCardSource(cardSourceJsonSchema.parse(source), '5.2.0').plan).toThrow(
       ReviewedBuiltinEntrySourceError,
     );
   });
@@ -575,8 +569,8 @@ describe('reviewed built-in entry registry', () => {
     if (!inheritedEntry) throw new Error('Missing inherited fixture entry');
     inheritedEntry.comment = '详细人物:宋文（改名）';
 
-    const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
-    expect(() => buildCardManifestFromSource(source, plan)).toThrow(
+    const plan = planReviewedCardSource(cardSourceJsonSchema.parse(source), coreVersion).plan;
+    expect(() => buildCardManifestFromParsedSource(cardSourceJsonSchema.parse(source), plan)).toThrow(
       CardManifestSourceCoverageError,
     );
   });

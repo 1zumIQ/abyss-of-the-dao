@@ -1,24 +1,12 @@
 import path from 'node:path';
-import { isTestPath, normalizeProjectPath } from '../module-boundaries/import-policy.ts';
-import { findArea, type SourceArea } from '../module-boundaries/rules.ts';
+import { findArea, isTestPath, normalizeProjectPath, type SourceArea } from '../module-boundaries/import-policy.ts';
 
 /**
  * Why a changed file counts toward a change's surface. Only production files
  * are grouped by boundary area; the other categories are counted beside them
  * so a change's own code is not confused with its fallout.
  */
-export type FileCategory =
-  | 'production'
-  | 'test'
-  | 'fixture'
-  | 'tooling'
-  | 'configuration'
-  | 'registration'
-  | 'docs'
-  | 'data'
-  | 'lockfile';
-
-export const fileCategories: readonly FileCategory[] = [
+export const fileCategories = [
   'production',
   'test',
   'fixture',
@@ -28,7 +16,8 @@ export const fileCategories: readonly FileCategory[] = [
   'docs',
   'data',
   'lockfile',
-];
+] as const;
+export type FileCategory = typeof fileCategories[number];
 
 export type ChangedFile = {
   path: string;

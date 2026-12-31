@@ -5,17 +5,17 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   createScriptReviewAdmission,
   ScriptReviewAdmissionError,
   type ScriptReviewCommittedSubmission,
 } from '@daoyuan/script-review/server/admission';
 import { createDrizzleScriptReviewAttemptPersistence } from '@daoyuan/script-review/server/drizzle-persistence';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { evaluateWorkshopScriptReviewAvailability } from '#workshop/provider/production-access';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 
 import { startWorkshopScriptReview } from './workflow-start';
 
@@ -39,9 +39,7 @@ function reportAdmissionFailure(
     outcome: phase === 'start'
       ? 'committed'
       : rejected || phase === 'handoff' ? 'not_submitted' : 'unknown',
-    errorProjection: rejected
-      ? { kind: 'ScriptReviewAdmissionError', code: error.code, phase }
-      : { kind: 'UnknownFailure', phase },
+    errorProjection: { ...projectWorkshopError(error), phase },
   });
 }
 
@@ -56,9 +54,7 @@ export function deferWorkshopScriptReviewAdmission(
 ): void {
   const admit = createScriptReviewAdmission({
     persistence: createDrizzleScriptReviewAttemptPersistence(),
-    runTransaction: <Result>(
-      operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-    ) => withWorkshopDb((database) => database.transaction(operation), environment),
+    runTransaction: createWorkshopTransactionRunner(environment),
     start: (attemptId) => runPromise(portStep(() => startWorkshopScriptReview(attemptId, environment)).pipe(
       Effect.catch((error) => Effect.sync(() => { reportAdmissionFailure(error, submission, 'start', attemptId); })),
     )),

@@ -5,7 +5,7 @@ import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import type { ApplauseActionButtonComponent } from '@daoyuan/applause/client/ui-dependencies';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { CharacterActionButton } from '@/features/preferences/CharacterActionButton';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { useToast } from '@daoyuan/ui/toast';
 import { isWikiBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { WikiImageAdapterProvider } from '@/platform/image/client';

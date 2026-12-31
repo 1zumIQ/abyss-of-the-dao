@@ -4,6 +4,8 @@ import {
   assetPathError,
   formatBytes,
   pickImageFile,
+  selectedImageFile,
+  selectedImageFiles,
   styleNameError,
   uniqueAssetPath,
 } from './asset-files';
@@ -43,6 +45,25 @@ describe('pickImageFile', () => {
       fakeFile('image/webp', 'second'),
     ];
     expect(pickImageFile(files)?.name).toBe('first');
+  });
+});
+
+describe('selected images', () => {
+  it('uploads the images of a selection and leaves the other files out', () => {
+    const files = [fakeFile('text/html', 'notes'), fakeFile('image/png', 'first'), fakeFile('', 'second')];
+
+    expect(selectedImageFiles(files).map(({ name }) => name)).toEqual(['first', 'second']);
+    expect(selectedImageFile(files)?.name).toBe('first');
+  });
+
+  // The upload reads the bytes and names its own refusal, so the author learns why nothing was added.
+  it('hands an unsupported selection to the upload, and an empty one to nobody', () => {
+    const files = [fakeFile('image/gif', 'first'), fakeFile('image/svg+xml', 'second')];
+
+    expect(selectedImageFiles(files).map(({ name }) => name)).toEqual(['first']);
+    expect(selectedImageFile(files)?.name).toBe('first');
+    expect(selectedImageFiles([])).toEqual([]);
+    expect(selectedImageFile(null)).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@ import {
   hasWorkshopPackageMutationCapability,
   hasWorkshopCapability,
   hasWorkshopReviewCapability,
-  requireWorkshopReviewCapability,
+  reviewableWorkshopPackageTypes,
   workshopReviewCapabilityForPackageType,
   type WorkshopActor,
   type WorkshopRole,
@@ -83,10 +83,9 @@ describe('Workshop package authorization policy', () => {
     expect(workshopReviewCapabilityForPackageType('dlc')).toBe('manage_dlc');
     expect(hasWorkshopReviewCapability(actor(['moderator']), 'mod')).toBe(true);
     expect(hasWorkshopReviewCapability(actor(['moderator']), 'dlc')).toBe(false);
-    expect(requireWorkshopReviewCapability(actor(['admin']), 'dlc')).toBe('manage_dlc');
-    expect(() => requireWorkshopReviewCapability(
-      actor(['admin'], 'banned'),
-      'mod',
-    )).toThrow(expect.objectContaining({ code: 'PROFILE_BANNED' }));
+    expect(reviewableWorkshopPackageTypes(actor([]))).toEqual([]);
+    expect(reviewableWorkshopPackageTypes(actor(['moderator']))).toEqual(['mod']);
+    expect(reviewableWorkshopPackageTypes(actor(['admin']))).toEqual(['mod', 'dlc']);
+    expect(reviewableWorkshopPackageTypes(actor(['admin'], 'banned'))).toEqual([]);
   });
 });

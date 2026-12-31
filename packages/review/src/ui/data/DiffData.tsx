@@ -6,7 +6,7 @@ import { messages } from './messages';
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Maximize2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import type {
   ReviewDiffMetadataTransportV1,
@@ -14,19 +14,20 @@ import type {
 } from '@daoyuan/review/domain';
 import {
   shouldWithdrawWorkshopData,
-  WorkshopDataError,
+  workshopDataMismatch,
 } from '@daoyuan/workshop-client/data';
 import {
   ReviewDiffCompact,
+  ReviewDiffCounts,
+  ReviewDiffIdentity,
 } from '@daoyuan/review/ui/client/ReviewDiffCompact';
-import {
-  DiffSummary,
-} from '@daoyuan/review/ui/display/DiffSummary';
 import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
 import {
   ReviewDataFailure,
 } from '@daoyuan/review/ui/client/review-data-failure';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
+
+import { reviewSubmissionPagePath } from '@daoyuan/review/ui/routes';
 
 import { useReviewSubmissionDiff } from './hooks';
 
@@ -44,7 +45,20 @@ function metadataMatches(
     );
 }
 
-/** Version diffs show summaries by default and load complete diffs on expansion using the same compact tabs as VersionSubmissionWorkspace. */
+function DiffSection({ children, metadata }: Readonly<{ children: ReactNode; metadata: ReviewDiffMetadataTransportV1 }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <ReviewSection
+      actions={<ReviewDiffIdentity diff={metadata} />}
+      anchorId="review-section-diff"
+      title={translateCopy("reviewdiffdata.versionDiff")}
+    >
+      {children}
+    </ReviewSection>
+  );
+}
+
+/** The version diff states how much changed, and reads the changes when a reviewer opens it. */
 export function DiffData({
   metadata,
   submissionId,
@@ -55,17 +69,24 @@ export function DiffData({
   const translateCopy = useTranslations(messages);
   const [requested, setRequested] = useState(false);
   const state = useReviewSubmissionDiff(submissionId, requested);
+  // One failure per answer, so re-renders keep the reference its details show.
+  const mismatch = useMemo(() => state.data === undefined || metadataMatches(metadata, state.data) ? null
+    : workshopDataMismatch(
+      'The complete diff does not match the review summary.',
+      { subsystem: 'review', operation: 'get_submission_diff' },
+      { code: 'REVIEW_DATA_INTEGRITY_FAILED' },
+    ), [metadata, state.data]);
 
   if (!requested) {
     return (
-      <DiffSummary
-        action={(
+      <DiffSection metadata={metadata}>
+        <ReviewDiffCounts diff={metadata} />
+        <div>
           <Button onClick={() => setRequested(true)} type="button" variant="outline">
             <Maximize2 aria-hidden="true" data-icon="inline-start" />
             {translateCopy("reviewdiffdata.viewCompleteDiff")}</Button>
-        )}
-        diff={metadata}
-      />
+        </div>
+      </DiffSection>
     );
   }
 
@@ -74,12 +95,12 @@ export function DiffData({
       <ReviewDataFailure
         error={state.error}
         onRetry={state.mutate}
-        returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
+        returnTo={reviewSubmissionPagePath(submissionId, null)}
       />
     );
   }
 
-  if (state.data && metadataMatches(metadata, state.data)) {
+  if (state.data && mismatch === null) {
     return (
       <StaleData
         error={state.error}
@@ -88,44 +109,36 @@ export function DiffData({
         onRetry={state.mutate}
         subject={translateCopy("reviewdiffdata.staleSubject")}
       >
-        <ReviewSection
-          anchorId="review-section-diff"
-          title={translateCopy("reviewdiffdata.versionDiff")}
-        >
-          <ReviewDiffCompact diff={state.data} />
-        </ReviewSection>
+        <DiffSection metadata={metadata}>
+          <ReviewDiffCompact diff={state.data} submissionId={submissionId} />
+        </DiffSection>
       </StaleData>
     );
   }
 
-  if (state.error || state.data) {
+  if (state.error || mismatch) {
     return (
       <>
-        <DiffSummary diff={metadata} />
+        <DiffSection metadata={metadata}><ReviewDiffCounts diff={metadata} /></DiffSection>
         <ReviewDataFailure
           fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
           contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
-          error={state.error ?? new WorkshopDataError(
-            'decode',
-            'The complete diff does not match the review summary.',
-            null,
-            'REVIEW_DATA_INTEGRITY_FAILED',
-          )}
+          error={state.error ?? mismatch}
           onRetry={state.mutate}
-          returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
+          returnTo={reviewSubmissionPagePath(submissionId, null)}
         />
       </>
     );
   }
 
   return (
-    <DiffSummary
-      action={(
+    <DiffSection metadata={metadata}>
+      <ReviewDiffCounts diff={metadata} />
+      <div>
         <Button disabled type="button" variant="outline">
           <LoadingIcon data-icon="inline-start" />
           {translateCopy("reviewdiffdata.loading")}</Button>
-      )}
-      diff={metadata}
-    />
+      </div>
+    </DiffSection>
   );
 }

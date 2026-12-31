@@ -123,7 +123,8 @@ function isCharacterGroupId(groupId: string): groupId is CharacterModalImageGrou
 }
 
 /**
- * Shared portrait controls over ModalMedia's single selection owner. Local
+ * Shared portrait controls over ModalMedia's single selection owner, laid out
+ * in its control row; a single image has none. Local
  * state is intentionally limited to transient hover/tap preview feedback.
  */
 export function ModalPortraitControls<Image extends ModalMediaImage>({
@@ -164,7 +165,8 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
     && alternateCharacterGroupIds.length > 0
   );
   const hasIndexSwitch = images.length > 1;
-  const vertical = isMobileViewport && images.length > 4;
+  /** On a phone, more images than a row holds turn the numbers and their previews vertical. */
+  const isVertical = (count: number) => isMobileViewport && count > 4;
 
   useLayoutEffect(() => {
     if (!leaving) return;
@@ -269,41 +271,40 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
             previewRef={outgoing ? leavingRef : undefined}
             images={group.images}
             previewIndex={target.index}
+            deferPreviews={controls.deferPreviews}
             visible={!outgoing && target.visible && (target.kind === 'variant' || active)}
             selectedIndex={active ? controls.activeIndex : null}
             renderImage={renderPreviewImage}
             presentation={target.kind === 'variant' ? 'stack' : 'strip'}
-            vertical={isMobileViewport && group.images.length > 4 && target.kind === 'index'}
+            vertical={target.kind === 'index' && isVertical(group.images.length)}
           />
         );
       })}
-      <div className="c-modal-portrait-controls">
-        {hasVariantSwitch
-          ? alternateCharacterGroupIds.map((alternateGroupId) => (
-              <PortraitVariantSwitch
-                key={alternateGroupId}
-                baseGroupId={baseCharacterGroupId}
-                activeGroupId={activeCharacterGroupId}
-                alternateGroupId={alternateGroupId}
-                onChange={(groupId) => controls.select(groupId, 0)}
-                onPreviewGroupChange={previewVariant}
-                onTapGroupChange={tapVariant}
-              />
-            ))
-          : null}
-        {hasIndexSwitch ? (
-          <PortraitIndexSwitch
-            count={images.length}
-            activeIndex={controls.activeIndex}
-            imageNoun={characterMode ? t('portrait') : t('image')}
-            imageLabels={images.map(modalImageThemeLabel)}
-            vertical={vertical}
-            onChange={controls.selectIndex}
-            onPreviewIndexChange={previewIndex}
-            onTapIndexChange={tapIndex}
-          />
-        ) : null}
-      </div>
+      {hasVariantSwitch
+        ? alternateCharacterGroupIds.map((alternateGroupId) => (
+            <PortraitVariantSwitch
+              key={alternateGroupId}
+              baseGroupId={baseCharacterGroupId}
+              activeGroupId={activeCharacterGroupId}
+              alternateGroupId={alternateGroupId}
+              onChange={(groupId) => controls.select(groupId, 0)}
+              onPreviewGroupChange={previewVariant}
+              onTapGroupChange={tapVariant}
+            />
+          ))
+        : null}
+      {hasIndexSwitch ? (
+        <PortraitIndexSwitch
+          count={images.length}
+          activeIndex={controls.activeIndex}
+          imageNoun={characterMode ? t('portrait') : t('image')}
+          imageLabels={images.map(modalImageThemeLabel)}
+          vertical={isVertical(images.length)}
+          onChange={controls.selectIndex}
+          onPreviewIndexChange={previewIndex}
+          onTapIndexChange={tapIndex}
+        />
+      ) : null}
     </>
   );
 }

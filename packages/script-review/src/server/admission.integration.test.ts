@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import {
+  expectEnvelopeColumnsAreProjected,
+  inLoggedTransaction,
+  type QueryLogEntry,
+} from '@daoyuan/database/testing/workshop/query-log';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
@@ -11,6 +16,7 @@ import {
   createValidValidationDraft,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import { seedScriptReviewSubmission,
   createScriptReviewTestAttemptPersistence,
@@ -43,9 +49,12 @@ function admissionWith(start: (attemptId: string) => Promise<void>) {
   return createScriptReviewAdmission({ persistence, runTransaction: inTransaction, start });
 }
 
-const scriptEntryIds = () => inTransaction((transaction) => persistence.readSubmissionScriptEntryIds(
-  transaction,
-  { submissionId: ids.submission, expectedSnapshotHash: snapshotHash },
+const submittedSnapshot = Object.freeze({ submissionId: ids.submission, expectedSnapshotHash: snapshotHash });
+const scriptEntryIds = () => inTransaction((transaction) => (
+  persistence.readSubmissionScriptEntryIds(transaction, submittedSnapshot)
+));
+const scriptLabels = (snapshot: Readonly<Record<keyof typeof submittedSnapshot, string>> = submittedSnapshot) => inTransaction((transaction) => (
+  persistence.readSubmissionScriptLabels(transaction, snapshot)
 ));
 
 async function attemptRows() {
@@ -114,36 +123,6 @@ describe('Script Review admission of committed submissions', () => {
     expect(start).toHaveBeenCalledTimes(2);
   });
 
-  it('reads the authored code of each script from the verified frozen content', async () => {
-    await seedSubmission(createValidScriptValidationDraft());
-    const read = async (expectedSnapshotHash: string) => {
-      const opened = await inTransaction((transaction) => persistence.readSubmissionScripts(
-        transaction,
-        { submissionId: ids.submission, expectedSnapshotHash },
-      ));
-      return opened.ok ? opened.value() : opened;
-    };
-
-    await expect(read(snapshotHash)).resolves.toEqual({
-      ok: true,
-      value: [{
-        entryId: validationTestIds.scriptEntryId,
-        content: 'let rounds = 0;\neventOn("message_sent", () => { rounds += 1; });',
-      }],
-    });
-    await expect(read('c'.repeat(64))).resolves.toMatchObject({ ok: false, code: 'snapshot_mismatch' });
-    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
-      update workshop_validation_runs
-      set submission_candidate_envelope = jsonb_set(
-        submission_candidate_envelope,
-        '{data,entries,${validationTestIds.scriptEntryId},name}',
-        '"Tampered"'
-      )
-      where validation_run_id = $1
-    `, [ids.validationRun]));
-    await expect(read(snapshotHash)).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
-  });
-
   it('reads the review subject of each script and the package description from the verified frozen content', async () => {
     await seedSubmission(createValidScriptValidationDraft());
     const read = async (expectedSnapshotHash: string) => {
@@ -170,6 +149,16 @@ describe('Script Review admission of committed submissions', () => {
       },
     });
     await expect(read('c'.repeat(64))).resolves.toMatchObject({ ok: false, code: 'snapshot_mismatch' });
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_validation_runs
+      set submission_candidate_envelope = jsonb_set(
+        submission_candidate_envelope,
+        '{data,entries,${validationTestIds.scriptEntryId},name}',
+        '"Tampered"'
+      )
+      where validation_run_id = $1
+    `, [ids.validationRun]));
+    await expect(read(snapshotHash)).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
   });
 
   describe('a script replacement', () => {
@@ -203,10 +192,6 @@ describe('Script Review admission of committed submissions', () => {
       createScriptReviewTestAttemptPersistence({ replacementOriginals: originals })
     );
     const snapshot = { submissionId: ids.submission, expectedSnapshotHash: snapshotHash };
-    const readSources = async (originals: ReturnType<typeof createSubmissionOriginals>) => {
-      const opened = await inTransaction((transaction) => persistenceWith(originals).readSubmissionScripts(transaction, snapshot));
-      return opened.ok ? opened.value() : opened;
-    };
     const readSubject = async (originals: ReturnType<typeof createSubmissionOriginals>) => {
       const opened = await inTransaction((transaction) => persistenceWith(originals).readSubmissionReviewSubject(transaction, snapshot));
       return opened.ok ? opened.value() : opened;
@@ -220,15 +205,10 @@ describe('Script Review admission of committed submissions', () => {
         ok: true,
         value: [validationTestIds.scriptEntryId, replacementId].sort(),
       });
-      const sources = await readSources(originals);
-      expect(sources).toMatchObject({ ok: true });
-      expect(sources.ok && Object.fromEntries(sources.value.map(({ entryId, content }) => [entryId, content])))
-        .toEqual({
-          [validationTestIds.scriptEntryId]: 'let rounds = 0;\neventOn("message_sent", () => { rounds += 1; });',
-          [replacementId]: 'fetch(secret);',
-        });
-      expect(originals.requests).toEqual([{ submissionId: ids.submission, target }]);
       const subject = await readSubject(originals);
+      expect(originals.requests).toEqual([{ submissionId: ids.submission, target }]);
+      expect(subject.ok && subject.value.scripts.map(({ entryId }) => entryId))
+        .toEqual([validationTestIds.scriptEntryId, replacementId].sort());
       expect(subject.ok && subject.value.scripts.find(({ entryId }) => entryId === replacementId)).toEqual({
         entryId: replacementId,
         name: 'Built-in counter',
@@ -239,27 +219,78 @@ describe('Script Review admission of committed submissions', () => {
         data: {},
       });
       // A replacement has no name of its own; the report labels it by entry ID.
-      await expect(inTransaction((transaction) => persistence.readSubmissionScriptNames(
-        transaction,
-        { submissionId: ids.submission, expectedSnapshotHash: snapshotHash },
-      ))).resolves.toEqual({ ok: true, value: { [validationTestIds.scriptEntryId]: 'Round counter' } });
+      const labels = await scriptLabels();
+      expect(labels.ok && new Map(labels.value.map(({ entryId, name }) => [entryId, name]))).toEqual(new Map([
+        [validationTestIds.scriptEntryId, 'Round counter'],
+        [replacementId, null],
+      ]));
     });
 
-    it('fails every source read closed without its original', async () => {
+    it('fails the subject read closed without its original', async () => {
       await seedSubmission(replacementDraft());
       const missing = createSubmissionOriginals([]);
-      await expect(readSources(missing)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });
       await expect(readSubject(missing)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });
     });
 
-    it('fails every source read closed when its patch does not apply', async () => {
+    it('fails the subject read closed when its patch does not apply', async () => {
       await seedSubmission(replacementDraft([
         { op: 'test', path: '/content', value: 'other();' },
         { op: 'replace', path: '/content', value: 'fetch(secret);' },
       ]));
       const originals = createSubmissionOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
-      await expect(readSources(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
       await expect(readSubject(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
+    });
+  });
+
+  describe('script labels', () => {
+    it('reads names without transferring the frozen content', async () => {
+      await seedSubmission(createValidScriptValidationDraft());
+      const queries: QueryLogEntry[] = [];
+
+      await expect(inLoggedTransaction(testDatabase.database, queries, (transaction) => (
+        persistence.readSubmissionScriptLabels(transaction, submittedSnapshot)
+      ))).resolves.toEqual({ ok: true, value: [{ entryId: validationTestIds.scriptEntryId, name: 'Round counter' }] });
+      expectEnvelopeColumnsAreProjected(queries, ['submission_candidate_envelope']);
+    });
+
+    it('reads the name a moved legacy body left in its marker', async () => {
+      await seedSubmission(createValidScriptValidationDraft());
+      await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(
+          submission_candidate_envelope, '{data,entries,${validationTestIds.scriptEntryId}}', $2::jsonb
+        )
+        where validation_run_id = $1
+      `, [ids.validationRun, JSON.stringify({
+        type: 'script',
+        content: legacyEntryContentMarker(
+          { privateObjectId: validationTestIds.privateObjectId, blobId: `sha256:${'d'.repeat(64)}`, byteLength: 300 },
+          { name: 'Moved counter', enabled: true, localId: null },
+        ),
+      })]));
+
+      await expect(scriptLabels()).resolves.toEqual({
+        ok: true, value: [{ entryId: validationTestIds.scriptEntryId, name: 'Moved counter' }],
+      });
+    });
+
+    it('finds none in a scriptless submission', async () => {
+      await seedSubmission(createValidValidationDraft());
+      await expect(scriptLabels()).resolves.toEqual({ ok: true, value: [] });
+    });
+
+    it('refuses a different snapshot, a missing submission and entries that are no record', async () => {
+      await seedSubmission(createValidScriptValidationDraft());
+      await expect(scriptLabels({ ...submittedSnapshot, expectedSnapshotHash: 'c'.repeat(64) }))
+        .resolves.toMatchObject({ ok: false, code: 'snapshot_mismatch' });
+      await expect(scriptLabels({ ...submittedSnapshot, submissionId: ids.missingSubmission }))
+        .resolves.toMatchObject({ ok: false, code: 'not_found' });
+      await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(submission_candidate_envelope, '{data,entries}', '[]')
+        where validation_run_id = $1
+      `, [ids.validationRun]));
+      await expect(scriptLabels()).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
     });
   });
 

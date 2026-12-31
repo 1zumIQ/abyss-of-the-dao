@@ -3,8 +3,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 import { ChangelogCharacterLink } from "./ChangelogCharacterLink";
 
 const pushMock = vi.hoisted(() => vi.fn());
@@ -52,7 +53,7 @@ vi.mock('next/link', async () => {
 });
 
 function ModalInteractionSnapshot() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <output aria-label="modal interaction">
       {JSON.stringify({
@@ -86,7 +87,7 @@ function renderChangelogLink(children: ReactNode = '林若悠') {
           closeToPath: '/changelog',
         }}
       >
-        <RouteModalCoordinatorProvider>
+        <RouteModalCoordinatorStateProvider>
           <ModalInteractionSnapshot />
           <ChangelogCharacterLink
             href="/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
@@ -96,7 +97,8 @@ function renderChangelogLink(children: ReactNode = '林若悠') {
           >
             {children}
           </ChangelogCharacterLink>
-        </RouteModalCoordinatorProvider>
+          <RouteModalOpeningView />
+        </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>
     </TestImageAdapterProvider>,
   );

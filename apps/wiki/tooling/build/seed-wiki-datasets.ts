@@ -10,9 +10,9 @@ import {
   type WikiCatalogDataset,
 } from '@daoyuan/content/wiki-dataset';
 import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { readWranglerSource, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Local development reads the catalog the way a deployed Worker does: from
@@ -56,7 +56,7 @@ export function builtinCatalog(produced: readonly ProducedBuiltinWikiDataset[]) 
     manifest: manifestRevision,
   }));
   // The selections a builtin-only catalog projects are its Dataset listing.
-  const fingerprint = canonicalJsonIdentity(datasets).sha256;
+  const fingerprint = canonicalJsonSha256(datasets);
   const { canonicalJson, sha256 } = canonicalJsonIdentity(wikiCatalogCodec.encode({ fingerprint, datasets }));
   return { revision: sha256, json: canonicalJson };
 }

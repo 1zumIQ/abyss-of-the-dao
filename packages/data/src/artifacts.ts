@@ -1,16 +1,31 @@
 import {
   createCurrentVersionedEnvelopeCodec,
+  createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { characterRecordSchema, characterStatsSchema } from '@daoyuan/content/character/domain/contracts';
+import {
+  characterAffiliations,
+  characterCardSummary,
+  characterPrimaryPortraitFor,
+  hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
+} from '@daoyuan/content/character/domain';
+import {
+  characterRecordSchema,
+  characterStatsSchema,
+  type CharacterRecord,
+  type PortraitAsset,
+} from '@daoyuan/content/character/domain/contracts';
 import { fortuneCatalogSchema } from '@daoyuan/content/fortune/domain/contracts';
 import { loreIndexEntrySchema, loreRecordSchema, loreStatsSchema } from '@daoyuan/content/lore/domain/contracts';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
 export const DATASET_CHARACTER_SCHEMA_VERSION = 5 as const;
-export const DATASET_LORE_INDEX_SCHEMA_VERSION = 2 as const;
+export const DATASET_LORE_INDEX_SCHEMA_VERSION = 3 as const;
 export const DATASET_LORE_FILE_SCHEMA_VERSION = 3 as const;
 export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 3 as const;
 export const CATALOG_CHANGELOG_SCHEMA_VERSION = 3 as const;
@@ -41,6 +56,13 @@ function addDatasetIndexIssues(
       message: 'Character count must match the index entries',
     });
   }
+  checkCharacterOrder(value, context);
+}
+
+function checkCharacterOrder(
+  value: Pick<z.infer<typeof datasetIndexDataBaseSchema>, 'characters'>,
+  context: z.RefinementCtx,
+): void {
   let previousId = 0;
   for (const [index, character] of value.characters.entries()) {
     if (character.id <= previousId) {
@@ -60,6 +82,64 @@ export const datasetIndexCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: datasetIndexDataSchema,
 });
 
+// The Wiki and these bytes deploy separately, so a reader ignores fields added later.
+const avatar = characterRecordSchema.shape.images.element.pick({ url: true, width: true, height: true }).strip();
+const portrait = avatar.extend({ blurDataURL: characterRecordSchema.shape.images.element.shape.blurDataURL });
+const galleryCharacter = characterRecordSchema.pick({
+  id: true, name: true, aliases: true, affiliation: true, affiliations: true,
+  gender: true, world: true, realm: true, realmTier: true,
+}).extend({
+  cardSummary: z.string(),
+  portrait: portrait.optional(),
+  femalePortrait: avatar.optional(),
+  specialPortrait: avatar.optional(),
+  weeklyPortraits: z.record(z.string().startsWith('WIKI-'), portrait).optional(),
+}).strip();
+export type DatasetGalleryCharacter = z.infer<typeof galleryCharacter>;
+
+export const datasetGalleryCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    sourceVersion: concreteVersionSchema,
+    characters: z.array(galleryCharacter),
+  }).superRefine(checkCharacterOrder),
+});
+
+function avatarFields({ url, width, height }: PortraitAsset) {
+  return { url, width, height };
+}
+
+function portraitFields(image: PortraitAsset) {
+  return { ...avatarFields(image), blurDataURL: image.blurDataURL };
+}
+
+/** The builtin gallery and ranking fields, before a deployment chooses an asset origin. */
+export function projectDatasetGalleryCharacter(character: CharacterRecord): DatasetGalleryCharacter {
+  const primary = characterPrimaryPortraitFor(character);
+  const female = hasFemalePortraitVariant(character) && characterPrimaryPortraitFor(character, 'female');
+  const special = hasSpecialPortraitVariant(character) && characterPrimaryPortraitFor(character, 'special');
+  const { id, name, aliases, affiliation, affiliations, gender, world, realm, realmTier } = character;
+  const named = characterAffiliations({ affiliation });
+  const distinct = affiliations?.length && (
+    affiliations.length !== named.length || affiliations.some((faction, i) => faction !== named[i])
+  );
+  let weeklyPortraits: DatasetGalleryCharacter['weeklyPortraits'];
+  for (const image of character.images) {
+    for (const tag of image.tags) {
+      if (tag.startsWith('WIKI-')) (weeklyPortraits ??= {})[tag] ??= portraitFields(image);
+    }
+  }
+  return {
+    id, name, aliases, affiliation, gender, world, realm, realmTier,
+    ...(distinct ? { affiliations } : {}),
+    cardSummary: characterCardSummary(character),
+    ...(primary ? { portrait: portraitFields(primary) } : {}),
+    ...(female ? { femalePortrait: avatarFields(female) } : {}),
+    ...(special ? { specialPortrait: avatarFields(special) } : {}),
+    ...(weeklyPortraits ? { weeklyPortraits } : {}),
+  };
+}
+
 const datasetCharacterDataSchema = z.object({
   sourceVersion: concreteVersionSchema,
   character: characterRecordSchema,
@@ -73,7 +153,7 @@ const datasetLoreIndexDataBaseSchema = z.object({
   sourceVersion: concreteVersionSchema,
   generatedAt: canonicalIsoTimestampSchema,
   stats: loreStatsSchema,
-  entries: z.array(loreIndexEntrySchema.extend({ searchText: z.string() })),
+  entries: z.array(loreIndexEntrySchema),
 });
 
 function addLoreIndexIssues(
@@ -90,9 +170,18 @@ function addLoreIndexIssues(
 }
 
 const datasetLoreIndexDataSchema = datasetLoreIndexDataBaseSchema.superRefine(addLoreIndexIssues);
-export const datasetLoreIndexCodec = createCurrentVersionedEnvelopeCodec({
+// Retained Wiki Datasets still point at v2. The v3 projection drops its search text.
+const datasetLoreIndexV2 = datasetLoreIndexDataBaseSchema.extend({
+  entries: z.array(loreIndexEntrySchema.extend({ searchText: z.string() })),
+}).superRefine(addLoreIndexIssues);
+export const datasetLoreIndexCodec = createVersionedEnvelopeCodec({
   schemaVersion: DATASET_LORE_INDEX_SCHEMA_VERSION,
   dataSchema: datasetLoreIndexDataSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(2, datasetLoreIndexV2),
+    createEnvelopeSchema(DATASET_LORE_INDEX_SCHEMA_VERSION, datasetLoreIndexDataSchema),
+  ]),
+  migrate: ({ data }) => data,
 });
 
 const datasetLoreFileDataSchema = z.object({

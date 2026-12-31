@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseCloudflareDeployedVersion, readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { parseCloudflareDeployedVersion } from '@daoyuan/workers-builds/wrangler-output';
 import { formatLocalEnvironmentFile } from '@daoyuan/config/local-environment';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
@@ -61,7 +62,7 @@ const BROWSER_RELEASE = 'd370be14-67a4-43a4-bc0c-f5e253e4c4ac';
 const WORKER_URL = '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js';
 const RESOLVER_WORKER_URL = '/workshop-static/_next/static/workers/4e5f6a7b-resolver.js';
 // The nested resolver construction as Vite emits it inside the Preview Worker.
-const RESOLVER_WORKER_REFERENCE = `new Worker(new URL(\n/* @vite-ignore */\n\`${RESOLVER_WORKER_URL}\`,\`\`+self.location.href),{type:\`module\`})`;
+const RESOLVER_WORKER_REFERENCE = `new Worker(new URL(\n/* @vite-ignore */\n\`${RESOLVER_WORKER_URL}\`,\`\`+import.meta.url),{type:\`module\`})`;
 const previewWorkerName = 'daoyuan-workshop-preview';
 
 /** A temporary project root removed when the test finishes. */
@@ -269,6 +270,7 @@ async function writeDevelopmentArtifactFixture(
     main: 'index.js',
     assets: { directory: '../client' },
     images: { binding: 'IMAGES', remote: options.remoteImages ?? true },
+    worker_loaders: [{ binding: 'WORKSHOP_AGENT_LOADER' }],
     containers: 'containers' in options ? options.containers : [sandboxContainer('daoyuan-workshop-local')],
     ...(options.queues === undefined ? {} : { queues: options.queues }),
     vars: {
@@ -293,6 +295,7 @@ async function writePreviewDeploymentFixture(
   await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
     name: previewWorkerName, keep_vars: true, main: 'index.js',
     assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+    worker_loaders: [{ binding: 'WORKSHOP_AGENT_LOADER' }],
     containers: [sandboxContainer(previewWorkerName)], ai: { binding: 'AI' },
     vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
@@ -318,6 +321,7 @@ async function writeProductionArtifactFixture(
     main: 'index.js',
     assets: { directory: '../client' },
     images: { binding: 'IMAGES', remote: true },
+    worker_loaders: [{ binding: 'WORKSHOP_AGENT_LOADER' }],
     containers: [sandboxContainer('daoyuan-workshop')],
     ai: { binding: 'AI' },
     queues,
@@ -661,8 +665,10 @@ describe('Cloudflare Production artifact', () => {
       });
   });
 
-  // Neither the AI binding nor Flagship is inherited from the local configuration.
+  // Wrangler does not inherit these bindings from the local configuration.
   it.each([
+    ['without a Worker Loader', { worker_loaders: undefined }, 'lacks its Agent Worker Loader binding'],
+    ['with another Worker Loader', { worker_loaders: [{ binding: 'OTHER' }] }, 'lacks its Agent Worker Loader binding'],
     ['without an AI binding', { ai: undefined }, 'lacks its Script Review classifier binding'],
     ['with another AI binding', { ai: { binding: 'WORKSHOP_AI' } }, 'lacks its Script Review classifier binding'],
     ['without a Flagship application', { flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS' }] }, 'Flagship binding'],
@@ -850,8 +856,8 @@ describe('Cloudflare Wrangler arguments', () => {
       ...command,
       '--config', `${PROJECT_ROOT}/dist/server/wrangler.json`,
       '--cwd', PROJECT_ROOT,
-      '--tag', workshopCloudflareDatabaseCompatibilityTag,
       '--keep-vars',
+      '--tag', workshopCloudflareDatabaseCompatibilityTag,
     ]);
   });
 

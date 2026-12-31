@@ -7,10 +7,10 @@ import {
   findBrokenLinks,
   findUnknownScripts,
   headingAnchors,
-  listRepositoryFiles,
   markdownLinks,
   vendoredSkillDirectories,
 } from '../docs/markdown';
+import { listRepositoryFiles } from '../path-inventory';
 
 const root = resolve(import.meta.dirname, '../../..');
 const files = listRepositoryFiles(root);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { ImageLightbox } from '@daoyuan/release-presentation/ui/client/ImageLightbox';
+import { ImageLightbox } from '@daoyuan/ui/image-lightbox';
 
 const parameters = new URLSearchParams(window.location.search);
 const { width, height } = parameters.has('large-image')
@@ -23,7 +23,7 @@ function LightboxFixture() {
   const [index, setIndex] = useState<number | null>(null);
   return <>
     <button type="button" onClick={() => setIndex(0)}>Open images</button>
-    <ImageLightbox images={images} index={index} onNavigate={setIndex} onClose={() => setIndex(null)} />
+    <ImageLightbox closeLabel="Close preview" images={images} index={index} onNavigate={setIndex} onClose={() => setIndex(null)} />
   </>;
 }
 

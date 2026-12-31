@@ -6,7 +6,7 @@ description: Start DaoYuan development services, check readiness, inspect logs o
 # Start DaoYuan
 
 Run from the repository root. Follow the
-[local development guide](../../../README.md#local-development); in a cloud task,
+[local development guide](../../../docs/development/local-development.md); in a cloud task,
 also follow the [cloud runbook](../../../docs/operations/cloud-development.md).
 
 For [Sentry issue lookup](#sentry-issue-lookup) alone, install dependencies
@@ -56,7 +56,7 @@ as in step 1 if needed and skip the service launcher.
    pnpm services stop
    ```
 
-Use the README's checks-by-change table for change acceptance. The cloud runbook
+Use the [checks by change](../../../docs/development/verification.md#checks-by-change) for change acceptance. The cloud runbook
 defines the additional cloud smoke test.
 
 ## Sentry issue lookup

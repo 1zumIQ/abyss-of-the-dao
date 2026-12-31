@@ -37,6 +37,7 @@ import {
   applauseRankBadgeLabel,
   resolveApplauseRankBadgeVisual,
 } from '@daoyuan/applause/rank-badge';
+import { currentWeeklyRank } from './useApplauseRankBadgeVisual';
 
 const LABELS: Record<ApplausePeriodKey | 'total', keyof typeof messages.en> = {
   day: 'today',
@@ -80,6 +81,7 @@ function LoadingValue() {
 export function ApplauseStatsPopover({
   character,
   className = '',
+  badgeSize = '2.875rem',
   triggerRef: forwardedTriggerRef,
   open: controlledOpen,
   onOpenChange,
@@ -87,6 +89,8 @@ export function ApplauseStatsPopover({
 }: {
   character: Pick<CharacterRecord, 'id' | 'name'>;
   className?: string;
+  /** The widest that the badge of the trigger is shown. */
+  badgeSize?: string;
   triggerRef?: Ref<HTMLButtonElement>;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -213,36 +217,18 @@ export function ApplauseStatsPopover({
   }, [boundaryRevision, open, snapshot.periods, store]);
 
   const nowMono = store.getMonoNow();
-  const hasCurrentWeeklyRanking = weeklyRanking.boundaryDeadlineMono !== undefined
-    && weeklyRanking.boundaryDeadlineMono > nowMono
-    && weeklyRanking.weekId !== undefined
-    && (snapshot.weekId === undefined || snapshot.weekId === weeklyRanking.weekId);
-  const weeklyRankedCount = hasCurrentWeeklyRanking
-    ? weeklyRanking.rankings?.get(character.id)
-    : undefined;
+  const weekly = currentWeeklyRank(weeklyRanking, character.id, snapshot.weekId, nowMono);
   const rankedCounts = ranking.rankings;
   const fullCounts = ranking.counts?.get(character.id);
-  const weeklyVisual = resolveApplauseRankBadgeVisual(
-    weeklyRankedCount,
-    hasCurrentWeeklyRanking
-      ? weeklyRanking.state
-      : weeklyRanking.state === 'idle' || weeklyRanking.state === 'loading'
-        ? 'loading'
-        : 'failed',
-  );
+  const weeklyVisual = resolveApplauseRankBadgeVisual(weekly.rankedCount, weekly.state);
   const triggerLabel = t('viewCharacterPopularity', { p0: character.name, p1: applauseRankBadgeLabel(weeklyVisual, locale) });
   const periodDisplay = (period: ApplausePeriodKey) => {
     const authority = snapshot.periods[period];
     if (authority && authority.boundaryDeadlineMono > nowMono) {
       return { state: 'confirmed', value: authority.value } as const;
     }
-    if (
-      period === 'week'
-      && weeklyRankedCount
-      && weeklyRanking.boundaryDeadlineMono !== undefined
-      && weeklyRanking.boundaryDeadlineMono > nowMono
-    ) {
-      return { state: 'confirmed', value: weeklyRankedCount.count } as const;
+    if (period === 'week' && weekly.rankedCount) {
+      return { state: 'confirmed', value: weekly.rankedCount.count } as const;
     }
     const boundaryDeadline = ranking.periodBoundaryDeadlinesMono?.[period];
     if (fullCounts && boundaryDeadline !== undefined && boundaryDeadline > nowMono) {
@@ -284,7 +270,7 @@ export function ApplauseStatsPopover({
           changeOpen(!open, false);
         }}
       >
-        <ApplauseRankBadge visual={weeklyVisual} />
+        <ApplauseRankBadge visual={weeklyVisual} size={badgeSize} />
       </button>
       {open && portalRoot ? createPortal(
         <div
@@ -343,7 +329,7 @@ export function ApplauseStatsPopover({
                       className="c-applause-stats-popover__rank-logo-slot"
                       data-applause-rank-logo-slot={visual.state}
                     >
-                      <ApplauseRankBadge visual={visual} compact />
+                      <ApplauseRankBadge visual={visual} size="1.4375rem" compact />
                       <span className="sr-only">{applauseRankBadgeLabel(visual, locale)}</span>
                     </span>
                   </dt>
@@ -364,7 +350,7 @@ export function ApplauseStatsPopover({
                   className="c-applause-stats-popover__rank-logo-slot"
                   data-applause-rank-logo-slot={totalVisual.state}
                 >
-                  <ApplauseRankBadge visual={totalVisual} compact />
+                  <ApplauseRankBadge visual={totalVisual} size="1.4375rem" compact />
                   <span className="sr-only">{applauseRankBadgeLabel(totalVisual, locale)}</span>
                   {rankedTotal?.rank !== undefined ? (
                     <span className="c-applause-stats-popover__rank-number">#{rankedTotal.rank}</span>

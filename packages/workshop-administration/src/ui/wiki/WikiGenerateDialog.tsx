@@ -23,6 +23,7 @@ import { useEffect, useId, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
+  WIKI_REGENERATE_MAX_ENTRIES,
   wikiGenerationTotals,
   type WikiBulkResult,
   type WikiBulkTarget,
@@ -338,7 +339,7 @@ export function WikiGenerateDialog({
                   {presentWorkshopMutationFailure(planState.error, t('generate.planFailed'), locale)}
                 </p>
               ) : plan?.overflow ? (
-                <p className="c-feedback-text" data-tone="error">{t('generate.overflow')}</p>
+                <p className="c-feedback-text" data-tone="error">{t('generate.overflow', { count: number(WIKI_REGENERATE_MAX_ENTRIES) })}</p>
               ) : plan?.unavailable ? (
                 <p className="c-feedback-text" data-tone="error">{t(`generate.unavailable.${plan.unavailable}`)}</p>
               ) : plan ? (
@@ -351,7 +352,7 @@ export function WikiGenerateDialog({
                   <ul className="c-wiki-generate__notes">
                     {skippedParts.length > 0 ? <li>{t('generate.skippedBecause', { reasons: skippedParts.join(' · ') })}</li> : null}
                     {plan.unavailableWorks.length > 0 ? (
-                      <li>{t('generate.someUnavailable', { works: plan.unavailableWorks.join(', ') })}</li>
+                      <li>{t('generate.someUnavailable', { works: plan.unavailableWorks.join(locale === 'zh' ? '、' : ', ') })}</li>
                     ) : null}
                     <li>{plan.entries === 0 ? t('generate.nothing') : t(scope === 'missing' ? 'generate.follow' : 'generate.followReview')}</li>
                   </ul>
@@ -371,7 +372,7 @@ export function WikiGenerateDialog({
             <Button disabled={starting || plan === null || plan.entries === 0 || plan.overflow} type="submit">
               {starting
                 ? t('generate.starting')
-                : t('generate.confirm', { count: number(plan?.entries ?? 0) })}
+                : t(plan?.entries === 1 ? 'generate.confirmOne' : 'generate.confirm', { count: number(plan?.entries ?? 0) })}
             </Button>
           </WorkshopOverlayFooter>
         </form>

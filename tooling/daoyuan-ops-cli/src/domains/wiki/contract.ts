@@ -1,7 +1,7 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inCli, inProvision } from '../../kernel/operation';
 

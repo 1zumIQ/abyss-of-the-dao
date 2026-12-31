@@ -7,7 +7,7 @@ import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/works
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
 
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
-import { storeIdentity } from './drizzle-persistence-records';
+import { publicStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
 import type { RegistryConsumerCachePackageRead, RegistryConsumerCacheRequestRead } from './persistence';
 
 const PUBLISHER = `pub_v1_${'a'.repeat(32)}`;
@@ -235,7 +235,7 @@ async function insertObject(objectId: string, kind: 'index' | 'opening_directory
       object_id, environment, trust_domain, store_identity, kind, pathname,
       canonical_sha256, canonical_byte_length, representation_sha256, representation_byte_length
     ) values ($1, 'preview', 'preview', $2, $3, $4, $5, 64, $5, 64)
-  `, [objectId, storeIdentity('preview'), kind, `workshop-static/registry/v1/${directory}/${sha256}.json`, sha256]);
+  `, [objectId, publicStoreIdentityForEnvironment('preview'), kind, `workshop-static/registry/v1/${directory}/${sha256}.json`, sha256]);
 }
 
 /** A planned snapshot of `request` that succeeds `previous`, pinning `directoryObjectId`. */

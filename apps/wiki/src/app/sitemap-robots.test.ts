@@ -108,7 +108,7 @@ describe('Sitemap & Robots routing files', () => {
   });
 
   describe('robots', () => {
-    it('generates correct robots.txt rules pointing to sitemap', () => {
+    it('generates correct robots.txt rules pointing to both sitemaps', () => {
       vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
       const result = robots();
@@ -119,7 +119,10 @@ describe('Sitemap & Robots routing files', () => {
           allow: ['/', '/api/og'],
           disallow: ['/api/', '/modal/', '/zh/modal/'],
         },
-        sitemap: 'https://test-daoyuan.vercel.app/sitemap.xml',
+        sitemap: [
+          'https://test-daoyuan.vercel.app/sitemap.xml',
+          'https://test-daoyuan.vercel.app/workshop/sitemap.xml',
+        ],
       });
       expect(JSON.stringify(result)).not.toContain('/sitemap.md');
       expect(JSON.stringify(result)).not.toContain('/md/');
@@ -127,7 +130,7 @@ describe('Sitemap & Robots routing files', () => {
   });
 
   describe('agent discovery routes', () => {
-    it('serves a Markdown sitemap with canonical public detail links only', async () => {
+    it('serves a Markdown sitemap that links the canonical page of every entry first, then its document', async () => {
       vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
       const response = await getMarkdownSitemap();
@@ -137,11 +140,10 @@ describe('Sitemap & Robots routing files', () => {
       expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
       expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=3600');
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(body).toContain('# Daoyuan Markdown Sitemap');
+      expect(body).toContain('# DaoYuan Markdown Sitemap');
       expect(body.indexOf('## v52')).toBeLessThan(body.indexOf('## v51'));
-      expect(body).toContain('[林若悠](https://test-daoyuan.vercel.app/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0)');
+      expect(body).toContain('- [林若悠](https://test-daoyuan.vercel.app/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0): [Markdown](https://test-daoyuan.vercel.app/md/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0)');
       expect(body).toContain('[境界](https://test-daoyuan.vercel.app/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C)');
-      expect(body).not.toContain('https://test-daoyuan.vercel.app/md/');
     });
 
     it('serves llms.txt with concise absolute discovery links', async () => {
@@ -152,7 +154,7 @@ describe('Sitemap & Robots routing files', () => {
 
       expect(response.headers.get('content-type')).toContain('text/plain; charset=utf-8');
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(body).toContain('# Daoyuan Wiki');
+      expect(body).toContain('# DaoYuan WIKI');
       expect(body).toContain('[Markdown sitemap](https://test-daoyuan.vercel.app/sitemap.md)');
       expect(body).toContain('[XML sitemap](https://test-daoyuan.vercel.app/sitemap.xml)');
       expect(body).toContain('Accept: text/markdown');

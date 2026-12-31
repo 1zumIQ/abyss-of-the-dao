@@ -51,7 +51,7 @@ describe('a character fact’s gallery filter link', () => {
     } as unknown as CharacterEntry;
     const hrefs = characterFacetFilterHrefs(entry);
 
-    expect(readLink(hrefs.world)).toMatchObject({ path: '/characters/workshop', world: ['Sky%2CSea'] });
+    expect(readLink(hrefs.world)).toMatchObject({ path: '/vws/characters', world: ['Sky%2CSea'] });
     expect(readLink(hrefs.affiliation).affiliation).toEqual(['Sky%2CSea', 'Sword Hall']);
     expect(hrefs.realm).toBeUndefined();
   });

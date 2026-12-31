@@ -2,7 +2,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
@@ -27,24 +27,25 @@ import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
 
+import { packageReleaseEnvironmentSchema } from '@daoyuan/domain/mod-content/release-identity';
+
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
 /** Frozen input of one submission validation: the Draft, its asset evidence and the trusted catalog. */
 export const ValidationSnapshotSchemaVersion = 4 as const;
 
-const blobEnvironmentSchema = z.enum(['preview', 'production']);
 const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
 
 const privateAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('draft_private'),
-  environment: blobEnvironmentSchema,
+  environment: packageReleaseEnvironmentSchema,
   privateObjectId: z.uuidv7(),
   ...normalizedImageMetadataShape,
 });
 
 const inheritedAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('inherited_release'),
-  environment: blobEnvironmentSchema,
+  environment: packageReleaseEnvironmentSchema,
   releaseId: z.uuidv7(),
   assetId: assetIdSchema,
   ...normalizedImageMetadataShape,
@@ -194,6 +195,18 @@ export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaBase.s
 export const storedValidationSnapshotDataSchema = storedValidationSnapshotDataSchemaBase
   .superRefine(refineValidationSnapshotDataSchemaV1)
   .superRefine(refineInheritedEntryContentSources);
+/**
+ * The writer's view of the current stored snapshot. Its Draft and trusted
+ * catalog are current values their owners already parsed, so only the composed
+ * fields and the bindings between them are checked.
+ */
+export const composedValidationSnapshotDataSchema = z.object({
+  ...storedValidationSnapshotDataSchemaBase.shape,
+  draft: z.custom<StoredValidationSnapshotData['draft']>(),
+  trustedCatalog: z.custom<StoredValidationSnapshotData['trustedCatalog']>(),
+})
+  .superRefine(refineValidationSnapshotDataSchemaV1)
+  .superRefine(refineInheritedEntryContentSources);
 
 /** Inherited resources come from the Draft base release, as inherited assets do. */
 function refineInheritedEntryContentSources(
@@ -247,7 +260,11 @@ export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationSnapshotSchemaVersion,
   dataSchema: storedValidationSnapshotDataSchema,
   persistedSchema: z.preprocess(
-    (stored) => readLegacyEntryContentRecord('validation_snapshot', stored),
+    // Only historical Drafts had inline bodies eligible for the marker backfill.
+    (stored) => typeof stored === 'object' && stored !== null
+      && 'schemaVersion' in stored && stored.schemaVersion === ValidationSnapshotSchemaVersion
+      ? stored
+      : readLegacyEntryContentRecord('validation_snapshot', stored),
     z.discriminatedUnion('schemaVersion', [
       validationSnapshotEnvelopeSchemaV4,
       validationSnapshotEnvelopeSchemaV1,

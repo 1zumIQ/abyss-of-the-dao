@@ -1,11 +1,14 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { modalMessages as sharedModalMessages } from '@daoyuan/modal/messages';
 import { fireEvent, isInaccessible, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { preloadMarkdownRenderer } from '@daoyuan/term-popover/markdown/preload';
 
 import { messages as modalMessages } from '@/features/modal/messages';
 
-import { LoreModalShell } from "./LoreModalShell";
+import { loreEntryBodySource } from '@/features/lore/lore-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
+import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { SearchHighlightProvider } from '@/shared/search/SearchHighlight';
@@ -71,14 +74,16 @@ function renderLoreShell(
   targetEntry = entry,
   surface: ModalSurfaceName = 'default',
 ) {
+  const source = { kind: 'builtin', version: 'v51', entry: targetEntry } as const;
+  const bodyLinks = { characters: [], lore: [targetEntry] };
   return render(
     <UserPreferencesProvider initialVersion="v51">
       <ModalInteractionProvider>
         <SearchHighlightProvider query={query}>
           <LoreModalShell
-            source={{ kind: 'builtin', version: 'v51', entry: targetEntry }}
-            loreEntries={[targetEntry]}
-            characterLinks={[]}
+            source={source}
+            bodyLinks={bodyLinks}
+            body={renderMarkdownBody(loreEntryBodySource(source, bodyLinks))}
             surface={surface}
           />
         </SearchHighlightProvider>
@@ -104,6 +109,9 @@ function managedImage(index: number): LoreRecord['images'][number] {
 }
 
 describe('LoreModalShell search presentation', () => {
+  // A search has the renderer ready before a body opens over it.
+  beforeAll(() => preloadMarkdownRenderer());
+
   beforeEach(() => {
     backMock.mockClear();
     replaceMock.mockClear();

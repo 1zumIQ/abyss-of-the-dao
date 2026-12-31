@@ -14,6 +14,7 @@ import {
   UnavailablePackageIntentActions,
 } from '@daoyuan/previewer/workshop/session/PackageIntentActions';
 
+import { PackageShareButton } from './PackageShareButton';
 import { PackageWikiLink } from './PackageWikiLink';
 import { useWikiEntryEmbed } from './use-wiki-package-publication';
 
@@ -31,11 +32,12 @@ const SLOTS = Object.freeze({
   ExactReleaseAction: ExactReleaseIntentActions,
   PackageLinks: PackageWikiLink,
   RegistryStatus,
+  ShareAction: PackageShareButton,
   UnavailablePackageAction: UnavailablePackageIntentActions,
   useEntryWikiEmbed: useWikiEntryEmbed,
 }) satisfies ConsumerRegistryActions['slots'];
 
-/** Connects Previewer installation state and controls, and the Wiki link and entry embeds, to Registry's presentation slots. */
+/** Connects Previewer installation state and controls, sharing, and the Wiki link and entry embeds, to Registry's presentation slots. */
 export function RegistryActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
   const installation = usePackageInstallationState();
   const value = useMemo(() => ({ ...installation, slots: SLOTS }), [installation]);

@@ -6,13 +6,11 @@ import {
   type WorkshopTavernFailureEvidenceV3,
 } from '@daoyuan/domain/tavern';
 
-import { WorkshopTavernBridgeActionError } from './errors';
+import { WorkshopTavernBridgeActionError, type WorkshopTavernBridgeOperation } from './errors';
 import {
   presentWorkshopTavernActionError,
-  shouldReportWorkshopTavernActionError,
-  type WorkshopTavernAction,
 } from './tavern-action-error';
-import { workshopTavernStateOutcome } from './tavern-diagnostics';
+import { shouldReportWorkshopTavernActionError, workshopTavernStateChange } from './tavern-diagnostics';
 
 type ControllerCode = WorkshopTavernBridgeActionError['controllerCode'];
 
@@ -41,7 +39,7 @@ const ACTIONS = Object.keys({
   'prepare-reset': true,
   'prepare-global-reset': true,
   'apply-maintenance': true,
-} satisfies Record<WorkshopTavernAction, true>) as WorkshopTavernAction[];
+} satisfies Record<WorkshopTavernBridgeOperation, true>) as WorkshopTavernBridgeOperation[];
 
 const { shape } = workshopTavernFailureDiagnosticSchemaV6;
 const STAGES = shape.stage.options;
@@ -50,7 +48,7 @@ const REASONS = shape.reason.unwrap().options;
 
 const UNFILLED_PLACEHOLDER = /\{[A-Za-z]+\}/u;
 
-function expectPresentable(action: WorkshopTavernAction, error: WorkshopTavernBridgeActionError): void {
+function expectPresentable(action: WorkshopTavernBridgeOperation, error: WorkshopTavernBridgeActionError): void {
   for (const locale of SUPPORTED_LOCALES) {
     const message = presentWorkshopTavernActionError(action, error, locale);
     expect(message.trim()).not.toBe('');
@@ -74,7 +72,7 @@ describe('Tavern action failure presentation', () => {
           expectPresentable('apply', error);
           expect(typeof shouldReportWorkshopTavernActionError(error)).toBe('boolean');
 
-          const outcome = workshopTavernStateOutcome(error);
+          const outcome = workshopTavernStateChange(error);
           // A failure that may have written is never shown as leaving Tavern untouched.
           if (partial || code === 'apply-outcome-unknown') expect(outcome).not.toBe('not-modified');
           else expect(outcome).toBe('not-modified');
@@ -148,7 +146,7 @@ describe('Tavern state outcome with host write evidence', () => {
                   ...(verification === undefined ? {} : { verification }),
                 };
               const error = new WorkshopTavernBridgeActionError(code, partial, diagnostic, 'action', evidence);
-              const outcome = workshopTavernStateOutcome(error);
+              const outcome = workshopTavernStateChange(error);
               const finalStage = diagnostic?.stage === 'apply-final-verification';
 
               if (partial || code === 'apply-outcome-unknown') expect(outcome).not.toBe('not-modified');

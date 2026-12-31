@@ -14,7 +14,6 @@
   "dependencies": {
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
-    "@vercel/functions": "catalog:",
     "badge-maker": "catalog:",
     "ipaddr.js": "catalog:",
     "server-only": "catalog:"

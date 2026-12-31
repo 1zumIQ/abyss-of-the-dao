@@ -28,7 +28,10 @@ Rerunning an old workflow checks its original revision.
 The [full-label dispatcher](../../.github/workflows/check-current-pr.yml)
 reads the actual `dev-cf` tip and current same-repository PR head, then
 dispatches [Check PR candidate](../../.github/workflows/check-pr-candidate.yml)
-with these exact SHAs. The dispatcher never checks out PR code. The candidate
+with these exact SHAs. The dispatcher never checks out PR code. It runs on
+`pull_request` because GitHub [blocks `pull_request_target`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+in public repositories by default, so the proposed merge supplies its
+workflow file and a PR with merge conflicts starts no request. The candidate
 entry point calls Check with Full enabled and [read-only Actions cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-in-reusable-workflows).
 This limit applies to every called job, including implicit post-job saves
 by pnpm/setup. The caller forwards only the Turbo reader and its configuration.
@@ -85,7 +88,7 @@ the candidate caller separately. From the repository root with actionlint,
 PyYAML, Git and jq installed, run
 
 ```bash
-actionlint .github/workflows/{audit-nightly,benchmark,check,check-current-pr,check-promote}.yml
+actionlint .github/workflows/{audit-nightly,benchmark,cache-maintenance,check,check-current-pr,check-promote}.yml
 python3 - <<'PYTHON'
 from pathlib import Path
 import yaml
@@ -289,8 +292,8 @@ browser and runs the tests, which still enforce their own limits.
 Routing and layout distribute
 cases from the same file across workers, including the 38 parity cases.
 Two browsers per Wiki server leave resources for compilation and hydration.
-In Full CI, Wiki, Editor & Previewer and Capabilities record Playwright
-traces on the first retry. Passing tests avoid collecting DOM snapshots
+Every suite that retries in Full CI records Playwright traces on the first
+retry. Passing tests avoid collecting DOM snapshots
 during keyboard navigation, repeated page loads and CPU-throttled
 interactions. Without retries, these suites retain traces on failure.
 Each job's arguments are part of its Turbo hash. In the
@@ -536,6 +539,12 @@ and validates the frozen lockfile. The planner saves that small store before
 restoring the workspace store into the same path for any inline Fast tasks.
 A Turbo hit for every task still requires the selected WASM comparison with
 Git, which only needs root tools. Execution jobs use the usual `--ci` install.
+
+Checkouts leave [Git LFS files](../development/local-development.md#1-install-dependencies)
+as pointers. Check setup restores their objects from an Actions cache keyed on
+the pointers, and bootstrap downloads only what the cache lacks. The planner
+runs first and saves a missing key, so a change to an asset is downloaded once
+rather than by every job. A candidate never saves it.
 
 Turbo owns task hashes and build outputs. On ordinary PRs the planner runs
 [`turbo query affected`](https://turborepo.dev/docs/reference/query#affected)

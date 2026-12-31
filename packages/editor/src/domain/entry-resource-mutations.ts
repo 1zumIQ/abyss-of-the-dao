@@ -4,6 +4,7 @@ import type {
   ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
 import {
+  isWorkshopAddedEntry,
   workshopEntryLocalId,
   workshopEntryOrderingKey,
   type WorkshopEntryOrderingKey,
@@ -18,7 +19,6 @@ import {
 } from '@daoyuan/domain/entry-content/resource';
 
 import { WorkshopAuthoringError } from './contracts';
-import { isAddedEntry } from './entry-operations';
 import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 
 function referenceOf(
@@ -75,7 +75,7 @@ export function attachCreatedResourceEntries(
     }
     let localId: string | null = null;
     if (input.type === 'regex') {
-      usedLocalIds ??= new Set(Object.values(entries).filter(isAddedEntry).map((entry) => workshopEntryLocalId(entry)));
+      usedLocalIds ??= new Set(Object.values(entries).filter(isWorkshopAddedEntry).map((entry) => workshopEntryLocalId(entry)));
       const imported = input.metadata.localId === null
         ? null
         : regexLocalIdSchema.safeParse(input.metadata.localId);
@@ -116,7 +116,7 @@ export function replaceResourceEntrySource(
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  if (!isAddedEntry(entry) || !isWorkshopEntryResourceReference(entry) || entry.type !== input.type) {
+  if (!isWorkshopAddedEntry(entry) || !isWorkshopEntryResourceReference(entry) || entry.type !== input.type) {
     throw new WorkshopAuthoringError(
       'ENTRY_IDENTITY_CHANGED',
       'A replacement resource must have the entry kind',

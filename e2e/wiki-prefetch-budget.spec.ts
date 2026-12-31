@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { createRscRequestUrl } from 'vinext/internal/server/app-rsc-cache-busting';
+import { wikiGallery, wikiLore, wikiModal, wikiVersionSelect } from './fixtures/app-copy';
 import { waitForSettledPage } from './fixtures/settle';
+import { modalMessages } from '@daoyuan/modal/messages';
 
 type RscRequest = {
   pathname: string;
@@ -129,15 +131,15 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     expect(requests.filter(({ pathname }) => pathname === `/modal/v51/characters/${character}`))
       .toContainEqual(expect.objectContaining({ mountedSlots: null }));
 
-    await dialog.getByRole('button', { name: 'Detail version' }).click();
-    await page.getByRole('menuitem', { name: /Older versions/ }).click();
+    await dialog.getByRole('button', { name: wikiModal('detailVersion') }).click();
+    await page.getByRole('menuitem', { name: wikiVersionSelect('history') }).click();
     await page.getByRole('menuitemradio', { name: '5.0', exact: true }).click();
     await expect(page).toHaveURL(`/v50/characters/${character}`);
     await expect(dialog).toBeVisible();
     expect(requests.filter(({ pathname }) => pathname === `/modal/v50/characters/${character}`))
       .toContainEqual(expect.objectContaining({ mountedSlots: expect.stringContaining('slot:modal:') }));
 
-    await dialog.getByRole('button', { name: 'Close details' }).click();
+    await dialog.getByRole('button', { name: modalMessages.en.closeDetails }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page).toHaveURL(`/v51?q=${character}`);
     requests.splice(0);
@@ -217,7 +219,7 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     const beforeGalleryWeekId = getPreviousBeijingWeekId(new Date());
     await page.goto('/v53');
     const afterGalleryWeekId = getPreviousBeijingWeekId(new Date());
-    await expect(page.getByRole('heading', { name: "Daoyuan character catalog" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: wikiGallery('daoyuanCharacterCatalog') })).toBeVisible();
     const rankingsHref = await page.getByRole('link', { name: "Rankings" }).getAttribute('href');
     expect([
       `/applause/rankings/weekly/${beforeGalleryWeekId}`,
@@ -240,7 +242,7 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     expect(rscRequests).toEqual([]);
     documentRequests.splice(0);
 
-    const directory = page.getByRole('navigation', { name: "Lore directory" });
+    const directory = page.getByRole('navigation', { name: wikiLore('loreDirectory') });
     const target = directory.getByRole('link', { name: '炼虚期' });
     // Directory entries prefetch the complete entry, with the search query, on intent.
     const prefetched = page.waitForResponse((response) => {
@@ -424,7 +426,7 @@ test.describe('built Wiki response cache', { tag: '@built-cache' }, () => {
   for (const [kind, path] of [
     ['character', `/modal/v53/characters/${encodeURIComponent('林若悠')}`],
     ['Lore', `/modal/v53/lore/${encodeURIComponent('境界体系')}/${encodeURIComponent('10-境界')}`],
-    ['Workshop character', '/modal/characters/workshop/0198c0de-0000-7000-8000-000000000001'],
+    ['Workshop character', '/modal/vws/characters/0198c0de-0000-7000-8000-000000000001'],
   ] as const) test(`${kind} Modal ISR shares a complete projection across backgrounds and isolates locales`, async ({ request }) => {
     const bodies: string[] = [];
     for (const locale of ['en', 'zh']) {

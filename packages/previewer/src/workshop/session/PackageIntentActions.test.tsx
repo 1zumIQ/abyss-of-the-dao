@@ -13,7 +13,7 @@ import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import type { LocalPreviewPackageSelectionViewModelV1 } from '@daoyuan/previewer/view-model';
@@ -27,6 +27,7 @@ import {
   DirectoryPackageIntentStatus,
   ExactReleaseIntentActions,
   PackageIntentRegistryStatus,
+  UnavailablePackageIntentActions,
 } from './PackageIntentActions';
 import {
   WorkshopPreviewSessionBoundary,
@@ -38,8 +39,7 @@ const t = (key: keyof typeof packageInstallMessages.en, parameters?: MessagePara
 );
 
 const close = translate(uiMessages, 'en', 'close');
-// The copy button's catalog is private to @daoyuan/ui's diagnostics component.
-const copyError = 'Copy error';
+const copyError = diagnosticsMessages.en.copyDiagnostics;
 
 const failurePresentation = { title: 'Directory unavailable fixture', description: 'Directory content could not be verified fixture' };
 
@@ -118,13 +118,12 @@ function createSessionFake(fixture: SelectionFixture, options: Readonly<{ pendin
   const port: SessionPort = {
     getSnapshot: () => state,
     getRevision: () => 1,
-    getRegistrySnapshotSource: () => 'current',
+    hasRegistrySnapshot: () => true,
     subscribe: () => () => undefined,
     connect: () => () => undefined,
     dispose: () => undefined,
     start: async () => state,
     importCardFile: async () => state,
-    importCardBytes: async () => state,
     importTavernSnapshot: async () => state,
     setPackageIntent,
     setPackageIntents: async () => state,
@@ -136,7 +135,9 @@ function createSessionFake(fixture: SelectionFixture, options: Readonly<{ pendin
     restoreReplacementTargets: async () => state,
     createTavernApplyPlan: unused,
     loadLocalPreviewNodeDetail: unused,
-    loadLocalPreviewEntryContentDetail: unused,
+    loadLocalPreviewEntryContent: unused,
+    loadLocalPreviewReplacementBody: unused,
+    loadLocalPreviewRestoreChanges: unused,
   };
   return { port, setPackageIntent };
 }
@@ -172,6 +173,7 @@ async function renderInSession(
         <WorkshopPreviewSessionBoundary
           reportingAvailable={false}
           presentRegistryFailure={testRegistryFailurePresenter}
+          artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }}
           createSession={() => session.port}
         >
           <StartSession />
@@ -561,26 +563,70 @@ describe('directory registry status', () => {
   });
 
   it('keeps a dismissed directory failure quiet across callback changes until a retry or new failure', () => {
-    const view = renderStatus({ failureId: 'failure-one', status: 'failed' });
+    const view = renderStatus({ failure: { failureId: 'failure-one' }, status: 'failed' });
     const notice = () => screen.queryByRole('alertdialog', { hidden: true });
     fireEvent.click(within(notice()!).getByLabelText(close));
     view.rerender({ onRetry: vi.fn() });
     expect(notice()).not.toBeInTheDocument();
-    view.rerender({ failureId: 'failure-two' });
+    view.rerender({ failure: { failureId: 'failure-two' } });
     expect(notice()).toHaveTextContent(failurePresentation.title);
     fireEvent.click(within(notice()!).getByLabelText(close));
-    view.rerender({ failureId: 'failure-two', status: 'loading' });
-    view.rerender({ failureId: 'failure-two', status: 'failed' });
+    view.rerender({ failure: { failureId: 'failure-two' }, status: 'loading' });
+    view.rerender({ failure: { failureId: 'failure-two' }, status: 'failed' });
     expect(notice()).toHaveTextContent(failurePresentation.title);
   });
 
-  it('keeps a classified integrity failure and offers retry and copy actions', () => {
-    const view = renderStatus({ failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26', status: 'failed' });
+  it('keeps a classified failure and offers retry and the complete recorded details', async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const view = renderStatus({
+      failure: {
+        failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26', operation: 'load_consumer_snapshot',
+        stage: 'index-read', reason: 'INDEX_TRANSFER_INTERRUPTED', component: 'registry_snapshot',
+      },
+      status: 'failed',
+    });
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(failurePresentation.description);
     expect(alert).toHaveTextContent(t('installation_adjustments_paused'));
-    expect(screen.getByRole('button', { name: copyError, hidden: true })).toBeEnabled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: copyError, hidden: true })); });
+    for (const line of [
+      'Diagnostic ID: e34c4d4a-44fe-4396-b124-946c000d6f26', 'Operation: load_consumer_snapshot',
+      'Stage: index-read', 'Reason: INDEX_TRANSFER_INTERRUPTED', 'Component: registry_snapshot',
+    ]) expect(writeText.mock.calls[0]?.[0]).toContain(line);
+    vi.unstubAllGlobals();
     fireEvent.click(screen.getByRole('button', { name: t('retry_public_directory'), hidden: true }));
     expect(view.onRetry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('unavailable release actions', () => {
+  const actions = <UnavailablePackageIntentActions interactive packageId={packageId} />;
+
+  it('retries a failed removal with the same intent', async ({ onTestFinished }) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => { consoleError.mockRestore(); });
+    const { setPackageIntent } = await renderInSession(actions, installedOlder);
+    setPackageIntent.mockRejectedValueOnce(new Error('Removal refused'));
+    fireEvent.click(screen.getByRole('button', { name: t('uninstall') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('retry') }));
+    await waitFor(() => expect(setPackageIntent.mock.calls).toEqual([
+      [packageId, { operation: 'remove' }],
+      [packageId, { operation: 'remove' }],
+    ]));
+    expect(consoleError).toHaveBeenCalledOnce();
+  });
+
+  it('undoes a removal on an unsupported card', async () => {
+    const { setPackageIntent } = await renderInSession(actions, {
+      actual: '1.0.0', intent: { operation: 'remove', version: null }, unsupportedCard: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('undo_uninstall') }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(packageId, { operation: 'clear' }));
+  });
+
+  it('offers nothing for a package that is not installed', async () => {
+    await renderInSession(actions);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

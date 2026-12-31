@@ -26,6 +26,7 @@ import {
 import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import { publishWorkshopRegistryMetadataQueueMessage } from '@/platform/registry/metadata-queue-publisher';
 import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
+import { workflowRejection } from './workflow-rejection';
 import {
   decodePublicationStepResult,
   reportPublicationWorkflowFailure as reportFailure,
@@ -52,7 +53,7 @@ function runStep(
       attempt: context.attempt,
       finalAttempt,
     })).pipe(
-      Effect.flatMap((dispatched) => Effect.try({ try: () => decodePublicationStepResult(dispatched), catch: (error) => error })),
+      Effect.flatMap((dispatched) => Effect.try({ try: () => decodePublicationStepResult(dispatched, finalAttempt), catch: (error) => error })),
       // No step attempt observed this failure: its invocation failed, for
       // example by exceeding its CPU limit, or it returned an invalid result.
       Effect.tapError((error) => Effect.sync(() => {
@@ -80,11 +81,8 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     };
     // Each failure is reported once, where it is observed: steps report their
     // own, and the run reports the failures it raises itself.
-    const fail = (message: string, cause?: unknown): never => {
-      const error = Object.assign(
-        new NonRetryableError(message),
-        cause === undefined ? {} : { cause },
-      );
+    const reject = (reason: Parameters<typeof workflowRejection>[1], message: string, cause?: unknown): never => {
+      const error = workflowRejection('PublicationWorkflowRejected', reason, message, cause);
       reportFailure(error, identity);
       throw error;
     };
@@ -94,14 +92,14 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     );
     return runPromise(Effect.gen(function* () {
       if (!decodedInput.success) {
-        return fail('Publication Workflow durable boundary is invalid', decodedInput.error);
+        return reject('input_invalid', 'Publication Workflow durable boundary is invalid', decodedInput.error);
       }
       if (event.instanceId !== publicationWorkflowRunId(decodedInput.data.data.attemptId)) {
-        return fail('Publication Workflow instance does not match its attempt');
+        return reject('instance_mismatch', 'Publication Workflow instance does not match its attempt');
       }
       const input = decodedInput.data;
       return yield* portStep(() => runReleasePublicationWorkflow(input, {
-        fatal: fail,
+        fatal: (message, cause) => reject('step_output_invalid', message, cause),
         run: (name, operation, stepInput) => runStep(step, name, stepInput, identity, operation, dispatch),
         handoffToRegistryQueue: (name, requestId) => runPromise(Effect.asVoid(portStep(() => step.do(
           name,

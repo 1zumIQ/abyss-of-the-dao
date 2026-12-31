@@ -27,6 +27,7 @@ import {
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 
 import type {
+  ConfigurationSurface,
   ConfigurationItemStatusV1,
   ConfigurationCategoriesV1,
   ConfigurationCategoryIdV1,
@@ -36,6 +37,7 @@ import type {
   ConfigurationSearchScopeV1,
 } from '@daoyuan/previewer/view-model';
 
+import { highlightConfigurationMatch } from '../configuration-search';
 import type { ConfigurationTranslator } from './configuration-text';
 import styles from './configuration.module.css';
 
@@ -168,17 +170,6 @@ export function configurationHitId(hit: ConfigurationSearchHitV1): string {
   return `configuration-hit-${hit.scope}-${hit.targetId}-${hit.entryId ?? ''}`.replace(/[^\w-]/gu, '_');
 }
 
-function Highlighted({ hit }: Readonly<{ hit: ConfigurationSearchHitV1 }>) {
-  if (!hit.match) return <>{hit.title}</>;
-  return (
-    <>
-      {hit.title.slice(0, hit.match.start)}
-      <mark>{hit.title.slice(hit.match.start, hit.match.end)}</mark>
-      {hit.title.slice(hit.match.end)}
-    </>
-  );
-}
-
 export function ConfigurationSearchResults({
   result,
   scope,
@@ -254,7 +245,7 @@ export function ConfigurationSearchResults({
                       const HitIcon = candidate === 'entry' ? ENTRY_ICONS[hit.kind ?? ''] ?? Icon : Icon;
                       return <HitIcon aria-hidden="true" className={styles.hit__icon} />;
                     })()}
-                    <span className={styles.hit__name}><Highlighted hit={hit} /></span>
+                    <span className={styles.hit__name}>{highlightConfigurationMatch(hit.title, hit.match)}</span>
                     <span className={styles.hit__end}>{described.end}</span>
                     <span className={styles.hit__sub}>{described.sub}</span>
                   </div>
@@ -289,7 +280,7 @@ interface ConfigurationBrowseRailProps {
   /** The search field, drawn when the rail is expanded. */
   searchField: ReactNode;
   /** Where the card comes from, which words the empty rail. */
-  surface?: 'file' | 'tavern';
+  surface?: ConfigurationSurface;
 }
 
 /**

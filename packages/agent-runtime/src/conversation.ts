@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
-import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
+import { AGENT_TURN_UNRECOVERED_MESSAGE, type AgentDuration } from '@daoyuan/agent-runtime/model-retry';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -84,6 +84,8 @@ export function agentBudgetExhausted(error: unknown): error is AgentBudgetExhaus
  * adapts its own step to: it bounds their retries and the prompt's timeout.
  */
 export type AgentConversationStep = Readonly<{
+  /** The same identity as the prompt Think submits, including the task's group or stage. */
+  turn(name: string): Readonly<{ executionId: string; stepName: string }>;
   do<Result>(name: string, callback: () => Promise<Result>): Promise<Result>;
   prompt<Schema extends z.ZodObject>(
     name: string,
@@ -91,15 +93,64 @@ export type AgentConversationStep = Readonly<{
   ): Promise<z.infer<Schema>>;
 }>;
 
+/** How often a durable step is retried and how long each attempt may take. */
+export type AgentStepPolicy = Readonly<{
+  retries: Readonly<{ limit: number; delay: AgentDuration; backoff: 'exponential' }>;
+  timeout: AgentDuration;
+}>;
+
+/** The durable step surface a task's Workflow core sequences; the App adapts its Workflow step to it. */
+export type AgentWorkflowStep = Readonly<{
+  do<Result>(
+    name: string,
+    policy: AgentStepPolicy,
+    /** The runtime tells each attempt its number. */
+    callback: (context?: Readonly<{ attempt: number }>) => Promise<Result>,
+  ): Promise<Result>;
+  prompt<Schema extends z.ZodObject>(
+    name: string,
+    options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
+  ): Promise<z.infer<Schema>>;
+}>;
+
+/** How long a prompt waits: as long as its settings ask, within one minute and the task's own maximum. */
+function agentPromptTimeout(minutes: number, maxMinutes: number): AgentDuration {
+  const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), maxMinutes);
+  return bounded === 1 ? '1 minute' : `${bounded} minutes`;
+}
+
+/** Keep the durable step names, deadline and telemetry in sync for both Workflows. */
+export function agentConversationStep(
+  step: AgentWorkflowStep,
+  executionId: string,
+  label: string,
+  maxMinutes: number,
+  doStep: AgentConversationStep['do'],
+): AgentConversationStep {
+  const stepName = (name: string) => `${label}: ${name}`;
+  return {
+    turn: (name) => ({ executionId, stepName: stepName(name) }),
+    do: (name, callback) => doStep(stepName(name), callback),
+    prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(stepName(name), {
+      ...prompt,
+      timeout: agentPromptTimeout(timeoutMinutes, maxMinutes),
+    }),
+  };
+}
+
 /**
  * A gate's decision: the conversation's result, or problems to send back, with
  * the result if they stay unsolved. A gate that keeps the parts of an answer
  * that passed names in `request` what the next answer gives instead of the
  * complete answer, such as only the parts still missing or refused.
  */
-export type AgentAnswerVerdict<Result> =
+export type AgentAnswerVerdict<Result> = Readonly<{
+  /** Task-owned counts for this answer only. Never checkpoint the measurements. */
+  measurements?: Readonly<Record<string, number>>;
+}> & (
   | Readonly<{ accepted: Result }>
-  | Readonly<{ returned: readonly string[]; failure: Result; request?: string }>;
+  | Readonly<{ returned: readonly string[]; failure: Result; request?: string }>
+);
 
 /** The message that returns problems to the Agent, which starts its next round. */
 function agentAnswerReturnMessage(problems: readonly string[], request: string): string {
@@ -148,21 +199,29 @@ export function agentPromptTimedOut(error: unknown): boolean {
   return error instanceof Error && error.name === 'ThinkPromptTimeoutError';
 }
 
-export type AgentConversationFailure = 'unusable_answer' | 'provider' | 'timeout' | 'turn_failed' | 'budget_exhausted';
-
 /** A safe reason for a terminal prompt. Replaying an older checkpoint uses its original failure scope. */
-export function agentConversationFailure(error: unknown, isolateTurnFailures = true): AgentConversationFailure | null {
+export function agentConversationFailure(error: unknown, isolateTurnFailures = true) {
   if (agentBudgetExhausted(error)) return 'budget_exhausted';
   if (agentPromptTimedOut(error)) return 'timeout';
   if (unusableAnswerProblems(error) !== null) return 'unusable_answer';
   if (!(error instanceof Error)) return null;
   if (!isolateTurnFailures) return error.name === 'ThinkPromptError' ? 'provider' : null;
-  if (error.name === 'ThinkPromptAbortedError' || error.name === 'ThinkPromptSkippedError') return 'turn_failed';
+  if (error.name === 'ThinkPromptAbortedError') return 'turn_aborted';
+  if (error.name === 'ThinkPromptSkippedError') return 'turn_skipped';
   if (error.name !== 'ThinkPromptError') return null;
-  // Think forwards only the message. An unavailable service after the AI SDK's
-  // retries affects the lane; exhausted retries alone may be specific to this request.
-  return /^Failed after \d+ attempts\. Last error: Service Unavailable$/iu.test(error.message) ? 'provider' : 'turn_failed';
+  if (turnUnrecovered(error)) return 'reply_lost';
+  // Only the exhausted service outage stops later groups. Think forwards the
+  // provider's text, which can echo private inputs. Persist only known reasons.
+  const message = error.message.replace(/^Failed after \d+ attempts\. Last error: /iu, '');
+  if (message !== error.message && /^Service Unavailable$/iu.test(message)) return 'provider';
+  if (/^tool_choice: .*not supported for this model\.?$/iu.test(message)) return 'tool_choice_unsupported';
+  if (/^(?:input|prompt) is too long\b|^input too long\b/iu.test(message)) return 'input_too_long';
+  if (/^(?:too many requests|rate limit (?:exceeded|reached)|this request would exceed .*rate limit)\b/iu.test(message)) return 'rate_limited';
+  if (/^(?:unauthorized|invalid x-api-key|invalid api key|incorrect api key provided)\b/iu.test(message)) return 'provider_auth_failed';
+  return 'turn_failed';
 }
+
+export type AgentConversationFailure = NonNullable<ReturnType<typeof agentConversationFailure>>;
 
 /**
  * One gated conversation with an Agent, in layers:
@@ -252,7 +311,19 @@ export function runAgentConversation<Schema extends z.ZodObject, Result>(
         continue;
       }
       const answer: z.infer<Schema> = prompted.success;
-      const verdict = yield* portStep(() => step.do(`check answer ${round}`, () => gate(answer, previous)));
+      // Only the callback checks an answer. A replay reads the original verdict without logging it again.
+      const verdict = yield* portStep(() => step.do(`check answer ${round}`, () => runPromise(
+        Effect.map(portStep(() => gate(answer, previous)), ({ measurements, ...decision }) => {
+          if (measurements) console.info(JSON.stringify({
+            event: 'agent.answer',
+            ...step.turn(roundName),
+            round,
+            verdict: 'accepted' in decision ? 'accepted' : 'returned',
+            measurements,
+          }));
+          return decision;
+        }),
+      )));
       if ('accepted' in verdict) return verdict.accepted;
       if (returns >= answerReturns) return verdict.failure;
       yield* ensureBudgetFor(round + 1);

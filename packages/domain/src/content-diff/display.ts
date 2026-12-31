@@ -1,3 +1,5 @@
+import type { ReviewDiffSummaryV1 } from './diff';
+
 /**
  * How every bounded-diff view reads a change: the text of a value, the range of
  * a relation, the name of an asset and the change totals per section. Review
@@ -54,13 +56,7 @@ export type ReviewDiffChangeTotals = Readonly<{
 /** Every change per section, including the ones the bounded diff does not carry. */
 export function reviewDiffChangeTotals(
   diff: Readonly<{
-    summary: Readonly<{
-      packageFieldChanges: number;
-      relationChanges: number;
-      entryChanges: number;
-      assetChanges: number;
-      textFileChanges: number;
-    }>;
+    summary: ReviewDiffSummaryV1;
     sections: Readonly<{ styleChanges: Readonly<{ totalCount: number }> }>;
     readmeChange: unknown;
   }>,

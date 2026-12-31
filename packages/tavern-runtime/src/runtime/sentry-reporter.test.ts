@@ -3,6 +3,8 @@ import { BrowserClient, Scope } from '@sentry/browser';
 import { SENTRY_DATA_COLLECTION } from '@daoyuan/monitoring/sentry-collection';
 
 import { createHostFailureReport, type HostFailureDiagnostics } from '../host-operations/report';
+import { WorkshopBootstrapError } from '../entrypoint/bootstrap-error';
+import { presentWorkshopTavernFailure } from './console-diagnostics';
 import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
 import { sentSentryEvent, type SentryDelivery, type SentryEnvelope } from './__fixtures__/sentry-delivery';
 
@@ -165,6 +167,17 @@ describe('Tavern Sentry reporter', () => {
     expect(delivery.envelopes[0]![1].map(([header]) => header.type)).toEqual(['event', 'attachment']);
   });
 
+  it('does not promote a foreign response label to a Workshop classification', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    const error = Object.assign(new Error('Host failure'), {
+      request: { response: { failure: 'foreign-reader-label' } },
+    });
+    send(reporter, 'snapshot capture', error);
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    expect(sentSentryEvent(delivery.envelopes[0]!).tags?.['workshop.classification']).toBeUndefined();
+  });
+
   it('delivers host request diagnostics with searchable action and failure context', async () => {
     vi.stubGlobal('SillyTavern', undefined);
     const { postTavernJson } = await import('../host-operations/http');
@@ -181,6 +194,7 @@ describe('Tavern Sentry reporter', () => {
     send(reporter, 'snapshot capture', new Error('Capture failed', { cause: error }), 'action_capture_1234', {
       diagnostic: error.diagnostic,
       partial: false,
+      outcome: 'not_submitted',
     });
     await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
     const event = sentSentryEvent(delivery.envelopes[0]!);
@@ -196,6 +210,7 @@ describe('Tavern Sentry reporter', () => {
       'daoyuan.operation': 'snapshot_capture',
       'daoyuan.stage': 'ownership-scan',
       'daoyuan.reason': 'host-http-error',
+      'daoyuan.outcome': 'not_submitted',
     });
     expect(event.tags).not.toHaveProperty('daoyuan.failure_id');
     expect(event.fingerprint).toEqual(['tavern', 'snapshot capture', 'host-http-error', '-']);
@@ -208,9 +223,9 @@ describe('Tavern Sentry reporter', () => {
   });
 
   it('names the Effect operation a failure left as its stage when it carries no diagnostic', async () => {
-    const { recordFailureSpans } = await import('@daoyuan/effect-kit/failure-spans');
+    const { recordFailureRun } = await import('@daoyuan/effect-kit/failure-run');
     const error = new Error('The frame never answered');
-    recordFailureSpans(error, ['tavern.connect-frame', 'tavern.open-session']);
+    recordFailureRun(error, { kind: 'failure', spans: ['tavern.connect-frame', 'tavern.open-session'] });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
 
@@ -246,6 +261,46 @@ describe('Tavern Sentry reporter', () => {
     expect(event.contexts?.host_evidence).toEqual({
       hostOperation: 'worldbook-read', timeoutMs: 30_000, elapsedMs: 30_012,
     });
+  });
+
+  it('tags a refusal in a reported failure\'s causes with its named guard, never with free text', async () => {
+    const { throwMutationConflict } = await import('../host-operations/errors');
+    const refusal = (origin: string) => {
+      try {
+        throwMutationConflict('An earlier Tavern save is unconfirmed', {
+          origin: origin as 'settings-save-indeterminate', checkpoint: 'settings-admission',
+        });
+      } catch (error) {
+        return new Error('Binding failed', { cause: error });
+      }
+      throw new Error('Expected a refusal');
+    };
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    send(reporter, 'apply', refusal('settings-save-indeterminate'));
+    send(reporter, 'apply', refusal('Private Character'));
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(2));
+    const [named, unnamed] = delivery.envelopes.map(envelope => sentSentryEvent(envelope));
+    expect(named?.tags).toMatchObject({
+      'workshop.origin': 'settings-save-indeterminate',
+      'workshop.checkpoint': 'settings-admission',
+    });
+    expect(unnamed?.tags).not.toHaveProperty('workshop.origin');
+    expect(JSON.stringify(unnamed?.tags)).not.toContain('Private');
+  });
+
+  it('indexes the controller confirmation checkpoint as a label without free text', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    for (const checkpoint of ['script-helper', 'Private Character']) {
+      send(reporter, 'prepared apply', new Error('Script activation failed'), undefined, {
+        hostCheck: { status: 'recorded', checkpoint },
+      });
+    }
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(2));
+    const [named, unnamed] = delivery.envelopes.map(envelope => sentSentryEvent(envelope));
+    expect(named?.tags?.['workshop.checkpoint']).toBe('script-helper');
+    expect(unnamed?.tags).not.toHaveProperty('workshop.checkpoint');
   });
 
   it('keeps host and browser context ahead of a large failing entry on the serialized wire', async () => {
@@ -378,12 +433,15 @@ describe('Tavern Sentry reporter', () => {
     vi.spyOn(BrowserClient.prototype, method).mockImplementationOnce(() => {
       throw new Error('SDK unavailable');
     });
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
     expect(() => send(reporter, 'bootstrap', new Error('failed capture')))
       .not.toThrow();
     await vi.dynamicImportSettled();
     await delivery.client!.flush(1_000);
+    // A reporter that never loaded says so; a failed capture was already logged with its failure.
+    expect(consoleWarn).toHaveBeenCalledTimes(method === 'init' ? 1 : 0);
 
     send(reporter, 'bootstrap', new Error('recovered'));
     await waitForMessages(['recovered']);
@@ -463,19 +521,27 @@ describe('Tavern Sentry reporter', () => {
     const bootstrap = reporter;
     vi.resetModules();
     const controller = await import('./sentry-reporter');
+    const error = new WorkshopBootstrapError('controller-load-failed', 'controller did not load', undefined, {
+      cause: new TypeError('import failed'),
+    });
     try {
       controller.configureWorkshopTavernSentryReporter(dsn, registration);
       controller.setWorkshopTavernReportingConsent(true);
       bootstrap.reportWorkshopTavernErrorToSentry(createHostFailureReport({
         operation: 'bootstrap',
         traceId: '0123456789abcdef0123456789abcdef',
-        error: new Error('controller did not load'),
+        error,
       }));
-      await waitForMessages(['controller did not load']);
-      expect(sentSentryEvent(delivery.envelopes[0]!).tags).toMatchObject({
+      await waitForMessages(['import failed', 'controller did not load']);
+      const event = sentSentryEvent(delivery.envelopes[0]!);
+      // The notice names the same failure by the same reason.
+      expect(presentWorkshopTavernFailure('bootstrap', error, 'unused').reason).toBe('controller-load-failed');
+      expect(event.tags).toMatchObject({
         'daoyuan.failure_id': '0123456789abcdef0123456789abcdef',
         'daoyuan.operation': 'bootstrap',
+        'daoyuan.reason': 'controller-load-failed',
       });
+      expect(event.fingerprint).toEqual(['tavern', 'bootstrap', 'controller-load-failed', '-']);
     } finally {
       controller.configureWorkshopTavernSentryReporter(null, registration);
     }

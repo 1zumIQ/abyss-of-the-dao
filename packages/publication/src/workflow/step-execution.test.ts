@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   publicationWorkflowArtifactResultSchema,
@@ -15,6 +15,7 @@ import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/ser
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { executePublicationWorkflowOperation } from './step-execution';
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 afterEach(() => {
@@ -62,6 +63,7 @@ describe('publication Workflow step execution policy', () => {
       phase: 'build_artifact',
       valueSchema: publicationWorkflowArtifactResultSchema,
       operation: async () => ({ assetObjectCount: -1, artifactSha256: 'a'.repeat(64), byteLength: 512 }),
+      executionId: 'publication-run',
       attempt: 4,
       finalAttempt: true,
     }));
@@ -78,6 +80,7 @@ describe('publication Workflow step execution policy', () => {
       phase: 'publish_assets',
       valueSchema: z.object({ verifiedCount: z.number() }),
       operation: async () => Promise.reject(raw),
+      executionId: 'publication-run',
       attempt: 3,
       finalAttempt: false,
     }));
@@ -87,6 +90,7 @@ describe('publication Workflow step execution policy', () => {
       status: 'retry',
       failure: infrastructureFailure,
       retryAfterMs: 2_000,
+      cause: raw,
     });
     expect(JSON.stringify(result)).not.toContain(raw.message);
   });
@@ -99,6 +103,7 @@ describe('publication Workflow step execution policy', () => {
       operation: async () => {
         throw new Error('signing provider detail');
       },
+      executionId: 'publication-run',
       attempt: 4,
       finalAttempt: true,
     }));
@@ -121,6 +126,7 @@ describe('publication Workflow step execution policy', () => {
       operation: async () => {
         throw new Error('etag detail');
       },
+      executionId: 'publication-run',
       attempt: 1,
       finalAttempt: false,
     }));
@@ -143,9 +149,9 @@ describe('publication Workflow step execution policy', () => {
     await run(1);
     await run(2);
 
-    expect(reports.map(report => [report.level, report.operation, report.attempt])).toEqual([
-      ['warning', 'retry_build_artifact', 1],
-      ['error', 'fail_build_artifact', 2],
+    expect(reports.map(report => [report.level, report.operation, report.attempt, report.terminal])).toEqual([
+      ['warning', 'retry_build_artifact', 1, false],
+      ['error', 'fail_build_artifact', 2, true],
     ]);
     expect(reports[1]).toMatchObject({
       boundary: 'workflow',
@@ -163,11 +169,14 @@ describe('publication Workflow step execution policy', () => {
 
   it('keeps the original failure diagnosable when classification itself fails', async () => {
     const reports = captureReports();
+    const classifierBug = new Error('classifier bug');
+    const raised = Object.assign(new Error('private'), { code: 'ECONNRESET' });
     const result = await runPromise(executePublicationWorkflowOperation({
-      service: { classifyFailure: () => { throw new Error('classifier bug'); } },
+      service: { classifyFailure: () => { throw classifierBug; } },
       phase: 'publish_assets',
       valueSchema: z.object({ verifiedCount: z.number() }),
-      operation: async () => { throw Object.assign(new Error('private'), { code: 'ECONNRESET' }); },
+      operation: async () => { throw raised; },
+      executionId: 'publication-run',
       attempt: 1,
       finalAttempt: false,
     }));
@@ -182,5 +191,6 @@ describe('publication Workflow step execution policy', () => {
       attempt: 1,
       error: expect.objectContaining({ classification: 'network_connection', code: 'ECONNRESET' }),
     })]);
+    expect(readRelatedFailures(raised)).toEqual([classifierBug]);
   });
 });

@@ -18,7 +18,6 @@ function snapshotWithRuns(runs: readonly { id: string; start: number; length: nu
       text: 'x'.repeat(run.length),
       segmentIndexes: [],
     })),
-    versionToken: 'v',
   };
 }
 

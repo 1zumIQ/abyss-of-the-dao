@@ -7,12 +7,14 @@ import {
   NOTIFICATION_SHARED_FEED_NAME,
   notificationUserRequestSchema,
   type NotificationMark,
+  type NotificationUserFrame,
   type NotificationUserRequest,
   type NotificationUserSnapshot,
 } from '@daoyuan/notifications/contracts';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 
 import { logNotificationFailure } from './diagnostics';
 import type { NotificationFeed } from './feed';
@@ -32,7 +34,8 @@ function toMark(row: MarkRow): NotificationMark {
  * One account's read and dismiss marks. It does not know notice contents or
  * deadlines: a tampered client can only silence or hide its own reminders.
  */
-export class NotificationUser extends NotificationSocketObject<NotificationUserEnvironment, NotificationUserRequest> {
+export class NotificationUser extends NotificationSocketObject<NotificationUserEnvironment, NotificationUserRequest, NotificationUserFrame> {
+  protected override readonly channel = 'user';
   protected override readonly requestSchema = notificationUserRequestSchema;
 
   constructor(context: DurableObjectState, environment: NotificationUserEnvironment) {
@@ -48,8 +51,8 @@ export class NotificationUser extends NotificationSocketObject<NotificationUserE
     `);
   }
 
-  protected override hello(): NotificationUserSnapshot {
-    return this.snapshot();
+  protected override hello(): Extract<NotificationUserFrame, { type: 'hello' }> {
+    return { type: 'hello', ...this.snapshot() };
   }
 
   protected override handle(request: NotificationUserRequest): unknown {
@@ -86,7 +89,7 @@ export class NotificationUser extends NotificationSocketObject<NotificationUserE
       NOTIFICATION_MARK_LIMIT,
     );
     const mark = toMark(row);
-    this.broadcast(JSON.stringify({ type: 'mark', mark }));
+    this.broadcast({ type: 'mark', mark });
     this.forward(mark);
     return mark;
   }
@@ -97,9 +100,11 @@ export class NotificationUser extends NotificationSocketObject<NotificationUserE
    */
   private forward(mark: NotificationMark): void {
     const feed = this.env.NOTIFICATION_FEED.getByName(NOTIFICATION_SHARED_FEED_NAME);
-    this.ctx.waitUntil(runPromise(portStep(() => feed.recordMark(this.ctx.id.toString(), mark)).pipe(
+    const account = this.ctx.id.toString();
+    this.ctx.waitUntil(runPromise(portStep(() => feed.recordMark(account, mark)).pipe(
+      withFailurePhase('notification_mark_forward'),
       Effect.catch((error) => Effect.sync(() => {
-        logNotificationFailure('mark_forward', error, { notificationId: mark.id });
+        logNotificationFailure('mark_forward', error, { channel: this.channel, account, notificationId: mark.id });
       })),
     )));
   }

@@ -7,7 +7,7 @@ import {
   attachNormalizedImageBodySchemaV1,
   beginImageUploadCommandCodec,
   cancelImageUploadBodySchemaV1,
-  getDraftAssetPreviewCommandSchemaV1,
+  draftAssetPreviewParametersSchema,
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
   workshopSourceImageMediaTypeSchema,
@@ -43,19 +43,18 @@ import {
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
+  WORKSHOP_UNTRUSTED_SOURCE_HEADERS,
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
-  hasNoRequestBody,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
 import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
   WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS,
-  hasNoQueryParameters,
   projectWorkshopAssetError,
   workshopAssetError,
 } from './http';
@@ -65,6 +64,8 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 /** The provider's token becomes a response header, so it is checked here. */
 const privatePreviewEtagSchema = z.string().min(1).max(1_024).refine(
@@ -81,15 +82,11 @@ const uploadIntentParametersSchema = z.strictObject({
 const privateObjectParametersSchema = z.strictObject({
   privateObjectId: workshopPrivateImageObjectIdSchema,
 });
-const draftAssetParametersSchema = z.strictObject(
-  getDraftAssetPreviewCommandSchemaV1.shape.data.shape,
-);
 
 const PRIVATE_PREVIEW_HEADERS = Object.freeze({
   ...WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS,
   ...WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
-  'Content-Security-Policy': "default-src 'none'; sandbox",
-  'Cross-Origin-Resource-Policy': 'same-origin',
+  ...WORKSHOP_UNTRUSTED_SOURCE_HEADERS,
 } satisfies Readonly<Record<string, string>>);
 
 function previewEtagHeader(etag: string): string {
@@ -124,6 +121,7 @@ const privatePreviewResponse = Effect.fn('workshop.api.private-preview-response'
 type DynamicParameter = Readonly<Record<string, string>>;
 type WorkshopAssetHandlerDependencies<Operations> = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
+  /** The installed Workshop reporter by default. */
   reportFailure?: WorkshopHttpFailureReporter;
   /** Runs once, on the first request that passes the zone, origin and request checks. */
   createOperations: () => Operations;
@@ -152,42 +150,28 @@ function respondAssetRoute<Result extends Response | null>(
     subsystem: 'assets',
     operation,
     project: projectWorkshopAssetError,
-    reporter: dependencies.reportFailure ?? (() => undefined),
+    ...(dependencies.reportFailure === undefined ? {} : { reporter: dependencies.reportFailure }),
   });
-}
-
-function isWorkshopEnabled(
-  environment: Readonly<Record<string, string | undefined>>,
-): boolean {
-  return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 }
 
 function readCommand<Command>(
   request: Request,
   schema: z.ZodType<Command>,
-): Effect.Effect<Readonly<{ ok: true; command: Command }> | Readonly<{ ok: false; response: Response }>> {
+): Effect.Effect<Readonly<{ ok: true; command: Command }> | Readonly<{ ok: false; response: Response }>, unknown> {
   if (!hasNoQueryParameters(request)) {
-    return Effect.succeed({ ok: false, response: workshopAssetError('INVALID_REQUEST', 400) });
+    return Effect.succeed({ ok: false, response: workshopAssetError('INVALID_REQUEST') });
   }
   return Effect.map(parseWorkshopJson(request, schema), (body) => (
     body.ok
       ? { ok: true, command: body.value } as const
-      : { ok: false, response: workshopAssetError(body.code, body.status) } as const
+      : { ok: false, response: workshopAssetError(body.code) } as const
   ));
 }
 
-/** Joins a decoded body with its decoded route locator; both were validated. */
-function assembleCommand<Data extends object, Locator extends object>(
-  body: Readonly<{ schemaVersion: 1; data: Data }>,
-  locator: Locator,
-) {
-  return { schemaVersion: body.schemaVersion, data: { ...body.data, ...locator } };
-}
-
 function disabled(dependencies: WorkshopAssetHandlerDependencies<unknown>): Response | null {
-  return isWorkshopEnabled(dependencies.environment)
+  return isWorkshopZoneEnabled(dependencies.environment)
     ? null
-    : workshopAssetError('NOT_FOUND', 404);
+    : workshopAssetError('NOT_FOUND');
 }
 
 function guardBrowserMutation(
@@ -274,7 +258,6 @@ function readExactBody(
     : exactBody(body, expectedByteLength, signal), { signal });
 }
 
-/** An unusable binary request frame, answered with its fixed asset error. */
 /** A request frame rejected before any byte is read: answered with its response, never reported. */
 class WorkshopAssetFramingRejection extends WorkshopHttpRejection {
   constructor(response: Response, options?: ErrorOptions) {
@@ -283,25 +266,31 @@ class WorkshopAssetFramingRejection extends WorkshopHttpRejection {
   }
 }
 
-/** Describes the request body as an identity-encoded, length-delimited image source. */
-function openRequestImageSource(request: Request): WorkshopImageSourceUpload {
+/** The declared bytes of an identity-encoded, length-delimited body no larger than `maximumByteLength`. */
+function readBinaryFrameByteLength(request: Request, maximumByteLength: number): number {
   const contentLength = parseExactContentLength(request);
   if (
     contentLength === null
     || request.headers.has('Transfer-Encoding')
     || ![null, 'identity'].includes(request.headers.get('Content-Encoding'))
   ) {
-    throw new WorkshopAssetFramingRejection(workshopAssetError('INVALID_REQUEST', 400));
+    throw new WorkshopAssetFramingRejection(workshopAssetError('INVALID_REQUEST'));
   }
-  if (contentLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-    throw new WorkshopAssetFramingRejection(workshopAssetError('PAYLOAD_TOO_LARGE', 413));
+  if (contentLength > maximumByteLength) {
+    throw new WorkshopAssetFramingRejection(workshopAssetError('PAYLOAD_TOO_LARGE'));
   }
+  return contentLength;
+}
+
+/** Describes the request body as an identity-encoded, length-delimited image source. */
+function openRequestImageSource(request: Request): WorkshopImageSourceUpload {
+  const contentLength = readBinaryFrameByteLength(request, WORKSHOP_RAW_IMAGE_MAX_BYTES);
   const mediaType = workshopSourceImageMediaTypeSchema.safeParse(
     request.headers.get('Content-Type'),
   );
   if (!mediaType.success) {
     throw new WorkshopAssetFramingRejection(
-      workshopAssetError('UNSUPPORTED_MEDIA_TYPE', 415),
+      workshopAssetError('UNSUPPORTED_MEDIA_TYPE'),
     );
   }
   return Object.freeze({
@@ -326,7 +315,7 @@ export function createWorkshopAssetUploadHttpHandlers(
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'begin_upload', () => runPromise(Effect.gen(function* () {
         const result = yield* portStep(() => operations().beginUpload(
           request,
-          parsed.command,
+          parsed.command.data,
           dependencies.environment,
         ));
         return workshopValidatedBrowserJsonResponse(result, {
@@ -356,14 +345,11 @@ export function createWorkshopAssetNormalizationHttpHandler(
         params,
         uploadIntentParametersSchema,
       );
-      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      if (!parameters) return workshopAssetError('NOT_FOUND');
       if (!hasNoQueryParameters(request)) {
-        return workshopAssetError('INVALID_REQUEST', 400);
+        return workshopAssetError('INVALID_REQUEST');
       }
-      const command = {
-        schemaVersion: 1 as const,
-        data: { uploadIntentId: parameters.uploadIntentId },
-      };
+      const command = { uploadIntentId: parameters.uploadIntentId };
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'normalize_upload', () => runPromise(Effect.gen(function* () {
         const result = yield* portStep(() => operations().normalizeUpload(
           request,
@@ -396,17 +382,14 @@ export function createWorkshopAssetAttachmentHttpHandlers(
         params,
         uploadIntentParametersSchema,
       );
-      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      if (!parameters) return workshopAssetError('NOT_FOUND');
       const { uploadIntentId } = parameters;
       const parsed = yield* readCommand(
         request,
         attachNormalizedImageBodySchemaV1,
       );
       if (!parsed.ok) return parsed.response;
-      const command = assembleCommand(
-        parsed.command,
-        { uploadIntentId },
-      );
+      const command = { ...parsed.command.data, uploadIntentId };
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'attach_image', () => runPromise(Effect.gen(function* () {
         const result = yield* portStep(() => operations().attachImage(
           request,
@@ -430,13 +413,10 @@ export function createWorkshopAssetAttachmentHttpHandlers(
       const denied = guardBrowserMutation(request, dependencies, 'cancel_upload');
       if (denied) return denied;
       const parameters = yield* readWorkshopRouteParameters(params, uploadIntentParametersSchema);
-      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      if (!parameters) return workshopAssetError('NOT_FOUND');
       const parsed = yield* readCommand(request, cancelImageUploadBodySchemaV1);
       if (!parsed.ok) return parsed.response;
-      const command = assembleCommand(
-        parsed.command,
-        parameters,
-      );
+      const command = { ...parsed.command.data, ...parameters };
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'cancel_upload', () => runPromise(Effect.gen(function* () {
         const result = yield* portStep(() => operations().cancelUpload(
           request,
@@ -465,18 +445,15 @@ export function createWorkshopAssetPreviewHttpHandlers(
       const unavailable = disabled(dependencies);
       if (unavailable) return unavailable;
       if (!hasNoQueryParameters(request)) {
-        return workshopAssetError('INVALID_REQUEST', 400);
+        return workshopAssetError('INVALID_REQUEST');
       }
       const parameters = yield* readWorkshopRouteParameters(
         params,
         privateObjectParametersSchema,
       );
-      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      if (!parameters) return workshopAssetError('NOT_FOUND');
       const { privateObjectId } = parameters;
-      const command = {
-        schemaVersion: 1 as const,
-        data: { privateObjectId },
-      };
+      const command = { privateObjectId };
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'get_private_preview', () => runPromise(Effect.gen(function* () {
         const preview = yield* portStep(() => operations().getPrivatePreview(
           request,
@@ -500,14 +477,11 @@ export function createWorkshopAssetPreviewHttpHandlers(
         || !hasNoQueryParameters(request)
         || !hasNoRequestBody(request)
       ) {
-        return workshopAssetError('INVALID_REQUEST', 400);
+        return workshopAssetError('INVALID_REQUEST');
       }
-      const parameters = yield* readWorkshopRouteParameters(params, draftAssetParametersSchema);
-      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-      const command = {
-        schemaVersion: 1 as const,
-        data: parameters,
-      };
+      const parameters = yield* readWorkshopRouteParameters(params, draftAssetPreviewParametersSchema);
+      if (!parameters) return workshopAssetError('NOT_FOUND');
+      const command = parameters;
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'get_draft_asset_preview', () => runPromise(Effect.gen(function* () {
         const preview = yield* portStep(() => operations().getDraftAssetPreview(
           request,
@@ -524,20 +498,10 @@ export function createWorkshopAssetPreviewHttpHandlers(
 
 /** Describes the request body as an identity-encoded, length-delimited JSON resource. */
 function openRequestEntryContent(request: Request): WorkshopEntryContentUpload {
-  const contentLength = parseExactContentLength(request);
-  if (
-    contentLength === null
-    || request.headers.has('Transfer-Encoding')
-    || ![null, 'identity'].includes(request.headers.get('Content-Encoding'))
-  ) {
-    throw new WorkshopAssetFramingRejection(workshopAssetError('INVALID_REQUEST', 400));
-  }
-  if (contentLength > WORKSHOP_ENTRY_CONTENT_MAX_BYTES) {
-    throw new WorkshopAssetFramingRejection(workshopAssetError('PAYLOAD_TOO_LARGE', 413));
-  }
+  const contentLength = readBinaryFrameByteLength(request, WORKSHOP_ENTRY_CONTENT_MAX_BYTES);
   const mediaType = request.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (mediaType !== WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE) {
-    throw new WorkshopAssetFramingRejection(workshopAssetError('UNSUPPORTED_MEDIA_TYPE', 415));
+    throw new WorkshopAssetFramingRejection(workshopAssetError('UNSUPPORTED_MEDIA_TYPE'));
   }
   return Object.freeze({
     byteLength: contentLength,
@@ -560,7 +524,7 @@ export function createWorkshopEntryContentHttpHandlers(
       const parsed = yield* readCommand(request, beginEntryContentUploadCommandCodec.decodedSchema);
       if (!parsed.ok) return parsed.response;
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'begin_entry_content_upload', () => runPromise(Effect.gen(function* () {
-        const result = yield* portStep(() => operations().beginUpload(request, parsed.command, dependencies.environment));
+        const result = yield* portStep(() => operations().beginUpload(request, parsed.command.data, dependencies.environment));
         return workshopValidatedBrowserJsonResponse(result, {
           status: 201,
           headers: WORKSHOP_API_NO_STORE_HEADERS,
@@ -579,12 +543,9 @@ export function createWorkshopEntryContentHttpHandlers(
       const denied = guardBrowserMutation(request, dependencies, 'upload_entry_content');
       if (denied) return denied;
       const parameters = yield* readWorkshopRouteParameters(params, uploadIntentParametersSchema);
-      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-      if (!hasNoQueryParameters(request)) return workshopAssetError('INVALID_REQUEST', 400);
-      const command = {
-        schemaVersion: 1 as const,
-        data: { uploadIntentId: parameters.uploadIntentId },
-      };
+      if (!parameters) return workshopAssetError('NOT_FOUND');
+      if (!hasNoQueryParameters(request)) return workshopAssetError('INVALID_REQUEST');
+      const command = { uploadIntentId: parameters.uploadIntentId };
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'upload_entry_content', () => runPromise(Effect.gen(function* () {
         const result = yield* portStep(() => operations().uploadContent(
           request,
@@ -609,10 +570,10 @@ export function createWorkshopEntryContentHttpHandlers(
       const denied = guardBrowserMutation(request, dependencies, 'attach_entry_content');
       if (denied) return denied;
       const parameters = yield* readWorkshopRouteParameters(params, uploadIntentParametersSchema);
-      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      if (!parameters) return workshopAssetError('NOT_FOUND');
       const parsed = yield* readCommand(request, attachEntryContentBodySchemaV1);
       if (!parsed.ok) return parsed.response;
-      const command = assembleCommand(parsed.command, parameters);
+      const command = { ...parsed.command.data, ...parameters };
       return yield* portStep(() => respondAssetRoute(dependencies, request, 'attach_entry_content', () => runPromise(Effect.gen(function* () {
         const result = yield* portStep(() => operations().attachContent(request, command, dependencies.environment));
         return workshopValidatedBrowserJsonResponse(result, {

@@ -1,9 +1,9 @@
+import { commitDirectSwitch } from '../../testing/proposal-actions';
 import { createTestReplacementRegex, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it } from 'vitest';
 
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
@@ -23,8 +23,8 @@ import {
 } from '@daoyuan/previewer/domain/replacements';
 
 import { createLocalPreviewInteractionReader } from './interaction';
-import { localPreviewProjectionSchemaV1 } from './contracts';
-import { localPreviewOverlayCopyStateV1 } from './diagnostic-overlay';
+import { localPreviewProjectionSchemaV1 } from './projection-schema';
+import { localPreviewOverlayCopyStateV1 } from './overlay-summary';
 import { createLocalPreviewProjectionV1 } from './projection';
 
 const CORE_ID = 'daoyuan.core';
@@ -230,7 +230,7 @@ describe('local preview projection historical diagnostics', () => {
           usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
         },
         packageContent: new Map(), packageIntents: new Map(),
-        sessionRevision: 1, checking: false, readOnly: false,
+        checking: false, readOnly: false,
         tavernInstallationPackageIds: [],
         missingActualReason: 'pending-card-context',
       });
@@ -260,7 +260,7 @@ describe('local preview projection historical diagnostics', () => {
         usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
       },
       packageContent: new Map(), packageIntents: new Map(),
-      sessionRevision: 1, checking: false, readOnly: false,
+      checking: false, readOnly: false,
       tavernInstallationPackageIds: [],
       missingActualReason: 'pending-card-context',
     });
@@ -288,7 +288,7 @@ describe('local preview projection historical diagnostics', () => {
       registryIndex: characterIndex(), actual,
       proposalState: createLocalPreviewProposalStateV1(actual),
       closure: null, packageContent: new Map(), packageIntents: new Map(),
-      sessionRevision: 1, checking: false, readOnly: false,
+      checking: false, readOnly: false,
       tavernInstallationPackageIds: [],
       missingActualReason: 'pending-card-context',
     });
@@ -312,7 +312,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -341,7 +340,6 @@ describe('local preview projection historical diagnostics', () => {
         operation: 'remove',
         version: null,
       }]]),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -367,6 +365,17 @@ describe('local preview projection historical diagnostics', () => {
       hardPinned: false,
       intent: { operation: 'remove', version: null },
     })]);
+
+    // The page takes the projection as sent, so this schema is what keeps private fields from it.
+    expect(localPreviewProjectionSchemaV1.parse({
+      ...projection,
+      privateCandidate: 'PRIVATE_CANDIDATE',
+      graph: {
+        ...projection.graph,
+        privateBody: 'PRIVATE_BODY',
+        nodes: projection.graph.nodes.map((node) => ({ ...node, raw: 'PRIVATE_ENTRY' })),
+      },
+    })).toEqual(projection);
 
     expect(localPreviewProjectionSchemaV1.safeParse({
       ...projection,
@@ -408,7 +417,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: true,
       tavernInstallationPackageIds: null,
@@ -472,7 +480,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -492,7 +499,6 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'blocked',
-      minimumConflict: null,
     });
     expect(projection.overlay.items.find(({ code }) => (
       code === 'DEPENDENCY_UNSATISFIABLE'
@@ -500,9 +506,9 @@ describe('local preview projection historical diagnostics', () => {
       explanations: [
         {
           kind: 'dependency',
-          source: { kind: 'named', name: '角色扩展' },
+          source: { label: { kind: 'named', name: '角色扩展' } },
           sourceVersions: { items: ['1.0.0'], total: 1 },
-          target: { kind: 'injection' },
+          target: { label: { kind: 'injection' } },
           ranges: { items: ['^5.3.0'], total: 1 },
           matchingVersions: { items: [], total: 0 },
           targetRemoved: false,
@@ -567,7 +573,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -587,8 +592,7 @@ describe('local preview projection historical diagnostics', () => {
     ));
 
     expect(conflictItem?.edgeIds).toEqual([conflictEdge?.edgeId]);
-    expect(projection.overlay.minimumConflict?.edgeIds)
-      .toEqual([conflictEdge?.edgeId]);
+    expect(projection.overlay.state).toBe('conflict');
   });
 
   it('blocks apply when the Tavern controller cannot prove local ownership', () => {
@@ -607,7 +611,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -620,7 +623,6 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'blocked',
-      minimumConflict: null,
     });
     expect(projection.overlay.items.find(({ code }) => (
       code === 'TAVERN_OWNERSHIP_AMBIGUOUS'
@@ -643,15 +645,12 @@ describe('local preview projection historical diagnostics', () => {
         }],
       }],
     }) as LocalPreviewActualStateV1;
-    const proposalState = applyLocalPreviewDirectSwitchActionV1(
+    const proposalState = commitDirectSwitch(
       createLocalPreviewProposalStateV1(actual),
       {
-        actionId: 'disable-source-package',
-        action: {
-          kind: 'set-owner-activation',
-          target: { kind: 'package', id: SOURCE_ID },
-          enabled: false,
-        },
+        kind: 'set-owner-activation',
+        target: { kind: 'package', id: SOURCE_ID },
+        enabled: false,
       },
     );
 
@@ -662,7 +661,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 2,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -680,7 +678,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -708,15 +705,9 @@ describe('local preview projection historical diagnostics', () => {
       .toBe('unsupported-card');
     expect(projection.capabilities.repair).toBe(false);
     expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))
-      .toMatchObject({ verification: 'verified', attention: 'conflict' });
-    expect(coreRelation).toMatchObject({
-      verification: 'core-unverified',
-      attention: 'warning',
-    });
-    expect(missingRelation).toMatchObject({
-      verification: 'verified',
-      attention: 'blocked',
-    });
+      .toMatchObject({ attention: 'conflict' });
+    expect(coreRelation).toMatchObject({ attention: 'warning' });
+    expect(missingRelation).toMatchObject({ attention: 'blocked' });
   });
 
   it('withholds apply while an unmanaged removed source lacks evidence', () => {
@@ -753,7 +744,6 @@ describe('local preview projection historical diagnostics', () => {
         operation: 'remove',
         version: null,
       }]]),
-      sessionRevision: 2,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: [],
@@ -792,7 +782,7 @@ describe('local preview projection historical diagnostics', () => {
       },
       packageContent: new Map(),
       packageIntents: new Map([[SOURCE_ID, { operation: 'remove', version: null }]]),
-      sessionRevision: 1, checking: false, readOnly: false,
+      checking: false, readOnly: false,
       tavernInstallationPackageIds: [SOURCE_ID],
       preflightTavernApplyPlan: () => null,
       missingActualReason: 'pending-card-context',
@@ -820,7 +810,6 @@ describe('local preview projection historical diagnostics', () => {
         closure,
         packageContent: new Map(),
         packageIntents: new Map(),
-        sessionRevision: 1,
         checking: false,
         readOnly: false,
         tavernInstallationPackageIds: [],
@@ -915,7 +904,6 @@ describe('local preview projection historical diagnostics', () => {
         operation: 'remove' as const,
         version: null,
       }]]),
-      sessionRevision: 2,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds,
@@ -937,7 +925,6 @@ describe('local preview projection historical diagnostics', () => {
       version: '1.0.0',
       availability: 'available',
       entries: [{
-        detailId: targetEntryId,
         entryId: targetEntryId,
         kind: 'regex',
         title: 'Retained package entry',
@@ -946,13 +933,7 @@ describe('local preview projection historical diagnostics', () => {
         canRestoreOriginal: false,
         contentChangedFromActual: true,
         actualEnabled: true,
-        proposedEnabled: true,
         defaultEnabled: true,
-        switchChangedFromActual: false,
-        diagnostics: [{
-          code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
-          effect: 'warning',
-        }],
       }],
     };
     expect(project(
@@ -962,27 +943,13 @@ describe('local preview projection historical diagnostics', () => {
       actual,
       new Map([[`${TARGET_ID}\u00001.0.0`, retainedBodyRestore]]),
     ).capabilities.tavernApply).toBeNull();
-    const retainedSwitchChange: LocalPreviewPackageContentInventoryV1 = {
-      ...retainedBodyRestore,
-      entries: retainedBodyRestore.entries.map((entry) => ({
-        ...entry,
-        proposedContentStatus: entry.actualContentStatus,
-        canRestoreOriginal: true,
-        contentChangedFromActual: false,
-        proposedEnabled: false,
-        switchChangedFromActual: true,
-      })),
-    };
-    expect(project(
-      SOURCE_ID,
-      [SOURCE_ID, TARGET_ID],
-      baseline,
-      actual,
-      new Map([[`${TARGET_ID}\u00001.0.0`, retainedSwitchChange]]),
-    ).capabilities.tavernApply).toBeNull();
 
     const blockedActual = deepFreezeLocalPreviewValue({
       ...actual,
+      diagnostics: [
+        ...actual.diagnostics,
+        { code: 'PACKAGE_RELEASE_ENTRY_MISSING' as const, effect: 'blocking' as const },
+      ],
       packages: actual.packages.map((pkg) => pkg.id === SOURCE_ID
         ? {
             ...pkg,
@@ -1000,19 +967,15 @@ describe('local preview projection historical diagnostics', () => {
       blockedActual,
     ).capabilities.tavernApply).toBeNull();
 
-    const changed = applyLocalPreviewDirectSwitchActionV1(baseline, {
-      actionId: 'change-alongside-removal',
-      action: {
+    // A switch change refuses the removal, whether its package leaves or stays.
+    for (const id of [SOURCE_ID, TARGET_ID]) {
+      const changed = commitDirectSwitch(baseline, {
         kind: 'set-owner-activation',
-        target: { kind: 'package', id: SOURCE_ID },
+        target: { kind: 'package', id },
         enabled: false,
-      },
-    });
-    expect(project(
-      SOURCE_ID,
-      [SOURCE_ID, TARGET_ID],
-      changed,
-    ).capabilities.tavernApply).toBeNull();
+      });
+      expect(project(SOURCE_ID, [SOURCE_ID, TARGET_ID], changed).capabilities.tavernApply).toBeNull();
+    }
   });
 });
 
@@ -1035,7 +998,6 @@ describe('local preview projection of historical releases and in-place replaceme
       closure: completeClosure,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: [],
@@ -1071,7 +1033,7 @@ describe('local preview projection of historical releases and in-place replaceme
     // Import never deletes or converts it: the release stays as installed.
     expect(projection.diff.summary.hasChanges).toBe(false);
     expect(projection.graph.nodes.find(({ ownerId }) => ownerId === INELIGIBLE_MOD_ID)).toMatchObject({
-      blocked: true,
+      attention: 'blocked',
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
       diagnosticCodes: expect.arrayContaining(['PACKAGE_RELEASE_INELIGIBLE', 'RELEASE_INELIGIBLE']),
@@ -1142,6 +1104,7 @@ describe('local preview projection of historical releases and in-place replaceme
       comparisons: compareLocalPreviewReplacements(actual, proposed),
       observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'exact']]),
       restores: new Set(),
+      restorable: new Set(),
       ...fields,
     };
   }
@@ -1328,7 +1291,6 @@ describe('local preview projection closure counters', () => {
       proposalState: createLocalPreviewProposalStateV1(actual),
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,

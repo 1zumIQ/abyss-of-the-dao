@@ -1,0 +1,10 @@
+<!-- Where the bank was painted once more: two clumps of reeds that had come out stiff, and a dark hole at the end of the crown. 768 x 512, 16 pixels to a map unit from (3012, -265). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="512" viewBox="0 0 768 512">
+  <defs><filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter></defs>
+  <rect width="768" height="512" fill="#000"/>
+  <g filter="url(#soft)" fill="#fff">
+    <path d="M18 262 L26 180 L62 158 L132 150 L194 180 L192 262 L176 330 L144 376 L58 378 L26 334 Z"/>
+    <path d="M426 268 L434 196 L462 170 L524 166 L572 188 L592 250 L580 330 L562 370 L516 376 L486 352 L452 322 Z"/>
+    <path d="M552 152 L604 132 L656 142 L692 188 L682 236 L620 248 L570 230 L554 206 Z"/>
+  </g>
+</svg>

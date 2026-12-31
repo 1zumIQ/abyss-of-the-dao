@@ -7,24 +7,20 @@ import {
   type KeyObject,
 } from 'node:crypto';
 
+import { dymodTrustDomainSchema, dymodRawPublicKeyValueSchema } from '@daoyuan/domain/dymod/contracts';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { withDymodCryptographicJsonPrecondition } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import {
-  dymodRawPublicKeyValueSchema,
-  dymodTrustDomainSchema,
-  type DymodPublicKeyRegistryDataV1,
-  type DymodTrustDomain,
-} from '@daoyuan/domain/dymod/key-registry';
+import type { DymodPublicKeyRegistryDataV1, DymodTrustDomain } from '@daoyuan/domain/dymod/key-registry';
 
 import {
   resolveDymodTrustDomain,

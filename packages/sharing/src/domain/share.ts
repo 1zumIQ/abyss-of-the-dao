@@ -1,17 +1,17 @@
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
+import {
+  WORKSHOP_PACKAGE_ID_PATTERN,
+  WORKSHOP_WIKI_ENTRY_ID_PATTERN,
+} from '@daoyuan/content/workshop-identity';
+import { codeUnitCut } from '@daoyuan/schema/text';
+
+import { WORKSHOP_RELEASE_VERSION_PATTERN, type WikiEntrySubject, type WorkshopPackageSubject } from './subject';
 
 export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;
-export const LEGACY_SHARE_VERSION_KEY: VersionKey = 'v51';
 export type ShareRev = 1 | 2;
-export const DEFAULT_SHARE_REV: ShareRev = 1;
 export const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
-/**
- * The share OG image query parameter naming the image language. A landing
- * always sets it, so each language of one share is its own CDN entry.
- */
-export const SHARE_OG_LOCALE_PARAM = 'lang';
 
 export function normalizeShareId(value: unknown): string | undefined {
   const id = typeof value === 'string' ? value.trim() : undefined;
@@ -19,19 +19,10 @@ export function normalizeShareId(value: unknown): string | undefined {
   return id;
 }
 
-function sliceCodeUnitSafe(value: string, maxLength: number): string {
-  if (value.length <= maxLength) return value;
-  const last = value.charCodeAt(maxLength - 1);
-  const next = value.charCodeAt(maxLength);
-  if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
-    return value.slice(0, maxLength - 1);
-  }
-  return value.slice(0, maxLength);
-}
-
 export function normalizeShareMessage(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const message = sliceCodeUnitSafe(value.trim(), SHARE_MESSAGE_MAX_LENGTH).trim();
+  const trimmed = value.trim();
+  const message = trimmed.slice(0, codeUnitCut(trimmed, SHARE_MESSAGE_MAX_LENGTH)).trim();
   return message || undefined;
 }
 
@@ -43,44 +34,67 @@ export function normalizeShareRev(value: unknown): ShareRev | undefined {
 
 export function normalizeShareFragment(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const fragment = sliceCodeUnitSafe(
-    value
-      .replace(/\r\n?/g, '\n')
-      .split('\n')
-      .map((line) => line.trim())
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim(),
-    SHARE_FRAGMENT_MAX_LENGTH,
-  ).trim();
+  const normalized = value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const fragment = normalized.slice(0, codeUnitCut(normalized, SHARE_FRAGMENT_MAX_LENGTH)).trim();
   return fragment || undefined;
 }
 
 export type ShareLandingPayload = {
   name: string;
-  version?: VersionKey;
-  rev?: ShareRev;
+  version: VersionKey;
+  /** 2 for a share of a fragment, 1 for a character. */
+  rev: ShareRev;
   portrait?: PortraitVariant;
   message?: string;
   fragment?: string;
 };
 
-export type CreateSharePayload = Omit<ShareLandingPayload, 'version' | 'rev'> & {
-  version: string;
-  rev?: number;
-};
+/** A share of a builtin character, or of a passage of its text. */
+export type CharacterShare = Readonly<{ kind: 'character' }> & ShareLandingPayload;
+/** A share of a Workshop entry in the Wiki, or of a passage of its text. */
+export type WikiEntryShare = WikiEntrySubject & Readonly<{ message?: string; fragment?: string }>;
+/** A share whose subject the Wiki shows. */
+export type WikiShare = CharacterShare | WikiEntryShare;
+/** A share of a Workshop package or release, which has no text to quote. */
+export type WorkshopShare = WorkshopPackageSubject & Readonly<{ message?: string }>;
+/** One subject and the context its sharer added, limited to what that subject supports. */
+export type Share = WikiShare | WorkshopShare;
 
-export type CreateShareResult = {
-  id: string;
-  url: string;
-  expiresInSeconds: number;
-};
+/** What a page offers to share: its subject, with the portrait or passage it has selected. */
+export type ShareTarget =
+  | (Readonly<{ kind: 'character'; version: string }> & Pick<ShareLandingPayload, 'name' | 'portrait' | 'fragment'>)
+  | (WikiEntrySubject & Readonly<{ fragment?: string }>)
+  | WorkshopPackageSubject;
+/** A share as its author's page asks for it; the app that owns the subject confirms the rest. */
+export type ShareRequest = ShareTarget & Readonly<{ message?: string }>;
 
-export type CreateShare = (payload: CreateSharePayload) => Promise<CreateShareResult>;
+/** One environment-wide switch for new Workshop links, independent of reading stored shares. */
+export const WORKSHOP_SHARES_FLAG_KEY = 'workshop-personalized-shares';
+export const WORKSHOP_SHARES_VISIBILITY_PATH = '/api/v1/workshop-shares/visibility';
 
-export function normalizeShareLandingPayload(value: unknown): (
-  ShareLandingPayload & { version: VersionKey; rev: ShareRev }
-) | null {
+export type CreateShareResult = { url: string };
+
+export type CreateShare = (request: ShareRequest) => Promise<CreateShareResult>;
+
+/** The payload a direct share link carries in its query, unread; a repeated parameter counts once, first. */
+export function shareQueryPayload(query: URLSearchParams): Readonly<Record<keyof ShareLandingPayload, string | null>> {
+  return {
+    name: query.get('name'),
+    version: query.get('version'),
+    rev: query.get('rev'),
+    portrait: query.get('portrait'),
+    message: query.get('message'),
+    fragment: query.get('fragment'),
+  };
+}
+
+export function normalizeShareLandingPayload(value: unknown): ShareLandingPayload | null {
   if (!value || typeof value !== 'object') return null;
   const payload = value as Record<string, unknown>;
   const name = typeof payload.name === 'string' ? payload.name.trim() : '';
@@ -90,7 +104,7 @@ export function normalizeShareLandingPayload(value: unknown): (
   if (!version) return null;
   const message = normalizeShareMessage(payload.message);
   const fragment = normalizeShareFragment(payload.fragment);
-  const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? DEFAULT_SHARE_REV);
+  const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? 1);
   const portrait = normalizePortraitVariant(payload.portrait);
 
   return {
@@ -101,4 +115,31 @@ export function normalizeShareLandingPayload(value: unknown): (
     ...(message ? { message } : {}),
     ...(fragment ? { fragment } : {}),
   };
+}
+
+/** Reads a share request; null for an unknown subject, or for context that its subject does not support. */
+export function normalizeShareRequest(value: unknown): Share | null {
+  if (!value || typeof value !== 'object') return null;
+  const request = value as Record<string, unknown>;
+  if (request.kind === 'character') {
+    const landing = normalizeShareLandingPayload(request);
+    return landing && { kind: 'character', ...landing };
+  }
+
+  const message = normalizeShareMessage(request.message);
+  const fragment = normalizeShareFragment(request.fragment);
+  const context = { ...(message ? { message } : {}) };
+  if (request.portrait !== undefined) return null;
+  if (request.kind === 'wiki-entry') {
+    const { entryKind, entryId } = request;
+    if (entryKind !== 'character' && entryKind !== 'lore') return null;
+    if (typeof entryId !== 'string' || !WORKSHOP_WIKI_ENTRY_ID_PATTERN.test(entryId)) return null;
+    return { kind: 'wiki-entry', entryKind, entryId, ...context, ...(fragment ? { fragment } : {}) };
+  }
+
+  const { packageId, version } = request;
+  if (fragment || typeof packageId !== 'string' || !WORKSHOP_PACKAGE_ID_PATTERN.test(packageId)) return null;
+  if (request.kind === 'package') return { kind: 'package', packageId, ...context };
+  if (request.kind !== 'release' || typeof version !== 'string' || !WORKSHOP_RELEASE_VERSION_PATTERN.test(version)) return null;
+  return { kind: 'release', packageId, version, ...context };
 }

@@ -76,7 +76,6 @@ describe('Cloudflare image adapter', () => {
         alt="林若悠"
         width={1024}
         height={1536}
-        quality={75}
         sizes="(max-width: 40rem) 50vw, 12rem"
         placeholder="blur"
         blurDataURL="data:image/webp;base64,UklGRg=="
@@ -116,7 +115,6 @@ describe('Cloudflare image adapter', () => {
         alt="林若悠"
         width={1024}
         height={1536}
-        quality={75}
       />,
     );
     const image = renderedImage('林若悠');
@@ -226,7 +224,6 @@ describe('Cloudflare image adapter', () => {
         src={portraitUrl}
         alt="林若悠"
         fill
-        quality={75}
         sizes="3.5rem"
       />,
     );

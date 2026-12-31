@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/publishing/agent-knowledge/client';
 import {
   createWebMcpTool,
+  registerWebMcpTools,
   type WebMcpTool,
 } from '@daoyuan/webmcp/registration';
 
@@ -55,4 +56,9 @@ export function createWikiAgentKnowledgeTools(
       ),
     }),
   ];
+}
+
+/** Registers the tools over this page's origin until `controller` aborts. */
+export function registerWikiAgentKnowledgeTools(controller: AbortController): Promise<boolean> {
+  return registerWebMcpTools(document, createWikiAgentKnowledgeTools({ origin: window.location.origin }), controller);
 }

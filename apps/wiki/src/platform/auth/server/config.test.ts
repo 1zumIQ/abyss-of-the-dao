@@ -10,7 +10,7 @@ const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
 
 function baseEnv(overrides: Record<string, string | undefined> = {}) {
   return {
-    VERCEL_ENV: 'development',
+    DAOYUAN_ENVIRONMENT: 'development',
     DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
     DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
     DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
@@ -22,7 +22,7 @@ function baseEnv(overrides: Record<string, string | undefined> = {}) {
 describe('authentication runtime config', () => {
   it('uses isolated secure cookie names outside development', () => {
     const config = readDiscordOAuthRuntimeConfig(baseEnv({
-      VERCEL_ENV: 'production',
+      DAOYUAN_ENVIRONMENT: 'production',
       DAOYUAN_AUTH_ORIGIN: 'https://daoyuan.mayuworld.com',
     }));
     expect(config).toMatchObject({
@@ -37,7 +37,7 @@ describe('authentication runtime config', () => {
 
   it('does not expose a residual automation bypass secret in the Preview callback', () => {
     const config = readDiscordOAuthRuntimeConfig(baseEnv({
-      VERCEL_ENV: 'preview',
+      DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_AUTH_ORIGIN: 'https://preview.example.com',
       VERCEL_AUTOMATION_BYPASS_SECRET: 'preview-secret',
     }));
@@ -81,7 +81,7 @@ describe('authentication runtime config', () => {
 
   it.each([
     { DAOYUAN_AUTH_ORIGIN: 'https://daoyuan.mayuworld.com/path' },
-    { VERCEL_ENV: 'production', DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000' },
+    { DAOYUAN_ENVIRONMENT: 'production', DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000' },
   ])('fails DPoP resource config closed for an invalid public origin %#', (override) => {
     expect(() => readDpopConsumerRuntimeConfig(baseEnv({
       ...override,
@@ -93,7 +93,7 @@ describe('authentication runtime config', () => {
   it.each([
     { DAOYUAN_AUTH_ORIGIN: 'https://daoyuan.mayuworld.com/path' },
     { DAOYUAN_AUTH_ORIGIN: 'https://user@daoyuan.mayuworld.com' },
-    { VERCEL_ENV: 'production', DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000' },
+    { DAOYUAN_ENVIRONMENT: 'production', DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000' },
     { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(31).toString('base64') },
     { DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(33).toString('base64') },
     { DAOYUAN_DISCORD_CLIENT_ID: 'client' },

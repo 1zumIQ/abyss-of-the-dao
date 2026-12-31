@@ -7,15 +7,14 @@ import { createBlankAuthoringDraft } from './blank-draft';
 import {
   createDraftEntry,
   importDraftEntries,
-  importDraftEntriesCommandSchema,
+  importDraftEntriesBodySchema,
 } from './entry-mutations';
 import { type DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import {
   parseTavernJsonImport,
-  type TavernJsonImportEntryCandidateV2,
 } from './tavern-json-import';
+import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 
-const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const existingWorldbookEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
 const existingRegexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
 const importedEntryA = 'entry_01890d57-02d8-7cc1-98a1-123456789abf';
@@ -35,7 +34,7 @@ function identities(
   };
 }
 
-function importCandidates(source: unknown): readonly TavernJsonImportEntryCandidateV2[] {
+function importCandidates(source: unknown): readonly EditorImportCandidate[] {
   const preview = parseTavernJsonImport(JSON.stringify(source), {
     mode: 'replace',
     existingEntries: [],
@@ -86,19 +85,17 @@ describe('Tavern entry import mutation', () => {
     })[0];
     if (!candidate) throw new Error('Expected Regex candidate');
 
-    expect(importDraftEntriesCommandSchema.safeParse({
+    expect(importDraftEntriesBodySchema.safeParse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 4,
         mode: 'append',
         entries: [{ ...candidate, entryId: importedEntryA }],
       },
     }).success).toBe(false);
-    expect(importDraftEntriesCommandSchema.parse({
+    expect(importDraftEntriesBodySchema.parse({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 4,
         mode: 'append',
         entries: [candidate],
@@ -106,24 +103,23 @@ describe('Tavern entry import mutation', () => {
     })).toEqual({
       schemaVersion: 1,
       data: {
-        draftId,
         expectedRevision: 4,
         mode: 'append',
         entries: [candidate],
       },
     });
-    expect(importDraftEntriesCommandSchema.safeParse({
+    expect(importDraftEntriesBodySchema.safeParse({
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 4, mode: 'append', entries: [] },
+      data: { expectedRevision: 4, mode: 'append', entries: [] },
     }).success).toBe(false);
   });
 
   it('lets a V3 import name ready uploads it attaches in the same command', () => {
     const uploadIntentId = '019f7920-0000-7000-8000-0000000000a1';
     const attachment = { uploadIntentId, name: '', enabled: true, localId: null };
-    const v3 = (data: Record<string, unknown>) => importDraftEntriesCommandSchema.safeParse({
+    const v3 = (data: Record<string, unknown>) => importDraftEntriesBodySchema.safeParse({
       schemaVersion: 3,
-      data: { draftId, expectedRevision: 4, contentVersion: 2, mode: 'replace', entries: [], ...data },
+      data: { expectedRevision: 4, contentVersion: 2, mode: 'replace', entries: [], ...data },
     });
 
     const parsed = v3({ resourceAttachments: [attachment] });

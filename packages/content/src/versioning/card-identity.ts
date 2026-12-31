@@ -1,7 +1,7 @@
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const CARD_SOURCE_NAME_MAX_LENGTH = 256;
 
@@ -12,13 +12,16 @@ export const cardSourceNameSchema = normalizedTextSchema
 
 /** The canonical exact core version of one game card. */
 export const cardCoreVersionSchema = z.string()
-  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
+  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Expected an exact major.minor.patch version')
   .refine(
     (value) => semver.valid(value) === value,
     'Expected a canonical core SemVer',
   );
 
-export const seriesKeySchema = z.string().regex(/^v\d+$/u);
+export const seriesKeySchema = z.string().regex(/^v\d+$/u, 'Expected a series key such as v55');
+
+/** The component set of a card's Manifest. */
+export const cardComponentProfileSchema = z.enum(['base', 'treasure', 'expanded']);
 
 /** Local authoring configuration; never a persisted or publicly served wire format. */
 export const versionDefinitionsBaseSchema = z.object({
@@ -40,7 +43,7 @@ export const versionDefinitionsBaseSchema = z.object({
     manifest: z.union([
       z.literal(false),
       z.object({
-        componentProfile: z.enum(['base', 'treasure', 'expanded']),
+        componentProfile: cardComponentProfileSchema,
         inheritsFrom: cardCoreVersionSchema.optional(),
       }),
     ]),

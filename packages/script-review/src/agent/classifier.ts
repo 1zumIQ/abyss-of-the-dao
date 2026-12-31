@@ -25,7 +25,6 @@ const callGateway = Effect.fn('script-review.classifier-call')(function* (
   const { model, request, metadata, timeoutMs, retries, budgetMs, signal } = call;
   return yield* Effect.tryPromise({
     try: (interrupted) => ai.run(model, request, {
-      extraHeaders: { 'cf-aig-no-wholesale': 'true' },
       gateway: {
         id: gateway,
         metadata,
@@ -61,8 +60,8 @@ const callGateway = Effect.fn('script-review.classifier-call')(function* (
 });
 
 /**
- * Script Review's risk classifier through an AI Gateway, which supplies the
- * provider credentials. Without the AI binding, as in local development unless
+ * Script Review's risk classifier through an AI Gateway, which selects
+ * the billing source. Without the AI binding, as in local development unless
  * it opts in, the classifier is unavailable.
  */
 export function createScriptReviewGatewayClassifier(binding: Readonly<{

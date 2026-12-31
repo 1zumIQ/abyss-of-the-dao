@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { wikiLore } from './fixtures/app-copy';
 
 // Built-artifact guards for Wiki in-app navigation: client transitions keep the
 // document, in-region pending states keep their panel box, and a prefetched
@@ -203,7 +204,7 @@ test.describe('production Wiki region navigation', { tag: '@production-artifact'
       await markDocument(page);
       const documentRequests = captureDocumentRequests(page);
       const reader = page.getByRole('region', { name: 'Lore content' });
-      const directory = page.getByRole('navigation', { name: 'Lore directory' });
+      const directory = page.getByRole('navigation', { name: wikiLore('loreDirectory') });
 
       await reader.getByRole('link', { name: '境界体系', exact: true }).click();
       await expect(page).toHaveURL(categoryPath);

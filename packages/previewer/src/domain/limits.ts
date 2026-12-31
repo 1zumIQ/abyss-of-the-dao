@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   WORKSHOP_LOCAL_JSON_MAX_ENTRIES,
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,

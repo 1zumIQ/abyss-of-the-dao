@@ -1,8 +1,9 @@
+import { dymodTrustDomainSchema } from '@daoyuan/domain/dymod/contracts';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   dymodKeyIdSchema,
@@ -19,9 +20,6 @@ import {
   dymodManifestWireSchema,
   dymodManifestWireSchemaV1V3,
 } from '@daoyuan/domain/dymod/manifest-wire';
-import {
-  dymodTrustDomainSchema,
-} from '@daoyuan/domain/dymod/key-registry';
 import {
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildPlanWireSchema,

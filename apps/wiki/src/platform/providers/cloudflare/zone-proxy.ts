@@ -8,6 +8,9 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { readLoopbackZoneOrigin } from '@/platform/zones/loopback-origin';
+
 const HOP_BY_HOP_HEADERS = [
   'connection',
   'keep-alive',
@@ -64,27 +67,9 @@ function isScriptsZoneMethod(method: string): boolean {
 // paths: published scripts load from the Scripts CDN.
 function readScriptsZoneOrigin(): string | undefined {
   if (process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') return undefined;
-  const rawOrigin = process.env.SCRIPTS_ZONE_ORIGIN?.trim();
-  if (!rawOrigin) return undefined;
-
-  let origin: URL;
-  try {
-    origin = new URL(rawOrigin);
-  } catch {
-    return undefined;
-  }
-  if (
-    origin.protocol !== 'http:'
-    || (origin.hostname !== '127.0.0.1' && origin.hostname !== 'localhost')
-  ) return undefined;
-  if (
-    origin.pathname !== '/'
-    || origin.search
-    || origin.hash
-    || origin.username
-    || origin.password
-  ) return undefined;
-  return origin.origin;
+  const url = readLoopbackZoneOrigin(process.env.SCRIPTS_ZONE_ORIGIN);
+  // As in next.config.mjs, an IPv6 loopback origin composes no zone.
+  return url === null || url.hostname === '[::1]' ? undefined : url.origin;
 }
 
 const proxyScriptsZoneRequest = Effect.fn('wiki.zone-proxy.scripts')(function* (
@@ -103,7 +88,14 @@ const proxyScriptsZoneRequest = Effect.fn('wiki.zone-proxy.scripts')(function* (
     });
     return fetch(forwarded);
   }).pipe(Effect.result);
-  if (Result.isFailure(upstream)) return badGateway();
+  if (Result.isFailure(upstream)) {
+    // The zone exists only in loopback development, where its server may not run yet.
+    logWikiServerFailure({
+      event: 'wiki_zone_proxy_failure',
+      operation: 'proxy_scripts_zone',
+    }, upstream.failure, 'warning');
+    return badGateway();
+  }
   const headers = new Headers(upstream.success.headers);
   for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
   headers.delete('set-cookie');

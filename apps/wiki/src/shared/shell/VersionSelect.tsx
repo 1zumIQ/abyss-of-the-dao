@@ -1,20 +1,15 @@
 'use client';
 
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import { ChevronDown, History, ImageIcon, Package } from 'lucide-react';
-import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning';
 import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { Button } from '@daoyuan/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
-
-const messages = defineMessages({
-  en: { history: 'Older versions', latest: 'Latest', current: 'Current', workshop: 'Workshop characters' },
-  zh: { history: '历史版本', latest: '最新', current: '当前', workshop: '工坊人物' },
-});
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
+import { messages } from './version-select-messages';
 
 type VersionChoiceProps = {
   /** The chosen version; null while the Workshop gallery is shown. */
@@ -42,6 +37,7 @@ function VersionMenuItems({ version, onVersionChange, availableVersions }: Versi
 
   return (
     <DropdownMenuRadioGroup value={version ?? ''} onValueChange={(value) => onVersionChange(value as VersionKey)}>
+      <DropdownMenuLabel>{t('versions')}</DropdownMenuLabel>
       {visible.map(renderVersion)}
       {older.length > 0 ? (
         <Collapsible className="mt-1 border-t border-border pt-1">
@@ -67,12 +63,13 @@ function WorkshopGalleryItem({ current }: { current: boolean }) {
   if (!visible) return null;
   return (
     <div className="mt-1 border-t border-border pt-1">
+      <DropdownMenuLabel>{t('community')}</DropdownMenuLabel>
       <DropdownMenuItem asChild>
-        <Link href={workshopListPath('character')} aria-current={current ? 'page' : undefined}>
+        <PageLink href={workshopListPath('character')} aria-current={current ? 'page' : undefined}>
           <Package aria-hidden="true" />
           <span>{t('workshop')}</span>
           {current ? <span className="ml-auto text-xs text-muted-foreground">{t('current')}</span> : null}
-        </Link>
+        </PageLink>
       </DropdownMenuItem>
     </div>
   );

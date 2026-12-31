@@ -3,7 +3,7 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 
 import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
+  loadTrustedCatalogRecords,
   type WorkshopTrustedCatalogRecords,
 } from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
 import {
@@ -20,6 +20,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopTrustedCatalogIdentity } from '@daoyuan/database/workshop/schema';
 import type { TrustedCardManifestV1, TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { CanonicalJsonTexts } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import * as Effect from 'effect/Effect';
@@ -61,7 +62,7 @@ const readIdentity = Effect.fn('validation.read-identity')(function* (transactio
     revision: workshopTrustedCatalogIdentity.revision,
   }).from(workshopTrustedCatalogIdentity)
     .where(eq(workshopTrustedCatalogIdentity.singleton, true)));
-  if (!identity) throw new Error('The trusted Workshop catalog identity is unavailable');
+  if (!identity) return yield* Effect.fail(new Error('The trusted Workshop catalog identity is unavailable'));
   return `${identity.databaseId}:${identity.revision}`;
 });
 
@@ -114,6 +115,33 @@ function frozenCardManifests(
   return frozen;
 }
 
+/** The next catalog value; packages whose facts are unchanged keep their previous value. */
+function assembleCatalog(
+  records: WorkshopTrustedCatalogRecords,
+  cardManifests: readonly TrustedCardManifestV1[],
+  reuse: CachedCatalog | undefined,
+): CachedCatalog {
+  const packages = new Map<string, CatalogPackagePart>();
+  for (const record of records.packages) {
+    const { packageRecordId } = record.packageRecord;
+    packages.set(packageRecordId, packagePart(record, reuse?.packages.get(packageRecordId)));
+  }
+  return {
+    identity: records.identity,
+    catalog: freezeWorkshopValidationCatalog({
+      cardManifests: frozenCardManifests(cardManifests),
+      packages: listTrustedCatalogPackages(
+        [...packages.values()].flatMap(({ value }) => value === null ? [] : [value]),
+      ),
+    }, canonicalTexts),
+    releaseFacts: records.releaseFacts,
+    packages,
+  };
+}
+
+/** A synchronous helper whose throw is this read's failure: stored rows or configuration it cannot use. */
+const step = <A>(run: () => A) => Effect.try({ try: run, catch: (cause) => cause });
+
 /**
  * Names the frozen-catalog cache slot of the configured database binding. The
  * database provider owns it; the transaction's catalog identity completes the key.
@@ -132,50 +160,40 @@ export function createDrizzleWorkshopValidationCatalogPort(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ):
   WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
-  const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   return Object.freeze({
     readCurrent: promiseFunction(Effect.fn('validation.read-current-catalog')(function* (
       transaction: WorkshopDatabaseTransaction,
     ): Effect.fn.Return<FrozenWorkshopValidationCatalog, unknown> {
       return yield* Effect.gen(function* () {
-        const namespace = resolveCacheNamespace(environment);
+        const namespace = yield* step(() => resolveCacheNamespace(environment));
         const identity = yield* readIdentity(transaction);
         const cached = cachedCatalogs.get(namespace);
         if (cached?.identity === identity) return cached.catalog;
 
         const build = (reuse: CachedCatalog | undefined) => Effect.gen(function* () {
-          const records = yield* trustedPackages.loadRecords(transaction, reuse?.releaseFacts);
+          const records = yield* loadTrustedCatalogRecords(transaction, reuse?.releaseFacts);
           const cardManifests = yield* portStep(loadPublishedTrustedCardManifests);
-          const packages = new Map<string, CatalogPackagePart>();
-          for (const record of records.packages) {
-            const { packageRecordId } = record.packageRecord;
-            packages.set(packageRecordId, packagePart(record, reuse?.packages.get(packageRecordId)));
-          }
-          return {
-            identity: records.identity,
-            catalog: freezeWorkshopValidationCatalog({
-              cardManifests: frozenCardManifests(cardManifests),
-              packages: listTrustedCatalogPackages(
-                [...packages.values()].flatMap(({ value }) => value === null ? [] : [value]),
-              ),
-            }, canonicalTexts),
-            releaseFacts: records.releaseFacts,
-            packages,
-          } satisfies CachedCatalog;
-        }).pipe(Effect.catchDefect(Effect.fail));
+          return yield* step(() => assembleCatalog(records, cardManifests, reuse));
+        });
         // Reused facts rest on the release projection guards. Should they ever
         // disagree with the current rows, one complete read decides.
         const entry = cached === undefined
           ? yield* build(undefined)
-          : yield* build(cached).pipe(Effect.catch((error) => (
-              error instanceof WorkshopTrustedPackageCatalogIntegrityError
-                ? build(undefined)
-                : Effect.fail(error)
-            )));
+          : yield* build(cached).pipe(Effect.catchIf(
+              (error) => error instanceof WorkshopTrustedPackageCatalogIntegrityError,
+              (error) => {
+                reportWorkshopFailure(error, {
+                  boundary: 'maintenance',
+                  subsystem: 'validation',
+                  operation: 'reuse_trusted_catalog',
+                  level: 'warning',
+                });
+                return build(undefined);
+              },
+            ));
         cacheCatalog(namespace, entry);
         return entry.catalog;
       }).pipe(
-        Effect.catchDefect(Effect.fail),
         Effect.mapError((error) => error instanceof WorkshopValidationError
           ? error
           : new WorkshopValidationError('CATALOG_SNAPSHOT_FAILED',

@@ -1,7 +1,11 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { stubInertResizeObserver } from '@daoyuan/config/testing/resize-observer';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,8 +14,9 @@ import {
 } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
@@ -28,6 +33,7 @@ import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/pa
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
+import { messages as searchMessages } from './search-messages';
 
 const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) =>
   translate(registryMessages, 'en', key, parameters);
@@ -39,12 +45,20 @@ const registry: WorkshopConsumerRegistryContextValue = {
   status: 'loading',
   failureReason: null,
   registrySnapshotSource: null,
-  readOnly: false,
-  consumerRegistry: { query: vi.fn() },
-  releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+  consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity: vi.fn() },
   retry: vi.fn(),
   copyPinnedBytesForPreview: vi.fn(),
 };
+
+const listedWork: PublicPackageListItemV1 = {
+  packageId: 'dlc:daoyuan.listed',
+  type: 'dlc',
+  publisher: null,
+  thumbnail: null,
+  latestRelease: {
+    version: '1.0.0', displayName: 'Listed work', summary: 'Summary', tags: [], publishedAt: '2026-09-18T00:00:00.000Z',
+  },
+} as PublicPackageListItemV1;
 
 function SortMenuHarness() {
   const [sort, setSort] = useState<PublicDirectorySort>('latest');
@@ -53,6 +67,16 @@ function SortMenuHarness() {
     <ConsumerPackageDirectory items={[]} sort={sort} onSortChange={setSort}
       title={t('public_content')} titleId="sort-test-title" />
   </DirectorySortMenuProvider>;
+}
+
+function BlockedRankingHarness({ session }: Readonly<{ session: WorkshopConsumerRegistryContextValue }>) {
+  return <WorkshopConsumerRegistryContext.Provider value={session}>
+    <DirectorySortMenuProvider>
+      <DirectoryMobileChrome />
+      <ConsumerPackageDirectory items={[listedWork]} sort="downloads" onSortChange={() => undefined}
+        title={t('public_content')} titleId="sort-test-title" />
+    </DirectorySortMenuProvider>
+  </WorkshopConsumerRegistryContext.Provider>;
 }
 
 function ScopeMenuHarness() {
@@ -68,9 +92,11 @@ function renderInShell(children: ReactNode, searchParams = '', onUrlUpdate = vi.
   return render(
     <WorkshopConsumerRegistryContext.Provider value={registry}>
       <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
-        <MobileShell tabs={[]} title={t('public_directory')} linkComponent={TestLink}>
-          {children}
-        </MobileShell>
+        <LocaleProvider>
+          <MobileShell tabs={[]} title={t('public_directory')} linkComponent={TestLink}>
+            {children}
+          </MobileShell>
+        </LocaleProvider>
       </NuqsTestingAdapter>
     </WorkshopConsumerRegistryContext.Provider>,
   );
@@ -129,6 +155,46 @@ describe('DirectoryMobileChrome menu', () => {
     expect(within(reopened).getByRole('radio', { name: t('sort_by_downloads') })).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('names a blocked download ranking under the page title and recovers it from there', async () => {
+    stubInertResizeObserver();
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const retry = vi.fn(async () => true);
+    // The Registry session failed, so no download count can be read.
+    renderInShell(<BlockedRankingHarness session={{ ...registry, status: 'failed', retry }} />);
+    const topBar = within(screen.getByRole('banner'));
+    expect(topBar.getByRole('status')).toHaveTextContent(t('download_counts_did_not_load'));
+
+    fireEvent.click(topBar.getByRole('button', { name: t('retry_download_counts') }));
+
+    await waitFor(() => expect(retry).toHaveBeenCalledOnce());
+  });
+
+  it('keeps keyboard focus on the recovery action through a retry that fails again', async () => {
+    stubInertResizeObserver();
+    const answers: Array<() => void> = [];
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => {
+      answers.push(() => resolve(new Response(null, { status: 404 })));
+    }));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    renderInShell(<BlockedRankingHarness session={{ ...registry, status: 'ready', registrySnapshotSource: 'current' }} />);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]();
+    const retry = await within(screen.getByRole('banner')).findByRole('button', { name: t('retry_download_counts') });
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-disabled'));
+
+    act(() => retry.focus());
+    fireEvent.click(retry);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(retry).toHaveFocus();
+    // A second press while the first is still out asks for nothing.
+    fireEvent.click(retry);
+    answers[1]();
+
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-disabled'));
+    expect(retry).toHaveFocus();
+    expect(answers).toHaveLength(2);
+  });
+
   it('offers the installed and favorited scopes and retains the choice when the menu reopens', async () => {
     renderInShell(<ScopeMenuHarness />);
     const menu = await openMenu();
@@ -153,6 +219,32 @@ describe('DirectoryMobileChrome menu', () => {
     await waitFor(() => expect(lastUrl(onUrlUpdate)).toMatchObject({ searchParams: new URLSearchParams() }));
     fireEvent.click(screen.getByRole('button', { name: t('search_public_content') }));
     expect(screen.getByRole('searchbox', { name: t('search_public_content') })).toHaveValue('');
+  });
+});
+
+describe('DirectoryMobileChrome search', () => {
+  afterEach(() => {
+    act(() => setClientLocale('en'));
+  });
+
+  it.each(['en', 'zh'] as const)('names the search mode in the page language (%s)', (locale) => {
+    act(() => setClientLocale(locale));
+    renderInShell(<DirectoryMobileChrome />);
+    fireEvent.click(screen.getByRole('button', { name: translate(registryMessages, locale, 'search_public_content') }));
+
+    expect(screen.getByRole('button', {
+      name: translate(uiMessages, locale, 'searchMode', { label: translate(searchMessages, locale, 'directorySearchModes.basic') }),
+    })).toBeInTheDocument();
+  });
+
+  it('cuts pasted text to what the search reads, so a long query still searches', async () => {
+    const onUrlUpdate = vi.fn();
+    renderInShell(<DirectoryMobileChrome />, '', onUrlUpdate);
+    fireEvent.click(screen.getByRole('button', { name: t('search_public_content') }));
+
+    fireEvent.change(screen.getByRole('searchbox', { name: t('search_public_content') }), { target: { value: 'a'.repeat(300) } });
+
+    await waitFor(() => expect(lastUrl(onUrlUpdate)?.searchParams.get('query')).toBe('a'.repeat(256)));
   });
 });
 

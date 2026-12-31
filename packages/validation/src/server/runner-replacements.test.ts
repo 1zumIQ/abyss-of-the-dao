@@ -13,10 +13,16 @@ import {
   createWorkshopReplacementOriginals,
   prepareSubmissionReplacements,
   type WorkshopReplacementOriginal,
+  type WorkshopValidationRuleInput,
 } from '@daoyuan/rules/submission';
+import { analyzeSnapshotResourceReferences } from '@daoyuan/rules/submission/resource-analysis';
+import { defineRuleset } from '@daoyuan/rule-engine/engine';
+import type { ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
 
-import { encodeValidationSnapshot } from './canonical';
+import { encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
+import { decodeValidationSnapshot } from './canonical';
 import { runValidationRuleset, type ValidationReplacementOriginalReader } from './runner';
+import { encodeSubmissionCandidate } from './submission-projection';
 
 const target: WorkshopEntryPatchTarget = {
   packageId: 'daoyuan.core',
@@ -53,7 +59,7 @@ function replacementRunInput(replacementOriginals?: ValidationReplacementOrigina
     validationRunId: validationTestIds.validationRunId,
     snapshotId: validationTestIds.snapshotId,
     snapshot,
-    snapshotHash: encodeValidationSnapshot(snapshot).snapshotHash,
+    snapshotHash: encodeValidationSnapshotFixture(snapshot).snapshotHash,
     registry: activeWorkshopValidationRuleset,
     entryContent: store.resolver,
     ...(replacementOriginals === undefined ? {} : {
@@ -71,6 +77,33 @@ const replacementFindings = (findings: readonly Readonly<{ ruleId: string; code:
 );
 
 describe('validation runner replacement originals', () => {
+  it('shares the passing resource analysis with the frozen candidate and keeps the patch as a reference', async () => {
+    const input = replacementRunInput(async () => ({ kind: 'regex', ownerVersion: '5.2.0', content: originalRegex }));
+    const stored = encodeValidationSnapshotFixture(input.snapshot);
+    const snapshot = decodeValidationSnapshot(stored.envelope, stored, true).envelope.data;
+    let analysis: ReturnType<typeof analyzeSnapshotResourceReferences> | undefined;
+    const registry = defineRuleset<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
+      rulesetVersion: 'test-v1',
+      rules: [{
+        severity: 'error',
+        definition: {
+          ruleId: 'test.resources', ruleVersion: '1', target: 'resources',
+          evaluate(ruleInput) {
+            analysis = analyzeSnapshotResourceReferences(ruleInput);
+            return analysis.findings;
+          },
+        },
+      }],
+    });
+
+    await runValidationRuleset({ ...input, registry, snapshot });
+
+    expect(analyzeSnapshotResourceReferences(snapshot)).toBe(analysis);
+    expect(encodeSubmissionCandidate(snapshot)?.data.entries[replacementId]).toMatchObject({
+      operation: 'replace', source: { kind: 'draft_private' },
+    });
+  });
+
   it('reads every original before the rules and evaluates the patch against it', async () => {
     const reader = vi.fn<ValidationReplacementOriginalReader>(async (request) => {
       expect(request).toEqual({ target, ownerVersion: '5.2.0' });

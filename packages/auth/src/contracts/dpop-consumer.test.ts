@@ -5,13 +5,13 @@ import {
   DPOP_CONSUMER_SCHEMA_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-  decodeBoundDpopAttempt,
-  decodeDpopAttemptCreateResponse,
-  decodeDpopAttemptResultRequest,
-  decodeDpopAttemptResultResponse,
-  decodeDpopTokenExchangeError,
-  decodeDpopTokenExchangeRequest,
-  decodeDpopTokenExchangeSuccess,
+  boundDpopAttemptCodec,
+  dpopAttemptCreateResponseCodec,
+  dpopAttemptResultRequestCodec,
+  dpopAttemptResultResponseCodec,
+  dpopTokenExchangeErrorCodec,
+  dpopTokenExchangeRequestCodec,
+  dpopTokenExchangeSuccessCodec,
   encodeBoundDpopAttempt,
   encodeDpopAttemptCreateResponse,
   encodeDpopAttemptResultRequest,
@@ -20,7 +20,6 @@ import {
   encodeDpopTokenExchangeRequest,
   encodeDpopTokenExchangeSuccess,
   isDpopConsumerRequest,
-  isWikiApplauseConsumerRequest,
 } from './dpop-consumer';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from './legal';
 
@@ -40,15 +39,15 @@ describe('DPoP consumer contracts', () => {
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
       data: ATTEMPT,
     });
-    expect(decodeBoundDpopAttempt(encoded)).toEqual(ATTEMPT);
-    expect(decodeBoundDpopAttempt({
+    expect(boundDpopAttemptCodec.decode(encoded).data).toEqual(ATTEMPT);
+    expect(boundDpopAttemptCodec.decode({
       ...encoded,
       ignoredEnvelopeField: true,
       data: {
         ...encoded.data,
         ignoredDataField: true,
       },
-    })).toEqual(ATTEMPT);
+    }).data).toEqual(ATTEMPT);
   });
 
   it('round-trips create and one-time result polling without flattening the binding', () => {
@@ -69,32 +68,32 @@ describe('DPoP consumer contracts', () => {
       grant: 'grant.header.signature',
     });
 
-    expect(decodeDpopAttemptCreateResponse(created)).toEqual(created.data);
-    expect(decodeDpopAttemptResultRequest(resultRequest)).toEqual(resultRequest.data);
-    expect(decodeDpopAttemptResultResponse(succeeded)).toEqual(succeeded.data);
-    expect(decodeDpopAttemptResultResponse(
+    expect(dpopAttemptCreateResponseCodec.decode(created).data).toEqual(created.data);
+    expect(dpopAttemptResultRequestCodec.decode(resultRequest).data).toEqual(resultRequest.data);
+    expect(dpopAttemptResultResponseCodec.decode(succeeded).data).toEqual(succeeded.data);
+    expect(dpopAttemptResultResponseCodec.decode(
       encodeDpopAttemptResultResponse({ status: 'pending' }),
-    )).toEqual({ status: 'pending' });
+    ).data).toEqual({ status: 'pending' });
   });
 
   it('fails closed for flat, damaged and unknown future attempt Envelopes', () => {
-    expect(decodeBoundDpopAttempt({
+    expect(boundDpopAttemptCodec.safeDecode({
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
       ...ATTEMPT,
-    })).toBeNull();
-    expect(decodeBoundDpopAttempt({
+    }).success).toBe(false);
+    expect(boundDpopAttemptCodec.safeDecode({
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
       data: { ...ATTEMPT, jkt: 'not-a-thumbprint' },
-    })).toBeNull();
-    expect(decodeBoundDpopAttempt({
+    }).success).toBe(false);
+    expect(boundDpopAttemptCodec.safeDecode({
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION + 1,
       data: ATTEMPT,
-    })).toBeNull();
-    expect(decodeDpopAttemptResultResponse({
+    }).success).toBe(false);
+    expect(dpopAttemptResultResponseCodec.safeDecode({
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION + 1,
       data: { status: 'pending' },
-    })).toBeNull();
-    expect(decodeDpopAttemptResultResponse({
+    }).success).toBe(false);
+    expect(dpopAttemptResultResponseCodec.safeDecode({
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
       data: {
         status: 'succeeded',
@@ -102,7 +101,7 @@ describe('DPoP consumer contracts', () => {
         accessToken: 'legacy.header.signature',
         expiresAt: '2026-07-23T08:05:00.000Z',
       },
-    })).toBeNull();
+    }).success).toBe(false);
   });
 
   it('round-trips the browser-safe grant exchange success and typed failures', () => {
@@ -120,20 +119,20 @@ describe('DPoP consumer contracts', () => {
     });
     const failure = encodeDpopTokenExchangeError({ error: 'reauth-required' });
 
-    expect(decodeDpopTokenExchangeRequest(request)).toEqual(request.data);
-    expect(decodeDpopTokenExchangeSuccess(success)).toEqual(success.data);
-    expect(decodeDpopTokenExchangeError(failure)).toEqual(failure.data);
-    expect(decodeDpopTokenExchangeRequest({
+    expect(dpopTokenExchangeRequestCodec.decode(request).data).toEqual(request.data);
+    expect(dpopTokenExchangeSuccessCodec.decode(success).data).toEqual(success.data);
+    expect(dpopTokenExchangeErrorCodec.decode(failure).data).toEqual(failure.data);
+    expect(dpopTokenExchangeRequestCodec.safeDecode({
       ...request,
       data: {
         ...request.data,
         audience: 'client-controlled',
       },
-    })).toBeNull();
-    expect(decodeDpopTokenExchangeError({
+    }).success).toBe(false);
+    expect(dpopTokenExchangeErrorCodec.safeDecode({
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION + 1,
       data: failure.data,
-    })).toBeNull();
+    }).success).toBe(false);
   });
 
   it.each([
@@ -145,7 +144,7 @@ describe('DPoP consumer contracts', () => {
     ['GET', '/api/v1/characters/applause/rankings', false],
     ['GET', '/workshop/api/authoring/drafts', false],
   ] as const)('pins %s %s to the first consumer policy', (method, path, expected) => {
-    expect(isWikiApplauseConsumerRequest(method, path)).toBe(expected);
+    expect(isDpopConsumerRequest(WIKI_APPLAUSE_CONSUMER_POLICY_ID, method, path)).toBe(expected);
   });
 
   it.each([
@@ -168,13 +167,13 @@ describe('frozen DPoP consumer v2 Envelope bytes', () => {
     '{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}}';
 
   it('pins the shipped attempt binding bytes', () => {
-    expect(decodeFrozenBytes({ decode: decodeBoundDpopAttempt }, FROZEN_ATTEMPT_ENVELOPE_JSON))
+    expect(decodeFrozenBytes({ decode: (value: unknown) => boundDpopAttemptCodec.decode(value).data }, FROZEN_ATTEMPT_ENVELOPE_JSON))
       .toEqual(ATTEMPT);
   });
 
   it('pins the shipped attempt create/result exchange bytes', () => {
     expect(decodeFrozenBytes(
-      { decode: decodeDpopAttemptCreateResponse },
+      { decode: (value: unknown) => dpopAttemptCreateResponseCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"pollSecret":"ppppppppppppppppppppppppppppppppppppppppppp","expiresAt":"2026-07-23T08:05:00.000Z","startUrl":"https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
     )).toMatchObject({
       attempt: { schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION, data: ATTEMPT },
@@ -183,7 +182,7 @@ describe('frozen DPoP consumer v2 Envelope bytes', () => {
     });
 
     expect(decodeFrozenBytes(
-      { decode: decodeDpopAttemptResultRequest },
+      { decode: (value: unknown) => dpopAttemptResultRequestCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"pollSecret":"ppppppppppppppppppppppppppppppppppppppppppp"}}',
     )).toMatchObject({
       attempt: { schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION, data: ATTEMPT },
@@ -191,7 +190,7 @@ describe('frozen DPoP consumer v2 Envelope bytes', () => {
     });
 
     expect(decodeFrozenBytes(
-      { decode: decodeDpopAttemptResultResponse },
+      { decode: (value: unknown) => dpopAttemptResultResponseCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"status":"succeeded","attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"grant":"grant.header.signature"}}',
     )).toMatchObject({
       status: 'succeeded',
@@ -200,14 +199,14 @@ describe('frozen DPoP consumer v2 Envelope bytes', () => {
     });
 
     expect(decodeFrozenBytes(
-      { decode: decodeDpopAttemptResultResponse },
+      { decode: (value: unknown) => dpopAttemptResultResponseCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"status":"pending"}}',
     )).toEqual({ status: 'pending' });
   });
 
   it('pins the shipped grant exchange request, success, and failure bytes', () => {
     expect(decodeFrozenBytes(
-      { decode: decodeDpopTokenExchangeRequest },
+      { decode: (value: unknown) => dpopTokenExchangeRequestCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"grant":"grant.header.signature","consumerPolicyId":"workshop.artifact-download.v1"}}',
     )).toEqual({
       grant: 'grant.header.signature',
@@ -215,7 +214,7 @@ describe('frozen DPoP consumer v2 Envelope bytes', () => {
     });
 
     expect(decodeFrozenBytes(
-      { decode: decodeDpopTokenExchangeSuccess },
+      { decode: (value: unknown) => dpopTokenExchangeSuccessCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"consumerPolicyId":"workshop.artifact-download.v1","tokenType":"DPoP","accessToken":"access.header.signature","expiresAt":"2026-07-24T08:05:00.000Z"}}',
     )).toMatchObject({
       consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
@@ -225,7 +224,7 @@ describe('frozen DPoP consumer v2 Envelope bytes', () => {
     });
 
     expect(decodeFrozenBytes(
-      { decode: decodeDpopTokenExchangeError },
+      { decode: (value: unknown) => dpopTokenExchangeErrorCodec.decode(value).data },
       '{"schemaVersion":2,"data":{"error":"reauth-required"}}',
     )).toEqual({ error: 'reauth-required' });
   });

@@ -8,10 +8,10 @@ import { useMemo } from 'react';
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
-import { tavernMigrationMessages } from './messages';
+import { tavernMigrationSectionMessages } from './section-messages';
 
 function TavernMigrationLoading() {
-  const t = useTranslations(tavernMigrationMessages);
+  const t = useTranslations(tavernMigrationSectionMessages);
   return <p className="c-empty-note" role="status">{t('loading')}</p>;
 }
 
@@ -32,7 +32,7 @@ export function useTavernMigrationSettingsSection(
   reportingAvailable: boolean,
   readCurrentCardManifest?: (cardName: string) => Promise<unknown>,
 ): AccountSettingsSection | null {
-  const t = useTranslations(tavernMigrationMessages);
+  const t = useTranslations(tavernMigrationSectionMessages);
   const embedMode = useEmbedMode();
   return useMemo(() => (embedMode !== 'embed' ? null : {
     id: 'tavern-migration',

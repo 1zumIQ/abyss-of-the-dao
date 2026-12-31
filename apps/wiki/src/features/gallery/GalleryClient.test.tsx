@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import userEvent from '@testing-library/user-event';
@@ -10,10 +10,14 @@ import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
-import { GalleryClient } from "./GalleryClient";
+import { GalleryClient } from './GalleryClient';
+import { useGalleryFilters } from './use-gallery-filters';
+import { VersionGalleryClient } from './VersionGalleryClient';
+import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
@@ -26,12 +30,17 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages as galleryClientMessages } from './gallery-client-messages';
 import { messages as galleryComponentMessages } from './components/messages';
 import { uiMessages } from '@daoyuan/ui/messages';
+// The gallery loads the map when it opens. Loaded here, no test waits for that against its clock.
+import '@daoyuan/world-map/ui';
+import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
 import { startQueryStateNavigation } from '@/tooling/testing/query-state-navigation';
 
 const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: MessageParameters) =>
   translate(galleryClientMessages, 'en', key, parameters);
 const galleryComponents = (key: keyof typeof galleryComponentMessages.en, parameters?: MessageParameters) =>
   translate(galleryComponentMessages, 'en', key, parameters);
+const worldMap = (key: keyof typeof worldMapMessages.en, parameters?: MessageParameters) =>
+  translate(worldMapMessages, 'en', key, parameters);
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
@@ -310,7 +319,6 @@ const han = {
   cardSummary: '',
 } satisfies GalleryCharacter;
 
-const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 // The page's search session, which a version gallery always has; the index itself is mocked below.
 const BUILTIN_SEARCH_SESSION = { sourceVersion: 'v51', searchRevision: `sha256:${'a'.repeat(64)}`, token: 'a'.repeat(64) } as const;
 
@@ -324,12 +332,11 @@ vi.mock("./use-gallery-search-index", () => ({
 }));
 const data = {
   source: { kind: 'builtin', version: 'v51' },
-  generatedAt: GALLERY_GENERATED_AT,
   characters: [lin, qiao, han],
 } satisfies GalleryData;
 
 function ModalSequenceProbe() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <output aria-label="modal character sequence">{state.characterSequenceEntries.map((entry) => ('name' in entry ? entry.name : entry.workshopEntryId)).join('|')}</output>
   );
@@ -359,9 +366,9 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 async function resetGalleryFilters(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: galleryClient('searchCharacters'), exact: true }));
-  await user.click(screen.getByRole('button', { name: 'Reset', exact: true }));
-  await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  await user.click(screen.getByRole('button', { name: galleryClient('searchCharacters') }));
+  await user.click(screen.getByRole('button', { name: 'Reset' }));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
 }
 
 function renderGallery(
@@ -380,15 +387,15 @@ function renderGallery(
             characterSequenceEntries: [],
           }}
         >
-          <RouteModalCoordinatorProvider>
+          <RouteModalCoordinatorStateProvider>
             <CatalogSearchSessionProvider session={BUILTIN_SEARCH_SESSION}>
-              <GalleryClient
-                initialData={initialData}
-                rankingsHref={LATEST_RANKINGS_HREF}
-              />
+              {'packages' in initialData
+                ? <GalleryClient initialData={initialData} />
+                : <VersionGalleryClient initialData={initialData} rankingsHref={LATEST_RANKINGS_HREF} />}
             </CatalogSearchSessionProvider>
             <ModalSequenceProbe />
-          </RouteModalCoordinatorProvider>
+            <RouteModalOpeningView />
+          </RouteModalCoordinatorStateProvider>
         </ModalInteractionProvider>
       </UserPreferencesProvider>
     </MobileShell>
@@ -463,6 +470,11 @@ function featuredGalleryData(characterIds: readonly number[]): GalleryData {
   };
 }
 
+/** The Wiki's answer while the world map is switched on (204) or off (200). */
+function stubWorldMap(status: 200 | 204) {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => new Response(null, { status: path === WORLD_MAP_VISIBILITY_PATH ? status : 404 })));
+}
+
 describe('GalleryClient', () => {
   beforeEach(async () => {
     replaceMock.mockClear();
@@ -475,7 +487,10 @@ describe('GalleryClient', () => {
     await startQueryStateNavigation('/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
-    vi.stubGlobal('fetch', vi.fn());
+    stubWorldMap(204);
+    // jsdom measures and draws nothing; the map then shows its names and marks without the painting.
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   });
 
   afterEach(() => {
@@ -523,28 +538,120 @@ describe('GalleryClient', () => {
     const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
     await user.click(trigger);
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Reset', exact: true })).toBeDisabled();
-    await user.click(within(menu).getByRole('menuitem', { name: 'Filters', exact: true }));
+    expect(within(menu).getByRole('menuitem', { name: 'Reset' })).toBeDisabled();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Filters' }));
     const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    expect(within(sheet).getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
-    await user.click(within(sheet).getByRole('button', { name: '男', exact: true }));
-    await user.click(within(sheet).getByRole('button', { name: 'Done', exact: true }));
+    expect(within(sheet).getByRole('button', { name: 'Reset' })).toBeDisabled();
+    await user.click(within(sheet).getByRole('button', { name: '男' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
     await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
 
     await user.click(trigger);
-    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters' }));
     const reopenedSheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset', exact: true });
+    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset' });
     expect(reset).toBeEnabled();
     await user.click(reset);
     await waitFor(() => expect(reset).toBeDisabled());
-    await user.click(within(reopenedSheet).getByRole('button', { name: 'Done', exact: true }));
+    await user.click(within(reopenedSheet).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
     await waitFor(() => expect(window.location.search).toBe(''));
     expect(characterNames()).toHaveLength(3);
+  });
+
+  it('filters a version by map location, and never the Workshop', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '?place=qinghua');
+    const version = renderGallery();
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
+    expect(screen.getByRole('button', { name: galleryComponents('openMapAt', { p0: '青华仙域' }) })).toHaveTextContent('青华仙域');
+    await user.click(screen.getByRole('button', { name: worldMap('resetMap') }));
+    await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
+    await waitFor(() => expect(window.location.search).not.toContain('place'));
+    version.unmount();
+
+    renderGallery(undefined, undefined, {
+      source: { kind: 'workshop' },
+      packages: [],
+      characters: data.characters.map(({ id, ...character }) => ({
+        ...character, entryId: `workshop:0198c0de-0000-7000-8000-00000000000${id}`, packageId: 'dlc:daoyuan.sky',
+      })),
+    });
+    await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
+    expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
+  });
+
+  it.each(['?place=qinghua', ''])('says so only when a linked place cannot be filtered (%s)', async (search) => {
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    vi.doMock('./components/WorldMapFilter', () => { throw new TypeError('chunk unavailable'); });
+    vi.resetModules();
+    try {
+      window.history.replaceState(null, '', `/v51${search}`);
+      renderGallery();
+      await waitFor(() => expect(reported).toHaveBeenCalled());
+      expect(characterNames()).toHaveLength(data.characters.length);
+      const notice = screen.queryByRole('alert', { name: galleryComponents('placeFilterUnavailable') });
+      if (search) expect(within(notice!).getByRole('button', { name: galleryComponents('refreshPage') })).toBeEnabled();
+      else expect(notice).toBeNull();
+    } finally { vi.doUnmock('./components/WorldMapFilter'); }
+  });
+
+  it('offers no map and ignores a linked place while the map is switched off', async () => {
+    const user = userEvent.setup();
+    stubWorldMap(200);
+    window.history.replaceState(null, '', '?place=qinghua');
+    renderGallery();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(characterNames()).toHaveLength(data.characters.length);
+    expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open filters and settings' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
+    expect(within(sheet).queryByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Reset' })).toBeDisabled();
+  });
+
+  it('names only the residents of the place it tells of, while a link to several places shows all of theirs', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '?place=kunlun,shushan');
+    renderGallery(undefined, undefined, { ...data, characters: [
+      { ...lin, name: '白薇', affiliation: '蜀山剑门' },
+      { ...qiao, name: '玄虚', affiliation: '昆仑道门' },
+      han,
+    ] });
+    await waitFor(() => expect([...characterNames()].sort()).toEqual(['玄虚', '白薇']));
+    await user.click(screen.getByRole('button', { name: /昆仑道门/u }));
+    await user.click(await screen.findByRole('button', { name: worldMap('expand') }));
+    const tale = await screen.findByRole('article', { name: '昆仑道门' });
+    expect(within(tale).getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['玄虚']);
+  });
+
+  it('leaves only the full-screen map within reach, and the page and its bars again once it folds', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+    const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
+    await user.click(trigger);
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Character filters' })).getByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') }));
+
+    const fold = await screen.findByRole('button', { name: worldMap('fold') });
+    const background = [
+      screen.getByRole('main', { hidden: true }),
+      screen.getAllByRole('banner', { hidden: true })[0]!,
+      screen.getByRole('navigation', { name: ui('tabNavigation'), hidden: true }),
+    ];
+    for (const part of background) expect(part.closest('[inert]')).not.toBeNull();
+    expect(fold.closest('[inert]')).toBeNull();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(fold);
+    for (const part of background) expect(part.closest('[inert]')).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {
@@ -570,6 +677,22 @@ describe('GalleryClient', () => {
       'true',
     );
     expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
+  });
+
+  it('reuses the filtered gallery on modal handoff but applies a new selection from a character fact', () => {
+    window.history.replaceState({}, '', '/v51?gender=男');
+    const input = { ...data, packages: [], favoriteIds: new Set<string>() };
+    const { result, rerender } = renderHook(
+      (search: string) => useGalleryFilters({ ...input, preservedBackgroundSearch: search }),
+      { initialProps: '', wrapper: NuqsAdapter },
+    );
+    const gallery = result.current;
+    rerender('?gender=男');
+    expect(result.current.filterGroups).toBe(gallery.filterGroups);
+    expect(result.current.candidates).toBe(gallery.candidates);
+
+    rerender('?gender=女');
+    expect(result.current.candidates.map(({ name }) => name)).toEqual([lin.name]);
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {
@@ -768,7 +891,6 @@ describe('GalleryClient', () => {
       } satisfies GalleryCharacter));
     const stableData = {
       source: data.source,
-      generatedAt: data.generatedAt,
       characters: [...data.characters, ...extraCharacters],
     } satisfies GalleryData;
     const store = createWeeklyRankingStore(new Map(
@@ -808,6 +930,7 @@ describe('GalleryClient', () => {
   });
 
   it('retries a failed weekly request only after ranked sorting is explicitly enabled', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const user = userEvent.setup();
     const fetchMock = vi.fn(async () => new Response('{}', {
       status: 200,
@@ -824,6 +947,7 @@ describe('GalleryClient', () => {
       expect(window.location.search).toBe('?sort=ranked');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+    await waitFor(() => { expect(warnings).toHaveBeenCalledTimes(2); });
   });
 
   it('clears filters without changing ranked sorting', async () => {

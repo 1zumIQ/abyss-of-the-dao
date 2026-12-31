@@ -22,10 +22,9 @@ import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/fa
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
+import type { WorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import * as Effect from 'effect/Effect';
-
-type DeployedWorkshopEnvironment = 'preview' | 'production';
-type WorkshopRuntimeEnvironment = DeployedWorkshopEnvironment | 'development';
 
 type WorkshopScheduledMaintenanceResult = Readonly<{
   cleanup: Readonly<Record<WorkshopCleanupOutboxTopic, PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>>>;
@@ -41,12 +40,13 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
   withDatabase: WorkshopDatabaseExecutor;
   reconcileOutbox: ReturnType<typeof createWorkshopCleanupOutboxReconciler>;
   decodePublicationFailure: WorkshopCleanupAdministrationCollaborators['decodePublicationFailure'];
+  privateObjectHeldByReadyUpload: WorkshopCleanupAdministrationCollaborators['privateObjectHeldByReadyUpload'];
   scriptReviewReportReaders: WorkshopScriptReviewReportCleanupCollaborators;
   reportFailure: WorkshopFailureReporter;
 }>) {
   function requireDeployedEnvironment(
-    environment: WorkshopRuntimeEnvironment,
-  ): DeployedWorkshopEnvironment {
+    environment: RuntimeEnvironment,
+  ): WorkshopDeploymentEnvironment {
     if (environment === 'development') {
       throw new Error('Workshop scheduled maintenance is disabled in development');
     }
@@ -77,15 +77,15 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     );
   }
 
-  /** The oldest overdue item a lane reports: its ID and original handoff time. */
+  /** The oldest overdue item a lane reports: its ID and how late it is. */
   type OverdueCleanupSubject = Readonly<{
     id: string;
-    plannedAt: string;
+    overdueMilliseconds: number;
   }>;
 
   type OldestOverdueReader = (
     transaction: WorkshopDatabaseTransaction,
-    environment: DeployedWorkshopEnvironment,
+    environment: WorkshopDeploymentEnvironment,
     now: Date,
   ) => Effect.Effect<OverdueCleanupSubject | null, unknown>;
 
@@ -93,11 +93,16 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
   const OVERDUE_READERS: Readonly<Record<WorkshopCleanupOutboxTopic, OldestOverdueReader>> = Object.freeze({
     asset_expiry: (transaction, environment, now) => Effect.map(
       readOldestOverdueUploadCleanupIssue(transaction, environment, now),
-      (item) => item && { id: item.uploadIntentId, plannedAt: item.plannedAt },
+      (item) => item && { id: item.uploadIntentId, overdueMilliseconds: item.overdueMilliseconds },
     ),
     asset_gc: (transaction, environment, now) => Effect.map(
-      readOldestOverduePrivateObjectCleanupIssue(transaction, environment, now),
-      (item) => item && { id: item.privateObjectId, plannedAt: item.plannedAt },
+      readOldestOverduePrivateObjectCleanupIssue(
+        bindings.privateObjectHeldByReadyUpload,
+        transaction,
+        environment,
+        now,
+      ),
+      (item) => item && { id: item.privateObjectId, overdueMilliseconds: item.overdueMilliseconds },
     ),
     publication_cleanup: (transaction, environment, now) => Effect.map(
       readOldestOverduePublicationCleanupIssue(
@@ -106,7 +111,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
         environment,
         now,
       ),
-      (item) => item && { id: item.cleanupBatchId, plannedAt: item.plannedAt },
+      (item) => item && { id: item.cleanupBatchId, overdueMilliseconds: item.overdueMilliseconds },
     ),
     script_review_report_cleanup: (transaction, _environment, now) => Effect.map(
       readOldestOverdueScriptReviewReportCleanupIssue(
@@ -114,25 +119,13 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
         transaction,
         now,
       ),
-      (item) => item && { id: item.packageRecordId, plannedAt: item.plannedAt },
+      (item) => item && { id: item.packageRecordId, overdueMilliseconds: item.overdueMilliseconds },
     ),
   });
 
-  function overdueCounters(
-    subject: OverdueCleanupSubject,
-    now: Date,
-  ): Readonly<Record<string, number>> {
-    const plannedAt = new Date(subject.plannedAt).getTime();
-    return {
-      ...(Number.isFinite(plannedAt) && now.getTime() >= plannedAt
-        ? { overdueSeconds: Math.floor((now.getTime() - plannedAt) / 1_000) }
-        : {}),
-    };
-  }
-
   function reconcileCleanupLane(
     topic: WorkshopCleanupOutboxTopic,
-    environment: Readonly<{ DAOYUAN_ENVIRONMENT: DeployedWorkshopEnvironment }>,
+    environment: Readonly<{ DAOYUAN_ENVIRONMENT: WorkshopDeploymentEnvironment }>,
     now: Date,
     budget: AbortSignal,
   ): Effect.Effect<WorkshopCleanupOutboxReconciliationResult, unknown> {
@@ -161,7 +154,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
           retryable: false,
           errorProjection: {
             kind: 'CleanupLaneOverdue',
-            counters: overdueCounters(oldestOverdue, now),
+            counters: { overdueSeconds: Math.floor(oldestOverdue.overdueMilliseconds / 1_000) },
           },
         });
       }
@@ -177,7 +170,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
    */
   function runWorkshopScheduledMaintenance(
     scheduledAt: number,
-    runtimeEnvironment: WorkshopRuntimeEnvironment,
+    runtimeEnvironment: RuntimeEnvironment,
     dependencies: WorkshopScheduledMaintenanceDependencies,
     budget: AbortSignal,
   ): Promise<WorkshopScheduledMaintenanceResult> {

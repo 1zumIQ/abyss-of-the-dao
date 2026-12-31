@@ -1,9 +1,9 @@
 import 'server-only';
 
-import { parseFontOriginConfig } from '@/platform/fonts/config';
+import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 
 export function parseWikiProviderFontOriginConfig(
   environment: Readonly<Record<string, string | undefined>>,
 ) {
-  return parseFontOriginConfig(environment, 'DAOYUAN_FONT_ORIGIN');
+  return parseBareHttpOriginConfig(environment, 'DAOYUAN_FONT_ORIGIN');
 }

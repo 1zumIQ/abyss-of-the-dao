@@ -1,5 +1,6 @@
 import { defineOperation } from '../../../kernel/operation';
-import { describePublication, operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describePublication } from '../stages';
 import { readPublication } from '../client';
 import { workshopPublicationStatusContract } from '../review-contract';
 import * as Effect from 'effect/Effect';

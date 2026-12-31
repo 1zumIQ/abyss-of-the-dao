@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { wikiEntryDocumentCodec, type WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
+import { inRowCountedTransaction, type ReturnedRowsEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
@@ -10,13 +12,11 @@ import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-a
 import {
   acceptGeneratedWikiSummary,
   recordGeneratedWikiProposal,
-  refreshGeneratedWikiEntryImages,
+  refreshGeneratedWikiImages,
   saveWikiEntryRevision,
   setWikiEntryVisibility,
-  type WikiEntryContent,
   type WikiGeneratedRevisionInput,
   type WikiGeneratedRevisionOutcome,
-  type WikiImageRefreshOutcome,
   type WikiRevisionOutcome,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import { readWikiGenerationRun, recordWikiGenerationRun } from '@daoyuan/wiki-authoring/server/generation-runs';
@@ -28,6 +28,7 @@ import {
 import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/publication-source';
 import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
+import { wikiGenerationOperationId } from '../generation-operation-id';
 import { generateWikiFixture, wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -71,7 +72,7 @@ function generate(
   }, editor));
 }
 
-function selected(outcome: WikiGeneratedRevisionOutcome | WikiRevisionOutcome | WikiImageRefreshOutcome) {
+function selected(outcome: WikiGeneratedRevisionOutcome | WikiRevisionOutcome) {
   if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${JSON.stringify(outcome)}`);
   return outcome.revision;
 }
@@ -192,7 +193,7 @@ describe('generated summary proposals', () => {
   });
 });
 
-describe('refreshGeneratedWikiEntryImages', () => {
+describe('refreshGeneratedWikiImages', () => {
   const image = {
     url: 'https://content.example/packages/pack/releases/3.0.0/assets/portrait.webp',
     width: 800,
@@ -210,15 +211,15 @@ describe('refreshGeneratedWikiEntryImages', () => {
     r4 = await withReplicaFixtureWrites(testDatabase.database, () => fixtures.insertRelease(packageRecordId, '4.0.0', [entryId]));
   }
 
-  async function refresh(sourceMaterialHash: string) {
+  async function prepareRefresh(sourceMaterialHash: string, entries = [entryId], releaseId = r4) {
     const runId = randomUUID();
     await testDatabase.execute((database) => recordWikiGenerationRun(database, {
-      runId, releaseId: r4, origin: { trigger: 'manual', actorProfileId: editor, retryOfRunId: null },
+      runId, releaseId, origin: { trigger: 'manual', actorProfileId: editor, retryOfRunId: null },
       scope: 'entries', rewrite: false, fallback: false, model: 'anthropic:direct/other@default', sdkRevision: SDK_REVISION,
-      lanes: [[entryId]], skipped: [],
+      lanes: [entries], skipped: [],
     }));
-    return testDatabase.execute((database) => refreshGeneratedWikiEntryImages(database, {
-      runId, entryId, releaseId: r4, sourceMaterialHash, images: [image],
+    return () => testDatabase.execute((database) => refreshGeneratedWikiImages(database, {
+      runId, releaseId, entries: entries.map((id) => ({ entryId: id, sourceMaterialHash, images: [image] })),
     }));
   }
 
@@ -227,7 +228,8 @@ describe('refreshGeneratedWikiEntryImages', () => {
     const head = selected(await generate(r3, 'From R3', { related }));
     await release4();
 
-    const revision = selected(await refresh(MATERIAL));
+    const refresh = await prepareRefresh(MATERIAL);
+    const revision = selected((await refresh()).get(entryId)!);
     expect(revision).toMatchObject({
       parentRevisionId: head.revisionId, sourceReleaseId: r4, contentAuthor: 'agent', contentModel: MODEL,
     });
@@ -243,25 +245,67 @@ describe('refreshGeneratedWikiEntryImages', () => {
   it('leaves an entry to a conversation when the Agent would read it differently, or a person wrote it', async () => {
     const head = selected(await generate(r3, 'From R3'));
     await release4();
-    expect(await refresh('b'.repeat(64))).toEqual({ status: 'unwritten' });
+    const changed = await prepareRefresh('b'.repeat(64));
+    expect((await changed()).has(entryId)).toBe(false);
 
     selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
       operationId: randomUUID(), entryId, base: head.revisionId, actorProfileId: editor, content: lore('Edited'),
     })));
-    expect(await refresh(MATERIAL)).toEqual({ status: 'unwritten' });
+    const edited = await prepareRefresh(MATERIAL);
+    expect((await edited()).has(entryId)).toBe(false);
+  });
+
+  it('screens new and changed entries together without opening selection transactions', async () => {
+    selected(await generate(r3, 'From R3'));
+    const fresh = await withReplicaFixtureWrites(testDatabase.database, () => fixtures.insertEntry(packageRecordId));
+    const statements: ReturnedRowsEntry[] = [];
+    const results = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => refreshGeneratedWikiImages(
+      transaction, {
+        runId: randomUUID(), releaseId: r3,
+        entries: [entryId, fresh].map((id) => ({ entryId: id, sourceMaterialHash: 'b'.repeat(64), images: [] })),
+      },
+    ));
+    expect(results.size).toBe(0);
+    expect(statements.map(({ rowCount }) => rowCount)).toEqual([2]);
+  });
+
+  it('recovers a committed refresh after an edit and leaves new entries for the Agent', async () => {
+    selected(await generate(r3, 'From R3'));
+    const fresh = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const id = await fixtures.insertEntry(packageRecordId);
+      r4 = await fixtures.insertRelease(packageRecordId, '4.0.0', [entryId, id]);
+      return id;
+    });
+    const refresh = await prepareRefresh(MATERIAL, [fresh, entryId]);
+    const first = await refresh();
+    expect([...first.keys()]).toEqual([entryId]);
+    const revision = selected(first.get(entryId)!);
+    selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: randomUUID(), entryId, base: revision.revisionId, actorProfileId: editor, content: lore('Edited'),
+    })));
+    expect(await refresh()).toEqual(first);
+    expect(await headBody()).toBe('Edited');
+  });
+
+  it('distinguishes a missing entry from an operation already committed for another entry', async () => {
+    const runId = randomUUID();
+    const other = await withReplicaFixtureWrites(testDatabase.database, () => fixtures.insertEntry(packageRecordId));
+    const missing = randomUUID();
+    selected(await testDatabase.execute((database) => saveWikiEntryRevision(database, {
+      operationId: wikiGenerationOperationId(runId, other), entryId, base: null, actorProfileId: editor,
+      content: lore('Edited'), initial: { releaseId: r3, images: [] },
+    })));
+    const results = await testDatabase.execute((database) => refreshGeneratedWikiImages(database, {
+      runId, releaseId: r3, entries: [other, missing].map((id) => ({ entryId: id, sourceMaterialHash: MATERIAL, images: [] })),
+    }));
+    expect(results.get(other)).toEqual({ status: 'rejected', reason: 'operation_reused' });
+    expect(results.get(missing)).toEqual({ status: 'not_found' });
   });
 
   it('applies the automatic rule to a head written from a newer release', async () => {
     selected(await generate(r3, 'From R3'));
-    const runId = randomUUID();
-    await testDatabase.execute((database) => recordWikiGenerationRun(database, {
-      runId, releaseId: r2, origin: { trigger: 'manual', actorProfileId: editor, retryOfRunId: null },
-      scope: 'entries', rewrite: false, fallback: false, model: MODEL, sdkRevision: SDK_REVISION,
-      lanes: [[entryId]], skipped: [],
-    }));
-    expect(await testDatabase.execute((database) => refreshGeneratedWikiEntryImages(database, {
-      runId, entryId, releaseId: r2, sourceMaterialHash: MATERIAL, images: [],
-    }))).toEqual({ status: 'superseded', reason: 'newer_source' });
+    const refresh = await prepareRefresh(MATERIAL, [entryId], r2);
+    expect((await refresh()).get(entryId)).toEqual({ status: 'superseded', reason: 'newer_source' });
   });
 });
 
@@ -406,14 +450,14 @@ describe('readWikiGenerationTargets', () => {
       version: '3.1.0',
       fallback: false,
       entries: [
-        { entryId, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
-        { entryId: other, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false },
+        { entryId, refusal: null, headFromRelease: false, inProgress: false },
+        { entryId: other, refusal: null, headFromRelease: false, inProgress: false },
       ],
     }]);
 
     selected(await generate(found!.releases[0]!.releaseId, 'From R3.1'));
     expect((await targets())?.releases[0]?.entries[0]).toEqual({
-      entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true, inProgress: false,
+      entryId, refusal: 'newer_source', headFromRelease: true, inProgress: false,
     });
   });
 
@@ -480,8 +524,8 @@ describe('readWikiGenerationTargets', () => {
       // The head's source is yanked, so nothing is public until the fallback is selected.
       expect(await publicEntryIds()).toEqual([]);
       expect((await targets())?.releases).toEqual([
-        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
-        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, kind: 'lore', refusal: null, headFromRelease: false, inProgress: false }] },
+        { releaseId: r35, version: '3.5.0', fallback: false, entries: [{ entryId: kept, refusal: null, headFromRelease: false, inProgress: false }] },
+        { releaseId: r3, version: '3.0.0', fallback: true, entries: [{ entryId, refusal: null, headFromRelease: false, inProgress: false }] },
       ]);
 
       selected(await generate(r3, 'From R3'));
@@ -489,7 +533,7 @@ describe('readWikiGenerationTargets', () => {
       expect(await editorState()).toMatchObject({ public: true, latestRelease: { version: '3.5.0', containsEntry: false } });
       // The fallback is written; a rerun leaves it alone.
       expect((await targets())?.releases[1]?.entries).toEqual([
-        { entryId, kind: 'lore', refusal: 'newer_source', headFromRelease: true, inProgress: false },
+        { entryId, refusal: 'newer_source', headFromRelease: true, inProgress: false },
       ]);
       expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
         runIds: [], revisionIds: [yankedSourceRevisionId], apply: true,

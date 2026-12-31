@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/script-review/server/persistence';
@@ -8,7 +8,7 @@ import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/sc
 import type { ScriptReviewEvidence, ScriptReviewPreAgentStages } from './stages';
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import * as Effect from 'effect/Effect';
-import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow,
@@ -97,6 +97,12 @@ export type ScriptReviewDecisionsRequest = Readonly<{
   questions: typeof SCRIPT_REVIEW_RISK_QUESTIONS;
 }>;
 
+/** Every submitted field of a script besides its ID and code, as both the classifier and the Agent see it. */
+export function scriptReviewAuthoredFields(script: ScriptReviewSubjectScript) {
+  const { entryId: _entryId, content: _content, ...fields } = script;
+  return fields;
+}
+
 /** One script's evidence as the text parts that follow the classified code in its requests. */
 export type ScriptReviewClassifierContext = readonly InputText[];
 
@@ -117,7 +123,7 @@ export function scriptReviewClassifierContext(
   }>,
   startLine: number,
 ): ScriptReviewClassifierContext {
-  const { entryId, content: _content, ...fields } = script;
+  const { entryId } = script;
   const { subject, evidence, stages } = input;
   const lineShift = startLine - 1;
   const findings = evidence.comments.filter((comment) => comment.entryId === entryId)
@@ -130,7 +136,7 @@ export function scriptReviewClassifierContext(
       explanation,
       ...(view.kind === 'derived' ? { snippet } : {}),
     }));
-  const claims = { package: { summary: subject.summary, readme: subject.readme }, script: fields };
+  const claims = { package: { summary: subject.summary, readme: subject.readme }, script: scriptReviewAuthoredFields(script) };
   const toolStages = { original_scan: stages.original_scan, deobfuscation: stages.deobfuscation, derived_scan: stages.derived_scan };
   return [
     { type: 'input_text', text: `Static-analysis findings (JSON):\n${JSON.stringify(findings)}` },
@@ -267,6 +273,19 @@ export type ScriptReviewDecisionsAnswer =
   | Readonly<{ kind: 'refused'; usage: ScriptReviewClassifierUsage | null }>
   | Readonly<{ kind: 'model_mismatch' }>;
 
+/** The provider answered, but not with one probability for each question asked. */
+export class ScriptReviewClassifierAnswerInvalid extends Error {
+  readonly _tag = 'ScriptReviewClassifierAnswerInvalid';
+
+  constructor(
+    readonly reason: 'response_malformed' | 'question_unexpected' | 'question_unanswered',
+    options?: ErrorOptions,
+  ) {
+    super('The risk classifier answer does not match its questions', options);
+    this.name = 'ScriptReviewClassifierAnswerInvalid';
+  }
+}
+
 /**
  * One script's answers, in question order. A refusal is never read as zero
  * risk. A response that is malformed or does not answer each question exactly
@@ -277,7 +296,7 @@ export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecision
   const identified = decisionsModelSchema.safeParse(body);
   if (identified.success && identified.data.model !== CLASSIFICATION_MODEL_ID) return { kind: 'model_mismatch' };
   const parsed = decisionsResponseSchema.safeParse(body);
-  if (!parsed.success) throw new Error('The risk classifier response is malformed', { cause: parsed.error });
+  if (!parsed.success) throw new ScriptReviewClassifierAnswerInvalid('response_malformed', { cause: parsed.error });
   const { answers } = parsed.data;
   const usage = scriptReviewDecisionsUsage(body);
   if (answers.some(({ type }) => type === 'refusal')) return { kind: 'refused', usage };
@@ -285,11 +304,11 @@ export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecision
   for (const answer of answers) {
     if (answer.type !== 'predicate' || answer.name === null || !QUESTION_NAMES.has(answer.name)
       || probabilities.has(answer.name)) {
-      throw new Error('The risk classifier answered an unexpected question');
+      throw new ScriptReviewClassifierAnswerInvalid('question_unexpected');
     }
     probabilities.set(answer.name, answer.probability);
   }
-  if (probabilities.size !== SCRIPT_REVIEW_RISK_QUESTIONS.length) throw new Error('The risk classifier left a question unanswered');
+  if (probabilities.size !== SCRIPT_REVIEW_RISK_QUESTIONS.length) throw new ScriptReviewClassifierAnswerInvalid('question_unanswered');
   return {
     kind: 'answered',
     risks: SCRIPT_REVIEW_RISK_QUESTIONS.map(({ name }) => ({ questionId: name, probability: probabilities.get(name)! })),
@@ -345,8 +364,9 @@ export const classifyScriptReview = Effect.fn('script-review.classify')(function
     signal: input.signal,
     budgetMs: input.budgetMs ?? SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS,
   }));
-  return result.kind === 'answered' ? decodeScriptReviewDecisions(result.body) : result;
+  if (result.kind !== 'answered') return result;
+  return yield* portStep(
+    () => decodeScriptReviewDecisions(result.body),
+    (error) => (error instanceof ScriptReviewClassifierAnswerInvalid ? error : undefined),
+  );
 });
-
-/** `classifyScriptReview` as a Promise, for callers outside Effect. */
-export const classifyScriptReviewRequest = promiseFunction(classifyScriptReview);

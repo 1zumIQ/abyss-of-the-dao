@@ -1,76 +1,38 @@
 import 'server-only';
 
-import type { ConsumerPolicyId } from '@daoyuan/auth/contracts';
 import {
+  WIKI_APPLAUSE_CONSUMER_POLICY,
   authenticateDpopConsumerRequest as authenticateSharedDpopConsumerRequest,
+  type DpopConsumerAuthentication as SharedDpopConsumerAuthentication,
   type DpopConsumerReplayPort,
   type DpopTokenKeyConfig,
+  type DpopServiceUnavailable,
 } from '@daoyuan/auth/server/dpop-consumer';
 import type { AuthOriginRuntimeConfig } from '@daoyuan/auth/session/config';
 import * as Effect from 'effect/Effect';
-import { matchConsumerPolicyResource } from './consumer-policy';
 
-export type DpopSecurityFailure = Readonly<{
-  stage: 'auth-replay-store';
-  reason: 'timeout' | 'aborted' | 'store-unavailable';
-  cause?: unknown;
-}>;
+/** The facts of a verification this server could not finish, for the consumer's failure record. */
+export type DpopSecurityFailure = Pick<DpopServiceUnavailable, 'stage' | 'reason'> & Readonly<{ cause?: unknown }>;
 
-function securityFailureReason(error: unknown): DpopSecurityFailure['reason'] {
-  // Only known runtime categories are safe to project; never forward store messages.
-  if (error instanceof Error || error instanceof DOMException) {
-    if (error.name === 'TimeoutError') return 'timeout';
-    if (error.name === 'AbortError') return 'aborted';
-  }
-  return 'store-unavailable';
-}
-
-export type DpopConsumerAuthentication =
-  | {
-      kind: 'authenticated';
-      subject: string;
-      policyId: ConsumerPolicyId;
-    }
-  | { kind: 'unauthorized' }
+type DpopConsumerAuthentication =
+  | Exclude<SharedDpopConsumerAuthentication, { kind: 'unavailable' }>
   | ({ kind: 'unavailable' } & DpopSecurityFailure);
 
+/** Authenticates an applause request, the only resource of a consumer that the Wiki serves. */
 export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop-consumer-request')(function* (
   request: Request,
   config: DpopTokenKeyConfig & AuthOriginRuntimeConfig,
   replay: DpopConsumerReplayPort,
   now: Date = new Date(),
-): Effect.fn.Return<DpopConsumerAuthentication, unknown> {
-  let requestUrl: URL;
-  try {
-    requestUrl = new URL(request.url);
-  } catch {
-    return { kind: 'unauthorized' };
-  }
-  const policy = matchConsumerPolicyResource(
-    request.method,
-    `${requestUrl.pathname}${requestUrl.search}`,
-  );
-  if (!policy) return { kind: 'unauthorized' };
+): Effect.fn.Return<DpopConsumerAuthentication> {
   const authentication = yield* authenticateSharedDpopConsumerRequest(request, {
-    policy,
+    policy: WIKI_APPLAUSE_CONSUMER_POLICY,
     tokenConfig: config,
     publicOrigin: config.authOrigin,
     replay,
     clock: { now: () => now },
   });
-  if (authentication.kind === 'unavailable') {
-    return {
-      kind: 'unavailable',
-      stage: 'auth-replay-store',
-      reason: securityFailureReason(authentication.cause),
-      cause: authentication.cause,
-    };
-  }
-  if (authentication.kind !== 'authenticated') return authentication;
-
-  return {
-    kind: 'authenticated',
-    subject: authentication.subject,
-    policyId: authentication.policyId,
-  };
+  if (authentication.kind !== 'unavailable') return authentication;
+  const { cause } = authentication;
+  return { kind: 'unavailable', stage: cause.stage, reason: cause.reason, cause };
 });

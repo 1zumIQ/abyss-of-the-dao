@@ -1,6 +1,7 @@
 import 'server-only';
 
 export class PublicationWorkflowBoundaryError extends Error {
+  readonly _tag = 'PublicationWorkflowBoundaryError';
   readonly code = 'PUBLICATION_WORKFLOW_BOUNDARY_INVALID';
 
   constructor(message: string, options?: ErrorOptions) {

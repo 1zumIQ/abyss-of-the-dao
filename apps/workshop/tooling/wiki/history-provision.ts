@@ -7,7 +7,7 @@ import { workshopWritableDatabaseEnvironment } from '../database/provision';
 
 export const workshopWikiHistory = {
   async prune({ target, ...request }, context) {
-    const environment = await workshopWritableDatabaseEnvironment(target, `db:wiki-history:${target}`, context);
+    const environment = await workshopWritableDatabaseEnvironment(target, context);
     return withWorkshopDb((database) => pruneWikiHistory(database, request), environment);
   },
 } satisfies WikiHistoryProvision;

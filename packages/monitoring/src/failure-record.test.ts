@@ -2,14 +2,14 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   createServerFailureRecord,
   logServerFailure,
-  recordedServerFailureId,
 } from '@daoyuan/monitoring/failure-record';
 import { parseFailureId } from '@daoyuan/monitoring/failure-reference';
+import { isFailureRecorded, recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 
 class PurgeRejected extends Data.TaggedError('PurgeRejected')<{ readonly status: number }> {}
 
@@ -25,7 +25,7 @@ describe('createServerFailureRecord', () => {
     const purge = Effect.fn('wiki.page-refresh')(function* () {
       return yield* Effect.fail(error).pipe(Effect.withSpan('wiki.page-refresh.purge'));
     });
-    await runServerEffect(purge()).catch(() => undefined);
+    await runPromise(purge()).catch(() => undefined);
 
     const record = createServerFailureRecord('wiki', { event: 'wiki_page_refresh_failure' }, error);
 
@@ -68,7 +68,25 @@ describe('logServerFailure', () => {
     const failureId = logServerFailure('check-ip', { event: 'check_ip_request_failure', operation: 'render_badge' }, error);
 
     expect(loggedRecords(output)).toMatchObject([{ event: 'check_ip_request_failure', app: 'check-ip', failureId }]);
-    expect(recordedServerFailureId(error)).toBe(failureId);
+    expect(recordedFailureId(error)).toBe(failureId);
+  });
+
+  it('writes no second record for an error an inner owner recorded, and answers with its ID', () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('store failed');
+    const failureId = logServerFailure('wiki', { event: 'store_failure' }, error);
+
+    expect(logServerFailure('wiki', { event: 'wiki_request_failure' }, error)).toBe(failureId);
+    expect(isFailureRecorded(new Error('page failed', { cause: error }))).toBe(true);
+    expect(loggedRecords(output)).toMatchObject([{ event: 'store_failure', failureId }]);
+  });
+
+  it('names the shared component that failed below the operation', () => {
+    const cause = Object.assign(new Error('socket closed'), {
+      _tag: 'DatabaseConnectFailed', component: 'database', reason: 'connect-failed', stage: 'connect',
+    });
+    expect(createServerFailureRecord('wiki', { event: 'wiki_request_failure', operation: 'render' }, new Error('page', { cause })))
+      .toMatchObject({ operation: 'render', fault: { component: 'database', reason: 'connect-failed', stage: 'connect' } });
   });
 
   it('writes an expected condition as a warning', () => {

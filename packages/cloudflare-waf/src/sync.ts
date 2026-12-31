@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 
 import {
+  cloudflareRulesService,
   type CloudflareWafPhase,
   type CloudflareWafRulePlan,
   type CloudflareWafRuleToolkit,
@@ -76,6 +77,11 @@ const syncPhases = Effect.fn('cloudflare-waf.sync-phases')(function* (
   options: CloudflareWafSyncOptions,
 ): Effect.fn.Return<CloudflareWafSyncSummary, unknown> {
   const { label, phases, toolkit } = options;
+  /** The planner throws its refusal of live rules it cannot manage. */
+  const planPhase = (phase: CloudflareWafPhase, rules: CloudflareWafRuleset['rules']) => Effect.try({
+    try: () => toolkit.planCloudflareWafRules(phase, rules),
+    catch: (cause) => cause,
+  });
   const stages: Array<{
     phase: CloudflareWafPhase;
     ruleset: CloudflareWafRuleset | null;
@@ -83,11 +89,7 @@ const syncPhases = Effect.fn('cloudflare-waf.sync-phases')(function* (
   }> = [];
   for (const phase of phases) {
     const ruleset = yield* portStep(() => dependencies.readPhase(phase));
-    stages.push({
-      phase,
-      ruleset,
-      plan: toolkit.planCloudflareWafRules(phase, ruleset?.rules ?? []),
-    });
+    stages.push({ phase, ruleset, plan: yield* planPhase(phase, ruleset?.rules ?? []) });
   }
   const reusable = stages.reduce(
     (total, { plan }) => total + plan.reuse.length,
@@ -123,46 +125,51 @@ const syncPhases = Effect.fn('cloudflare-waf.sync-phases')(function* (
     return summary;
   }
   if (updates === 0 && additions === 0) {
-    dependencies.log('Cloudflare WAF already matches the repository contract.');
+    dependencies.log(`${label} already matches the repository contract.`);
     return summary;
   }
 
   const changed = stages.filter(
     ({ plan }) => plan.add.length > 0 || plan.update.length > 0,
   );
+  // Each write is live at once, so a later failure says how much of the plan already applies.
+  let written = 0;
+  const write = (count: number, run: () => Promise<void>) => portStep(run, (cause) => new Error(
+    `${label} stopped after ${written} of ${changes.length} changes`,
+    { cause },
+  )).pipe(Effect.andThen(Effect.sync(() => { written += count; })));
   for (const { phase, ruleset, plan } of changed) {
     if (!ruleset) {
-      yield* portStep(() => dependencies.createPhase(phase, plan.add));
+      yield* write(plan.add.length, () => dependencies.createPhase(phase, plan.add));
       continue;
     }
     for (const item of plan.update) {
-      yield* portStep(() => dependencies.updateRule(ruleset.id, item.id, item.desired));
+      yield* write(1, () => dependencies.updateRule(ruleset.id, item.id, item.desired));
     }
     for (const rule of plan.add) {
-      yield* portStep(() => dependencies.addRule(ruleset.id, rule));
+      yield* write(1, () => dependencies.addRule(ruleset.id, rule));
     }
   }
 
   for (const { phase, ruleset } of changed) {
+    const service = cloudflareRulesService(phase);
     const readback = yield* portStep(() => dependencies.readPhase(phase));
     if (!readback) {
       return yield* Effect.fail(new Error(
-        'Cloudflare WAF phase readback is missing after synchronization',
+        `${service} phase readback is missing after synchronization`,
       ));
     }
     if (
       toolkit.cloudflareWafPreservationFingerprint(readback.rules)
       !== toolkit.cloudflareWafPreservationFingerprint(ruleset?.rules ?? [])
     ) {
-      return yield* Effect.fail(new Error('Cloudflare WAF synchronization changed an unmanaged rule'));
+      return yield* Effect.fail(new Error(`${service} synchronization changed an unmanaged rule`));
     }
-    const readbackPlan = toolkit.planCloudflareWafRules(
-      phase,
-      readback.rules,
-    );
+    const readbackPlan = yield* planPhase(phase, readback.rules);
     if (readbackPlan.add.length > 0 || readbackPlan.update.length > 0) {
       return yield* Effect.fail(new Error(
-        'Cloudflare WAF readback does not match the repository contract',
+        `${service} readback does not match the repository contract: `
+          + `${readbackPlan.update.length} to update and ${readbackPlan.add.length} to add after ${written} changes`,
       ));
     }
   }

@@ -13,8 +13,7 @@ import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entr
 import { evaluateWorkshopEditorScriptsAvailability } from '#workshop/provider/production-access';
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
-import { withWorkshopDb } from '@/platform/database';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 
 import { createWorkshopEntryContentHttpHandlers } from './handlers';
 
@@ -24,14 +23,10 @@ export const workshopEntryContentHttpHandlers = createWorkshopEntryContentHttpHa
     applyPreparedContent: attachWorkshopDraftEntryContent,
     requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
     blobPlatform: createWorkshopBlobPlatform(),
-    runTransaction: operation => withWorkshopDb(
-      database => database.transaction(operation),
-      process.env,
-    ),
+    runTransaction: createWorkshopTransactionRunner(process.env),
     prepareEntryContent: prepareWorkshopEntryContentResource,
     isScriptAuthoringEnabled: evaluateWorkshopEditorScriptsAvailability,
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
   }),
   environment: process.env,
-  reportFailure: reportWorkshopFailure,
 });

@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { boundedRequestBody, contentLengthExceedsLimit } from '@daoyuan/http/request-body';
+import { createDiscordPublicAvatarUrl } from '@daoyuan/schema/discord-avatar';
 
 import { exchangeWithDiscord } from './discord';
 
@@ -24,7 +25,7 @@ export function createDiscordAvatarProxy(noStoreHeaders: Readonly<Record<string,
     return yield* exchangeWithDiscord(
       'avatar',
       fetchImpl,
-      `https://cdn.discordapp.com/avatars/${encodeURIComponent(identity.id)}/${encodeURIComponent(identity.avatarHash)}.webp?size=128`,
+      createDiscordPublicAvatarUrl(identity.id, identity.avatarHash),
       { cache: 'no-store' },
       (discord) => Effect.gen(function* () {
         // A missing upstream image is an unavailable avatar, the route's existing

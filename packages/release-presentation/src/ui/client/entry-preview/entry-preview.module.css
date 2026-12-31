@@ -1,0 +1,514 @@
+/* What every Workshop entry preview is made of, under the frame's title: the badge row, then panels, folds, sections and code. */
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+/* The badge row keeps less distance to what follows it than sections keep among themselves. */
+.lead {
+  margin-block-start: 0.875rem;
+}
+
+/* A body without a text of its own continues the badge row, with no rule between them. */
+:global(.c-lore--text) :global(.c-lore__body):has(> .plain) {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.plain {
+  margin-block-start: 0.875rem;
+}
+
+/* A Lore badge with an icon or a switch's dot. */
+.badge {
+  gap: 0.3125rem;
+}
+
+.badge svg {
+  flex: none;
+  inline-size: 0.8125rem;
+  block-size: 0.8125rem;
+}
+
+.badge[data-kind] {
+  border-color: color-mix(in srgb, var(--gold) 46%, transparent);
+  color: var(--code-tag);
+}
+
+.badge[data-on]::before {
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: 50%;
+  background: var(--success);
+  content: "";
+}
+
+.badge[data-on="false"]::before {
+  border: 0.0625rem solid var(--text-faint);
+  background: none;
+}
+
+/* The Lore reader's title and badge row above a portrait entry's keywords, where a long name shows whole. */
+.head {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.head > :global(.c-lore__title) {
+  display: block;
+}
+
+.head > :global(.c-lore__badges) {
+  margin-block-end: 0;
+}
+
+@media (min-width: 45.001rem) {
+  /* The title's line sits level with the controls above the column's own inset. */
+  .head {
+    margin-block-start: -0.9375rem;
+  }
+
+  .head > :global(.c-lore__title) {
+    padding-inline-end: var(--workshop-modal-title-clearance);
+  }
+}
+
+.ruled {
+  padding-block-start: 1.25rem;
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+/* Facts share hairlines. The last row stretches, so no cell is ever left open. */
+.facts {
+  --fact-columns: var(--columns);
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.0625rem;
+  margin: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--line);
+  background-clip: padding-box;
+}
+
+.fact {
+  --fact-span: var(--span, 1);
+
+  flex: 1 1 calc((100% + 0.0625rem) * var(--fact-span) / var(--fact-columns) - 0.0625rem);
+  min-inline-size: 0;
+  padding: 0.625rem 0.875rem 0.6875rem;
+  background: var(--panel-strong);
+}
+
+.fact dt {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.fact dd {
+  margin: 0.1875rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.fact dd small {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.text {
+  margin: 0;
+  color: color-mix(in srgb, var(--text) 92%, transparent);
+  font-size: 0.95rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.fact .text {
+  color: inherit;
+  font: inherit;
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.75rem 0.875rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+.keywordsLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline-end: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+}
+
+.keywordsLabel span {
+  min-inline-size: 1.25rem;
+  padding-inline: 0.3125rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 0.6875rem;
+  letter-spacing: 0;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.keywords ul {
+  display: contents;
+  list-style: none;
+}
+
+.keywords li {
+  align-content: center;
+  max-inline-size: 100%;
+  min-block-size: 1.625rem;
+  padding: 0.1875rem 0.625rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.keywords li:first-child {
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+  color: var(--code-tag);
+}
+
+/* One row that says what is inside before it opens. */
+.fold {
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: inherit;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.fold > summary b {
+  flex: none;
+  font-weight: 600;
+}
+
+.fold > summary span {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fold > summary svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--text-faint);
+  transition: transform 200ms var(--ease-out);
+}
+
+.fold[open] > summary {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fold > summary:hover {
+    background: color-mix(in srgb, var(--text) 3%, transparent);
+  }
+}
+
+.fold > :is(.facts, .code) {
+  border-width: 0.0625rem 0 0;
+  border-radius: 0 0 calc(var(--radius-md) - 0.0625rem) calc(var(--radius-md) - 0.0625rem);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
+.section > h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.buttons li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-inline-size: 100%;
+  min-block-size: 1.875rem;
+  padding: 0.25rem 0.75rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.buttons li[data-hidden] {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.buttons svg {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.pattern {
+  margin: 0;
+  padding: 0.75rem 1rem 0.8125rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pattern code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+
+.pattern [data-token="escape"] { color: var(--code-name); }
+.pattern [data-token="class"] { color: var(--code-string); }
+.pattern [data-token="quantifier"] { color: var(--code-value); }
+.pattern [data-token="syntax"] { color: var(--code-quiet); }
+
+.pattern [data-token="group"] {
+  color: var(--code-tag);
+  font-weight: 600;
+}
+
+/* A capture group and the place its text goes in the replacement share one number and one colour. */
+.pattern [data-group]::before {
+  margin-inline-end: 0.125rem;
+  padding: 0.0625rem 0.25rem;
+  border-radius: 0.1875rem;
+  background: var(--gold-soft);
+  content: attr(data-group);
+  font-size: 0.6875rem;
+}
+
+.copy {
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.empty {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* A name as long as a path wraps on the code's head. */
+.code h3 {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.changes {
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+
+.changes > li + li {
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.changeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.625rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+}
+
+.changeHead h4 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.changeHead code {
+  flex: 1 1 auto;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.changeHead > span {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.changeHead [data-tone="added"] { color: var(--success); }
+.changeHead [data-tone="removed"] { color: var(--error); }
+
+.changes :is(.diff, .code) {
+  border-width: 0.0625rem 0 0;
+  border-radius: 0;
+  background: var(--panel-soft);
+}
+
+.item {
+  padding: 0.75rem 0.875rem 0.875rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+}
+
+.itemHead h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.itemHead span {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.item .text {
+  margin-block-start: 0.25rem;
+  color: color-mix(in srgb, var(--text) 90%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+@media (max-width: 47.99rem) {
+  .sections {
+    gap: 1rem;
+  }
+
+  .ruled {
+    padding-block-start: 1rem;
+  }
+
+  .facts {
+    --fact-columns: 2;
+  }
+
+  .fact {
+    --fact-span: 1;
+
+    padding: 0.5rem 0.75rem 0.5625rem;
+  }
+
+  .fact[data-wide] {
+    --fact-span: 2;
+  }
+
+  .keywords {
+    gap: 0.3125rem;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .keywords li {
+    min-block-size: 1.5rem;
+    padding-inline: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .fold > summary span {
+    white-space: normal;
+  }
+
+  /* Code takes the width the frame's inset would leave empty. */
+  .plain > .code {
+    margin-inline: calc(0.5rem - var(--lore-pad, 0.5rem));
+  }
+
+  .pattern {
+    padding-inline: 0.75rem;
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold > summary svg {
+    transition: none;
+  }
+}

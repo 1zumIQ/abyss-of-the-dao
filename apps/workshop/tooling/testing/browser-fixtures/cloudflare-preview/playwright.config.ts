@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 
 import {
   createSignedPublicRouteRegistryFixture,
@@ -67,7 +67,7 @@ export default defineConfig({
       // WebKit drops a cloned Error's cause; its Worker replies must not.
       name: 'webkit-preview-worker-replies',
       testMatch: '**/cloudflare-preview/preview-worker.spec.ts',
-      grep: /Preview Worker replies keep their exception chain/u,
+      grep: /Preview Worker (?:replies keep their exception chain|verifies the Registry without native Ed25519)/u,
       use: { ...devices['Desktop Safari'], baseURL: CLOUDFLARE_PREVIEW_ORIGIN },
     },
     {
@@ -95,7 +95,7 @@ export default defineConfig({
   testDir: '..',
   timeout: 30_000,
   use: {
-    trace: 'retain-on-failure',
+    trace,
   },
   webServer: {
     command:

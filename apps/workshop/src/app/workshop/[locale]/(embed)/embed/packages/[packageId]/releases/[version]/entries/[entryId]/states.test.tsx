@@ -13,7 +13,6 @@ import { modalMessages } from '@daoyuan/modal/messages';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
 import WorkshopModalEntryEmbedError from './error';
-import WorkshopModalEntryEmbedLoading from './loading';
 import WorkshopModalEntryEmbedNotFound from './not-found';
 
 vi.mock('@daoyuan/modal/embed/ui/modal-bridge', async (importOriginal) => ({
@@ -26,11 +25,6 @@ describe('Workshop modal embed states', () => {
   beforeEach(() => {
     vi.mocked(postEmbedClose).mockClear();
     vi.mocked(postEmbedError).mockClear();
-  });
-
-  it('marks the loading surface busy', () => {
-    render(<WorkshopModalEntryEmbedLoading />);
-    expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('closes the host modal from the not-found surface', () => {

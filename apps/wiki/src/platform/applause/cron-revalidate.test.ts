@@ -14,12 +14,12 @@ import {
   APPLAUSE_CRON_ROUTE_PATH,
   APPLAUSE_CRON_TOKEN_ENV,
   APPLAUSE_CRON_TOKEN_HEADER,
-  buildWeeklyCronRequest,
   dispatchWeeklyCronRevalidation,
   isAuthorizedCronRequest,
   revalidateWeeklyApplausePages,
 } from './cron-revalidate';
 
+const ORIGIN = 'https://wiki.internal';
 const privateCronToken = 'applause-cron-token-test-sentinel';
 
 describe('weekly applause cron revalidation', () => {
@@ -54,26 +54,18 @@ describe('weekly applause cron revalidation', () => {
     }))).toBe(true);
   });
 
-  it('builds the internal cron dispatch request', () => {
-    const request = buildWeeklyCronRequest('https://daoyuan.mayuworld.com', 'secret');
-
-    expect(request.method).toBe('POST');
-    expect(new URL(request.url).pathname).toBe(APPLAUSE_CRON_ROUTE_PATH);
-    expect(request.headers.get(APPLAUSE_CRON_TOKEN_HEADER)).toBe('secret');
-    expect(request.redirect).toBe('manual');
-  });
-
   it('dispatches one token-carrying request through the provided handler and reports the status', async () => {
     vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, 'secret');
     const dispatch = vi.fn(async (request: Request) => {
       expect(request.method).toBe('POST');
-      expect(new URL(request.url).pathname).toBe(APPLAUSE_CRON_ROUTE_PATH);
+      expect(request.url).toBe(`${ORIGIN}${APPLAUSE_CRON_ROUTE_PATH}`);
+      expect(request.redirect).toBe('manual');
       expect(request.headers.get(APPLAUSE_CRON_TOKEN_HEADER)).toBe('secret');
       return new Response(null, { status: 204 });
     });
     const log = vi.fn();
 
-    const result = await dispatchWeeklyCronRevalidation(dispatch, { log });
+    const result = await dispatchWeeklyCronRevalidation(ORIGIN, dispatch, { log });
 
     expect(result).toEqual({ dispatched: true, status: 204 });
     expect(dispatch).toHaveBeenCalledTimes(1);
@@ -93,7 +85,7 @@ describe('weekly applause cron revalidation', () => {
     const log = vi.fn();
     const scheduledTime = Date.UTC(2026, 9, 18, 16);
 
-    await expect(dispatchWeeklyCronRevalidation(dispatch, { log, scheduledTime }))
+    await expect(dispatchWeeklyCronRevalidation(ORIGIN, dispatch, { log, scheduledTime }))
       .rejects.toThrow(`returned HTTP ${observed.status}`);
 
     expect(dispatch).toHaveBeenCalledOnce();
@@ -120,7 +112,7 @@ describe('weekly applause cron revalidation', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const failure = new TypeError('Route handler crashed');
 
-    await expect(dispatchWeeklyCronRevalidation(async () => { throw failure; }))
+    await expect(dispatchWeeklyCronRevalidation(ORIGIN, async () => { throw failure; }))
       .rejects.toBe(failure);
 
     expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
@@ -138,7 +130,7 @@ describe('weekly applause cron revalidation', () => {
     const dispatch = vi.fn();
     const log = vi.fn();
 
-    const result = await dispatchWeeklyCronRevalidation(dispatch, { log });
+    const result = await dispatchWeeklyCronRevalidation(ORIGIN, dispatch, { log });
 
     expect(result).toEqual({ dispatched: false });
     expect(dispatch).not.toHaveBeenCalled();

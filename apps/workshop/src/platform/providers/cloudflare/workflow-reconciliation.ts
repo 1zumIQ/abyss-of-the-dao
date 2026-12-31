@@ -4,10 +4,9 @@ import { getAgentByName } from 'agents';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
 import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';
@@ -20,12 +19,13 @@ import {
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner, withWorkshopDb } from '@/platform/database';
 import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
 import { startWorkshopScriptReview } from '@/platform/script-review/workflow-start';
 import { startWorkshopValidation } from '@/platform/validation/workflow-start';
 
 import {
+  isTerminalWorkflowStatus,
   readWorkshopWorkflowStatus,
   workshopWorkflowInstanceId,
   type WorkshopWorkflowExecution,
@@ -63,13 +63,26 @@ function settleExecution<Work extends UnsettledWork>(
     if (settleBeforeStatus !== undefined && (yield* settleBeforeStatus(work))) return;
     // A missing instance may return unknown or throw. Only its owner can
     // decide when that permits redrive or settlement.
-    const status = yield* portStep(() => untilPassBudgetEnds(
+    const lookup = yield* Effect.result(portStep(() => untilPassBudgetEnds(
       budget,
       () => readWorkshopWorkflowStatus(work.kind, instanceId, bindings),
-    )).pipe(Effect.catch((error) => (work.canRecoverUnknown ? Effect.succeed('unknown' as const) : Effect.fail(error))));
+    )));
+    if (Result.isFailure(lookup) && !work.canRecoverUnknown) return yield* Effect.fail(lookup.failure);
     // Neither a settlement nor a start begins after the budget.
     yield* budgetLeft(budget);
-    if (status === 'complete' || status === 'errored' || status === 'terminated') {
+    if (Result.isFailure(lookup)) {
+      // The recovery below cannot tell an outage from a missing instance; this record can.
+      reportWorkshopFailure(lookup.failure, {
+        level: 'warning',
+        boundary: 'scheduled',
+        subsystem: scheduledWorkflowSubsystem(work.kind),
+        operation: 'read_workflow_status',
+        executionId: instanceId,
+        retryable: true,
+      });
+    }
+    const status = Result.isSuccess(lookup) ? lookup.success : 'unknown';
+    if (isTerminalWorkflowStatus(status)) {
       yield* settleTerminal(work);
     } else if (status === 'unknown' && work.canRecoverUnknown) {
       yield* recoverUnknown(work);
@@ -93,7 +106,7 @@ function reconcileExecutions<Work extends UnsettledWork>(
       const instanceId = workshopWorkflowInstanceId(work);
       const outcome = yield* Effect.result(settleExecution(bindings, budget, work, instanceId, operations).pipe(
         // A thrown failure of one execution is reported like a raised one.
-        Effect.catchDefect(Effect.fail),
+        failWithRecordedDefects,
       ));
       if (Result.isSuccess(outcome)) continue;
       const error = outcome.failure;
@@ -132,9 +145,7 @@ const reconcileWorkflows = Effect.fn('workshop.workflow-reconciliation.pass')(fu
     return yield* Effect.fail(new Error('Workshop Workflow reconciliation is disabled outside deployed environments'));
   }
   const envConfig = { DAOYUAN_ENVIRONMENT: environment };
-  const runTransaction = <Value>(
-    operation: (transaction: WorkshopDatabaseTransaction) => Promise<Value>,
-  ) => withWorkshopDb((database) => database.transaction(operation), envConfig);
+  const runTransaction = createWorkshopTransactionRunner(envConfig);
   const publication = createWorkshopPublicationReconciliationService(
     environment,
     runTransaction,
@@ -236,7 +247,7 @@ const reconcileWorkflows = Effect.fn('workshop.workflow-reconciliation.pass')(fu
   ] as const;
   yield* Effect.forEach(reconcilers, ([family, reconcile]) => reconcile.pipe(
     // A family that throws while listing is reported like one that fails.
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.catch((error) => Effect.sync(() => {
       reportWorkshopFailure(error, {
         boundary: 'scheduled',

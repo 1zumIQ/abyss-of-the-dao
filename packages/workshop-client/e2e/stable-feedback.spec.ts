@@ -40,6 +40,10 @@ async function viewport(page: Page) {
   }));
 }
 
+/** The whole note: only its sentence is the live region, so its buttons are not announced with it. */
+const staleNote = (page: Page) => page.locator('.c-workshop-note')
+  .filter({ has: page.getByRole('status').filter({ hasText: shell('stalenote.refreshingFailed') }) });
+
 test.use({ isMobile: false, hasTouch: false });
 
 for (const width of [1440, 390]) {
@@ -60,7 +64,7 @@ for (const width of [1440, 390]) {
       await screenshot(page, 'stale-initial', width);
       await page.getByRole('button', { name: failRefreshName }).click();
       // The note stands above the paused content, as the management boards draw a failed refresh.
-      const note = page.getByRole('status').filter({ hasText: shell('stalenote.refreshingFailed') });
+      const note = staleNote(page);
       await expect(note).toBeVisible();
       const noteBounds = await bounds(note);
       expect(noteBounds.y + noteBounds.height).toBeLessThanOrEqual((await bounds(input)).y);
@@ -92,7 +96,7 @@ test('compact stale note keeps its retry inside a narrow page', async ({ page })
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(`${server.origin}/stale`);
   await page.getByRole('button', { name: failRefreshName }).click();
-  const note = page.getByRole('status').filter({ hasText: shell('stalenote.refreshingFailed') });
+  const note = staleNote(page);
   await expect(note).toBeVisible();
   const retry = note.getByRole('button', { name: shell('stalenote.retry'), exact: true });
   await expectContainedHorizontally(retry, note);

@@ -3,10 +3,8 @@ import {
   runWorkshopTavernBootstrap,
 } from '@daoyuan/tavern-runtime/entrypoint';
 
-declare const __DAOYUAN_WORKSHOP_APP_ORIGIN__: string;
-declare const __DAOYUAN_WORKSHOP_CHANNEL__: 'prod' | 'preview';
-declare const __DAOYUAN_WORKSHOP_RELEASE_ID__: string;
-declare const __DAOYUAN_WORKSHOP_BUILD_ID__: string | undefined;
+import { workshopRegistration } from './workshop-registration';
+
 declare const initializeGlobal: unknown;
 
 runWorkshopTavernBootstrap({
@@ -15,11 +13,5 @@ runWorkshopTavernBootstrap({
   initializeGlobal: typeof initializeGlobal === 'function'
     ? initializeGlobal
     : undefined,
-  registration: {
-    releaseId: __DAOYUAN_WORKSHOP_RELEASE_ID__,
-    ...(typeof __DAOYUAN_WORKSHOP_BUILD_ID__ === 'string'
-      ? { buildId: __DAOYUAN_WORKSHOP_BUILD_ID__ } : {}),
-    channel: __DAOYUAN_WORKSHOP_CHANNEL__,
-    workshopOrigin: __DAOYUAN_WORKSHOP_APP_ORIGIN__,
-  },
+  registration: workshopRegistration,
 });

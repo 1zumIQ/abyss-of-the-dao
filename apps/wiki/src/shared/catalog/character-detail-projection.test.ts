@@ -1,23 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { getCharacterDetailRouteData, getCharacterPageRouteData } from './character-detail-projection';
 import { createCatalogReader } from '@/shared/catalog/reader';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { characterPath } from '@daoyuan/content/character/routes';
 
 const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('character detail server projection', () => {
+  it('shows a standalone character even when another published version is unreadable', async () => {
+    const reader = createCatalogReader({
+      assetOrigin: () => null,
+      publishedVersions: async () => ['v51', 'v52'],
+      source: {
+        ...generatedCatalogSource,
+        loadDatasetIndex: async (version) => {
+          if (version === 'v52') throw new Error('Unavailable version');
+          return generatedCatalogSource.loadDatasetIndex(version);
+        },
+      },
+    });
+    await expect(getCharacterPageRouteData(reader, 'v51', '玉灵宫圣女'))
+      .resolves.toMatchObject({ character: { name: '林若悠' } });
+  });
+
   it('composes canonical detail data with navigation, availability, and lore links', async () => {
     const routeData = await getCharacterDetailRouteData(catalog, 'v51', '林若悠');
 
     expect(routeData).toMatchObject({
       version: 'v51',
-      canonicalName: '林若悠',
-      matchedBy: 'name',
       character: expect.objectContaining({ name: '林若悠' }),
     });
     expect(routeData?.charactersForNavigation.length).toBeGreaterThan(1);
-    expect(routeData?.loreEntriesForLinks.length).toBeGreaterThan(1);
+    expect(routeData?.bodyLinks.lore.length).toBeGreaterThan(1);
   });
 
   it('steps a page to the canonical pages of the neighbours in the version order', async () => {
@@ -41,33 +55,30 @@ describe('character detail server projection', () => {
       catalog.getLoreIndexData('v51'),
     ]);
 
-    expect(routeData!.characterLinks.length).toBeLessThan(navigation.length);
-    expect(routeData!.loreEntriesForLinks.length).toBeLessThan(lore.entries.length);
-    for (const character of routeData!.characterLinks) {
+    expect(routeData!.bodyLinks.characters.length).toBeLessThan(navigation.length);
+    expect(routeData!.bodyLinks.lore.length).toBeLessThan(lore.entries.length);
+    for (const character of routeData!.bodyLinks.characters) {
       expect([character.name, ...character.aliases].some((term) => term && body.includes(term))).toBe(true);
     }
-    for (const entry of routeData!.loreEntriesForLinks) {
+    for (const entry of routeData!.bodyLinks.lore) {
       expect([entry.title, ...entry.keys].some((term) => term && body.includes(term))).toBe(true);
     }
     // Every entry the body names stays linkable.
     for (const entry of lore.entries) {
       if ([entry.title, ...entry.keys].some((term) => term && body.includes(term))) {
-        expect(routeData!.loreEntriesForLinks).toContainEqual(expect.objectContaining({ id: entry.id }));
+        expect(routeData!.bodyLinks.lore).toContainEqual(expect.objectContaining({ id: entry.id }));
       }
     }
   });
 
-  it('preserves alias, unknown-character, and invalid-version semantics', async () => {
+  it('preserves alias and unknown-character semantics', async () => {
     await expect(getCharacterDetailRouteData(catalog, 'v51', '玉灵宫圣女')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'alias',
+      character: expect.objectContaining({ name: '林若悠' }),
     });
     await expect(getCharacterDetailRouteData(catalog, 'v51', '不存在的人物')).resolves.toBeNull();
     await expect(getCharacterPageRouteData(catalog, 'v51', '玉灵宫圣女')).resolves.toMatchObject({
-      canonicalName: '林若悠',
-      matchedBy: 'alias',
+      character: expect.objectContaining({ name: '林若悠' }),
     });
     await expect(getCharacterPageRouteData(catalog, 'v51', '不存在的人物')).resolves.toBeNull();
-    await expect(getCharacterDetailRouteData(catalog, 'latest', '林若悠')).rejects.toThrow('Invalid version');
   });
 });

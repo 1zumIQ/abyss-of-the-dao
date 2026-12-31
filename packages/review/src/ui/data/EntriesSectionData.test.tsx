@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 
-import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import type { ReviewEntrySummaryTransport } from '@daoyuan/review/domain';
 
 import {
@@ -77,11 +79,13 @@ function serveSections(...replies: Reply[]) {
   return fetchStub;
 }
 
-function renderEntries(onSelectSection = vi.fn()) {
+function renderEntries(onSelectSection = vi.fn(), locale: Locale = 'en') {
   render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-      <EntriesSectionData onSelectSection={onSelectSection} submissionId={submissionId} />
-    </SWRConfig>,
+    <LocaleProvider initialLocale={locale}>
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <EntriesSectionData onSelectSection={onSelectSection} submissionId={submissionId} />
+      </SWRConfig>
+    </LocaleProvider>,
   );
   return onSelectSection;
 }
@@ -98,10 +102,19 @@ afterEach(() => {
 });
 
 describe('EntriesSectionData', () => {
+  it('names entry kinds in the language of the page', async () => {
+    serveSections(page(entries));
+    renderEntries(vi.fn(), 'zh');
+
+    for (const kind of ['worldbook', 'character', 'regex'] as const) {
+      expect(await screen.findByRole('region', { name: entryKindLabel(kind, 'zh') })).toBeInTheDocument();
+    }
+  });
+
   it.each([
-    [td('regexplacementlabels.worldbook'), '条目甲'],
-    [td('entrytypelabels.character'), '条目乙'],
-    [td('entrytypelabels.regexScript'), '条目丙'],
+    [entryKindLabel('worldbook', 'en'), '条目甲'],
+    [entryKindLabel('character', 'en'), '条目乙'],
+    [entryKindLabel('regex', 'en'), '条目丙'],
   ])('groups entries under their kind: %s', async (kind, label) => {
     serveSections(page(entries));
     renderEntries();
@@ -137,7 +150,7 @@ describe('EntriesSectionData', () => {
     ], 2, null, 4));
     const onSelectSection = renderEntries();
 
-    const group = await screen.findByRole('region', { name: td('regexplacementlabels.worldbook') });
+    const group = await screen.findByRole('region', { name: entryKindLabel('worldbook', 'en') });
     const row = within(group).getByRole('button', { name: (name) => name.startsWith('daoyuan.worldbook.snow_field') });
     expect(within(row).getByText(t('entryrow.inPlaceReplacement'))).toBeInTheDocument();
     expect(within(row).getByText('daoyuan.core')).toBeInTheDocument();

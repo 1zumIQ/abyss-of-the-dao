@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { buildDymodArchive, rebuildSignedDymodArchive, type BuildDymodArchiveInput } from './builder';
 import { readDymodArchive } from './reader';
@@ -17,7 +18,7 @@ const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow
 const patch = [{ op: 'replace', path: '/worldbook/content', value: 'Patched snow.' }];
 
 function bytes(value: unknown): Uint8Array {
-  return new TextEncoder().encode(requireCanonicalJson(value));
+  return new TextEncoder().encode(canonicalizeJson(value));
 }
 
 type ReplacementBuildOptions = Readonly<{
@@ -110,6 +111,7 @@ describe('replacement entries in signed Dymod archives', () => {
 
   it.each([
     ['an extra member', { target: coreTarget, patch, defaultEnabled: true }],
+    ['the whole body of an addition', { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] }],
     ['a body instead of a patch', { target: coreTarget, content: 'Snow' }],
     ['an empty patch', { target: coreTarget, patch: [] }],
     ['an operation with an extra member', { target: coreTarget, patch: [{ ...patch[0], from: '/name' }] }],
@@ -119,7 +121,7 @@ describe('replacement entries in signed Dymod archives', () => {
   });
 
   it('rejects a replacement document that is not canonical JSON', async () => {
-    const canonical = requireCanonicalJson({ target: coreTarget, patch });
+    const canonical = canonicalizeJson({ target: coreTarget, patch });
     await expectRejectedBeforeSigning({ documentBytes: new TextEncoder().encode(`${canonical} `) }, 'FILE_CONTENT_INVALID');
   });
 

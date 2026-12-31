@@ -1,3 +1,4 @@
+import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { describe, expect, it } from 'vitest';
 
@@ -96,6 +97,18 @@ describe('Script Review Workflow input codec', () => {
 });
 
 describe('Script Review report codec', () => {
+  it('stores a classification of every script one release may hold', () => {
+    const report = completedReport();
+    const [classified] = report.classification!.scripts;
+    expect(accepts({
+      ...report,
+      classification: {
+        ...report.classification!,
+        scripts: Array.from({ length: RELEASE_DOCUMENT_MAX_ENTRIES }, () => classified!),
+      },
+    })).toBe(true);
+  });
+
   it('decodes frozen v1 report bytes and round-trips them', () => {
     const report = completedReport();
     expect(report.agent).toEqual({ kind: 'ran' });
@@ -116,7 +129,7 @@ describe('Script Review report codec', () => {
     const report = completedReport();
     // A report written before the addition names no upstream model.
     expect(report.configuration.models.every((model) => !('resolvedIds' in model))).toBe(true);
-    const agent = { role: 'agent' as const, id: 'openai-responses:magpie/group/never-stuck@high', resolvedIds: ['deepseek-v4.1-flash'] };
+    const agent = { role: 'agent' as const, id: 'openai-responses:relay/group/example@high', resolvedIds: ['deepseek-v4.1-flash'] };
     const resolved = { ...report, configuration: { ...report.configuration, models: [...report.configuration.models, agent] } };
     const encoded = scriptReviewReportCodec.encode(resolved);
     expect(encoded.schemaVersion).toBe(1);

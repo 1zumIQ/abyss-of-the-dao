@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.cloudflare.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/wiki-cloudflare-tsconfig.test.tsbuildinfo"
+  },
+  "include": [
+    "vinext-worker-entry.d.ts",
+    "worker-configuration.d.ts",
+    "../../packages/config/tsconfig/cloudflare-runtime.d.ts",
+    "src/app/cloudflare-worker*.test.ts",
+    "src/platform/providers/cloudflare/catalog-pointer/**/*.test.ts"
+  ],
+  "exclude": []
+}

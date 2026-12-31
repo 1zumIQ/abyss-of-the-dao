@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { uninstallWorkshopFailureReporter } from '@daoyuan/workshop-observability/testing';
-import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from './reporter';
+import { installWorkshopFailureReporter, mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from './reporter';
 
 // No reporter is installed, as in an isolate whose entry point bypassed its wrapper.
 beforeEach(uninstallWorkshopFailureReporter);
@@ -44,4 +44,27 @@ it('answers a failure response with the ID of the record it wrote', () => {
   }), request);
 
   expect(readFailureIdHeader(response.headers)).toBe(written(output)[0]?.failureId);
+});
+
+it('keeps the failure and its ID when the installed reporter throws, and names what broke', () => {
+  const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  installWorkshopFailureReporter(() => { throw new Error('reporter unavailable'); });
+
+  const reported = reportWorkshopFailure(new Error('registry read failed'), {
+    boundary: 'http', subsystem: 'registry', operation: 'read_packages',
+  });
+
+  expect(written(output)).toEqual([
+    expect.objectContaining({
+      event: 'workshop.observability.internal_failure',
+      operation: 'read_packages',
+      reportingError: expect.objectContaining({ message: 'reporter unavailable' }),
+    }),
+    expect.objectContaining({
+      event: 'workshop.failure',
+      reporter: 'failed',
+      failureId: (reported as { failureId: string }).failureId,
+      exception: expect.objectContaining({ message: 'registry read failed' }),
+    }),
+  ]);
 });

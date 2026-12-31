@@ -5,12 +5,15 @@ import {
   type RegistryMetadataQueueMessageDataV1,
 } from '@daoyuan/registry/domain/metadata-queue-message';
 import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
-import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError, WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
+import { queueDeliveryFailure } from '@daoyuan/workshop-observability/server/queue-delivery';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopRegistryMaintenanceService } from './maintenance';
@@ -23,10 +26,13 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 
+/** The metadata queue's `max_retries` in `apps/workshop/wrangler.jsonc`, whose topology test compares the two. */
+export const REGISTRY_METADATA_QUEUE_MAX_RETRIES = 32;
+
 /**
  * From this delivery on, a refused scoped refresh falls back to one full
- * refresh. It must stay well below the metadata queue's `max_retries` (32) in
- * `apps/workshop/wrangler.jsonc`, so the full path keeps most of the budget.
+ * refresh. It must stay well below `REGISTRY_METADATA_QUEUE_MAX_RETRIES`, so
+ * the full path keeps most of the budget.
  */
 export const REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT = 6;
 
@@ -54,6 +60,7 @@ class RegistryMetadataQueueMessageRejected extends Error {
 
 /** A delivered Registry Queue message, settled by acknowledging it or redelivering it later. */
 type RegistryMetadataQueueDelivery = Readonly<{
+  id: string;
   body: unknown;
   attempts: number;
   ack: () => void;
@@ -79,26 +86,25 @@ export type RegistryMetadataQueueConsumerBindings = Readonly<{
 }>;
 
 function reportFailure(
-  message: RegistryMetadataQueueDelivery,
-  bindings: RegistryMetadataQueueConsumerBindings,
-  operation: string,
   error: unknown,
-  workItemId?: string,
-  terminal?: Extract<RegistryQueueWriteResult, { status: 'failed' }>['failure'],
-  retryable = terminal === undefined,
+  operation: string,
+  context: Partial<WorkshopFailureContext>,
 ) {
-  reportWorkshopFailure(error, {
-    boundary: 'maintenance',
-    subsystem: 'registry',
-    operation,
+  reportWorkshopFailure(error, { boundary: 'maintenance', subsystem: 'registry', operation, ...context });
+}
+
+/** A request its writer settled as failed; no redelivery publishes it again. */
+function reportSettledFailure(
+  message: RegistryMetadataQueueDelivery,
+  { cause, requestId, failure }: Extract<RegistryQueueWriteResult, { status: 'failed' }>,
+) {
+  const { reason } = projectWorkshopError(cause);
+  reportFailure(cause, 'consume_registry_metadata_terminal_failure', {
     attempt: message.attempts,
-    ...(workItemId === undefined ? {} : { workItemId }),
-    retryable,
-    ...(terminal === undefined
-      ? operation === 'consume_registry_metadata_refresh'
-        ? { errorProjection: bindings.projectRefreshFailure(error) }
-        : {}
-      : { errorProjection: { kind: 'RegistryPublicationFailure', ...terminal } }),
+    workItemId: requestId,
+    terminal: true,
+    retryable: failure.retryable,
+    errorProjection: { kind: 'RegistryPublicationFailure', ...(reason === undefined ? {} : { reason }), ...failure },
   });
 }
 
@@ -130,9 +136,9 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
   const startWikiWork = (changedRequestId: string) => Effect.forkChild(
     portStep(() => bindings.startWikiWork(changedRequestId)).pipe(
       // The next scheduled Wiki publication reads the current membership.
-      Effect.catch((error) => Effect.sync(() => reportFailure(
-        message, bindings, 'consume_registry_metadata_wiki_work', error, changedRequestId, undefined, false,
-      ))),
+      Effect.catch((error) => Effect.sync(() => reportFailure(error, 'consume_registry_metadata_wiki_work', {
+        attempt: message.attempts, workItemId: changedRequestId, terminal: true, retryable: false,
+      }))),
     ),
     { startImmediately: true },
   ).pipe(Effect.map((fiber) => { wikiWork.push(fiber); }));
@@ -140,8 +146,7 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
     if (result.status === 'unchanged') {
       if (result.refreshRequestId !== undefined) changedRequests.add(result.refreshRequestId);
     } else if (result.status === 'failed') {
-      reportFailure(message, bindings, 'consume_registry_metadata_terminal_failure', result.cause,
-        result.requestId, result.failure);
+      reportSettledFailure(message, result);
     } else if (result.kind !== 'snapshot_renewal') {
       changedRequests.add(result.requestId);
       if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) return startWikiWork(result.requestId);
@@ -155,13 +160,11 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
     if (message.attempts < REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT) return Effect.fail(error);
     // A scoped refresh still refused this late falls back to the full one,
     // so a failure only the scoped path has cannot exhaust the retries.
-    reportWorkshopFailure(error, {
+    reportFailure(error, 'consume_registry_metadata_scoped_refresh', {
       level: 'warning',
-      boundary: 'maintenance',
-      subsystem: 'registry',
-      operation: 'consume_registry_metadata_scoped_refresh',
       attempt: message.attempts,
-      ...(requestId === undefined ? {} : { workItemId: requestId }),
+      workItemId: requestId ?? message.id,
+      terminal: false,
       retryable: true,
       errorProjection: bindings.projectRefreshFailure(error),
     });
@@ -211,7 +214,7 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
   });
   // The operation a failure names is the step that was running when it failed.
   let failure: Readonly<{ operation: string; error: unknown }> | undefined = yield* consume.pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.match({
       onSuccess: () => undefined,
       onFailure: (error) => ({ operation, error }),
@@ -230,7 +233,17 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
     message.ack();
     return;
   }
-  reportFailure(message, bindings, failure.operation, failure.error, requestId);
+  reportFailure(failure.error, failure.operation, {
+    ...queueDeliveryFailure(failure.error, {
+      messageId: message.id,
+      attempts: message.attempts,
+      maxRetries: REGISTRY_METADATA_QUEUE_MAX_RETRIES,
+      workItemId: requestId,
+    }),
+    ...(failure.operation === 'consume_registry_metadata_refresh'
+      ? { errorProjection: bindings.projectRefreshFailure(failure.error) }
+      : {}),
+  });
   message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
 });
 
@@ -244,7 +257,8 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
  * `REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT` on, a refused scoped refresh falls
  * back to one full refresh. The Wiki work an applied request calls for starts
  * beside that refresh and settles before the message does. Any failure other
- * than a reported Wiki start redelivers the message after a minute.
+ * than a reported Wiki start redelivers the message after a minute; its first
+ * and its last delivery are reported as errors, those between as warnings.
  */
 export function consumeRegistryMetadataQueueBatch(
   messages: readonly RegistryMetadataQueueDelivery[],

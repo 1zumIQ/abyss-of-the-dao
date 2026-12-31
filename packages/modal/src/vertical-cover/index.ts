@@ -12,19 +12,29 @@ import * as Effect from 'effect/Effect';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { fork } from '@daoyuan/effect-kit/run';
-import { syncModalSummaryHeight } from '@daoyuan/modal/layout';
+import { getMobileModalMediaQueryList, isMobileModalViewport, observeModalLayout, syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from './cover-motion';
 
-const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
 const COVER_TRANSITION_MS = 180;
 const COLLAPSE_SCROLL_EPSILON = 4;
 const EXPAND_SCROLL_TOLERANCE = 2;
 const WHEEL_GESTURE_IDLE_MS = 120;
 const TOUCH_DIRECTION_THRESHOLD = 10;
 const EXPAND_TOUCH_PULL_DISTANCE = 15;
+
+/**
+ * The axis a touch on the modal settled on, or null while it has barely moved.
+ * The cover takes a vertical one and an app's card swipe a horizontal one, so
+ * both read this: a single gesture never does both.
+ */
+export function modalTouchDirection(deltaX: number, deltaY: number): 'horizontal' | 'vertical' | null {
+  const absX = Math.abs(deltaX);
+  const absY = Math.abs(deltaY);
+  if (absX <= TOUCH_DIRECTION_THRESHOLD && absY <= TOUCH_DIRECTION_THRESHOLD) return null;
+  return absX > absY ? 'horizontal' : 'vertical';
+}
 
 export type ModalVerticalCoverMode = 'expanded' | 'compact';
 export type ModalVerticalCoverPhase =
@@ -42,20 +52,6 @@ export type UseModalVerticalCoverOptions = {
   onModeChange?(mode: ModalVerticalCoverMode): void;
 };
 
-function getMobileModalMediaQueryList(): MediaQueryList | undefined {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return undefined;
-  }
-  return window.matchMedia(MOBILE_MODAL_QUERY);
-}
-
-function isModalVerticalCoverViewport(): boolean {
-  const mediaQueryList = getMobileModalMediaQueryList();
-  if (mediaQueryList) return mediaQueryList.matches;
-  return typeof window !== 'undefined'
-    && window.innerWidth <= MOBILE_MODAL_FALLBACK_MAX_WIDTH;
-}
-
 function subscribeToModalVerticalCoverViewport(
   onStoreChange: () => void,
 ): () => void {
@@ -72,12 +68,6 @@ function subscribeToModalVerticalCoverViewport(
 
 function getModalVerticalCoverServerSnapshot(): boolean {
   return false;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
 /**
@@ -120,7 +110,7 @@ export function useModalVerticalCover({
 
   const isMobileViewport = useSyncExternalStore(
     subscribeToModalVerticalCoverViewport,
-    isModalVerticalCoverViewport,
+    isMobileModalViewport,
     getModalVerticalCoverServerSnapshot,
   );
   const isCoverViewport = enabled && (isMobileViewport || desktopEnabled);
@@ -200,8 +190,11 @@ export function useModalVerticalCover({
       clearTransition();
       updatePhase(modeRef.current);
     }
-    expandedIntentRef.current = 0;
-    syncCurrentLayout(true);
+    // Writing scrollTop forces layout. An expanded cover already at its
+    // origin only needs the scheduled sync after the new geometry commits.
+    if (modeRef.current === 'compact' || expandedIntentRef.current !== 0) {
+      syncCurrentLayout(true);
+    }
     scheduleLayoutSync(true);
   }, [clearTransition, scheduleLayoutSync, syncCurrentLayout, updatePhase]);
 
@@ -338,10 +331,9 @@ export function useModalVerticalCover({
     const deltaY = start.y - touch.clientY;
 
     if (touchDirectionRef.current === 'none') {
-      const absX = Math.abs(deltaX);
-      const absY = Math.abs(deltaY);
-      if (absX <= TOUCH_DIRECTION_THRESHOLD && absY <= TOUCH_DIRECTION_THRESHOLD) return;
-      touchDirectionRef.current = absX > absY ? 'horizontal' : 'vertical';
+      const direction = modalTouchDirection(deltaX, deltaY);
+      if (direction === null) return;
+      touchDirectionRef.current = direction;
     }
     if (touchDirectionRef.current !== 'vertical') return;
 
@@ -417,14 +409,10 @@ export function useModalVerticalCover({
     if (!summary) return undefined;
 
     const measure = () => syncCurrentLayout(false);
-    measure();
-    const observer = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(measure);
-    observer?.observe(summary);
+    const stopObserving = observeModalLayout(summary, measure);
     window.addEventListener('resize', measure);
     return () => {
-      observer?.disconnect();
+      stopObserving();
       window.removeEventListener('resize', measure);
     };
   }, [isCoverViewport, resetKey, syncCurrentLayout]);
@@ -440,8 +428,13 @@ export function useModalVerticalCover({
     scheduleLayoutSync(true);
   }, [clearTransition, resetKey, resetWheelGesture, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
 
+  const previousCoverViewport = useRef(isCoverViewport);
   useEffect(() => {
-    if (isCoverViewport) return;
+    const wasCoverViewport = previousCoverViewport.current;
+    previousCoverViewport.current = isCoverViewport;
+    // Only leaving cover mode needs a scroll reset. Writing scrollTop on
+    // a newly mounted desktop dialog would force the whole page to lay out.
+    if (!wasCoverViewport || isCoverViewport) return;
     clearTransition();
     resetWheelGesture();
     modeRef.current = 'expanded';

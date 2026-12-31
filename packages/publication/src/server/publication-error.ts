@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 import type {
@@ -17,15 +18,8 @@ export type WorkshopPublicationErrorCode =
   | 'PUBLICATION_FENCE_LOST'
   | 'PUBLICATION_STATE_CONFLICT'
   | 'PUBLICATION_INPUT_INVALID'
-  | 'PUBLICATION_SOURCE_UNAVAILABLE'
-  | 'PUBLICATION_SOURCE_INTEGRITY_FAILED'
   | 'PUBLICATION_OBJECT_IDENTITY_CONFLICT'
-  | 'PUBLICATION_OBJECT_IDENTITY_INCOMPLETE'
-  | 'PUBLICATION_BUILD_FAILED'
   | 'PUBLICATION_CONFIGURATION_INVALID'
-  | 'PUBLICATION_FINALIZATION_FAILED'
-  | 'PUBLICATION_CLEANUP_NOT_READY'
-  | 'PUBLICATION_CLEANUP_IDENTITY_CONFLICT'
   | 'PUBLICATION_INFRASTRUCTURE_FAILED';
 
 const SAFE_MESSAGES = Object.freeze({
@@ -33,15 +27,8 @@ const SAFE_MESSAGES = Object.freeze({
   PUBLICATION_FENCE_LOST: 'This publication attempt no longer owns execution',
   PUBLICATION_STATE_CONFLICT: 'The publication is not in the required state',
   PUBLICATION_INPUT_INVALID: 'Frozen publication data is inconsistent',
-  PUBLICATION_SOURCE_UNAVAILABLE: 'A frozen publication source is temporarily unavailable',
-  PUBLICATION_SOURCE_INTEGRITY_FAILED: 'A frozen publication source failed integrity checks',
   PUBLICATION_OBJECT_IDENTITY_CONFLICT: 'An immutable publication object has conflicting content',
-  PUBLICATION_OBJECT_IDENTITY_INCOMPLETE: 'Publication object identity is incomplete',
-  PUBLICATION_BUILD_FAILED: 'The publication artifact could not be built safely',
   PUBLICATION_CONFIGURATION_INVALID: 'Publication runtime configuration is invalid',
-  PUBLICATION_FINALIZATION_FAILED: 'The publication could not be finalized',
-  PUBLICATION_CLEANUP_NOT_READY: 'Publication cleanup is waiting for the workflow to stop',
-  PUBLICATION_CLEANUP_IDENTITY_CONFLICT: 'Publication cleanup found an unexpected object',
   PUBLICATION_INFRASTRUCTURE_FAILED: 'Publication infrastructure is temporarily unavailable',
 } as const satisfies Record<WorkshopPublicationErrorCode, string>);
 
@@ -50,9 +37,11 @@ type PublicationErrorOptions = ErrorOptions & Readonly<{
   phase?: 'read_status' | 'decode_status' | 'project_status';
 }>;
 
-const publicationErrorProjections = new WeakMap<object, SanitizedWorkshopError>();
-
 export class WorkshopPublicationError extends Error {
+  readonly _tag = 'WorkshopPublicationError';
+  readonly retryAfterMs: number | undefined;
+  readonly phase: PublicationErrorOptions['phase'];
+
   constructor(
     readonly code: WorkshopPublicationErrorCode,
     readonly failure: PublicationFailureV1,
@@ -61,23 +50,16 @@ export class WorkshopPublicationError extends Error {
     super(failure.safeMessage, options);
     this.name = 'WorkshopPublicationError';
     this.retryAfterMs = options?.retryAfterMs;
-    publicationErrorProjections.set(this, Object.freeze({
-      kind: 'WorkshopPublicationError',
-      code,
-      classification: failure.classification,
-      retryable: failure.retryable,
-      ...(options?.phase === undefined ? {} : { phase: options.phase }),
-    }));
+    this.phase = options?.phase;
   }
-
-  readonly retryAfterMs: number | undefined;
 }
 
-/** Only constructor-owned labels are logged; causes and source data stay private. */
+/** The error's own facts, with the classification its owner persists beside the code. */
 export function projectWorkshopPublicationError(error: unknown): SanitizedWorkshopError {
-  return typeof error === 'object' && error !== null
-    ? publicationErrorProjections.get(error) ?? { kind: 'UnknownFailure' }
-    : { kind: 'UnknownFailure' };
+  const projection = projectWorkshopError(error);
+  if (!(error instanceof WorkshopPublicationError)) return projection;
+  const { failure: { classification, retryable }, phase } = error;
+  return { ...projection, classification, retryable, ...(phase === undefined ? {} : { phase }) };
 }
 
 export function publicationError(
@@ -94,14 +76,9 @@ export function publicationError(
   }), options);
 }
 
-export function isFenceLost(error: unknown): boolean {
-  return error instanceof WorkshopPublicationError
-    && error.code === 'PUBLICATION_FENCE_LOST';
-}
-
 function failureForPersistenceCode(
   code: PublicationPersistenceFailureCode,
-  options?: ErrorOptions,
+  options?: PublicationErrorOptions,
 ): ReturnType<typeof publicationError> {
   switch (code) {
     case 'not_found':
@@ -137,7 +114,17 @@ function failureForPersistenceCode(
   }
 }
 
+type PublicationPersistenceFailure = Extract<PublicationPersistenceResult<never>, { ok: false }>;
+
+/** `phase` names the read that found stored data it could not decode. */
+export function publicationPersistenceError(
+  { code, cause }: PublicationPersistenceFailure,
+  phase?: PublicationErrorOptions['phase'],
+): WorkshopPublicationError {
+  return failureForPersistenceCode(code, code === 'not_found' ? { cause } : { cause, phase });
+}
+
 export function unwrapPublicationPersistenceResult<Value>(result: PublicationPersistenceResult<Value>): Value {
   if (result.ok) return result.value;
-  throw failureForPersistenceCode(result.code, { cause: result.cause });
+  throw publicationPersistenceError(result);
 }

@@ -1,5 +1,4 @@
 import 'server-only';
-import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import {
   and,
@@ -9,10 +8,8 @@ import {
   or,
 } from 'drizzle-orm';
 import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
@@ -29,13 +26,13 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   publicationCanonicalIdentity,
 } from '../canonical';
 import type {
   PublicationBuildFacts,
-  PublicationCurrentEligibilityLock,
   PublicationFence,
   PublicationFinalizationFacts,
   PublicationFinalizationIdentityFacts,
@@ -53,22 +50,11 @@ import {
   mapObject,
   publicationPlanMatchesLineage,
   readStatementTimestamp,
+  sameSourceLineage,
   success,
   type ObjectRow,
   type PublicationStateRow,
 } from './shared';
-
-type LockedPublicationPackageFacts = Readonly<{
-  sourcePackage: Readonly<{
-    packageRecordId: string;
-    packageId: string;
-    type: WorkshopPackageType;
-    ownerProfileId: string | null;
-    publisherId: string | null;
-    deletedAt: Date | null;
-  }>;
-  relationPackageRecords: Readonly<Record<string, string>>;
-}>;
 
 function publicationRelationTargetIds(
   build: PublicationBuildFacts,
@@ -89,8 +75,7 @@ function publicationRelationTargetIds(
 const lockPublicationPackageFacts = Effect.fn('publication.lock-publication-package-facts')(function* (
   transaction: WorkshopDatabaseTransaction,
   build: PublicationBuildFacts,
-  enforceCurrentEligibility: boolean,
-): Effect.fn.Return<PublicationPersistenceResult<LockedPublicationPackageFacts>, unknown> {
+): Effect.fn.Return<PublicationPersistenceResult<Omit<LockedFinalizationState, 'publication'>>, unknown> {
   const lineage = build.data.buildPlan.data.sourceLineage;
   const manifestPackage = build.data.signedManifest.manifest.payload.package;
   const [sourceHint] = yield* awaitPort(transaction.select({
@@ -152,9 +137,6 @@ const lockPublicationPackageFacts = Effect.fn('publication.lock-publication-pack
       || sourcePackage.publisherId !== ownerProfile.publisherId
       || manifestPackage.publisherId !== ownerProfile.publisherId
     ) return failure('data_integrity');
-    if (enforceCurrentEligibility && ownerProfile.status !== 'active') {
-      return failure('state_conflict');
-    }
   } else if (
     sourcePackage.ownerProfileId !== null
     || sourcePackage.publisherId !== null
@@ -173,29 +155,17 @@ const lockPublicationPackageFacts = Effect.fn('publication.lock-publication-pack
     Object.keys(relationPackageRecords).length !== relationTargetIds.length
     || relationTargetIds.some((packageId) => relationPackageRecords[packageId] === undefined)
   ) return failure('data_integrity');
-  if (enforceCurrentEligibility) {
-    if (sourcePackage.deletedAt !== null) return failure('state_conflict');
-    const dependencyTargetIds = Object.keys(
-      build.data.signedManifest.manifest.payload.dependencies,
-    ).filter(isExternalWorkshopPackage);
-    const packageById = new Map(lockedPackages.flatMap((row) => (
-      row.packageId === null ? [] : [[row.packageId, row] as const]
-    )));
-    if (dependencyTargetIds.some((targetId) => (
-      packageById.get(targetId)?.deletedAt !== null
-    ))) return failure('state_conflict');
-  }
-  return success(Object.freeze({
-    sourcePackage: Object.freeze({
-      ...sourcePackage,
-      packageId: lineage.packageId,
-    }),
-    relationPackageRecords,
-  }));
+  // Defer this verdict until the execution fence and immutable identities
+  // have been checked. A stale attempt must still report a lost fence.
+  const dependencies = build.data.signedManifest.manifest.payload.dependencies;
+  const eligible = (sourcePackage.type !== 'mod' || ownerProfile?.status === 'active')
+    && sourcePackage.deletedAt === null
+    && !lockedPackages.some(row => row.deletedAt !== null && row.packageId !== null && Object.hasOwn(dependencies, row.packageId));
+  return success({ relationPackageRecords, eligible });
 });
 
 /** The existing release's lineage, without its build or plan payloads. */
-const existingReleaseLineageColumns = {
+export const existingReleaseLineageColumns = {
   releaseId: workshopPackageReleaseLineage.releaseId,
   releasePublicationId: workshopPackageReleaseLineage.releasePublicationId,
   approvalDecisionId: workshopPackageReleaseLineage.approvalDecisionId,
@@ -210,6 +180,7 @@ const existingReleaseLineageColumns = {
   contentHash: workshopPackageReleaseLineage.contentHash,
   packageId: workshopPackageReleaseLineage.packageId,
   version: workshopPackageReleaseLineage.version,
+  baseReleaseId: workshopPackageReleaseLineage.baseReleaseId,
 };
 
 function exactExistingReleaseLineage(
@@ -219,39 +190,17 @@ function exactExistingReleaseLineage(
   >,
   build: PublicationBuildFacts,
 ): boolean {
-  const lineage = build.data.buildPlan.data.sourceLineage;
-  return row.releaseId === build.data.buildPlan.data.plannedReleaseId
-    && row.releasePublicationId === lineage.releasePublicationId
-    && row.approvalDecisionId === lineage.approvalDecisionId
-    && row.submissionId === lineage.submissionId
-    && row.packageRecordId === lineage.packageRecordId
-    && row.workItemId === lineage.workItemId
-    && row.snapshotId === lineage.snapshotId
-    && row.snapshotHash === lineage.snapshotHash
-    && row.validationRunId === lineage.validationRunId
-    && row.rulesetVersion === lineage.rulesetVersion
-    && row.reportHash === lineage.reportHash
-    && row.contentHash === lineage.contentHash
-    && row.packageId === lineage.packageId
-    && row.version === lineage.version;
+  const plan = build.data.buildPlan.data;
+  return row.releaseId === plan.plannedReleaseId && sameSourceLineage(row, plan.sourceLineage);
 }
 
-export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligibility')(function* (
+/** The package and publication rows stay locked while we check the releases. */
+const lockEligibleRelease = Effect.fn('publication.lock-eligible-release')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   read: PublicationFinalizationFacts,
-): Effect.fn.Return<PublicationPersistenceResult<PublicationCurrentEligibilityLock>, unknown> {
-  const packageFacts = yield* lockPublicationPackageFacts(
-    transaction,
-    read.build,
-    true,
-  );
-  if (!packageFacts.ok) return packageFacts;
-  if (!safeCanonicalJsonEquals(
-    packageFacts.value.relationPackageRecords,
-    read.relationPackageRecords,
-  )) return failure('data_integrity');
-
+  current: boolean,
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationLock>, unknown> {
   const plan = read.build.data.buildPlan.data;
   const lineage = plan.sourceLineage;
   if (lineage.releasePublicationId !== fence.releasePublicationId) {
@@ -318,8 +267,12 @@ export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligib
     )
   ));
   if (sourceCollisions.length > 1) return failure('state_conflict');
+  let publishedAt: string | undefined;
   if (sourceCollisions.length === 1) {
-    const [sourceLineage] = yield* awaitPort(transaction.select(existingReleaseLineageColumns).from(
+    const [sourceLineage] = yield* awaitPort(transaction.select({
+      ...existingReleaseLineageColumns,
+      publishedAt: workshopPackageReleaseLineage.publishedAt,
+    }).from(
       workshopPackageReleaseLineage,
     ).where(eq(
       workshopPackageReleaseLineage.releaseId,
@@ -328,6 +281,7 @@ export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligib
     if (!sourceLineage || !exactExistingReleaseLineage(sourceLineage, read.build)) {
       return failure('state_conflict');
     }
+    publishedAt = sourceLineage.publishedAt.toISOString();
   }
 
   for (const dependency of packageDependencies) {
@@ -339,12 +293,16 @@ export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligib
     ));
     if (!satisfiable) return failure('state_conflict');
   }
-  return success(Object.freeze({ state: 'eligible' }));
+  if (!publishedAt && !current) return failure('data_integrity');
+  return success(Object.freeze({
+    publishedAt: publishedAt ?? (yield* readStatementTimestamp(transaction)),
+  }));
 });
 
 type LockedFinalizationState = Readonly<{
   publication: PublicationStateRow;
-  relationPackageRecords: Readonly<Record<string, string>>;
+  eligible: boolean;
+  relationPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
 }>;
 
 /**
@@ -357,7 +315,7 @@ const lockFinalizationState = Effect.fn('publication.lock-finalization-state')(f
   fence: PublicationFence,
   build: PublicationBuildFacts,
 ): Effect.fn.Return<PublicationPersistenceResult<LockedFinalizationState>, unknown> {
-  const lockedPackageFacts = yield* lockPublicationPackageFacts(transaction, build, false);
+  const lockedPackageFacts = yield* lockPublicationPackageFacts(transaction, build);
   if (!lockedPackageFacts.ok) return lockedPackageFacts;
 
   const publication = yield* lockPublicationState(transaction, fence.releasePublicationId);
@@ -368,11 +326,11 @@ const lockFinalizationState = Effect.fn('publication.lock-finalization-state')(f
   if (!replay && !exactFence(publication, fence)) return failure('fence_lost');
   return success(Object.freeze({
     publication,
-    relationPackageRecords: lockedPackageFacts.value.relationPackageRecords,
+    ...lockedPackageFacts.value,
   }));
 });
 
-function selectLockedBuildIdentity(
+export function selectLockedBuildIdentity(
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
 ) {
@@ -403,7 +361,7 @@ type LockedBuildIdentity = Readonly<{ buildId: string; buildHash: string }>;
  * identity. Its embedded plan, hash-verified with it, must still name the
  * publication's relational approval lineage.
  */
-function lockedBuildMatches(
+export function lockedBuildMatches(
   build: PublicationBuildFacts,
   publication: PublicationStateRow,
   lockedBuild: LockedBuildIdentity,
@@ -443,10 +401,11 @@ function verifyFinalizationLedgers(
   }));
 }
 
-export const readFinalization = Effect.fn('publication.read-finalization')(function* (
+const readLockedFinalization = Effect.fn('publication.read-locked-finalization')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationRead>, unknown> {
+  enforceCurrentEligibility: boolean,
+): Effect.fn.Return<PublicationPersistenceResult<{ read: PublicationFinalizationRead; current: boolean }>, unknown> {
   // The only build payload read: the locked recheck below compares identities.
   const [unlockedBuildRow] = yield* awaitPort(transaction.select().from(
     workshopPublicationBuilds,
@@ -500,17 +459,35 @@ export const readFinalization = Effect.fn('publication.read-finalization')(funct
     });
     const ledgers = verifyFinalizationLedgers(build, publication, objectRows);
     if (!ledgers.ok) return ledgers;
+    if (enforceCurrentEligibility && !locked.value.eligible) return failure('state_conflict');
 
-    return success(Object.freeze({
-      build,
-      submissionContent,
-      artifact: ledgers.value.artifact,
-      assets: ledgers.value.assets,
-      relationPackageRecords,
-    }));
+    return success({
+      current: exactFence(publication, fence),
+      read: Object.freeze({ build, submissionContent, ...ledgers.value, relationPackageRecords }),
+    });
   } catch (cause) {
     return failure('data_integrity', cause);
   }
+});
+
+/** Post-CAS reconciliation must succeed even after mutable eligibility changed. */
+export const readFinalization = Effect.fn('publication.read-finalization')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  fence: PublicationFence,
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationRead>, unknown> {
+  const locked = yield* readLockedFinalization(transaction, fence, false);
+  return locked.ok ? success(locked.value.read) : locked;
+});
+
+export const lockFinalization = Effect.fn('publication.lock-finalization')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  fence: PublicationFence,
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationRead & PublicationFinalizationLock>, unknown> {
+  const locked = yield* readLockedFinalization(transaction, fence, true);
+  if (!locked.ok) return locked;
+  const { read, current } = locked.value;
+  const release = yield* lockEligibleRelease(transaction, fence, read, current);
+  return release.ok ? success(Object.freeze({ ...read, ...release.value })) : release;
 });
 
 /**
@@ -527,7 +504,7 @@ export const relockFinalization = Effect.fn('publication.relock-finalization')(f
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   build: PublicationBuildFacts,
-): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationIdentityFacts>, unknown> {
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationIdentityFacts & PublicationFinalizationLock>, unknown> {
   const locked = yield* lockFinalizationState(transaction, fence, build);
   if (!locked.ok) return locked;
   const { publication, relationPackageRecords } = locked.value;
@@ -540,6 +517,7 @@ export const relockFinalization = Effect.fn('publication.relock-finalization')(f
       workshopSubmissionLineage.submissionId,
       publication.submissionId,
     ))), awaitPort(selectObjectRows(transaction, fence.releasePublicationId))], { concurrency: 'unbounded' });
+  let facts: PublicationFinalizationIdentityFacts;
   try {
     if (!lockedBuild || !lockedBuildMatches(build, publication, lockedBuild)) {
       return failure('data_integrity');
@@ -551,61 +529,20 @@ export const relockFinalization = Effect.fn('publication.relock-finalization')(f
     ) return failure('data_integrity');
     const ledgers = verifyFinalizationLedgers(build, publication, objectRows);
     if (!ledgers.ok) return ledgers;
+    if (!locked.value.eligible) return failure('state_conflict');
 
-    return success(Object.freeze({
+    facts = {
       build: Object.freeze({ hash: lockedBuild.buildHash }),
       submissionContent: Object.freeze({
         hash: submission.contentHash,
         payloadBytes: submission.payloadBytes,
       }),
-      artifact: ledgers.value.artifact,
-      assets: ledgers.value.assets,
+      ...ledgers.value,
       relationPackageRecords,
-    }));
+    };
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-});
-
-export const lockFinalization = Effect.fn('publication.lock-finalization')(function* (
-  transaction: WorkshopDatabaseTransaction,
-  fence: PublicationFence,
-  read: PublicationFinalizationFacts,
-): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationLock>, unknown> {
-  const packageFacts = yield* lockPublicationPackageFacts(
-    transaction,
-    read.build,
-    false,
-  );
-  if (!packageFacts.ok) return packageFacts;
-  if (!safeCanonicalJsonEquals(
-    packageFacts.value.relationPackageRecords,
-    read.relationPackageRecords,
-  )) return failure('data_integrity');
-
-  const publication = yield* lockPublicationState(transaction, fence.releasePublicationId);
-  if (!publication) return failure('not_found');
-  const current = exactFence(publication, fence);
-  if (!current) {
-    if (publication.status !== 'succeeded') return failure('fence_lost');
-    const attempt = yield* lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
-    if (attempt?.status !== 'succeeded') return failure('fence_lost');
-  }
-
-  const [existingRelease] = yield* awaitPort(transaction.select({
-    publishedAt: workshopPackageReleases.publishedAt,
-  }).from(workshopPackageReleases).where(eq(
-    workshopPackageReleases.releasePublicationId,
-    fence.releasePublicationId,
-  )).for('update'));
-  if (existingRelease) {
-    return success(Object.freeze({ publishedAt: existingRelease.publishedAt.toISOString() }));
-  }
-  if (packageFacts.value.sourcePackage.deletedAt !== null) {
-    return failure('state_conflict');
-  }
-  if (!current) return failure('data_integrity');
-  return success(Object.freeze({
-    publishedAt: (yield* readStatementTimestamp(transaction)),
-  }));
+  const release = yield* lockEligibleRelease(transaction, fence, { build, relationPackageRecords }, exactFence(publication, fence));
+  return release.ok ? success(Object.freeze({ ...facts, ...release.value })) : release;
 });

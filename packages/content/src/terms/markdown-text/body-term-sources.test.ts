@@ -44,14 +44,10 @@ describe('version term link sources in a body', () => {
     });
   });
 
-  it('reads edited aliases and page groups from a reused catalog', () => {
-    const entries = [{ name: '甲', aliases: ['旧称'] }, { name: '乙', aliases: [] as string[] }];
-    const catalog = { characters: entries, lore: [] };
-    expect(versionTermLinkSourcesInBody('v52', '旧称', catalog).characters).toEqual([entries[0]]);
-    entries[0]!.aliases[0] = '新称';
-    entries[1]!.name = '甲';
-    expect(versionTermLinkSourcesInBody('v52', '旧称', catalog).characters).toEqual([]);
-    expect(versionTermLinkSourcesInBody('v52', '新称', catalog).characters).toEqual(entries);
+  it('keeps every entry on a page whose terms the body names', () => {
+    const sharedPage = [{ name: '甲', aliases: ['新称'] }, { name: '甲', aliases: [] }, { name: '乙', aliases: [] }];
+    expect(versionTermLinkSourcesInBody('v52', '新称', { characters: sharedPage, lore: [] }).characters)
+      .toEqual(sharedPage.slice(0, 2));
   });
 
   it('keeps nothing for a body without terms', () => {

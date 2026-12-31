@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
+
 /**
  * Fixed facts known before the operation starts, such as a delivery attempt or
  * the internal identities a failure record correlates by. Never request, user,
@@ -21,14 +23,10 @@ const FRAMEWORK_CONTROL_FLOW_DIGESTS = [
 ] as const;
 
 export function isFrameworkControlFlow(error: unknown): boolean {
-  try {
-    if (typeof error !== 'object' || error === null) return false;
-    const digest: unknown = Object.getOwnPropertyDescriptor(error, 'digest')?.value;
-    return typeof digest === 'string'
-      && FRAMEWORK_CONTROL_FLOW_DIGESTS.some(prefix => digest.startsWith(prefix));
-  } catch {
-    return false;
-  }
+  if (typeof error !== 'object' || error === null) return false;
+  const digest = ownValue(error, 'digest');
+  return typeof digest === 'string'
+    && FRAMEWORK_CONTROL_FLOW_DIGESTS.some(prefix => digest.startsWith(prefix));
 }
 
 /** The async context current when it was captured: `run` enters it, `release` frees it. */
@@ -41,9 +39,10 @@ export type CapturedAsyncContext = Readonly<{
  * An operation span that work can run inside. `enter` is present only while
  * the invocation is traced: it runs `work` with the span active, so the spans
  * and subrequests `work` starts are the span's children. After `end` it runs
- * `work` where it is.
+ * `work` where it is. `end` takes the facts the work settled, such as the
+ * reason of an expected rejection, which only a traced invocation keeps.
  */
 export type ActiveOperationSpan = Readonly<{
-  end: (failure?: Readonly<{ error: unknown }>) => void;
+  end: (failure?: Readonly<{ error: unknown }>, attributes?: OperationAttributes) => void;
   enter?: <X>(work: () => X) => X;
 }>;

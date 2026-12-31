@@ -18,19 +18,12 @@ import {
   type LocalPreviewProposedPackageV1,
   type LocalPreviewResolutionDiagnosticCode,
 } from './proposal';
-import type { LocalPreviewReplacementAnalysis } from './replacements';
+import type { LocalPreviewReplacementAnalysis, LocalPreviewReplacementIssue } from './replacements';
 
 export const localPreviewCheckDiagnosticCodes = [
-  'DEPENDENCY_MISSING',
-  'DEPENDENCY_RANGE_UNSATISFIED',
-  'DECLARED_CONFLICT',
-  'RELEASE_INELIGIBLE',
-  'DEPENDENCY_CYCLE',
-  'CORE_INCOMPATIBLE',
+  ...localPreviewHistoricalRelationDiagnosticCodesV1,
   'UNAVAILABLE_PACKAGE_RELEASE',
-  'PREPARED_ENTRY_NOT_UNIQUE',
   'MODIFIED_LOCAL_CONTENT',
-  'SOFT_CONTENT_CONFLICT',
   'EXTERNAL_SCOPE_UNVERIFIED',
   'TAVERN_APPLY_SOURCE_UNVERIFIED',
   'TAVERN_APPLY_PLAN_INVALID',
@@ -41,6 +34,8 @@ export const localPreviewCheckDiagnosticCodes = [
   'REPLACEMENT_CONFLICT',
   'REPLACEMENT_RESULT_INVALID',
   'CHARACTER_POOL_SLOT_INVALID',
+  'WORLDBOOK_DIRECTORY_MISSING',
+  'WORLDBOOK_DIRECTORY_INVALID',
 ] as const;
 
 type LocalPreviewCheckDiagnosticCode =
@@ -75,6 +70,21 @@ export const localPreviewNoVerdictReasons = [
 
 export type LocalPreviewNoVerdictReason =
   typeof localPreviewNoVerdictReasons[number];
+
+/** Why a session has no verdict beyond what one check can say. */
+export const localPreviewSessionReasons = [
+  'initializing',
+  'check-incomplete',
+  'ended-reload-required',
+] as const;
+
+/** What a session says of its check: a settled verdict, or why there is none now. */
+export type LocalPreviewAnalysis =
+  | Readonly<{ status: 'verdict'; reason: null }>
+  | Readonly<{
+    status: 'checking' | 'no-verdict';
+    reason: LocalPreviewNoVerdictReason | typeof localPreviewSessionReasons[number];
+  }>;
 
 export const localPreviewVerdicts = ['valid', 'valid-with-warnings', 'invalid'] as const;
 type LocalPreviewVerdictV1 = typeof localPreviewVerdicts[number];
@@ -132,11 +142,8 @@ const checkDiagnosticEffects = {
   DECLARED_CONFLICT: 'blocking',
   RELEASE_INELIGIBLE: 'blocking',
   DEPENDENCY_CYCLE: 'blocking',
-  CORE_INCOMPATIBLE: 'blocking',
   UNAVAILABLE_PACKAGE_RELEASE: 'blocking',
-  PREPARED_ENTRY_NOT_UNIQUE: 'blocking',
   MODIFIED_LOCAL_CONTENT: 'warning',
-  SOFT_CONTENT_CONFLICT: 'warning',
   EXTERNAL_SCOPE_UNVERIFIED: 'warning',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'blocking',
   TAVERN_APPLY_PLAN_INVALID: 'blocking',
@@ -146,6 +153,8 @@ const checkDiagnosticEffects = {
   REPLACEMENT_CONFLICT: 'blocking',
   REPLACEMENT_RESULT_INVALID: 'blocking',
   CHARACTER_POOL_SLOT_INVALID: 'blocking',
+  WORLDBOOK_DIRECTORY_MISSING: 'blocking',
+  WORLDBOOK_DIRECTORY_INVALID: 'blocking',
 } as const satisfies Readonly<Record<
   LocalPreviewCheckDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
@@ -166,16 +175,25 @@ const resolutionDiagnosticEffects = {
 
 export const replacementDiagnosticCode = {
   target: 'REPLACEMENT_TARGET_INVALID',
-  'character-pool-slot': 'CHARACTER_POOL_SLOT_INVALID',
+  version: 'CHARACTER_POOL_SLOT_INVALID',
+  missing: 'CHARACTER_POOL_SLOT_INVALID',
+  template: 'CHARACTER_POOL_SLOT_INVALID',
+  'directory-binding': 'WORLDBOOK_DIRECTORY_MISSING',
+  directory: 'WORLDBOOK_DIRECTORY_INVALID',
   'original-unavailable': 'REPLACEMENT_ORIGINAL_UNAVAILABLE',
   'invalid-patch': 'REPLACEMENT_PATCH_INVALID',
   conflict: 'REPLACEMENT_CONFLICT',
   'invalid-result': 'REPLACEMENT_RESULT_INVALID',
 } as const satisfies Readonly<Record<
   Exclude<LocalPreviewReplacementAnalysis['targets'][number]['status'], 'merged'>
-    | LocalPreviewReplacementAnalysis['issues'][number]['kind'],
+    | 'target'
+    | Exclude<LocalPreviewReplacementIssue, { kind: 'target' }>['reason'],
   LocalPreviewCheckDiagnosticCode
 >>;
+
+export function replacementIssueCode(issue: LocalPreviewReplacementIssue) {
+  return replacementDiagnosticCode[issue.kind === 'target' ? issue.kind : issue.reason];
+}
 
 /**
  * The blocking findings of a proposed configuration's in-place replacements.
@@ -191,7 +209,7 @@ export function localPreviewReplacementCheckDiagnosticsV1(
     if (target.status !== 'merged') codes.add(replacementDiagnosticCode[target.status]);
   }
   for (const issue of analysis.issues) {
-    codes.add(replacementDiagnosticCode[issue.kind]);
+    codes.add(replacementIssueCode(issue));
   }
   return Object.freeze([...codes].sort(compareUtf16CodeUnits).map((code) => Object.freeze({ code })));
 }

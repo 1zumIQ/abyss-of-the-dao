@@ -10,26 +10,30 @@ import {
   within,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import * as Effect from 'effect/Effect';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createEmbedCloseMessage,
   createEmbedErrorMessage,
+  createEmbedReadyMessage,
   encodeDaoyuanEmbedMessage,
   type DaoyuanEmbedMessage,
 } from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
+import { workshopModalEntryEmbedPath } from '@daoyuan/content/workshop-identity';
 import type { ConsumerRegistryActions } from '@daoyuan/registry/action-slots';
 import {
-  WorkshopConsumerReleaseContentError as ReleaseContentError,
-  type WorkshopConsumerReleaseContentClient,
-} from '@daoyuan/registry/client';
-import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
-import { entryKindLabelForLocale, regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
-import type {
-  ConsumerReleaseContentV1,
-  ConsumerReleaseEntryDetailPageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+  readReleaseBrowseView,
+  releaseBrowseCodec,
+  type ConsumerReleaseContentV1,
+  type ConsumerReleaseEntryDetail,
+  type ReleaseBrowseView,
+  type ReleaseBrowseIdentity,
+  type ConsumerReleaseContentViewV1,
+} from '@daoyuan/registry/domain/release-browse';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
@@ -65,24 +69,40 @@ vi.mock('@daoyuan/effect-kit/lifetime', async (importOriginal) => {
   return { ...actual, createLifetime: (...args: Parameters<typeof actual.createLifetime>) => counted(actual.createLifetime(...args), false) };
 });
 
+/** Failed downloads of the Tavern entry dialog still to come. */
+const inlineDialog = vi.hoisted(() => ({ failures: 0 }));
+vi.mock('../release-dialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../release-dialog')>();
+  return {
+    releaseDialog: <Module,>(operation: Parameters<typeof actual.releaseDialog>[0], load: () => Promise<Module>) => (
+      actual.releaseDialog(operation, async () => {
+        if (operation === 'read_entry_preview' && inlineDialog.failures > 0) {
+          inlineDialog.failures -= 1;
+          throw new Error('Chunk unavailable');
+        }
+        return load();
+      })
+    ),
+  };
+});
+
+// Shiki colours the code some time after it shows, which plain code does not wait for.
+vi.mock('@daoyuan/ui/code-block-highlighter', () => ({ highlightCodeTokens: () => Effect.never }));
+
 const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) => (
   translate(registryMessages, 'en', key, parameters)
 );
 const modalT = (key: keyof typeof modalMessages.en) => translate(modalMessages, 'en', key);
-// Presentation labels come through the domain's public lookups; their catalog is not a package entry.
-const userInputPlacement = regexPlacementLabelsForLocale('en')[1]!;
 const NEXT_PAGE = translate(workshopShellMessages, 'en', 'pagerlabels.nextPage');
-const NEXT_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.nextSection');
-const PREVIOUS_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.previousSection');
 
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
 
-type ContentView = Parameters<WorkshopConsumerReleaseContentClient['query']>[2];
-type ContentResult = Awaited<ReturnType<WorkshopConsumerReleaseContentClient['query']>>;
+type ContentView = Exclude<ConsumerReleaseContentViewV1, { kind: 'overview' | 'search' }>;
+type ContentResult = ReleaseBrowseView;
 type InventoryEntry = ConsumerReleaseContentV1['entries']['items'][number];
 type EntryKind = InventoryEntry['kind'];
-type OpeningPreset = Extract<ConsumerReleaseEntryDetailPageV1, { presentation: 'opening-preset' }>['preset'];
+type OpeningPreset = Extract<ConsumerReleaseEntryDetail, { presentation: 'opening-preset' }>['preset'];
 
 const entryId = (ordinal: number) => (
   `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
@@ -93,7 +113,7 @@ function entry(ordinal: number, kind: EntryKind = 'regex'): InventoryEntry {
 }
 
 const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
-const replacementPatch = [{ op: 'replace', path: '/findRegex', value: '/patched/gi' }];
+const replacementPatch = [{ op: 'replace', path: '/findRegex', value: '/patched/gi' }] as const;
 
 /** A change to an existing entry: no slot or switch, named by its target. */
 function replacement(
@@ -125,7 +145,7 @@ function style(ordinal: number) {
 }
 
 const regexScriptName = 'Complete structured settings';
-const regexEntrySource = JSON.stringify({
+const regexContent = {
   id: '00000000-0000-4000-8000-000000000001',
   scriptName: regexScriptName,
   disabled: false,
@@ -139,20 +159,14 @@ const regexEntrySource = JSON.stringify({
   maxDepth: 9,
   markdownOnly: true,
   promptOnly: false,
-});
-const oversizedTail = 'oversized entry tail';
-const styleSources = [
-  '.consumer { color: red; } /* normalized CSS page one */',
-  '.consumer { color: blue; } /* normalized CSS page two */',
-] as const;
-const styleSecondOffset = 40_000;
+} as const;
+const styleSource = '.consumer { color: red; }';
 
 /** The release behind the fake: 81 entries, 51 images and 81 styles, one page past each overview. */
 type Inventory = Readonly<{
   entries: readonly InventoryEntry[];
   assets: readonly ReturnType<typeof asset>[];
   styles: readonly ReturnType<typeof style>[];
-  oversizedEntryIds: ReadonlySet<string>;
   presets: ReadonlyMap<string, OpeningPreset>;
 }>;
 
@@ -163,7 +177,6 @@ function inventory(overrides: Partial<Inventory> = {}): Inventory {
     entries: Array.from({ length: 81 }, (_, ordinal) => entry(ordinal)),
     assets: Array.from({ length: 51 }, (_, ordinal) => asset(ordinal)),
     styles: Array.from({ length: 81 }, (_, ordinal) => style(ordinal)),
-    oversizedEntryIds: new Set(),
     presets: new Map(),
     ...overrides,
   };
@@ -179,109 +192,50 @@ function page<Item>(items: readonly Item[], offset: number, size: number) {
 function overviewOf(
   release: Inventory,
   releaseVersion: string,
-  availability: ConsumerReleaseContentV1['availability'],
 ): ConsumerReleaseContentV1 {
-  const head = <Item,>(items: readonly Item[], size: number) => ({
-    items: items.slice(0, size),
-    totalCount: items.length,
-    truncated: items.length > size,
-  });
   return {
-    packageId,
-    version: releaseVersion,
-    availability,
     readme: {
       preview: `# ${readmeHeading(releaseVersion)}`,
-      totalByteLength: 17,
+      totalByteLength: new TextEncoder().encode(`# ${readmeHeading(releaseVersion)}`).byteLength,
       truncated: false,
       allowedImageUrls: [],
     },
-    entries: head(release.entries, PAGE_ITEMS.entries),
-    assets: head(release.assets, PAGE_ITEMS.assets),
-    styles: head(release.styles, PAGE_ITEMS.styles),
-    relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
-    ...(release.presets.size > 0
-      ? {
-        openingPresets: [...release.presets].map(([presetId, preset]) => ({
-          entryId: presetId,
-          displayName: preset.displayName,
-          scope: preset.scope,
-        })),
-      }
-      : {}),
+    entries: page(release.entries, 0, PAGE_ITEMS.entries),
+    assets: page(release.assets, 0, PAGE_ITEMS.assets),
+    styles: page(release.styles, 0, PAGE_ITEMS.styles),
+    openingPresets: [...release.presets].map(([entryId, { displayName, scope }]) => ({ entryId, displayName, scope })),
   };
 }
 
-function entryDetailOf(release: Inventory, view: Extract<ContentView, { kind: 'entry-detail' }>): ConsumerReleaseEntryDetailPageV1 {
+function entryDetailOf(release: Inventory, view: Extract<ContentView, { kind: 'entry-detail' }>): ConsumerReleaseEntryDetail {
   const preset = release.presets.get(view.entryId);
-  if (preset) return { packageId, version, entryId: view.entryId, presentation: 'opening-preset', preset };
+  if (preset) return { entryId: view.entryId, presentation: 'opening-preset', preset };
   const item = release.entries.find((candidate) => candidate.entryId === view.entryId)!;
+  const { entryId } = view;
   if (item.operation === 'replace') {
-    const patchSource = JSON.stringify({ target: item.target, patch: replacementPatch }, null, 2);
-    return {
-      presentation: 'source',
-      operation: 'replace',
-      packageId,
-      version,
-      entryId: view.entryId,
-      kind: item.kind,
-      target: item.target,
-      page: {
-        offset: 0,
-        source: patchSource,
-        totalLength: patchSource.length,
-        totalByteLength: new TextEncoder().encode(patchSource).byteLength,
-        nextOffset: null,
-      },
-    };
+    return { entryId, presentation: 'entry', entry: { type: item.kind, operation: 'replace', target: item.target, patch: [...replacementPatch] } };
   }
-  const oversized = release.oversizedEntryIds.has(view.entryId);
-  const source = view.offset === 0 ? (item.kind === 'regex' ? regexEntrySource : '{}') : oversizedTail;
+  // Entries of the other kinds open as a Regex under their own label.
+  const scriptName = item.kind === 'regex' ? regexScriptName : item.label;
   return {
-    presentation: 'source',
-    operation: 'add',
-    packageId,
-    version,
-    entryId: view.entryId,
-    kind: item.kind,
-    page: {
-      offset: view.offset,
-      source,
-      totalLength: regexEntrySource.length + oversizedTail.length,
-      totalByteLength: 2_048,
-      nextOffset: oversized && view.offset === 0 ? 1_024 : null,
-    },
+    entryId,
+    presentation: 'entry',
+    entry: { type: 'regex', operation: 'add', defaultEnabled: true, content: { ...regexContent, scriptName, placement: [...regexContent.placement], trimStrings: [] } },
   };
 }
 
 function answer(release: Inventory, view: ContentView): ContentResult {
   switch (view.kind) {
     case 'entries':
-      return { kind: 'entries', projection: { packageId, version, ...page(release.entries, view.offset, PAGE_ITEMS.entries) } };
+      return { kind: 'entries', projection: { ...page(release.entries, view.offset, PAGE_ITEMS.entries) } };
     case 'assets':
-      return { kind: 'assets', projection: { packageId, version, ...page(release.assets, view.offset, PAGE_ITEMS.assets) } };
+      return { kind: 'assets', projection: { ...page(release.assets, view.offset, PAGE_ITEMS.assets) } };
     case 'styles':
-      return { kind: 'styles', projection: { packageId, version, ...page(release.styles, view.offset, PAGE_ITEMS.styles) } };
+      return { kind: 'styles', projection: { ...page(release.styles, view.offset, PAGE_ITEMS.styles) } };
     case 'entry-detail':
       return { kind: 'entry-detail', projection: entryDetailOf(release, view) };
-    case 'style-detail': {
-      const source = styleSources[view.offset === 0 ? 0 : 1];
-      return {
-        kind: 'style-detail',
-        projection: {
-          packageId,
-          version,
-          path: view.path,
-          page: {
-            offset: view.offset,
-            source,
-            totalLength: styleSecondOffset + source.length,
-            totalByteLength: 65_600,
-            nextOffset: view.offset === 0 ? styleSecondOffset : null,
-          },
-        },
-      };
-    }
+    case 'style-detail':
+      return { kind: 'style-detail', projection: { path: view.path, css: styleSource } };
     case 'readme':
       throw new Error('The fixture README fits its preview');
   }
@@ -300,32 +254,45 @@ function createReleaseContent(release: Inventory = inventory()) {
   const heldViews: HeldView[] = [];
   const heldOpens: HeldOpen[] = [];
   const state = {
-    availability: 'available' as ConsumerReleaseContentV1['availability'],
+    availability: 'available' as ReleaseBrowseIdentity['availability'],
+    expired: false,
     holdOpens: false,
     openFailures: [] as Error[],
     viewFailure: null as Error | null,
   };
-  const client: WorkshopConsumerReleaseContentClient = {
-    matchesEntries: () => Promise.resolve(false),
-    open(_packageId, releaseVersion, options) {
+  function identity(releaseVersion: string): ReleaseBrowseIdentity {
+    return { packageId, version: releaseVersion, availability: state.availability, documentSha256: 'a'.repeat(64) };
+  }
+  const request = vi.fn(async (path: string, options: RequestInit) => {
+    const url = new URL(path, 'https://workshop.example');
+    const releaseVersion = url.pathname.split('/').at(-2)!;
+    const pinned = identity(releaseVersion);
+    const view = readReleaseBrowseView(url, pinned);
+    if (!view || view.kind === 'search') throw new Error('Unexpected browse request');
+    const signal = options.signal ?? undefined;
+    let result: ContentResult;
+    if (view.kind === 'overview') {
       const failure = state.openFailures.shift();
-      if (failure) return Promise.reject(failure);
-      const overview = overviewOf(release, releaseVersion, state.availability);
-      if (!state.holdOpens) return Promise.resolve(overview);
-      return new Promise((resolve) => {
-        heldOpens.push({ version: releaseVersion, signal: options?.signal, resolve: (value) => resolve(value ?? overview) });
-      });
-    },
-    query(_packageId, _version, view, options) {
-      if (state.viewFailure) return Promise.reject(state.viewFailure);
-      if (!heldKinds.has(view.kind)) return Promise.resolve(answer(release, view));
-      return new Promise((resolve) => {
-        heldViews.push({ view, signal: options?.signal, resolve: (value) => resolve(value ?? answer(release, view)) });
-      });
-    },
-  };
+      if (failure) throw failure;
+      const overview = overviewOf(release, releaseVersion);
+      const projection = state.holdOpens ? await new Promise<ConsumerReleaseContentV1>((resolve) => {
+        heldOpens.push({ version: releaseVersion, signal, resolve: (value) => resolve(value ?? overview) });
+      }) : overview;
+      result = { kind: 'overview', projection };
+    } else {
+      if (state.viewFailure) throw state.viewFailure;
+      result = heldKinds.has(view.kind) ? await new Promise<ContentResult>((resolve) => {
+        heldViews.push({ view, signal, resolve: (value) => resolve(value ?? answer(release, view)) });
+      }) : answer(release, view);
+    }
+    return Response.json(releaseBrowseCodec.encode({ ...pinned, view: result }));
+  });
   return Object.assign(state, {
-    client,
+    identity,
+    request,
+    firstPage: (releaseVersion: string) => releaseBrowseCodec.encode({
+      ...identity(releaseVersion), view: { kind: 'overview', projection: overviewOf(release, releaseVersion) },
+    }),
     heldOpens,
     hold(kind: ContentView['kind']): void { heldKinds.add(kind); },
     /** The latest held read of a view kind. */
@@ -338,20 +305,30 @@ function createReleaseContent(release: Inventory = inventory()) {
 let content: ReturnType<typeof createReleaseContent>;
 
 function RegistrySession({ children }: Readonly<{ children: ReactNode }>) {
-  const session = { releaseContent: content.client } as unknown as WorkshopConsumerRegistryContextValue;
+  const session = {
+    status: content.expired ? 'expired' : 'ready',
+    consumerRegistry: { packageName: () => null, releaseIdentity: (_id: string, version: string) => content.identity(version) },
+  } as unknown as WorkshopConsumerRegistryContextValue;
   return <WorkshopConsumerRegistryContext.Provider value={session}>{children}</WorkshopConsumerRegistryContext.Provider>;
 }
 
 function showcase(releaseVersion = version) {
-  return <ReleaseShowcase key={`${packageId}@${releaseVersion}`} packageId={packageId} version={releaseVersion} />;
+  return <ReleaseShowcase key={`${packageId}@${releaseVersion}`} packageId={packageId} packageCover={null} availability={content.availability} version={releaseVersion} />;
 }
 
 function renderShowcase(releaseVersion = version) {
   return render(showcase(releaseVersion), { wrapper: RegistrySession });
 }
 
-function section(key: 'entries' | 'styles' | 'image_assets' | 'opening_presets'): Promise<HTMLElement> {
-  return screen.findByRole('region', { name: t(key) });
+const SECTION_NAMES = {
+  entries: t('entries'),
+  image_assets: t('image_assets'),
+  styles: entryKindLabel('style', 'en'),
+  opening_presets: entryKindLabel('openingPreset', 'en'),
+};
+
+function section(key: keyof typeof SECTION_NAMES): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: SECTION_NAMES[key] });
 }
 
 async function entryTrigger(ordinal: number): Promise<HTMLElement> {
@@ -362,22 +339,35 @@ async function styleTrigger(ordinal: number): Promise<HTMLElement> {
   return within(await section('styles')).getByRole('button', { name: new RegExp(style(ordinal).path, 'u') });
 }
 
+/** The Wiki's embed of an entry, whose own preview may carry the same title. */
+function embedOf(label: string): HTMLElement | null {
+  return screen.queryAllByTitle(label).find((element) => element instanceof HTMLIFrameElement) ?? null;
+}
+
 async function waitForNoDialog(): Promise<void> {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 }
 
 beforeAll(async () => {
-  // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/release-presentation/ui/SafeReadme');
+  // Compile the parts the page loads on demand before DOM wait timers start.
+  await Promise.all([
+    import('@daoyuan/release-presentation/ui/SafeReadme'),
+    import('./ChangeModal'),
+    import('@daoyuan/release-presentation/ui/client/entry-preview/OpeningPresetModal'),
+    import('@daoyuan/release-presentation/ui/client/entry-preview/RegexEntry'),
+    import('@daoyuan/release-presentation/ui/client/entry-preview/StyleFileModal'),
+  ]);
 });
 
 beforeEach(() => {
   content = createReleaseContent();
+  vi.stubGlobal('fetch', (path: string, options: RequestInit) => content.request(path, options));
   lifetimes.opened = 0;
   lifetimes.closed = 0;
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -398,6 +388,30 @@ describe('ReleaseShowcase loading', () => {
     expect(document.body).not.toHaveTextContent('private transport detail');
   });
 
+  it('hydrates the exact first page without reading the document or filling the remaining images', () => {
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version={version} initialContent={content.firstPage(version)} />, { wrapper: RegistrySession });
+    expect(screen.getByRole('heading', { name: readmeHeading(version) })).toBeVisible();
+    expect(content.request).not.toHaveBeenCalled();
+  });
+
+  it('discards a first page whose version differs from the pinned release', async () => {
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version="2.0.0" initialContent={content.firstPage(version)} />, { wrapper: RegistrySession });
+    expect(screen.queryByRole('heading', { name: readmeHeading(version) })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: readmeHeading('2.0.0') })).toBeVisible();
+  });
+
+  it('discards the same version under a different document identity and rejects a mismatched HTTP response', async () => {
+    const stale = content.firstPage(version);
+    stale.data.documentSha256 = 'f'.repeat(64);
+    content.request.mockResolvedValueOnce(Response.json(stale));
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version={version} initialContent={stale} />, { wrapper: RegistrySession });
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: readmeHeading(version) })).not.toBeInTheDocument();
+  });
+
   it('shows the release after a retry succeeds', async () => {
     content.openFailures.push(new Error('private transport detail'));
     renderShowcase();
@@ -408,12 +422,21 @@ describe('ReleaseShowcase loading', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('asks for a page refresh instead of a retry when the pinned snapshot expires', async () => {
-    content.openFailures.push(new ReleaseContentError('SNAPSHOT_EXPIRED'));
-    renderShowcase();
+  it('keeps the first page readable but offers no further reads after expiry', async () => {
+    content.expired = true;
+    const initial = content.firstPage(version);
+    if (initial.data.view.kind !== 'overview') throw new Error('Expected an overview');
+    const { readme } = initial.data.view.projection;
+    readme.totalByteLength++;
+    readme.truncated = true;
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version={version} initialContent={initial} />, { wrapper: RegistrySession });
 
     expect(await screen.findByText(t('the_directory_snapshot_expired_refresh_the_page_to_continue')))
       .toHaveRole('status');
+    expect(screen.getByRole('heading', { name: readmeHeading(version) })).toBeVisible();
+    expect(screen.getByRole('button', { name: t('continue_viewing') })).toBeDisabled();
+    expect(within(await section('entries')).getByRole('button', { name: NEXT_PAGE })).toBeDisabled();
     expect(screen.queryByRole('button', { name: t('read_again') })).not.toBeInTheDocument();
   });
 
@@ -462,11 +485,13 @@ describe('ReleaseShowcase image assets', () => {
 
     fireEvent.click(await within(assets).findByRole('button', { name: 'Asset 0' }));
     const lightbox = await screen.findByRole('dialog', { name: 'Asset 0' });
-    for (let index = 0; index < 50; index += 1) fireEvent.keyDown(lightbox, { key: 'ArrowRight' });
+    for (let index = 0; index < 49; index += 1) fireEvent.keyDown(lightbox, { key: 'ArrowRight' });
 
+    await waitFor(() => expect(within(lightbox).getByRole('button', { name: translate(uiMessages, 'en', 'nextImage') })).toBeEnabled());
+    fireEvent.keyDown(lightbox, { key: 'ArrowRight' });
     expect(lightbox).toHaveAccessibleName('Asset 50');
     expect(within(lightbox).getByRole('img', { name: 'Asset 50' })).toBeInTheDocument();
-    expect(within(lightbox).getByRole('button', { name: t('next_image') })).toBeDisabled();
+    expect(within(lightbox).getByRole('button', { name: translate(uiMessages, 'en', 'nextImage') })).toBeDisabled();
     expect(within(assets).queryByRole('button', { name: NEXT_PAGE })).not.toBeInTheDocument();
   });
 });
@@ -479,9 +504,15 @@ describe('ReleaseShowcase entries', () => {
 
     const dialog = await screen.findByRole('dialog', { name: regexScriptName });
     expect(within(dialog).getByRole('heading', { name: regexScriptName })).toBeInTheDocument();
-    expect(within(dialog).getByText('/consumer/gi')).toBeInTheDocument();
-    expect(within(dialog).getByText(new RegExp(userInputPlacement, 'u'))).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('code')[0]).toHaveTextContent('/consumer/gi');
     expect(screen.queryByText(/"placement"/u)).not.toBeInTheDocument();
+  });
+
+  it('keeps Character and Worldbook additions in their shared release order', async () => {
+    content = createReleaseContent(inventory({ entries: [entry(0, 'character'), entry(1, 'worldbook'), entry(2, 'character')] }));
+    renderShowcase();
+    const list = within(await section('entries')).getAllByRole('button', { name: /^Entry /u });
+    expect(list.map((button) => button.textContent?.match(/^Entry \d+/u)?.[0])).toEqual(['Entry 0', 'Entry 1', 'Entry 2']);
   });
 
   it('pages entries to the rest of the inventory', async () => {
@@ -495,7 +526,7 @@ describe('ReleaseShowcase entries', () => {
     expect(entries).toHaveTextContent(t('showing_through_value_value', { value1: 81, value2: 81 }));
   });
 
-  it('marks entry triggers busy while a preview loads, keeping focus on the trigger', async () => {
+  it('keeps focus on the trigger and lets Escape cancel a loading preview', async () => {
     content.hold('entry-detail');
     renderShowcase();
     const trigger = await entryTrigger(0);
@@ -507,6 +538,14 @@ describe('ReleaseShowcase entries', () => {
     expect(trigger).toBeEnabled();
     expect(trigger).toHaveFocus();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const loading = screen.getByRole('status', { name: t('loading_preview') });
+
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+
+    expect(content.heldView('entry-detail')!.signal?.aborted).toBe(true);
+    expect(loading).not.toBeInTheDocument();
+    expect(trigger).not.toHaveAttribute('aria-disabled');
+    expect(trigger).toHaveFocus();
   });
 
   it('returns focus to the entry after its preview closes', async () => {
@@ -532,30 +571,6 @@ describe('ReleaseShowcase entries', () => {
     fireEvent.click(await entryTrigger(1));
 
     expect(await screen.findByRole('dialog', { name: regexScriptName })).toBeInTheDocument();
-  });
-
-  it('shows an oversized entry as paged source under its list label', async () => {
-    content = createReleaseContent(inventory({ oversizedEntryIds: new Set([entryId(0)]) }));
-    renderShowcase();
-
-    fireEvent.click(await entryTrigger(0));
-
-    const dialog = await screen.findByRole('dialog', { name: 'Entry 0' });
-    expect(await within(dialog).findByText(/"scriptName"/u)).toBeInTheDocument();
-    expect(dialog).toHaveTextContent(t('entry_source_value', { value1: formatBytes(2_048, 'en') }));
-    expect(within(dialog).queryByRole('heading', { name: regexScriptName })).not.toBeInTheDocument();
-  });
-
-  it('reads the next section of an oversized entry', async () => {
-    content = createReleaseContent(inventory({ oversizedEntryIds: new Set([entryId(0)]) }));
-    renderShowcase();
-    fireEvent.click(await entryTrigger(0));
-    const dialog = await screen.findByRole('dialog', { name: 'Entry 0' });
-
-    fireEvent.click(within(dialog).getByRole('button', { name: NEXT_SECTION }));
-
-    expect(await within(dialog).findByText(oversizedTail)).toBeInTheDocument();
-    expect(within(dialog).queryByText(/"scriptName"/u)).not.toBeInTheDocument();
   });
 
   it('closes each settled section read while the release stays open', async () => {
@@ -604,61 +619,56 @@ describe('ReleaseShowcase changes to existing entries', () => {
     const entries = await section('entries');
 
     expect(within(entries).getAllByRole('heading', { level: 3 }).map(({ textContent }) => textContent)).toEqual([
-      entryKindLabelForLocale('regex', 'en'),
+      entryKindLabel('regex', 'en'),
       t('changes_to_existing_entries'),
     ]);
     const changes = within(entries).getByRole('region', { name: t('changes_to_existing_entries') });
     const [coreChange, packageChange] = within(changes).getAllByRole('button');
     expect(coreChange).toHaveTextContent(coreTarget.entryId);
     expect(coreChange).toHaveTextContent(t('replacement_target_kind_in_owner', {
-      value1: entryKindLabelForLocale('regex', 'en'), value2: 'daoyuan.core',
+      value1: entryKindLabel('regex', 'en'), value2: 'daoyuan.core',
     }));
     expect(packageChange).toHaveTextContent(packageTarget.entryId);
     expect(packageChange).toHaveTextContent(t('replacement_target_kind_in_owner', {
-      value1: entryKindLabelForLocale('character', 'en'), value2: 'characters',
+      value1: entryKindLabel('character', 'en'), value2: 'characters',
     }));
     expect(changes).not.toHaveTextContent(t('enabled_by_default'));
     expect(changes).not.toHaveTextContent(t('disabled_by_default'));
   });
 
-  it('opens the ordered patch of a change in the source preview', async () => {
+  it('opens a change by its target and changed fields', async () => {
+    content = createReleaseContent(inventory({ entries: [replacement(1, 'character', packageTarget)] }));
     renderShowcase();
     const changes = within(await section('entries')).getByRole('region', { name: t('changes_to_existing_entries') });
 
-    fireEvent.click(within(changes).getAllByRole('button')[0]!);
+    fireEvent.click(within(changes).getByRole('button'));
 
-    const dialog = await screen.findByRole('dialog', { name: coreTarget.entryId });
-    expect(within(dialog).getByText(t('changes_an_existing_entry'))).toBeInTheDocument();
-    expect(within(dialog).getByText(/"path": "\/findRegex"/u)).toBeInTheDocument();
-    expect(within(dialog).queryByRole('heading', { name: regexScriptName })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: t('changes_an_existing_entry') });
+    expect(within(dialog).getByText(packageTarget.packageId)).toBeInTheDocument();
+    expect(within(dialog).getByText('/findRegex')).toBeInTheDocument();
   });
 });
 
 describe('ReleaseShowcase styles', () => {
-  it('pages forward and back through a style source', async () => {
+  it('opens a style file under its own name', async () => {
     renderShowcase();
     fireEvent.click(await styleTrigger(0));
-    const dialog = await screen.findByRole('dialog', { name: style(0).path });
-    await within(dialog).findByText(/color: red/u);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: NEXT_SECTION }));
-    expect(await within(dialog).findByText(/color: blue/u)).toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: PREVIOUS_SECTION }));
-    expect(await within(dialog).findByText(/color: red/u)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'style-000.css' });
+    expect(within(dialog).getByText(style(0).path)).toBeInTheDocument();
+    expect(within(dialog).getByRole('code')).toHaveTextContent(styleSource);
   });
 
   it('closes the open style when the style page changes', async () => {
     renderShowcase();
     const styles = await section('styles');
     fireEvent.click(await styleTrigger(0));
-    await within(await screen.findByRole('dialog', { name: style(0).path })).findByText(/color: red/u);
+    await within(await screen.findByRole('dialog', { name: 'style-000.css' })).findByRole('code');
 
     fireEvent.click(within(styles).getByRole('button', { name: NEXT_PAGE }));
 
     expect(await within(styles).findByText(style(80).path)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByText(/color: red/u)).not.toBeInTheDocument();
   });
 
   it('cancels a pending style preview on unmount', async () => {
@@ -726,7 +736,7 @@ describe('ReleaseShowcase stale previews', () => {
   it('shows only the style preview when a style opens while an entry preview loads', async () => {
     await openStyleWhileEntryLoads();
 
-    expect(await screen.findByRole('dialog', { name: style(0).path })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'style-000.css' })).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(screen.queryByRole('dialog', { name: regexScriptName })).not.toBeInTheDocument();
     expect(content.heldView('entry-detail')!.signal?.aborted).toBe(true);
@@ -734,7 +744,7 @@ describe('ReleaseShowcase stale previews', () => {
 
   it('returns focus to the style that replaced a pending entry preview', async () => {
     const styleButton = await openStyleWhileEntryLoads();
-    const dialog = await screen.findByRole('dialog', { name: style(0).path });
+    const dialog = await screen.findByRole('dialog', { name: 'style-000.css' });
 
     fireEvent.click(within(dialog).getByRole('button', { name: modalT('closeDetails') }));
 
@@ -811,7 +821,7 @@ describe('ReleaseShowcase Wiki embeds', () => {
     `/embed/${releasePackageId}/${releaseVersion}/${id.slice('entry_'.length)}`
   );
 
-  function renderWithEmbeds(documented: (id: string) => boolean = () => true) {
+  function renderWithEmbeds(documented: (id: string) => boolean | undefined = () => true) {
     const actions: ConsumerRegistryActions = {
       slots: {
         DirectoryPackageAction: () => null,
@@ -819,19 +829,21 @@ describe('ReleaseShowcase Wiki embeds', () => {
         ExactReleaseAction: () => null,
         RegistryStatus: () => null,
         UnavailablePackageAction: () => null,
-        useEntryWikiEmbed: (releasePackageId, releaseVersion) => (id) => (
-          documented(id) ? embedPath(releasePackageId, releaseVersion, id) : null
-        ),
+        useEntryWikiEmbed: (releasePackageId, releaseVersion) => (id) => {
+          const match = documented(id);
+          return match === undefined ? undefined : match ? embedPath(releasePackageId, releaseVersion, id) : null;
+        },
       },
       installedPackageIds: new Set<string>(),
       isPackageUpdatable: () => false,
     };
-    render(
+    const page = () => (
       <ConsumerRegistryActionsContext.Provider value={actions}>
-        <ReleaseShowcase packageId={packageId} version={version} />
-      </ConsumerRegistryActionsContext.Provider>,
-      { wrapper: RegistrySession },
+        <ReleaseShowcase packageId={packageId} packageCover={null} availability={content.availability} version={version} />
+      </ConsumerRegistryActionsContext.Provider>
     );
+    const view = render(page(), { wrapper: RegistrySession });
+    return () => view.rerender(page());
   }
 
   function postFromFrame(frame: HTMLIFrameElement, message: DaoyuanEmbedMessage): void {
@@ -845,7 +857,7 @@ describe('ReleaseShowcase Wiki embeds', () => {
   }
 
   beforeEach(() => {
-    const entries = (['character', 'worldbook', 'regex'] as const).map((kind, ordinal) => entry(ordinal, kind));
+    const entries = (['character', 'worldbook', 'regex'] as const).map((kind, ordinal) => ({ ...entry(ordinal, kind), ordinal: kind === 'regex' ? 0 : ordinal }));
     content = createReleaseContent(inventory({ entries }));
   });
 
@@ -857,7 +869,11 @@ describe('ReleaseShowcase Wiki embeds', () => {
       fireEvent.click(await entryTrigger(ordinal));
 
       const frame = screen.getByTitle<HTMLIFrameElement>(`Entry ${ordinal}`);
+      const loading = screen.getByRole('status', { name: t('loading_preview') });
       expect(new URL(frame.src).pathname).toBe(embedPath(packageId, version, entryId(ordinal)));
+      postFromFrame(frame, createEmbedReadyMessage());
+      expect(loading).not.toBeInTheDocument();
+      expect(frame).toHaveFocus();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     },
   );
@@ -870,8 +886,8 @@ describe('ReleaseShowcase Wiki embeds', () => {
 
     fireEvent.click(within(changes).getByRole('button'));
 
-    expect(await screen.findByRole('dialog', { name: target.entryId })).toBeInTheDocument();
-    expect(screen.queryByTitle(target.entryId)).not.toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: t('changes_an_existing_entry') })).toBeInTheDocument();
+    expect(embedOf(target.entryId)).toBeNull();
   });
 
   it('keeps the raw preview for a kind the Wiki does not document', async () => {
@@ -880,16 +896,32 @@ describe('ReleaseShowcase Wiki embeds', () => {
     fireEvent.click(await entryTrigger(2));
 
     expect(await screen.findByRole('dialog', { name: regexScriptName })).toBeInTheDocument();
-    expect(screen.queryByTitle('Entry 2')).not.toBeInTheDocument();
+    expect(embedOf('Entry 2')).not.toBeInTheDocument();
   });
 
-  it('keeps the raw preview for an entry without a document for this release', async () => {
+  it('waits for a pending publication and keeps the chosen frame through revalidation', async () => {
+    let published: boolean | undefined;
+    const update = renderWithEmbeds(() => published);
+    fireEvent.click(await entryTrigger(0));
+    expect(embedOf('Entry 0')).toBeNull();
+    expect(screen.getByRole('status', { name: t('loading_preview') })).toBeVisible();
+
+    published = true;
+    update();
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Entry 0');
+    expect(new URL(frame.src).pathname).toBe(embedPath(packageId, version, entryId(0)));
+    published = false;
+    update();
+    expect(screen.getByTitle('Entry 0')).toBe(frame);
+  });
+
+  it('opens the exact Workshop embed for an entry without a matching Wiki document', async () => {
     renderWithEmbeds(() => false);
 
     fireEvent.click(await entryTrigger(0));
 
-    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
-    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    const frame = screen.getByTitle<HTMLIFrameElement>('Entry 0');
+    expect(new URL(frame.src).pathname).toBe(workshopModalEntryEmbedPath(packageId, version, entryId(0)));
   });
 
   it('closes the embed when it asks to, without a raw preview', async () => {
@@ -898,31 +930,54 @@ describe('ReleaseShowcase Wiki embeds', () => {
 
     postFromFrame(screen.getByTitle('Entry 0'), createEmbedCloseMessage());
 
-    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    expect(embedOf('Entry 0')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('falls back to the raw preview when the embed cannot show the entry', async () => {
+  it('loads the Tavern dialog again for another entry after its download failed', async () => {
+    vi.stubGlobal('parent', {});
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    inlineDialog.failures = 1;
     renderWithEmbeds();
     fireEvent.click(await entryTrigger(0));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
 
-    postFromFrame(screen.getByTitle('Entry 0'), createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
+    fireEvent.click(await entryTrigger(1));
 
-    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
-    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByText(t('this_section_is_temporarily_unavailable_other_content_can_still_be_vie'), { exact: false })).not.toBeInTheDocument();
   });
 
-  it('keeps the raw preview for an entry whose embed failed when it is opened again', async () => {
+  it('keeps an open embed when the Index expires', async () => {
+    const update = renderWithEmbeds();
+    fireEvent.click(await entryTrigger(0));
+    const frame = screen.getByTitle('Entry 0');
+
+    content.expired = true;
+    update();
+
+    expect(await screen.findByText(t('the_directory_snapshot_expired_refresh_the_page_to_continue'))).toBeInTheDocument();
+    expect(screen.getByTitle('Entry 0')).toBe(frame);
+  });
+
+  it('hands a failed Wiki frame to Workshop once, ignoring messages from the old frame', async () => {
     renderWithEmbeds();
     fireEvent.click(await entryTrigger(0));
-    postFromFrame(screen.getByTitle('Entry 0'), createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
-    const dialog = await screen.findByRole('dialog', { name: 'Entry 0' });
-    fireEvent.click(within(dialog).getByRole('button', { name: modalT('closeDetails') }));
-    await waitForNoDialog();
+    const wiki = screen.getByTitle<HTMLIFrameElement>('Entry 0');
+    const source = wiki.contentWindow;
+    postFromFrame(wiki, createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
 
-    fireEvent.click(await entryTrigger(0));
-
-    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
-    expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    const fallback = screen.getByTitle<HTMLIFrameElement>('Entry 0');
+    expect(new URL(fallback.src).pathname).toBe(workshopModalEntryEmbedPath(packageId, version, entryId(0)));
+    fireEvent(window, new MessageEvent('message', {
+      source, origin: window.location.origin, data: encodeDaoyuanEmbedMessage(createEmbedCloseMessage()),
+    }));
+    expect(fallback).toBeInTheDocument();
+    postFromFrame(fallback, createEmbedErrorMessage('Unavailable', '/embed/error'));
+    expect(embedOf('Entry 0')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('try_again') }));
+    expect(new URL(screen.getByTitle<HTMLIFrameElement>('Entry 0').src).pathname)
+      .toBe(workshopModalEntryEmbedPath(packageId, version, entryId(0)));
+    expect(content.request).toHaveBeenCalledTimes(1);
   });
 });

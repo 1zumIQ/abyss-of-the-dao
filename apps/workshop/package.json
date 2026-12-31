@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./testing/messages": "./tooling/testing/messages.ts"
+  },
   "imports": {
     "#workshop/provider/*": "./src/platform/providers/cloudflare/*.ts",
     "#workshop/provider/cleanup-queues": {
@@ -99,6 +102,7 @@
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/script-review": "workspace:*",
+    "@daoyuan/sharing": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/validation": "workspace:*",
     "@daoyuan/wiki-authoring": "workspace:*",
@@ -111,7 +115,6 @@
     "@sentry/browser": "catalog:",
     "@sentry/cloudflare": "catalog:",
     "@sentry/core": "catalog:",
-    "@sentry/nextjs": "catalog:",
     "@vinext/cloudflare": "catalog:",
     "agents": "catalog:",
     "drizzle-orm": "catalog:",

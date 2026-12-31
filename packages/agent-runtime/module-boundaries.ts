@@ -16,6 +16,7 @@ export default {
     grouping: 'file',
   },
   privateAreas: [
+    { id: 'agent-runtime.code-mode', sourceRoot: 'packages/agent-runtime/src/code-mode.ts', runtimeKind: 'server' },
     { id: 'agent-runtime.documents', sourceRoot: 'packages/agent-runtime/src/documents.ts', runtimeKind: 'server' },
   ],
   testSupportEntries: [
@@ -36,8 +37,10 @@ export default {
     },
   ],
   allowedEdges: {
+    'agent-runtime.code-mode': ['agent-runtime.sandbox', 'agent-runtime.workspace', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.documents': ['agent-runtime.sandbox', 'agent-runtime.workspace', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.attempt-agent': [
+      'agent-runtime.code-mode',
       'agent-runtime.conversation',
       'agent-runtime.documents',
       'agent-runtime.model',
@@ -55,12 +58,11 @@ export default {
     'agent-runtime.conversation': ['agent-runtime.model-retry', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.model': ['agent-runtime.model-access', 'agent-runtime.settings', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.model-access': ['agent-runtime.settings', 'effect-kit.ports', 'effect-kit.run'],
-    'agent-runtime.prompt-deadline': ['agent-runtime.conversation', 'agent-runtime.model-retry', 'effect-kit.ports', 'effect-kit.run'],
+    'agent-runtime.prompt-deadline': ['agent-runtime.conversation', 'agent-runtime.model-retry', 'effect-kit.failure-run', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.published-sdk': ['agent-runtime.sdk', 'agent-runtime.workspace', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.sandbox': ['agent-runtime.sdk'],
     'agent-runtime.sdk-publication': ['agent-runtime.sdk', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.settings': ['agent-runtime.sdk'],
   },
-  srcTopLevelRoots: ['packages/agent-runtime/src'],
   strictSourceRoots: ['packages/agent-runtime/src'],
 } satisfies WorkspaceBoundaries;

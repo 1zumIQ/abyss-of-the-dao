@@ -4,7 +4,7 @@ import {
   decodeAuthoringDraftFromStorage,
   encodeAuthoringDraftForStorage,
 } from './draft-storage';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createHash } from 'node:crypto';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -25,7 +25,7 @@ const draft = {
 };
 
 function persistedIntegrity(value: unknown) {
-  const canonicalJson = requireCanonicalJson(value);
+  const canonicalJson = canonicalizeJson(value);
   return {
     contentHash: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
     payloadBytes: Buffer.byteLength(canonicalJson, 'utf8'),

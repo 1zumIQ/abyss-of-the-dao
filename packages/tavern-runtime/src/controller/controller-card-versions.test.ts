@@ -1,4 +1,5 @@
 import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/character-pool-dlc';
+import { directoryInjectionVectors } from '@daoyuan/card-data/directory-injection/testing/vectors';
 import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-originals';
 import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
@@ -9,6 +10,7 @@ import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { evaluateWorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
 import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
+import { directoryControllersFor, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { projectWorkshopDymodRegexToTavernV2, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
@@ -16,13 +18,14 @@ import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
 import {
-  apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan, fixtureRelease, indexSha256,
-  managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan,
+  apply, applyPreparedMessage, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan, fixtureRelease, indexSha256,
+  installationId, managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan,
   resetControllerFixtures, upgradedArtifactSha256, upgradedReleaseDocumentSha256,
 } from './__fixtures__/controller';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
 import type { WorkshopTavernPinnedCard } from './bundle-bindings';
-import { readWorkshopTavernRuntimeContent } from './inventory';
+import { readWorkshopTavernRuntimeContent, type WorkshopDirectories } from './inventory';
+import { createWorkshopTavernControlEntry, WORKSHOP_TAVERN_LEDGER_ENTRY_NAME } from '../domain/durable-state';
 import { createWorkshopContentRuntime } from '../runtime/content';
 
 type Snapshot = Awaited<ReturnType<typeof capture>>;
@@ -38,7 +41,7 @@ async function loadCard(version: string) {
   const published = await buildRegisteredCardOriginalsDocument(version, await readRegisteredCardSourceFile(version));
   const originals = new Map(Object.entries(decodeCardOriginalsDocument(published.json).originals).flatMap(([id, entry]) =>
     entry.status === 'available' ? [[id, entry.content] as const] : []));
-  const card: WorkshopTavernPinnedCard = { ...core.card, originals };
+  const card = { ...core.card, originals: { status: 'loaded', originals } } satisfies WorkshopTavernPinnedCard;
   const entries = core.card.entries.flatMap(({ entryId, kind, sourceBinding, defaultEnabled }) => {
     if (sourceBinding.sourceType !== 'worldbook' || (kind !== 'worldbook' && kind !== 'character') || !originals.has(entryId)) return [];
     const { worldbook } = workshopPatchedEntryContentSchema(kind, 'published').parse(originals.get(entryId));
@@ -69,7 +72,11 @@ async function cardHarness(version: string) {
   resetControllerFixtures();
   const adapter = new FakeAdapter();
   const pinned = new Map<string, WorkshopTavernPinnedCard>();
-  const harness = createHarness(adapter, {
+  let installations = 0;
+  /** Starts another session, as reopening Workshop on the character shown now does. */
+  const open = () => createHarness(adapter, {
+    // A second character's recovery creates its own Workshop book.
+    createInstallationId: () => installationId.replace(/.$/u, String(installations++)),
     coreCardSource: { resolve: ({ cardName }) => Effect.succeed(cardName === undefined ? null : pinned.get(cardName) ?? null) },
   });
   const show = async (shown: string) => {
@@ -85,7 +92,7 @@ async function cardHarness(version: string) {
     return card;
   };
   const card = await show(version);
-  return { adapter, harness, card, show };
+  return { adapter, harness: open(), card, show, open };
 }
 
 /** The card's built-in DLCs other than Workshop Injection. */
@@ -267,6 +274,253 @@ describe('Workshop Injection recorded on 5.6.0', () => {
     expect(managedLedger(harness.adapter)).toMatchObject({ coreVersion: upgraded.version });
     expect(managedLedger(harness.adapter).replacements.map(({ ownerVersion }) => ownerVersion))
       .toEqual(keep ? Array(10).fill(upgraded.version) : []);
+  });
+});
+
+describe('Workshop Injection directories in chat', () => {
+  type Bodies = Readonly<Record<number, (body: string) => string>>;
+
+  function editPrimary(adapter: FakeAdapter, change: (entries: Card['entries']) => Card['entries']) {
+    adapter.state = {
+      ...adapter.state,
+      worldbooks: adapter.state.worldbooks.map(book => book.name === primaryBook ? { ...book, entries: change([...book.entries]) } : book),
+    };
+  }
+
+  const editBodies = (adapter: FakeAdapter, bodies: Bodies) => editPrimary(adapter, entries => entries.map(entry => (
+    { ...entry, content: bodies[entry.uid]?.(entry.content) ?? entry.content }
+  )));
+
+  /** Rewrites what the Workshop book records, as an earlier or interrupted installation can leave it. */
+  function recordReplacements(adapter: FakeAdapter, keep: (entryId: string) => boolean) {
+    const ledger = managedLedger(adapter);
+    const replacements = ledger.replacements.filter(({ target }) => keep(target.entryId));
+    adapter.state = {
+      ...adapter.state,
+      worldbooks: adapter.state.worldbooks.map(book => ({ ...book, entries: book.entries.map(entry => (
+        entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? createWorkshopTavernControlEntry('ledger', entry.uid, { ...ledger, replacements }) : entry
+      )) })),
+    };
+  }
+
+  /** What Local Preview plans for the card's injection, whatever the Workshop book still records. */
+  async function injectionPlan({ harness, card }: Awaited<ReturnType<typeof cardHarness>>, write: PlanReplacement['write'] = 'reconcile') {
+    return cardPlan(await capture(harness), {
+      coreVersion: card.version, installedBuiltinDlcs: [...bundleIds(card.version), injectionId].sort(),
+      replacements: (await injectionReplacements(card)).map(replacement => ({ ...replacement, write })),
+    });
+  }
+
+  /** What Local Preview plans for an unrelated MOD: beside the recovery, or alone once the player declined it. */
+  async function modPlan({ harness, card }: Awaited<ReturnType<typeof cardHarness>>, recovery: 'accepted' | 'declined') {
+    const accepted = recovery === 'accepted';
+    const snapshot = await capture(harness);
+    const install = plan(snapshot.snapshotId);
+    return currentPlan({
+      ...install, source: { ...install.source, ...recordedMembership(snapshot), replacements: capturedSourceReplacements(snapshot) },
+      target: {
+        ...install.target, coreVersion: card.version,
+        installedBuiltinDlcs: [...bundleIds(card.version), ...accepted ? [injectionId] : []].sort(),
+        replacements: accepted ? await injectionReplacements(card) : [],
+      },
+    });
+  }
+
+  async function installedHarness(version: string) {
+    const fixture = await cardHarness(version);
+    await apply(fixture.harness, await injectionPlan(fixture), 'install_injection');
+    const { adapter } = fixture;
+    return { ...fixture, managedName: adapter.state.bindings.additional[0]! };
+  }
+
+  type Installed = Awaited<ReturnType<typeof installedHarness>>;
+
+  const removeWorkshopBook = (adapter: FakeAdapter, managedName: string) => {
+    adapter.state = {
+      ...adapter.state, bindings: { ...adapter.state.bindings, additional: [] },
+      worldbooks: adapter.state.worldbooks.filter(({ name }) => name !== managedName),
+    };
+  };
+
+  const read = async (adapter: FakeAdapter) => (await runPromise(readWorkshopTavernRuntimeContent(adapter))).directories;
+
+  function filtered(directories: WorkshopDirectories) {
+    return Object.entries(directories.resolutions).flatMap(([kind, { status }]) => status === 'filtered' ? [kind as WorkshopDirectory] : []);
+  }
+
+  it.each(directoryInjectionVectors)('reads $name', async ({ records, bodies = {}, expected }) => {
+    const { adapter, managedName } = await installedHarness('5.7.1');
+    const [controller] = directoryControllersFor('5.7.1');
+    if (records === 'no-book') removeWorkshopBook(adapter, managedName);
+    else if (records !== 'all') recordReplacements(adapter, entryId => records === 'one-controller-missing' && entryId !== controller!.entryId);
+    editBodies(adapter, bodies);
+
+    const directories = await read(adapter);
+
+    expect(directories && { reason: directories.reason, recovery: directories.recovery, filtered: filtered(directories) })
+      .toEqual(expected ?? undefined);
+  });
+
+  it('filters across an in-place card update before any save and keeps a MOD-edited row', async () => {
+    const { adapter, show } = await installedHarness('5.7.0');
+    const injectedBodies = new Map(adapter.state.worldbooks.find(({ name }) => name === primaryBook)!.entries.map(({ uid, content }) => [uid, content]));
+    await show('5.7.1');
+    editBodies(adapter, {
+      93: () => injectedBodies.get(93)!, 155: () => injectedBodies.get(155)!,
+      36: body => body.replace(/^(\s*- [^\n]*姜梦[（(：:]).*$/mu, '$1 MOD description'),
+    });
+    editPrimary(adapter, entries => entries.map(entry => entry.uid === 293 ? { ...entry, enabled: false } : entry));
+    const updated = adapter.state;
+    adapter.calls.length = 0;
+
+    const directories = (await read(adapter))!;
+
+    expect(directories).toMatchObject({ reason: null, recovery: null });
+    expect(filtered(directories)).toEqual(['factions', 'characters', 'immortalCharacters']);
+    const characters = directories.resolutions.characters as { text: string };
+    expect(characters.text).toContain(' MOD description');
+    expect(characters.text).not.toContain('桃幽');
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state).toBe(updated);
+    expect(managedLedger(adapter).coreVersion).toBe('5.7.0');
+
+    const row = updated.worldbooks[0]!.entries.find(({ uid }) => uid === 36)!.content.split('\n').find(line => line.includes('桃幽'))!;
+    for (const [replacement, counts] of [['', { missingRows: 1, repeatedRows: 0 }], [`${row}\n${row}`, { missingRows: 0, repeatedRows: 1 }]] as const) {
+      adapter.state = updated;
+      editBodies(adapter, { 36: body => body.replace(row, replacement) });
+      expect(await read(adapter)).toMatchObject({
+        reason: 'rows-invalid', recovery: null,
+        resolutions: { factions: { status: 'filtered' }, characters: { status: 'unfiltered', reason: 'rows-invalid', ...counts }, immortalCharacters: { status: 'filtered' } },
+      });
+    }
+  });
+
+  it('never filters with another character’s records when a character shares the primary book', async () => {
+    const { adapter, managedName } = await installedHarness('5.7.1');
+    adapter.state = { ...adapter.state, characterId: 'character-other.png', bindings: { ...adapter.state.bindings, additional: [] } };
+
+    expect(await read(adapter)).toMatchObject({ reason: 'managed-worldbook-missing', recovery: 'record' });
+    expect(adapter.state.worldbooks.map(({ name }) => name)).toContain(managedName);
+  });
+
+  it.each([
+    ['unlinked', false, { reason: 'managed-worldbook-unbound', recovery: 'relink' }],
+    ['one of two claimants', true, { reason: 'ownership-ambiguous', recovery: null }],
+  ])('explains the directories when the Workshop book is %s, and filters again once linked', async (_, copied, expected) => {
+    const { adapter, managedName } = await installedHarness('5.7.1');
+    const linked = adapter.state;
+    const managed = linked.worldbooks.find(({ name }) => name === managedName)!;
+    adapter.state = {
+      ...linked, bindings: { ...linked.bindings, additional: [] },
+      worldbooks: [...linked.worldbooks, ...copied ? [{ ...managed, name: `${managedName} copy` }] : []],
+    };
+
+    await expect(read(adapter)).rejects.toMatchObject({ reason: expected.reason, directories: expected });
+    const { card } = await cardHarness('5.7.1');
+    editPrimary(adapter, () => card.entries);
+    await expect(read(adapter)).rejects.toMatchObject({ reason: expected.reason, ...copied && { directories: undefined } });
+
+    adapter.state = linked;
+    expect(await read(adapter)).toMatchObject({ reason: null });
+  });
+
+  it.each([
+    ['its Workshop book is gone', ({ adapter, managedName }: Installed) => removeWorkshopBook(adapter, managedName)],
+    ['one record is missing', ({ adapter }: Installed) => recordReplacements(adapter, entryId => entryId !== directoryControllersFor('5.7.1')[0]!.entryId)],
+    ['another character shares its primary book', ({ adapter }: Installed) => {
+      adapter.state = { ...adapter.state, characterId: 'character-other.png', bindings: { ...adapter.state.bindings, additional: [] } };
+    }],
+  ])('records the injection again after a confirmed save when %s, and asks for nothing more', async (_, damage) => {
+    const fixture = await installedHarness('5.7.1');
+    const { adapter } = fixture;
+    editPrimary(adapter, entries => entries.map(entry => entry.uid === 293 ? { ...entry, enabled: false } : entry));
+    damage(fixture);
+    const harness = fixture.open();
+    const { regexes, worldbooks, characterId } = adapter.state;
+    expect(await read(adapter)).toMatchObject({ recovery: 'record' });
+
+    await apply(harness, await injectionPlan({ ...fixture, harness }), 'confirmed_recovery');
+
+    const directories = (await read(adapter))!;
+    expect(directories).toMatchObject({ reason: null, recovery: null });
+    expect(filtered(directories)).toEqual(['factions', 'characters', 'immortalCharacters']);
+    expect((directories.resolutions.characters as { text: string }).text).not.toContain('桃幽');
+    expect((await capture(harness)).installation!.replacements).toHaveLength(10);
+    // The injected content already stood in the card, so only Workshop's own book is written.
+    expect(adapter.state.regexes).toEqual(regexes);
+    expect(adapter.state.worldbooks[0]).toEqual(worldbooks[0]);
+    if (characterId === 'character-other.png') expect(adapter.state.worldbooks).toEqual(expect.arrayContaining([...worldbooks]));
+  });
+
+  it('leaves the shared primary book to the other character when a MOD is saved without the declined recovery', async () => {
+    const fixture = await installedHarness('5.7.1');
+    const { adapter, managedName } = fixture;
+    const installed = adapter.state;
+    adapter.state = { ...installed, characterId: 'character-other.png', bindings: { ...installed.bindings, additional: [] } };
+    const harness = fixture.open();
+
+    await apply(harness, await modPlan({ ...fixture, harness }, 'declined'), 'mod_without_recovery');
+
+    expect((await capture(harness)).installation).toMatchObject({ packages: [{ packageId }], replacements: [] });
+    expect(adapter.state.regexes).toEqual(installed.regexes);
+    expect(adapter.state.worldbooks[0]).toEqual(installed.worldbooks[0]);
+    expect(await read(adapter)).toMatchObject({ reason: 'injection-unrecorded', recovery: 'record' });
+    adapter.state = { ...adapter.state, characterId: installed.characterId, bindings: { ...installed.bindings, additional: [managedName] } };
+    expect(filtered((await read(adapter))!)).toEqual(['factions', 'characters', 'immortalCharacters']);
+  });
+
+  it.each([93, 155])('keeps both controllers when a MOD save completes the missing record of UID %s', async (uid) => {
+    const fixture = await installedHarness('5.7.0');
+    const { adapter, card } = fixture;
+    const missing = card.card.entries.find(({ sourceBinding }) => sourceBinding.sourceId === uid)!.entryId;
+    recordReplacements(adapter, entryId => entryId !== missing);
+    const { regexes, worldbooks } = adapter.state;
+    const harness = fixture.open();
+
+    await apply(harness, await modPlan({ ...fixture, harness }, 'accepted'), 'mod_with_missing_record');
+
+    expect(managedLedger(adapter)).toMatchObject({ packages: [{ packageId }] });
+    expect(managedLedger(adapter).replacements).toHaveLength(10);
+    expect(adapter.state.regexes).toEqual(regexes);
+    expect(adapter.state.worldbooks[0]).toEqual(worldbooks[0]);
+    expect(filtered((await read(adapter))!)).toEqual(['factions', 'characters', 'immortalCharacters']);
+  });
+
+  it('still explains the directories after a recovery save fails, until a later save completes it', async () => {
+    const fixture = await installedHarness('5.7.1');
+    const { adapter, harness } = fixture;
+    removeWorkshopBook(adapter, fixture.managedName);
+    adapter.failRebind = true;
+    const { previewId } = await prepare(harness, await injectionPlan(fixture));
+    await harness.send(applyPreparedMessage(previewId, 'interrupted_recovery'));
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', partial: true });
+    await expect(read(adapter)).rejects.toMatchObject({ directories: { reason: 'managed-worldbook-unbound', recovery: 'relink' } });
+
+    adapter.failRebind = false;
+    const retried = fixture.open();
+    await apply(retried, await injectionPlan({ ...fixture, harness: retried }), 'completed_recovery');
+    expect(await read(adapter)).toMatchObject({ reason: null, recovery: null });
+  });
+
+  it('saves again once a confirmed plan restores what importing the same card reset', async () => {
+    const fixture = await installedHarness('5.7.1');
+    const { adapter, harness, show } = fixture;
+    const injected = adapter.state;
+    await show('5.7.1');
+    const note = (entries: Card['entries']) => entries.map(entry => entry.uid === 293 ? { ...entry, enabled: false, content: 'Local note' } : entry);
+    editPrimary(adapter, note);
+    expect(await read(adapter)).toMatchObject({ reason: 'controller-original', recovery: 'restore' });
+    await expect(injectionPlan(fixture).then(value => prepare(harness, value))).rejects.toThrow();
+
+    await apply(harness, await injectionPlan(fixture, 'restore'), 'restore_reset');
+
+    expect(adapter.state.regexes).toEqual(injected.regexes);
+    expect(adapter.state.worldbooks.find(({ name }) => name === primaryBook)!.entries)
+      .toEqual(note([...injected.worldbooks.find(({ name }) => name === primaryBook)!.entries]));
+    const directories = (await read(adapter))!;
+    expect(filtered(directories)).toEqual(['factions', 'characters', 'immortalCharacters']);
+    expect((directories.resolutions.characters as { text: string }).text).not.toContain('桃幽');
+    await apply(harness, await injectionPlan(fixture), 'save_after_restore');
   });
 });
 

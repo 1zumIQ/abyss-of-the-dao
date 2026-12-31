@@ -1,16 +1,17 @@
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
-import {
-  type ApplauseEmbedAnchor,
-  type ApplauseEmbedMessage,
-} from '@daoyuan/applause/protocol';
+import type {
+  ApplauseEmbedAnchor,
+  ApplauseEmbedMessage,
+  ApplauseEmbedTarget,
+} from '@daoyuan/applause/protocol/embed-messages';
+import { isApplauseActivationKey, isPrimaryApplausePointer } from '@daoyuan/applause/protocol/gesture';
 import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 import { normalizeHttpOrigin } from '@daoyuan/auth/external-auth-host';
 import {
   DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
   installApplauseSurfaceRuntime,
-  type ApplauseElementConfig,
   type ApplauseErrorEvidence,
   type ApplauseErrorScope,
   type ApplauseRuntimeState,
@@ -59,9 +60,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window, t
   if (customElements.get(DAOYUAN_APPLAUSE_TAG)) return;
   const versionPolicy = requireVersionPolicy();
 
-  const requestedOrigin = normalizeHttpOrigin(
-    findApplauseScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
-  ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
+  const requestedOrigin = resolveApplauseAppOrigin();
   const surfaceHost = getApplauseSurfaceRuntime(surfaceWindow)
     ?? (surfaceWindow === window
       ? installApplauseSurfaceRuntime(surfaceWindow, requestedOrigin, timers)
@@ -82,7 +81,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window, t
 
     readonly ownerId = createEmbedRandomId(window, 12);
     revision = 0;
-    private config?: ApplauseElementConfig;
+    private config?: ApplauseEmbedTarget;
     private intersectionObserver?: IntersectionObserver;
     private readonly button: HTMLButtonElement;
 
@@ -189,7 +188,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window, t
       runtime?.retry();
     }
 
-    getConfig(): ApplauseElementConfig | undefined {
+    getConfig(): ApplauseEmbedTarget | undefined {
       return this.config;
     }
 
@@ -338,7 +337,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window, t
     }
 
     private readonly handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (!isApplauseActivationKey(event.key)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.repeat) return;
@@ -346,13 +345,13 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window, t
     };
 
     private readonly handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (!isApplauseActivationKey(event.key)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       runtime?.continueGesture(this, { kind: 'key-end', key: event.key });
     };
 
-    private eventConfig(): ApplauseElementConfig {
+    private eventConfig(): ApplauseEmbedTarget {
       return this.config ?? {
         characterId: Number(this.getAttribute('character-id')) || 0,
         label: this.getAttribute('aria-label')?.trim() || applauseWidgetText("Applaud"),
@@ -441,13 +440,9 @@ function installCaptureCoordinator(): void {
 }
 
 function isPrimaryPointerStart(event: PointerEvent): boolean {
-  return isPrimaryPointerButton(event.button, event.pointerType)
+  return isPrimaryApplausePointer(event.button, event.pointerType)
     && event.isPrimary !== false
     && !event.defaultPrevented;
-}
-
-function isPrimaryPointerButton(button: number, pointerType: string): boolean {
-  return button === 0 || (pointerType === 'touch' && button === -1);
 }
 
 function resolveApplauseTarget(event: MouseEvent): DaoyuanApplauseElementPort | undefined {
@@ -457,17 +452,21 @@ function resolveApplauseTarget(event: MouseEvent): DaoyuanApplauseElementPort | 
   if (fromPath) return fromPath as DaoyuanApplauseElementPort;
   const top = document.elementFromPoint?.(event.clientX, event.clientY);
   if (!top) return undefined;
-  return [...applauseElements]
-    .filter((element) => {
-      if (!element.isConnected || element.hasAttribute('hidden')) return false;
-      const rect = element.getBoundingClientRect();
-      const inside = event.clientX >= rect.left
-        && event.clientX <= rect.right
-        && event.clientY >= rect.top
-        && event.clientY <= rect.bottom;
-      return inside && (element.contains(top) || top.contains(element));
-    })
-    .sort((a, b) => rectArea(a) - rectArea(b))[0];
+  let target: DaoyuanApplauseElementPort | undefined;
+  let smallestArea = Infinity;
+  for (const element of applauseElements) {
+    if (!element.contains(top) && !top.contains(element)) continue;
+    if (!element.isConnected || element.hasAttribute('hidden')) continue;
+    const rect = element.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom) continue;
+    const area = rect.width * rect.height;
+    if (area < smallestArea) {
+      target = element;
+      smallestArea = area;
+    }
+  }
+  return target;
 }
 
 function suppressHostInteraction(event: Event): void {
@@ -479,21 +478,17 @@ function stopEvent(event: Event): void {
   suppressHostInteraction(event);
 }
 
-function rectArea(element: Element): number {
-  const rect = element.getBoundingClientRect();
-  return rect.width * rect.height;
-}
-
 function runtimeState(): ApplauseRuntimeState {
   return runtime?.getState() ?? 'idle';
 }
 
-export function findApplauseScriptAppOrigin(): string | undefined {
-  return document.currentScript?.getAttribute('data-app-origin')
+/** The origin the widget script names, or the production site; it is also the runtime's identity. */
+export function resolveApplauseAppOrigin(): string {
+  const named = document.currentScript?.getAttribute('data-app-origin')
     ?? document.querySelector<HTMLScriptElement>('script[data-daoyuan-applause][data-app-origin]')
       ?.getAttribute('data-app-origin')
     ?? document.querySelector<HTMLScriptElement>(
       'script[data-daoyuan-applause-surface][data-app-origin]',
-    )?.getAttribute('data-app-origin')
-    ?? undefined;
+    )?.getAttribute('data-app-origin');
+  return normalizeHttpOrigin(named ?? DEFAULT_APPLAUSE_APP_ORIGIN) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
 }

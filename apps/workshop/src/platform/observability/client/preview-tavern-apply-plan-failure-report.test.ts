@@ -17,10 +17,8 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { WorkshopTavernApplyPlanError } from '@daoyuan/previewer/workshop/client/errors';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
@@ -29,8 +27,7 @@ import {
   restoreWorkshopWorkerException,
 } from '@daoyuan/previewer/worker/protocol';
 
-import { workshopPreviewUiFailureDetails } from '@daoyuan/previewer/workshop/session/failure-details';
-import { classifyWorkshopPreviewFailure } from '@daoyuan/previewer/workshop/session/failure-policy';
+import { reportWorkshopPreviewFailure, workshopPreviewUiFailureDetails } from '@daoyuan/previewer/workshop/session/failure-details';
 
 const LEDGER_ID = '01890d57-02d8-4cc1-98a1-123456789361';
 const OBSERVED_ID = '01890d57-02d8-4cc1-98a1-123456789302';
@@ -67,7 +64,7 @@ function outgoingEvents(): ErrorEvent[] {
 
 // The Worker's exception arrives as bounded text rebuilt in this realm: its
 // name, message, stack and cause survive, its own subject field does not.
-// worker-failure-report.test.ts drives the same reply through the session.
+// preview-worker-failure-report.test.ts drives the same reply through the session.
 function workerRejection(): WorkshopTavernApplyPlanError {
   const exception = Object.assign(new Error('Workshop Tavern apply plan is invalid', {
     cause: new TypeError('Workshop Tavern preserved Regex ID does not match the Installation Ledger'),
@@ -77,23 +74,12 @@ function workerRejection(): WorkshopTavernApplyPlanError {
   });
 }
 
-/** Mirrors the Preview owner: one disposition feeds the remote event and the notice. */
+/** Reports as the Preview owner does, and copies what its notice offers. */
 async function reportAndCopy(error: WorkshopTavernApplyPlanError) {
-  const disposition = classifyWorkshopPreviewFailure(error);
-  const failureId = reportWorkshopClientFailure(error, {
-    subsystem: 'session',
-    operation: 'local_preview_prepare_tavern_apply',
-    retryable: disposition.ui?.error.retryable,
-    errorProjection: disposition.report!.projection,
-  }, { capture: disposition.report!.error });
+  const failure = reportWorkshopPreviewFailure(error, 'prepare_tavern_apply')!;
   await getClient()!.flush(1_000);
-  return {
-    failureId,
-    copied: formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(
-      { ...disposition.ui!.error, failureId },
-      'prepare_tavern_apply',
-    )]),
-  };
+  const details = workshopPreviewUiFailureDetails(failure.error);
+  return { failureId: details.failureId, copied: formatWorkshopLocalPreviewFailureDetails([details]) };
 }
 
 // The loader installs the consented SDK once per page, as in the app.

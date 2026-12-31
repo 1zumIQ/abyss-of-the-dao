@@ -191,14 +191,16 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
-  it('replaces dispatch failures with the bounded maintenance error', async () => {
+  it('projects a dispatch failure without its detail and keeps it as the cause', async () => {
     const privateDetail = 'private internal dispatch failure';
+    const raised = new Error(privateDetail);
     const error = await refreshWorkshopConsumerPages(
       async () => {
-        throw new Error(privateDetail);
+        throw raised;
       },
       environment('preview'),
     ).then(() => null, failure => failure);
+    expect(error).toMatchObject({ cause: raised });
     expect(String(error)).not.toContain(privateDetail);
     expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
       kind: 'WorkshopCloudflareMaintenanceRequestError',

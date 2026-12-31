@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import {
   localeAlternates,
+  localizedHref,
   localizedPathname,
+  localizedSitemapEntries,
   openGraphLocale,
   publicPathname,
   requestLocale,
@@ -39,6 +41,32 @@ it.each([
   ['/legal/terms', 'zh', '/workshop', '/legal/terms'],
 ] as const)('addresses %s in %s under base path "%s" as %s', (pathname, locale, basePath, expected) => {
   expect(localizedPathname(pathname, locale, basePath)).toBe(expected);
+});
+
+it.each([
+  ['/v54/characters/Lin?tab=lore#top', 'zh', '/zh/v54/characters/Lin?tab=lore#top'],
+  ['/zh/v54', 'en', '/v54'],
+  ['/workshop?query=snow', 'zh', '/workshop/zh?query=snow'],
+  ['/workshop/packages/x', 'zh', '/workshop/zh/packages/x'],
+  ['/workshops', 'zh', '/zh/workshops'],
+  ['#comments', 'zh', '#comments'],
+  ['//cdn.example/x', 'zh', '//cdn.example/x'],
+  ['https://discord.example/invite', 'zh', 'https://discord.example/invite'],
+  ['mailto:team@daoyuan.example', 'zh', 'mailto:team@daoyuan.example'],
+] as const)('links to %s in %s as %s', (href, locale, expected) => {
+  expect(localizedHref(href, locale)).toBe(expected);
+});
+
+it('lists a page in a sitemap once per language, each entry naming every language address', () => {
+  const languages = {
+    en: 'https://daoyuan.example/workshop/packages/x',
+    zh: 'https://daoyuan.example/workshop/zh/packages/x',
+    'x-default': 'https://daoyuan.example/workshop/packages/x',
+  };
+  expect(localizedSitemapEntries('https://daoyuan.example', '/workshop/packages/x', { priority: 0.6 }, '/workshop')).toEqual([
+    { url: languages.en, priority: 0.6, alternates: { languages } },
+    { url: languages.zh, priority: 0.6, alternates: { languages } },
+  ]);
 });
 
 it('names the page locale as canonical and every locale as an hreflang alternate with English as x-default', () => {

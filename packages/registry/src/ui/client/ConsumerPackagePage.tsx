@@ -6,6 +6,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useMemo } from 'react';
 
+import type { PublicThumbnailV1 } from '@daoyuan/registry/domain/contracts';
 import {
   workshopDirectoryPath,
 } from '@daoyuan/registry/domain/presentation';
@@ -22,9 +23,14 @@ import { usePackageDownloadCount } from './use-package-download-counts';
 
 export function ConsumerPackagePage({
   initialProjection,
+  initialContent,
+  initialCover,
   packageId,
 }: Readonly<{
   initialProjection: unknown | null;
+  initialContent?: unknown;
+  /** The package's cover as the server read it; absent when no server read the page. */
+  initialCover?: PublicThumbnailV1 | null;
   packageId: string;
 }>) {
   const t = useTranslations(registryMessages);
@@ -32,6 +38,7 @@ export function ConsumerPackagePage({
     ExactReleaseAction,
     PackageLinks,
     RegistryStatus,
+    ShareAction,
     UnavailablePackageAction,
   } = useConsumerRegistryActions().slots;
   const query = useMemo(() => ({
@@ -44,14 +51,14 @@ export function ConsumerPackagePage({
     routeKey: `package:${packageId}`,
   });
   const downloadCount = usePackageDownloadCount(packageId);
-  const cover = usePackageCover(packageId);
+  const cover = usePackageCover(packageId, initialCover);
   const page = pinned.projection;
   if (page === null) {
     return (
       <ConsumerMissingContent
         checking={pinned.status === 'loading'}
         failureReason={pinned.failureReason}
-        failureId={pinned.failureId}
+        failure={pinned.failure}
         onRetry={pinned.retry}
         unavailable={pinned.unavailable}
       />
@@ -76,13 +83,12 @@ export function ConsumerPackagePage({
       interactive={pinned.interactive}
     />
   );
-  // The favorite sits with the package's links so the hero's action row keeps its installation layout.
+  const title = release?.displayName ?? workshopPackageLocalNameOf(page.detail.packageId);
+  // Sharing and the favorite sit with the package's links so the hero's action row keeps its installation layout.
   const links = <>
     {PackageLinks === undefined ? null : <PackageLinks packageId={page.detail.packageId} />}
-    <PackageFavoriteButton
-      packageId={page.detail.packageId}
-      displayName={release?.displayName ?? workshopPackageLocalNameOf(page.detail.packageId)}
-    />
+    {ShareAction === undefined ? null : <ShareAction packageId={page.detail.packageId} title={title} />}
+    <PackageFavoriteButton packageId={page.detail.packageId} displayName={title} />
   </>;
 
   return (
@@ -90,7 +96,7 @@ export function ConsumerPackagePage({
       <div className="l-container">
         <RegistryStatus
           failureReason={pinned.failureReason}
-          failureId={pinned.failureId}
+          failure={pinned.failure}
           interactive={pinned.interactive}
           onRetry={pinned.retry}
           status={pinned.status}
@@ -110,6 +116,7 @@ export function ConsumerPackagePage({
         />
       ) : (
         <ReleaseView
+          initialContent={initialContent}
           cover={cover}
           actions={actions}
           back={back}

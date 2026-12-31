@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
-import { StandaloneCharacterPage } from "./StandaloneCharacterPage";
+import { RenderedCharacterPage } from '@/tooling/testing/rendered-entries';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
+
+const push = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
-  return createNextNavigationMock();
+  return createNextNavigationMock({ useRouter: () => ({ push }) });
 });
 
 
@@ -58,7 +61,7 @@ describe('StandaloneCharacterPage', () => {
     await act(async () => {
       render(
         <UserPreferencesProvider initialVersion="v52">
-          <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} characterLinks={[han]} />
+          <RenderedCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} bodyLinks={{ characters: [han], lore: [] }} />
         </UserPreferencesProvider>,
       );
       await Promise.resolve();
@@ -68,7 +71,7 @@ describe('StandaloneCharacterPage', () => {
   it('does not SSR the default male image for switchable characters', () => {
     const html = renderToString(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} characterLinks={[han]} />
+        <RenderedCharacterPage entry={{ kind: 'builtin', version: 'v52', character: han }} bodyLinks={{ characters: [han], lore: [] }} />
       </UserPreferencesProvider>,
     );
 
@@ -145,7 +148,7 @@ describe('StandaloneCharacterPage', () => {
     const navigation = [han, { ...han, name: '林若悠' }];
     const { rerender } = render(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v52', character: character }} characterLinks={navigation} />
+        <RenderedCharacterPage entry={{ kind: 'builtin', version: 'v52', character: character }} bodyLinks={{ characters: navigation, lore: [] }} />
       </UserPreferencesProvider>,
     );
     await act(async () => { await Promise.resolve(); });
@@ -154,7 +157,7 @@ describe('StandaloneCharacterPage', () => {
     expect(bodyLink).toHaveAttribute('href', '/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     rerender(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage entry={{ kind: 'builtin', version: 'v53', character: character }} characterLinks={navigation} />
+        <RenderedCharacterPage entry={{ kind: 'builtin', version: 'v53', character: character }} bodyLinks={{ characters: navigation, lore: [] }} />
       </UserPreferencesProvider>,
     );
     expect(screen.getByRole('link', { name: '林若悠' }))
@@ -162,13 +165,33 @@ describe('StandaloneCharacterPage', () => {
 
     rerender(
       <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage
+        <RenderedCharacterPage
           entry={{ kind: 'builtin', version: 'v53', character: character }}
-          characterLinks={[han, { ...han, name: '林青', aliases: ['林若悠'] }]}
+          bodyLinks={{ characters: [han, { ...han, name: '林青', aliases: ['林若悠'] }], lore: [] }}
         />
       </UserPreferencesProvider>,
     );
     expect(screen.getByRole('link', { name: '林若悠' }))
       .toHaveAttribute('href', '/v53/characters/%E6%9E%97%E9%9D%92');
+  });
+
+  it.each(['', '/zh'])('steps to the next character in place, under "%s"', async (prefix) => {
+    push.mockReset();
+    window.history.replaceState(null, '', `${prefix}/v52/characters/%E9%9F%A9%E7%AB%8B`);
+    render(
+      <LocaleProvider initialLocale={prefix ? 'zh' : 'en'} localizesLinks>
+        <UserPreferencesProvider initialVersion="v52">
+          <RenderedCharacterPage
+            entry={{ kind: 'builtin', version: 'v52', character: han }}
+            bodyLinks={{ characters: [han], lore: [] }}
+            neighbours={{ previous: null, next: { name: '林若悠', path: '/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0' } }}
+          />
+        </UserPreferencesProvider>
+      </LocaleProvider>,
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    fireEvent.click(screen.getByRole('link', { name: /林若悠/u }));
+    expect(push).toHaveBeenCalledWith(`${prefix}/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`);
   });
 });

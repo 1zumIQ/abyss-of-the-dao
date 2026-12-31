@@ -17,8 +17,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-// Vitest resolves Next's server entry; use its real browser SDK exports in jsdom.
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 const dsn = 'https://public@sentry.example/42';
 const browserBuildId = 'd98249f0-385e-4242-a3b9-1a1f9f143c8a';
@@ -108,7 +106,7 @@ describe('Auth diagnostic correlation', () => {
       const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
       const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
+      const view = render(<AuthProvider reportFailure={reportWikiAuthFailure}><Status /></AuthProvider>);
       await waitFor(() => expect(view.getByText('error')).toBeTruthy());
       await getClient()?.flush(1_000);
       if (scenario === 'no-consent') {
@@ -128,36 +126,42 @@ describe('Auth diagnostic correlation', () => {
     },
   );
 
-  it('reports a rejected session read with its endpoint and page lifecycle', async () => {
+  it.each([
+    ['Chrome', 'Failed to fetch'],
+    ['Safari', 'Load failed'],
+  ])('reports a rejected session read with its attempts and endpoint, in one group for %s', async (_browser, wording) => {
     const wiki = await startWiki('true');
     wiki.writeErrorReportingPreference(true);
     await vi.dynamicImportSettled();
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') throw new TypeError('Failed to fetch');
+      if (String(input) === '/api/auth/session') throw new TypeError(wording);
       return new Response(null, { status: 200 });
     });
     const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
     const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
     function Status() { return createElement('output', null, useAuth().status); }
-    const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
+    const view = render(<AuthProvider reportFailure={reportWikiAuthFailure}><Status /></AuthProvider>);
     await waitFor(() => expect(view.getByText('error')).toBeTruthy());
     await getClient()?.flush(1_000);
 
     expect(output).toHaveBeenCalledOnce();
     const [browserEvent] = outgoingEvents();
     expect(browserEvent?.exception?.values).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: 'TypeError', value: 'Failed to fetch' }),
+      expect.objectContaining({ type: 'TypeError', value: wording }),
     ]));
     expect(browserEvent?.contexts?.wiki).toMatchObject({
       operation: 'auth',
+      stage: 'session-confirmation',
+      reason: 'network',
       details: {
-        stage: 'session-confirmation',
-        reason: 'network',
         endpoint: '/session',
         elapsedMs: expect.any(Number),
         pageHidden: false,
+        attempts: 4,
+        sessionBefore: 'unknown',
       },
     });
+    expect(browserEvent?.fingerprint).toEqual(['wiki', 'auth', 'network', 'session-confirmation']);
   });
 });

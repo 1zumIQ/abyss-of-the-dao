@@ -3,12 +3,8 @@ import type { SVGProps } from 'react';
 export type NavIconName =
   | 'authoring'
   | 'catalog'
-  | 'chevron'
-  | 'close'
   | 'governance'
-  | 'preview'
-  | 'settings'
-  | 'wiki';
+  | 'preview';
 
 export interface NavIconProps extends SVGProps<SVGSVGElement> {
   name: NavIconName;
@@ -50,20 +46,6 @@ export function NavIcon({ name, ...props }: NavIconProps) {
           <path d="m9 12 2 2 4-4" />
         </>
       ) : null}
-      {name === 'settings' ? (
-        <>
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z" />
-        </>
-      ) : null}
-      {name === 'wiki' ? (
-        <>
-          <path d="M10.25 5H5.5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4.75" />
-          <path d="M13.25 8.25 17 12l-3.75 3.75M17 12H8.25" />
-        </>
-      ) : null}
-      {name === 'chevron' ? <path d="m9 5.5 6.5 6.5L9 18.5" /> : null}
-      {name === 'close' ? <path d="m5.5 5.5 13 13m0-13-13 13" /> : null}
     </svg>
   );
 }

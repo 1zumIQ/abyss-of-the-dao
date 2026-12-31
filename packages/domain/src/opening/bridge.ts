@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import { OPENING_DIRECTORY_MAX_BYTES } from './directory';
@@ -21,23 +21,21 @@ const directoryBytes = z.string().max(OPENING_DIRECTORY_MAX_BYTES).refine(
 /**
  * Optional failure evidence added after v1 shipped. Older peers omit it and
  * ignore it; an unrecognized value is dropped instead of rejecting the reply.
+ * `failureId` is the server's, or the one this page reported a failure under
+ * that no response explained.
  */
 export const openingDirectoryErrorReasonSchema = z.enum([
   'http-status', 'transport', 'timeout', 'response-body', 'access-gate',
 ]);
-export type OpeningDirectoryErrorReason = z.infer<typeof openingDirectoryErrorReasonSchema>;
+export const OPENING_DIRECTORY_MAX_RETRY_AFTER_SECONDS = 86_400;
 const errorEvidence = {
   reason: openingDirectoryErrorReasonSchema.optional().catch(undefined),
   httpStatus: z.number().int().min(100).max(599).optional().catch(undefined),
   failureId: z.uuid().optional().catch(undefined),
-  retryAfterSeconds: z.number().int().nonnegative().max(86_400).optional().catch(undefined),
+  retryAfterSeconds: z.number().int().nonnegative().max(OPENING_DIRECTORY_MAX_RETRY_AFTER_SECONDS).optional().catch(undefined),
 };
-export type OpeningDirectoryErrorEvidence = Readonly<{
-  reason?: OpeningDirectoryErrorReason;
-  httpStatus?: number;
-  failureId?: string;
-  retryAfterSeconds?: number;
-}>;
+const errorEvidenceSchema = z.object(errorEvidence);
+export type OpeningDirectoryErrorEvidence = Readonly<z.output<typeof errorEvidenceSchema>>;
 
 const bridgeDataSchema = z.discriminatedUnion('type', [
     z.object({ type: z.literal('ready') }),

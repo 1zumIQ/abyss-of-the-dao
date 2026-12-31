@@ -8,10 +8,8 @@ import {
 } from '@daoyuan/domain/card-manifest';
 import {
   createCardManifestExactNameIndex,
-  validateCardManifestCatalogIntegrity,
-  validateDecodedCardManifestCoreIntegrity,
-  validateCardManifestCoreTargetIntegrity,
-  validateCardManifestCatalogTargetIntegrity,
+  validateCardManifestIntegrity,
+  validateCardManifestTargets,
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
 import semver from 'semver';
@@ -28,8 +26,8 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 
 import type { RegistryMetadataPublicationRequestKind, RegistryQueueWriteResult } from './metadata-queue';
+import { requestRetryKeyPrefix, type RegistryPreparedRequest } from './request-preparation';
 import {
-  RegistryCardManifestDriftError,
   recomputeRegistryCardManifestDriftV1,
 } from './card-manifest-drift';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
@@ -51,11 +49,7 @@ export type RegistryMaintenanceBaseV1 =
       verifiedIndex: VerifiedRegistryIndex;
     }>;
 
-export type RegistryMaintenancePreparedRequestV1 = Readonly<{
-  requestId: string;
-  kind: RegistryMetadataPublicationRequestKind;
-  status: 'pending' | 'running' | 'succeeded';
-}>;
+export type RegistryMaintenancePreparedRequestV1 = RegistryPreparedRequest<RegistryMetadataPublicationRequestKind>;
 
 export type RegistryMaintenancePreparationInputV1 = Readonly<{
   idempotencyPrefix: string;
@@ -97,13 +91,21 @@ type WorkshopRegistryMaintenanceErrorCode =
   | 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE'
   | 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED';
 
+type WorkshopRegistryMaintenanceFailure =
+  Lowercase<WorkshopRegistryMaintenanceErrorCode> extends `registry_maintenance_${infer Reason}` ? Reason : never;
+
 class WorkshopRegistryMaintenanceError extends Error {
+  readonly _tag = 'WorkshopRegistryMaintenanceError';
+  /** The code without its owner prefix, such as `drift_incompatible`. */
+  readonly reason: WorkshopRegistryMaintenanceFailure;
+
   constructor(
     readonly code: WorkshopRegistryMaintenanceErrorCode,
     options?: ErrorOptions,
   ) {
     super(code, options);
     this.name = 'WorkshopRegistryMaintenanceError';
+    this.reason = code.slice('REGISTRY_MAINTENANCE_'.length).toLowerCase() as WorkshopRegistryMaintenanceFailure;
   }
 }
 
@@ -223,37 +225,27 @@ function packageTargetStubs(
 export const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-manifest-drift')(function* (
   target: NormalizedCardManifestSet,
   currentIndex: RegistryIndex | null,
-): Effect.fn.Return<void, unknown> {
-  try {
-    if (currentIndex === null || currentIndex.packages.length === 0) {
+): Effect.fn.Return<void, WorkshopRegistryMaintenanceError> {
+  const populatedIndex = currentIndex === null || currentIndex.packages.length === 0 ? null : currentIndex;
+  yield* Effect.try({
+    try: () => {
+      const externalTargets = populatedIndex === null ? null : packageTargetStubs(populatedIndex);
       for (const manifest of target.manifests) {
-        if ('components' in manifest) validateCardManifestCatalogIntegrity(manifest);
-        else validateDecodedCardManifestCoreIntegrity(manifest);
+        if (externalTargets === null) validateCardManifestIntegrity(manifest);
+        else validateCardManifestTargets(manifest, externalTargets);
       }
-      return;
-    }
+    },
+    catch: catalogError,
+  });
+  if (populatedIndex === null) return;
 
-    const externalTargets = packageTargetStubs(currentIndex);
-    for (const manifest of target.manifests) {
-      if ('components' in manifest) validateCardManifestCatalogTargetIntegrity(manifest, externalTargets);
-      else validateCardManifestCoreTargetIntegrity(manifest, externalTargets);
-    }
-  } catch (error) {
-    throw catalogError(error);
-  }
-
-  yield* recomputeRegistryCardManifestDriftV1(
-    target.manifests,
-    currentIndex,
-  ).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.mapError((error) => {
-      const code = error instanceof RegistryCardManifestDriftError
-        && error.code === 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE'
+  yield* recomputeRegistryCardManifestDriftV1(target.manifests, populatedIndex).pipe(
+    Effect.mapError((error) => new WorkshopRegistryMaintenanceError(
+      error.code === 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE'
         ? 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE'
-        : 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED';
-      return new WorkshopRegistryMaintenanceError(code, { cause: error });
-    }),
+        : 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
+      { cause: error },
+    )),
   );
 });
 
@@ -280,18 +272,15 @@ export const revalidateQueuedCardManifestDrift = Effect.fn('registry.publication
   );
   // Preparation proved compatibility against the head locked into this key.
   // Redrive can compose against a newer head containing additional releases.
-  if (idempotencyKey.startsWith(`${prefix}:retry:`)) return;
+  if (idempotencyKey.startsWith(requestRetryKeyPrefix(prefix))) return;
   yield* validateCardManifestDrift(target, currentIndex).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.mapError((cause) => cause instanceof WorkshopRegistryMaintenanceError
-      ? serviceError(
-        cause.code,
-        'source_integrity',
-        cause.code === 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
-        'Queued CardManifest changes could not be verified against the current Registry',
-        { cause },
-      )
-      : cause),
+    Effect.mapError((cause) => serviceError(
+      cause.code,
+      'source_integrity',
+      cause.code === 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
+      'Queued CardManifest changes could not be verified against the current Registry',
+      { cause },
+    )),
   );
 });
 
@@ -301,13 +290,13 @@ const publishPreparedRequest = Effect.fn('registry.publication.publish-prepared-
 ): Effect.fn.Return<Extract<RegistryQueueWriteResult, { status: 'succeeded' }>, unknown> {
   const result = yield* awaitPort(publication.publishRequest(prepared.requestId));
   if (result.status === 'failed') {
-    throw new WorkshopRegistryMaintenanceError(
+    return yield* Effect.fail(new WorkshopRegistryMaintenanceError(
       'REGISTRY_MAINTENANCE_PUBLICATION_FAILED',
       { cause: result.cause },
-    );
+    ));
   }
   if (result.status !== 'succeeded' || result.kind !== prepared.kind) {
-    throw new WorkshopRegistryMaintenanceError('REGISTRY_MAINTENANCE_REQUEST_DIVERGED');
+    return yield* Effect.fail(new WorkshopRegistryMaintenanceError('REGISTRY_MAINTENANCE_REQUEST_DIVERGED'));
   }
   return result;
 });

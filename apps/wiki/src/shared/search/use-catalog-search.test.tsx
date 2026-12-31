@@ -3,6 +3,8 @@ import { act, renderHook, waitFor, type RenderHookOptions } from '@testing-libra
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setWikiClientRemoteReporter, type WikiClientFailure } from '@daoyuan/wiki-observability/client';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { CatalogSearchSessionProvider } from './CatalogSearchSessionProvider';
 import { createRevisionSearchResourceLocator } from '@/shared/testing/revision-search-locator';
@@ -17,6 +19,9 @@ const providerMocks = vi.hoisted(() => ({
   search: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+/** What the consented reporter would send. */
+const sent = vi.fn(async (_failure: WikiClientFailure) => 'accepted' as const);
+setWikiClientRemoteReporter(sent);
 
 vi.mock('./search-provider', () => ({
   getWikiCatalogSearchProvider: providerMocks.get,
@@ -67,6 +72,7 @@ describe('useCatalogSearch', () => {
   beforeEach(() => {
     pageSession = compiledSession;
     router.refresh.mockReset();
+    sent.mockClear();
     providerMocks.preload.mockReset();
     providerMocks.reset.mockReset();
     providerMocks.search.mockReset().mockResolvedValue({
@@ -216,9 +222,9 @@ describe('useCatalogSearch', () => {
 
   it('replaces a sticky failed provider only after an explicit retry', async () => {
     const realProvider = await vi.importActual<typeof import('./search-provider')>('./search-provider');
-    const { loadLoreIndex } = await import('@daoyuan/data/server');
+    const { generatedCatalogSource } = await import('@daoyuan/data/testing/generated-catalog');
     const { getCatalogSearchResourceResponse } = await import('@/shared/search/search-http');
-    const index = await loadLoreIndex('v53');
+    const index = await generatedCatalogSource.loadLoreIndex('v53');
     const realIdentity = { sourceVersion: 'v53', scope: 'lore' } as const;
     const keys = index.entries.map(({ id }) => `lore:${id}`);
     vi.stubGlobal('crypto', webcrypto);
@@ -282,8 +288,8 @@ describe('useCatalogSearch', () => {
     ));
   });
 
-  it('searches a Workshop Dataset\'s session by its Dataset ID and no builtin version with it', async () => {
-    const workshop = { sourceVersion: 'workshop:dlc:daoyuan.template_character', scope: 'characters' } as const;
+  it('searches the Workshop\'s session by its source and no builtin version with it', async () => {
+    const workshop = { sourceVersion: WORKSHOP_SEARCH_SOURCE, scope: 'characters' } as const;
     pageSession = { ...compiledSession, sourceVersion: workshop.sourceVersion };
     const workshopKeys = ['character:workshop:0198c0de-0000-7000-8000-000000000001'];
     renderSearchHook(() => useCatalogSearch({ identity: workshop, expectedKeys: workshopKeys, query: 'Lin', enabled: true }));
@@ -299,6 +305,24 @@ describe('useCatalogSearch', () => {
     expect(providerMocks.get).not.toHaveBeenCalled();
   });
 
+  it('reports a search without an answer once, however many queries meet it, and nothing for a replaced query', async () => {
+    const error = new Error('The documents are unreadable');
+    providerMocks.search.mockImplementationOnce((_query: string, signal: AbortSignal) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    })).mockResolvedValue({ status: 'unavailable', reason: 'provider-failed', error });
+    const { result, rerender } = renderSearchHook(
+      ({ query }) => useCatalogSearch({ identity, expectedKeys, enabled: true, query }),
+      { initialProps: { query: '境' } },
+    );
+    await waitFor(() => expect(providerMocks.search).toHaveBeenCalledOnce());
+    for (const query of ['境界', '宗门']) {
+      rerender({ query });
+      await waitFor(() => expect(providerMocks.search).toHaveBeenLastCalledWith(query, expect.any(AbortSignal), expect.anything()));
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: 'error', reason: 'provider-failed' }));
+    }
+    expect(sent.mock.calls).toEqual([[expect.objectContaining({ operation: 'catalog_data_read' }), error]]);
+  });
+
   it('reports search as failed without a session for its version', async () => {
     pageSession = { ...compiledSession, sourceVersion: 'v52' };
     const { result } = renderSearchHook(() => useCatalogSearch({ identity, expectedKeys, query: '境界', enabled: true }));
@@ -308,7 +332,7 @@ describe('useCatalogSearch', () => {
 
   it('refreshes the page once when its session is gone and searches the refreshed session', async () => {
     providerMocks.search
-      .mockResolvedValueOnce({ status: 'unavailable', reason: 'stale-resource' })
+      .mockResolvedValueOnce({ status: 'unavailable', reason: 'stale-resource', error: new Error('gone') })
       .mockResolvedValue(successfulSearch('lore:1'));
     const { result, rerender } = renderSearchHook(() => useCatalogSearch({ identity, expectedKeys, query: '境界', enabled: true }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
@@ -333,7 +357,7 @@ describe('useCatalogSearch', () => {
 
   it('refreshes only the session of a page that loaded it itself', async () => {
     providerMocks.search
-      .mockResolvedValueOnce({ status: 'unavailable', reason: 'stale-resource' })
+      .mockResolvedValueOnce({ status: 'unavailable', reason: 'stale-resource', error: new Error('gone') })
       .mockResolvedValue(successfulSearch('lore:1'));
     const refreshSession = vi.fn();
     let session = compiledSession;
@@ -351,7 +375,7 @@ describe('useCatalogSearch', () => {
   });
 
   it('reports a refreshed session that is gone again as stale without another refresh', async () => {
-    providerMocks.search.mockResolvedValue({ status: 'unavailable', reason: 'stale-resource' });
+    providerMocks.search.mockResolvedValue({ status: 'unavailable', reason: 'stale-resource', error: new Error('gone') });
     const { result, rerender } = renderSearchHook(() => useCatalogSearch({ identity, expectedKeys, query: '境界', enabled: true }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
 
@@ -363,6 +387,8 @@ describe('useCatalogSearch', () => {
     }));
     expect(providerMocks.search).toHaveBeenCalledTimes(2);
     expect(router.refresh).toHaveBeenCalledOnce();
+    // The first one was only a page older than the published catalog.
+    expect(sent).toHaveBeenCalledOnce();
   });
 
 });

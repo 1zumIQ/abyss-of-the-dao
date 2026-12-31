@@ -71,6 +71,7 @@ export function verifiedReleaseBaselineContent(
     }
     return snapshot.content.data;
   } catch {
+    // An undecodable snapshot is no baseline, like a mismatched one.
     return null;
   }
 }

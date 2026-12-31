@@ -18,15 +18,11 @@ import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/fai
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
-  handleAssetExpiryBatch,
-  handleAssetGcBatch,
-  handlePublicationCleanupBatch,
-  handleScriptReviewReportCleanupBatch,
   routeWorkshopCleanupQueueBatch,
 } from './cleanup-consumers';
 import { workshopCleanupQueueNames } from './cleanup-queue-topology';
 import {
-  retryWorkshopQueueUntil,
+  workshopQueueRetryDelaySeconds,
   type WorkshopCloudflareQueueBatch,
   type WorkshopCloudflareQueueMessage,
 } from './queue-consumer';
@@ -48,9 +44,12 @@ type QueueDecision =
 
 afterEach(() => installWorkshopFailureReporter(() => undefined));
 
+const queueMessageId = '6b1c1d0f3f1c4a5e9a0f2f7f0c1d2e3f';
+
 function queueMessage(body: unknown, attempts = 1) {
   const decisions: QueueDecision[] = [];
   const message = {
+    id: queueMessageId,
     body,
     attempts,
     ack: () => decisions.push({ kind: 'ack' }),
@@ -84,6 +83,38 @@ function assetService(
   };
 }
 
+type CleanupServices = Parameters<typeof routeWorkshopCleanupQueueBatch>[2];
+
+const serviceOfTopic = {
+  asset_expiry: 'getAssetService',
+  asset_gc: 'getAssetService',
+  publication_cleanup: 'getPublicationService',
+  script_review_report_cleanup: 'getScriptReviewReportCleanupService',
+} as const;
+
+/** Delivers messages through the topic's real queue; composing any other service fails the test. */
+function consume<Topic extends keyof typeof serviceOfTopic>(
+  topic: Topic,
+  messages: readonly WorkshopCloudflareQueueMessage[],
+  getService: CleanupServices[(typeof serviceOfTopic)[Topic]],
+  clock?: () => number,
+  sendQueueMessage?: CleanupServices['sendQueueMessage'],
+): Promise<void> {
+  const unexpected = () => { throw new Error(`${topic} composes only its own service`); };
+  return routeWorkshopCleanupQueueBatch(
+    queueBatch(workshopCleanupQueueNames.preview[topic], messages),
+    { DAOYUAN_ENVIRONMENT: 'preview' },
+    {
+      getAssetService: unexpected,
+      getPublicationService: unexpected,
+      getScriptReviewReportCleanupService: unexpected,
+      [serviceOfTopic[topic]]: getService,
+      ...(clock === undefined ? {} : { now: clock }),
+      ...(sendQueueMessage === undefined ? {} : { sendQueueMessage }),
+    },
+  );
+}
+
 describe('Workshop Cloudflare cleanup Queue consumers', () => {
   it('reports an infrastructure failure with the delivery attempt it belongs to', async () => {
     const contexts: WorkshopFailureContext[] = [];
@@ -93,7 +124,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       privateObjectId: ids.privateObject,
     }), 3);
 
-    await handleAssetGcBatch(queueBatch('gc', [redelivered.message]), () => assetService({
+    await consume('asset_gc', [redelivered.message], () => assetService({
       runGcCleanup: async () => { throw new Error('R2 unavailable'); },
     }));
 
@@ -102,9 +133,10 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       boundary: 'maintenance',
       subsystem: 'assets',
       operation: 'consume_asset_gc',
+      level: 'warning',
       attempt: 3,
+      terminal: false,
       workItemId: ids.privateObject,
-      retryable: true,
       errorProjection: {
         kind: 'UnknownFailure',
         phase: 'cleanup_run',
@@ -122,7 +154,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     }), 1);
     const failure = Object.assign(new Error('lease lost'), { _tag: 'CleanupLeaseLost', reason: 'lease_expired' });
 
-    await handleAssetGcBatch(queueBatch('gc', [redelivered.message]), () => assetService({
+    await consume('asset_gc', [redelivered.message], () => assetService({
       runGcCleanup: async () => { throw failure; },
     }));
 
@@ -139,7 +171,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     }), 2);
     const send = vi.fn(async () => undefined);
 
-    await handleAssetGcBatch(queueBatch('gc', [delivered.message]), () => assetService({
+    await consume('asset_gc', [delivered.message], () => assetService({
       runGcCleanup: async () => ({
         status: 'retryable',
         failure: { cause: providerError, phase: 'blob_delete_verify' },
@@ -157,6 +189,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
         subsystem: 'assets',
         operation: 'consume_asset_gc',
         attempt: 2,
+        terminal: false,
         workItemId: ids.privateObject,
         retryable: true,
         errorProjection: {
@@ -169,6 +202,46 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     }]);
   });
 
+  it.each([
+    ['a failure the service settled as retryable', () => assetService({
+      runGcCleanup: async () => ({ status: 'retryable', failure: { cause: new Error('R2 delete timed out'), phase: 'blob_delete_verify' } }),
+    })],
+    ['a failure it threw', () => assetService({ runGcCleanup: async () => { throw new Error('R2 unavailable'); } })],
+  ])('reports %s as the message\'s last once its deliveries run out', async (_name, service) => {
+    const contexts: WorkshopFailureContext[] = [];
+    installWorkshopFailureReporter((_error, context) => { contexts.push(context); });
+    for (const attempts of [32, 33]) {
+      const delivered = queueMessage(assetGcMessageCodec.encode({
+        outboxId: ids.outbox, privateObjectId: ids.privateObject,
+      }), attempts);
+      await consume('asset_gc', [delivered.message], service);
+      expect(delivered.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+    }
+
+    expect(contexts.map(({ level, attempt, terminal, workItemId }) => [level, attempt, terminal, workItemId])).toEqual([
+      ['warning', 32, false, ids.privateObject],
+      ['error', 33, true, ids.privateObject],
+    ]);
+  });
+
+  it('reports a publication cleanup whose own retries outlast the queue', async () => {
+    const reports: Array<Readonly<{ error: unknown; context: WorkshopFailureContext }>> = [];
+    installWorkshopFailureReporter((error, context) => { reports.push({ error, context }); });
+    for (const attempts of [100, 101]) {
+      const delivered = queueMessage(publicationCleanupMessageCodec.encode({
+        outboxId: ids.outbox, cleanupBatchId: ids.cleanupBatch,
+      }), attempts);
+      await consume('publication_cleanup', [delivered.message], () => ({
+        runCleanupById: async () => ({ status: 'retryable', retryAfterMs: 5_000 }),
+      }), () => now);
+    }
+
+    expect(reports).toMatchObject([{
+      error: { reason: 'deliveries_exhausted' },
+      context: { level: 'error', attempt: 101, terminal: true, workItemId: ids.cleanupBatch },
+    }]);
+  });
+
   it('separates an undecodable message from a failed handoff after settled work', async () => {
     const contexts: WorkshopFailureContext[] = [];
     installWorkshopFailureReporter((_error, context) => { contexts.push(context); });
@@ -178,8 +251,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       uploadIntentId: ids.uploadIntent,
     }));
 
-    await handleAssetExpiryBatch(
-      queueBatch('expiry', [poison.message, notDue.message]),
+    await consume(
+      'asset_expiry',
+      [poison.message, notDue.message],
       () => assetService({
         runExpiryCleanup: async () => ({ status: 'not_due', retryAt: new Date(now + 1_001) }),
       }),
@@ -188,7 +262,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     );
 
     expect(contexts.map(context => [context.workItemId, context.errorProjection?.phase])).toEqual([
-      [undefined, 'decode_message'],
+      [queueMessageId, 'decode_message'],
       [ids.uploadIntent, 'queue_handoff'],
     ]);
     expect(notDue.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
@@ -199,7 +273,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     installWorkshopFailureReporter((error, context) => { reports.push({ error, context }); });
     const poison = queueMessage({ schemaVersion: 1, data: { outboxId: 'invalid' } });
 
-    await handlePublicationCleanupBatch(queueBatch('publication', [poison.message]), () => {
+    await consume('publication_cleanup', [poison.message], () => {
       throw new Error('a message that does not decode reaches no service');
     });
 
@@ -213,15 +287,10 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
   });
 
   it('rounds and clamps authoritative retry times to the Queue delay range', () => {
-    expect(retryWorkshopQueueUntil(new Date(now - 1), now)).toBe(1);
-    expect(retryWorkshopQueueUntil(new Date(now + 1_001), now)).toBe(2);
-    expect(retryWorkshopQueueUntil(
-      new Date(now + 48 * 60 * 60 * 1_000),
-      now,
-    )).toBe(86_400);
-    expect(() => retryWorkshopQueueUntil('not-a-date', now)).toThrow(
-      'Workshop Queue retry time is invalid',
-    );
+    expect(workshopQueueRetryDelaySeconds(-1)).toBe(1);
+    expect(workshopQueueRetryDelaySeconds(1_001)).toBe(2);
+    expect(workshopQueueRetryDelaySeconds(48 * 60 * 60 * 1_000)).toBe(86_400);
+    expect(() => workshopQueueRetryDelaySeconds(Number.NaN)).toThrow(TypeError);
   });
 
   it('settles each expiry message once and keeps poison messages out of the domain', async () => {
@@ -245,8 +314,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     });
     const send = vi.fn(async () => undefined);
 
-    await handleAssetExpiryBatch(
-      queueBatch('expiry', [completed.message, notDue.message, poison.message]),
+    await consume(
+      'asset_expiry',
+      [completed.message, notDue.message, poison.message],
       () => service,
       () => now,
       send,
@@ -274,8 +344,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     const message = queueMessage(payload);
     const send = vi.fn(async () => undefined);
 
-    await handleAssetGcBatch(
-      queueBatch('gc', [message.message]),
+    await consume(
+      'asset_gc',
+      [message.message],
       () => assetService({
         runGcCleanup: async () => ({
           status: 'not_due',
@@ -306,8 +377,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     };
     const send = vi.fn(async () => undefined);
 
-    await handlePublicationCleanupBatch(
-      queueBatch('publication', [continuation.message, workflowWait.message]),
+    await consume(
+      'publication_cleanup',
+      [continuation.message, workflowWait.message],
       () => service,
       () => now,
       send,
@@ -342,8 +414,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       }));
       const send = vi.fn(async () => undefined);
 
-      await handlePublicationCleanupBatch(
-        queueBatch('publication', [settled.message]),
+      await consume(
+        'publication_cleanup',
+        [settled.message],
         () => ({ runCleanupById: async () => ({ status }) }),
         () => now,
         send,
@@ -361,8 +434,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     }), 5);
     const send = vi.fn(async () => undefined);
 
-    await handlePublicationCleanupBatch(
-      queueBatch('publication', [failed.message]),
+    await consume(
+      'publication_cleanup',
+      [failed.message],
       () => ({
         runCleanupById: async () => ({
           status: 'retryable',
@@ -386,8 +460,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     const poison = queueMessage({ schemaVersion: 1, data: { outboxId: 'invalid' } });
     let calls = 0;
 
-    await handlePublicationCleanupBatch(
-      queueBatch('publication', [uncertain.message, poison.message]),
+    await consume(
+      'publication_cleanup',
+      [uncertain.message, poison.message],
       () => ({
         runCleanupById: async () => {
           calls += 1;
@@ -430,8 +505,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       },
     });
 
-    const handling = handleAssetExpiryBatch(
-      queueBatch('expiry', messages.map(({ message }) => message)),
+    const handling = consume(
+      'asset_expiry',
+      messages.map(({ message }) => message),
       () => service,
       () => now,
     );
@@ -463,8 +539,9 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     const runCleanup = vi.fn<ScriptReviewReportCleanupService['runCleanup']>();
     for (const [index, result] of results.entries()) {
       runCleanup.mockResolvedValueOnce(result);
-      await handleScriptReviewReportCleanupBatch(
-        queueBatch('script-review-report-cleanup', [deliveries[index]!.message]),
+      await consume(
+        'script_review_report_cleanup',
+        [deliveries[index]!.message],
         () => ({ runCleanup }),
         () => now,
         send,

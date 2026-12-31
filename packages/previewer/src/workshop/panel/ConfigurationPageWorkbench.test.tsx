@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 
+import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { Settings2 } from 'lucide-react';
-import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
@@ -12,7 +13,7 @@ import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages'
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -25,7 +26,6 @@ import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop
 import { useConfigurationSession } from './configuration-session';
 import { ConfigurationPageWorkbench } from './ConfigurationPageWorkbench';
 import { LocalFilePicker } from './LocalFilePicker';
-import { workshopPreviewHeaderStats } from './presentation';
 import { useEphemeralFileSelection } from './useEphemeralFileSelection';
 import { TavernTaskLine } from './TavernTaskLine';
 
@@ -60,10 +60,12 @@ function createPreview(tavern: Partial<WorkshopPreviewContextValue['tavern']> = 
           nodeIds: [ids.qingyun, ids.leijie],
           edgeIds: [],
           unresolvedRelationIds: [],
+          details: [],
+          omittedDetailCount: 0,
           explanations: [],
         }],
       },
-      diff: { groups: [], summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 } },
+      diff: { groups: [], summary: { hasChanges: true, changedNodes: 4, changedEntries: 14 } },
       capabilities: { repair: true, tavernApply: null },
     } as unknown as WorkshopPreviewContextValue['state']['projection'] : empty,
   });
@@ -78,7 +80,6 @@ function renderPage(
   preview: WorkshopPreviewContextValue,
   layout: 'desktop' | 'phone',
   surface: 'file' | 'tavern' = 'file',
-  headerStats: ComponentProps<typeof ConfigurationPageWorkbench>['headerStats'] = [],
 ) {
   return render(
     <ToastProvider>
@@ -92,7 +93,6 @@ function renderPage(
           busy={false}
           feedback={null}
           fileName={surface === 'file' ? '林婉儿.json' : null}
-          headerStats={headerStats}
           heading={<h1>Configuration</h1>}
           layout={layout}
           menuItems={[]}
@@ -156,6 +156,7 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
       detail: 'tavern.line.saving',
     },
     { session: 'prepared', tavern: { bridge: ready(true), operation: { status: 'prepared' as const, preview: planned } }, hasCard: true, title: 'tavern.line.read', detail: 'tavern.line.prepared' },
+    { session: 'failed', tavern: { bridge: { status: 'failed' as const, reason: 'bridge-unavailable' as const, failure: {} } }, hasCard: false, title: 'tavern.line.failed', detail: 'tavern.line.failedDetail' },
     { session: 'expired', tavern: { bridge: { status: 'invalidated' as const, reason: 'closed' as const, dismissible: true } }, hasCard: true, title: 'tavern.line.expired', detail: 'tavern.line.expiredDetail' },
   ] as const)('words the Tavern line while the session is $session', ({ tavern, hasCard, title, detail }) => {
     render(<TavernTaskLine preview={createPreview(tavern as Partial<WorkshopPreviewContextValue['tavern']>, hasCard)} />);
@@ -163,9 +164,30 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
     expect(screen.getByText(t(detail))).toBeInTheDocument();
   });
 
+  it('says what a failed optional read leaves out and offers one report', () => {
+    const known = createPreview();
+    const preview = {
+      ...known,
+      state: {
+        ...known.state,
+        poolFallback: { reason: 'request-timeout' as const },
+        card: {
+          status: 'exact' as const,
+          coreVersion: '5.2.0',
+          originalsUnavailable: { reason: 'network' as const, failureId: '76f711c7-fcef-4db4-902b-b0c67f956ae2' },
+        },
+      },
+    };
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
+    render(<>{result.current.poolNotice}</>);
+    expect(screen.getAllByRole('status').map((line) => line.textContent))
+      .toEqual(expect.arrayContaining([t('pool.fallback'), t('originals.unavailable')]));
+    expect(screen.getAllByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toHaveLength(1);
+  });
+
   it('marks the card and core stats empty until they are known', () => {
     const preview = createPreview({}, false);
-    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(null, [], 0) }));
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
     expect(result.current.stats).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'character-card', empty: true }),
       expect.objectContaining({ id: 'core', empty: true }),
@@ -173,9 +195,9 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
   });
 
   it('marks the card and core stats known once a card with a core version is read', () => {
-    const preview = createPreview();
-    const card = { status: 'exact' as const, coreVersion: '5.2.0' };
-    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(card, [], 0) }));
+    const known = createPreview();
+    const preview = { ...known, state: { ...known.state, card: { status: 'exact' as const, coreVersion: '5.2.0' } } };
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
     expect(result.current.stats).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'character-card', empty: false }),
       expect.objectContaining({ id: 'core', empty: false }),
@@ -197,7 +219,6 @@ describe('ConfigurationPageWorkbench empty canvas', () => {
               emptyCanvas={emptyCanvas}
               feedback={null}
               fileName={selection.selectedFileName}
-              headerStats={[]}
               heading={<h1>Configuration</h1>}
               layout="desktop"
               menuItems={[]}
@@ -326,7 +347,6 @@ describe('ConfigurationPageWorkbench on a phone', () => {
             busy={false}
             feedback={null}
             fileName="林婉儿.json"
-            headerStats={[]}
             heading={<h1>Configuration</h1>}
             layout="phone"
             menuItems={[]}
@@ -393,4 +413,91 @@ it('keeps bundle installation independent from native switches and warns when a 
     fireEvent.click(dialog.getByRole('switch', { name: t('bundle.install', { name: '桃花灼灼' }) }));
   });
   expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith('dlc:daoyuan.taohuazhuozhuo', { operation: 'remove' });
+});
+
+describe('Workshop Injection on the configuration page', () => {
+  const injection = 'dlc:daoyuan.workshop_character_pool';
+  const working = { reason: null, recovery: null };
+  const reset = { reason: 'controller-original', recovery: 'restore' } as const;
+  const unrecorded = { reason: 'managed-worldbook-missing', recovery: 'record' } as const;
+  const sync = { kind: 'sync', from: '5.7.0', to: '5.7.1' } as const;
+  const why = (status: DirectoryInjectionStatus) => describeDirectoryInjection(status, 'en', { besidePlan: true })!;
+  type Injection = NonNullable<NonNullable<WorkshopPreviewContextValue['state']['card']>['injection']>;
+
+  function renderInjection(status: Partial<Injection>, state: Partial<WorkshopPreviewContextValue['state']> = {}) {
+    const preview = createPreviewContextFixture({
+      card: { status: 'exact', coreVersion: '5.7.1', injection: { live: working, pending: [], resets: [], ...status } },
+      ...state,
+    });
+    renderPage(preview, 'desktop', 'tavern');
+    return preview;
+  }
+  const statuses = () => screen.queryAllByRole('status').map(({ textContent }) => textContent);
+
+  it.each([
+    ['a sync that older scripts may not filter before', { pending: [sync] },
+      [t('injection.live.sync'), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
+    ['a reset draw list while chat still filters', { pending: [{ kind: 'restore', entries: 1 }] },
+      [t('injection.live'), t('injection.pending.restore', { count: 1 })]],
+    ['a sync after the new card reset the controllers', { live: reset, pending: [sync] },
+      [why(reset), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
+    ['a planned recovery', { live: unrecorded, pending: [{ kind: 'record' }] }, [why(unrecorded), t('injection.pending.record')]],
+    ['a planned reset recovery', { live: reset, pending: [{ kind: 'restore', entries: 2 }] },
+      [why(reset), t('injection.pending.restore', { count: 2 })]],
+    ['nothing planned for directories that chat cannot filter', { live: unrecorded }, [why(unrecorded)]],
+  ] satisfies [string, Partial<Injection>, string[]][])('separates what chat does now from what saving does: %s', (_name, status, expected) => {
+    renderInjection(status);
+    expect(statuses()).toEqual(expect.arrayContaining(expected));
+    expect(statuses().includes(t('injection.live'))).toBe(expected.includes(t('injection.live')));
+  });
+
+  it('says nothing while chat filters the directories and no change is planned', () => {
+    renderInjection({});
+    expect(screen.queryByText(t('injection.live'))).not.toBeInTheDocument();
+  });
+
+  it('explains a suggested recovery once and lets the player decline it', async () => {
+    const preview = renderInjection({ live: unrecorded, pending: [{ kind: 'record' }] }, { poolPlan: 'suggested' });
+    expect(screen.queryByText(t('pool.suggested'))).not.toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('pool.decline') })); });
+    expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injection, { operation: 'remove' });
+  });
+
+  it('offers no way to decline completing the records of an installed injection', () => {
+    renderInjection({ live: { reason: 'injection-unrecorded', recovery: 'record' }, pending: [{ kind: 'record' }] });
+    expect(statuses()).toContain(t('injection.pending.record'));
+    expect(screen.queryByRole('button', { name: t('pool.decline') })).not.toBeInTheDocument();
+  });
+
+  it('keeps a declined recovery on offer', async () => {
+    const preview = renderInjection({ live: unrecorded }, { poolPlan: 'static' });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('injection.add') })); });
+    expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injection, { operation: 'add-unlocked' });
+  });
+
+  it('offers to restore only the listed resets, also from the check that blocks saving', async () => {
+    const resets = [93, 155].map((uid) => ({
+      target: { packageId: DAOYUAN_CORE_ID, entryId: `daoyuan.worldbook.${uid}` }, title: `Controller ${uid}`,
+    }));
+    const preview = renderInjection({ live: reset, resets }, {
+      analysis: { status: 'verdict', verdict: 'invalid', reason: null },
+      projection: {
+        ...empty, kind: 'resolved', graph: heavyConfigurationGraph(),
+        overlay: {
+          ...empty.overlay, state: 'conflict',
+          items: [{
+            code: 'CHARACTER_POOL_SLOT_INVALID', severity: 'blocked', nodeIds: [ids.qingyun], edgeIds: [],
+            unresolvedRelationIds: [], details: [], omittedDetailCount: 0, explanations: [],
+          }],
+        },
+      } as unknown as WorkshopPreviewContextValue['state']['projection'],
+    });
+    const explanation = t('injection.reset', { names: 'Controller 93, Controller 155' });
+    fireEvent.click(screen.getByRole('tab', { name: startsWith(t('inspector.checks')) }));
+    const finding = within(screen.getByText(graphT('character_pool_slot_invalid')).closest('article')!);
+    expect(finding.getByText(explanation)).toBeInTheDocument();
+    expect(statuses()).toContain(explanation);
+    await act(async () => { fireEvent.click(finding.getByRole('button', { name: t('injection.reset.restore') })); });
+    expect(preview.actions.restoreReplacementTargets).toHaveBeenCalledExactlyOnceWith(resets.map(({ target }) => target));
+  });
 });

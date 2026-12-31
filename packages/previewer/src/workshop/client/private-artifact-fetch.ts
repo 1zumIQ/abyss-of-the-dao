@@ -1,26 +1,24 @@
 'use client';
 
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { timerSleep } from '@daoyuan/effect-kit/timers';
-import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { parseRetryAfterMilliseconds } from '@daoyuan/workshop-client/data';
-
-import { settleBeforeAbort } from './settle-before-abort';
+import { declaredLengthApplies } from '@daoyuan/workshop-client/response/declared-length';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { releaseOwnedBytes, viewsWholeBuffer } from '@daoyuan/schema/owned-bytes';
 
-import {
-  workshopTavernArtifactTransferSchemaV1,
-  workshopTavernReleaseIdentitySchemaV1,
-  type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernReleaseIdentityV1,
+import type {
+  WorkshopTavernArtifactTransferV1,
+  WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
 
 import {
@@ -31,18 +29,24 @@ import {
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   artifactDownloadCapabilityResponseCodec,
+  registryArtifactDownloadApiPath,
+  type ArtifactDownloadCapabilityResponseDataV1,
 } from '@daoyuan/domain/registry/artifact-download';
-
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
 
 import {
   isReportableWorkshopPrivateArtifactFailure,
+  projectWorkshopPrivateArtifactFailure,
   WorkshopPrivateArtifactReadError,
   type WorkshopPrivateArtifactReadFailureReason,
   type WorkshopPrivateArtifactReadStage,
 } from './errors';
+import { startIdleDeadline } from './settle-before-abort';
+import type { WorkshopArtifactDownload } from './tavern-apply-client';
 
 const CAPABILITY_RESPONSE_MAX_BYTES = 16 * 1_024;
-const PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS = 60_000;
+const PRIVATE_ARTIFACT_IDLE_MS = 60_000;
+const artifactBackoff = Schedule.exponential('500 millis').pipe(Schedule.jittered);
 
 export type WorkshopArtifactCapabilityFetch = (
   input: string | URL,
@@ -55,30 +59,12 @@ type WorkshopPrivateArtifactFetch = (
 ) => Promise<Response>;
 
 export type WorkshopPrivateArtifactClient = Readonly<{
-  download(input: Readonly<{
-    release: WorkshopTavernReleaseIdentityV1;
-    /** The caller gives this download exclusive ownership through transfer to Tavern. */
-    releaseDocumentBytes: Uint8Array;
+  download(input: WorkshopArtifactDownload & Readonly<{
     signal?: AbortSignal;
+    /** Keeps the enclosing preparation alive while bytes arrive. */
+    onProgress?: () => void;
   }>): Promise<WorkshopTavernArtifactTransferV1>;
 }>;
-
-function exactOrigin(value: string): string {
-  try {
-    const url = new URL(value);
-    if (
-      (url.protocol !== 'https:' && url.protocol !== 'http:')
-      || url.origin !== value
-      || url.username !== ''
-      || url.password !== ''
-    ) {
-      throw new TypeError();
-    }
-    return url.origin;
-  } catch (cause) {
-    throw new WorkshopPrivateArtifactReadError('verification-failed', 'transport', { cause });
-  }
-}
 
 function fetchPort(
   candidate: WorkshopPrivateArtifactFetch | undefined,
@@ -92,54 +78,20 @@ function fetchPort(
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
-// Each download aborts its own signal only with an error it created: its
-// deadline or its caller's cancellation. Failure handling below annotates that
-// error, so it must never be an object that another download or caller owns.
-function abortReason(signal: AbortSignal): Error {
-  return signal.reason instanceof WorkshopPrivateArtifactReadError
-    ? signal.reason
-    : new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', { cause: signal.reason });
-}
+type ReadStage = Extract<WorkshopPrivateArtifactReadStage, 'capability' | 'artifact'>;
 
-function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) throw abortReason(signal);
-}
+type DownloadExchange = Readonly<{
+  signal: AbortSignal;
+  progress: () => void;
+  interruption: () => WorkshopPrivateArtifactReadError | undefined;
+}>;
 
-function settleArtifactOperation<T>(
-  operation: PromiseLike<T>,
-  signal: AbortSignal,
-): Effect.Effect<T, Error> {
-  return settleBeforeAbort(operation, signal, {
-    abortReason,
-    failureMessage: 'Workshop artifact operation failed',
-  });
-}
-
-function settleFetch(
-  operation: () => PromiseLike<Response>,
-  signal: AbortSignal,
-  stage: Extract<WorkshopPrivateArtifactReadStage, 'capability' | 'artifact'>,
-): Effect.Effect<Response, Error> {
-  return Effect.try({ try: operation, catch: (error) => error }).pipe(
-    Effect.flatMap((response) => settleArtifactOperation(response, signal)),
-    Effect.mapError((error) => (
-      error instanceof WorkshopPrivateArtifactReadError
-        ? error
-        // The request settled without a response: nothing answered it.
-        : new WorkshopPrivateArtifactReadError(
-          'temporarily-unavailable',
-          stage,
-          { cause: error, detail: 'network' },
-        )
-    )),
-  );
-}
-
-function sha256(
-  bytes: Uint8Array,
-  signal: AbortSignal,
-): Effect.Effect<string, Error> {
-  return Effect.suspend(() => settleArtifactOperation(digestSha256Hex(bytes), signal));
+function verifyDigest(bytes: Uint8Array, expected: string) {
+  return portStep(() => digestSha256Hex(bytes), (cause) => (
+    cause instanceof CryptoOperationError ? cause : undefined
+  )).pipe(Effect.flatMap((actual) => actual === expected ? Effect.void : Effect.fail(
+    new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }),
+  )));
 }
 
 function mediaType(response: Response): string | null {
@@ -149,9 +101,13 @@ function mediaType(response: Response): string | null {
     .toLowerCase() ?? null;
 }
 
+function isTransientHttpStatus(status: number | null): boolean {
+  return status !== null && (status === 408 || status >= 500);
+}
+
 function httpFailure(
   response: Response,
-  stage: 'capability' | 'artifact',
+  stage: ReadStage,
   now: number,
 ): WorkshopPrivateArtifactReadError {
   const status = response.status;
@@ -164,36 +120,20 @@ function httpFailure(
     // The capability hop is the authority on release availability. Once it
     // admitted the exact release, a missing signed object is a delivery failure.
     reason = stage === 'capability' ? 'release-unavailable' : 'temporarily-unavailable';
-  } else if (status === 408 || status >= 500) reason = 'temporarily-unavailable';
+  } else if (isTransientHttpStatus(status)) reason = 'temporarily-unavailable';
   const retryAfter = parseRetryAfterMilliseconds(response.headers.get('Retry-After'), now);
   return new WorkshopPrivateArtifactReadError(reason, stage, {
     status,
     // The signed storage host is not a Workshop report origin.
-    failureId: stage === 'capability' ? readWorkshopFailureId(response.headers) : null,
+    failureId: stage === 'capability' ? readFailureIdHeader(response.headers) : null,
     retryAfterMilliseconds: retryAfter !== null && Number.isSafeInteger(retryAfter)
       && retryAfter >= 0 ? retryAfter : null,
     detail: 'http',
   });
 }
 
-/**
- * Safe report labels: the failing step, its reason and the response status.
- * Never the capability URL, its headers or a cause's text.
- */
-function privateArtifactFailureProjection(failure: WorkshopPrivateArtifactReadError) {
-  return {
-    kind: failure.name,
-    code: failure.code,
-    reason: failure.reason,
-    phase: failure.stage,
-    ...(failure.detail === undefined ? {} : { classification: failure.detail }),
-    ...(failure.status !== null && failure.status >= 100 && failure.status <= 599
-      ? { providerStatus: failure.status } : {}),
-  };
-}
-
 function cancelBodyBestEffort(
-  body: ReadableStream<Uint8Array> | null,
+  body: Pick<ReadableStream<Uint8Array>, 'cancel'> | null,
   reason?: unknown,
 ): void {
   if (!body) return;
@@ -203,58 +143,61 @@ function cancelBodyBestEffort(
   fork(Effect.ignore(portStep(() => body.cancel(reason))));
 }
 
-function readBoundedBytes(
-  response: Response,
+const fetchBytes = Effect.fn('previewer.fetch-artifact-bytes')(function* (
+  exchange: DownloadExchange,
+  stage: ReadStage,
+  request: (signal: AbortSignal) => Promise<Response>,
   maximumBytes: number,
-  signal: AbortSignal,
-  stage: 'capability' | 'artifact',
-): Effect.Effect<Uint8Array, unknown> {
-  return Effect.suspend(() => readBoundedBody(response, maximumBytes, signal, stage));
-}
+  now: () => number,
+) {
+  const response = yield* portStep(() => request(exchange.signal), (cause) => (
+    new WorkshopPrivateArtifactReadError('temporarily-unavailable', stage, { cause, detail: 'network' })
+  ));
+  if (response.status !== 200) {
+    cancelBodyBestEffort(response.body);
+    return yield* Effect.fail(httpFailure(response, stage, now()));
+  }
+  const expectedType = stage === 'capability' ? 'application/json' : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE;
+  if (response.redirected || response.type === 'opaqueredirect' || mediaType(response) !== expectedType) {
+    cancelBodyBestEffort(response.body);
+    return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', stage, {
+      status: response.status, detail: 'response-format',
+    }));
+  }
+  return yield* readBoundedBody(response, maximumBytes, exchange, stage);
+});
 
 function readBoundedBody(
   response: Response,
   maximumBytes: number,
-  signal: AbortSignal,
-  stage: 'capability' | 'artifact',
-): Effect.Effect<Uint8Array, unknown> {
+  exchange: DownloadExchange,
+  stage: ReadStage,
+): Effect.Effect<Uint8Array, WorkshopPrivateArtifactReadError> {
   // Artifact size is pinned by the release. Capabilities have a small fixed budget.
   const exactBytes = stage === 'artifact' ? maximumBytes : undefined;
   let declaredBytes: number | undefined;
-  const byteLengthFailure = (receivedBytes?: number): WorkshopPrivateArtifactReadError => (
+  const byteCounts = (receivedBytes?: number) => ({
+    maximumBytes,
+    ...(declaredBytes === undefined ? {} : { declaredBytes }),
+    ...(exactBytes === undefined ? {} : { expectedBytes: exactBytes }),
+    ...(receivedBytes === undefined ? {} : { receivedBytes }),
+  });
+  const byteLengthFailure = (receivedBytes?: number) => (
     new WorkshopPrivateArtifactReadError('verification-failed', stage, {
-      status: response.status,
-      detail: 'byte-length',
-      diagnostic: {
-        maximumBytes,
-        ...(declaredBytes === undefined ? {} : { declaredBytes }),
-        ...(exactBytes === undefined ? {} : { expectedBytes: exactBytes }),
-        ...(receivedBytes === undefined ? {} : { receivedBytes }),
-      },
+      status: response.status, detail: 'byte-length', diagnostic: byteCounts(receivedBytes),
     })
   );
   const contentLength = response.headers.get('content-length');
-  const contentEncoding = response.headers.get('content-encoding')
-    ?.trim()
-    .toLowerCase();
   if (contentLength !== null) {
-    if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) {
-      cancelBodyBestEffort(response.body);
-      return Effect.fail(byteLengthFailure());
-    }
-    const parsed = Number(contentLength);
+    const parsed = /^(?:0|[1-9][0-9]*)$/u.test(contentLength) ? Number(contentLength) : NaN;
     if (Number.isSafeInteger(parsed)) declaredBytes = parsed;
     if (
-      !Number.isSafeInteger(parsed)
-      || parsed > maximumBytes
+      declaredBytes === undefined
+      || declaredBytes > maximumBytes
       || (
         exactBytes !== undefined
-        && (
-          contentEncoding === undefined
-          || contentEncoding === ''
-          || contentEncoding === 'identity'
-        )
-        && parsed !== exactBytes
+        && declaredBytes !== exactBytes
+        && declaredLengthApplies(response, declaredBytes, exactBytes)
       )
     ) {
       cancelBodyBestEffort(response.body);
@@ -265,10 +208,18 @@ function readBoundedBody(
   if (!reader) return Effect.fail(byteLengthFailure(0));
   const bytes = new Uint8Array(maximumBytes);
   let length = 0;
+  const stop = (failure: WorkshopPrivateArtifactReadError | undefined) => {
+    cancelBodyBestEffort(reader, failure);
+    if (failure) {
+      failure.diagnostic = { ...failure.diagnostic, readStage: stage, ...byteCounts(length) };
+    }
+    releaseOwnedBytes(bytes);
+  };
   return Effect.gen(function* () {
     while (true) {
-      throwIfAborted(signal);
-      const result = yield* settleArtifactOperation(reader.read(), signal);
+      const result = yield* portStep(() => reader.read(), (cause) => (
+        new WorkshopPrivateArtifactReadError('temporarily-unavailable', stage, { cause, status: response.status })
+      ));
       if (result.done) break;
       if (!(result.value instanceof Uint8Array)) {
         return yield* Effect.fail(byteLengthFailure(length));
@@ -278,40 +229,25 @@ function readBoundedBody(
         return yield* Effect.fail(byteLengthFailure(length));
       }
       bytes.set(result.value, length - result.value.byteLength);
+      if (result.value.byteLength > 0) exchange.progress();
       // A fetch body hands each chunk to its reader. Free a copied artifact
       // chunk now, so the body does not stay resident beside its destination.
       if (exactBytes !== undefined) releaseOwnedBytes(result.value);
     }
+    if (exactBytes !== undefined && length !== exactBytes) {
+      return yield* Effect.fail(byteLengthFailure(length));
+    }
+    return length === maximumBytes ? bytes : bytes.subarray(0, length);
   }).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch((error) => Effect.suspend(() => {
-      // The read already failed with the error below; cancelling the reader is cleanup only.
-      fork(Effect.ignore(portStep(() => reader.cancel(signal.aborted ? signal.reason : error))));
-      const failure = error instanceof WorkshopPrivateArtifactReadError
-        ? error
-        : new WorkshopPrivateArtifactReadError('temporarily-unavailable', stage, { cause: error, status: response.status });
-      failure.diagnostic = {
-        ...failure.diagnostic, readStage: stage, maximumBytes, receivedBytes: length,
-        ...(declaredBytes === undefined ? {} : { declaredBytes }),
-        ...(exactBytes === undefined ? {} : { expectedBytes: exactBytes }),
-      };
-      return Effect.fail(failure);
-    })),
+    Effect.tapError((failure) => Effect.sync(() => { stop(failure); })),
+    Effect.onInterrupt(() => Effect.sync(() => { stop(exchange.interruption()); })),
     Effect.ensuring(Effect.sync(() => { reader.releaseLock(); })),
-    Effect.flatMap(() => {
-      if (exactBytes !== undefined && length !== exactBytes) {
-        return Effect.fail(byteLengthFailure(length));
-      }
-      return Effect.succeed(length === maximumBytes ? bytes : bytes.subarray(0, length));
-    }),
   );
 }
 
 function capabilityMatchesRelease(
   release: WorkshopTavernReleaseIdentityV1,
-  capability: ReturnType<
-    typeof artifactDownloadCapabilityResponseCodec.decode
-  >['data'],
+  capability: ArtifactDownloadCapabilityResponseDataV1,
 ): boolean {
   return capability.packageId === release.packageId
     && capability.version === release.version
@@ -326,18 +262,19 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
   fetchCapability: WorkshopArtifactCapabilityFetch;
   now?: () => number;
   deadlineMilliseconds?: number;
-  /** Runs the download deadline; tests pass a runner with a virtual clock. */
+  /** Runs the idle deadline and retry schedule on the same clock. */
   runner?: EffectRunner;
 }>): WorkshopPrivateArtifactClient {
-  const origin = exactOrigin(
+  const origin = parseHttpOrigin(
     options.origin
-      ?? (typeof location === 'undefined' ? '' : location.origin),
-  );
+      ?? (typeof location === 'undefined' ? undefined : location.origin),
+  )?.origin;
+  if (origin === undefined) throw new WorkshopPrivateArtifactReadError('verification-failed', 'transport');
   const requestFetch = fetchPort(options.fetch);
   const now = options.now ?? Date.now;
   const runner = options.runner ?? liveRunner;
   const deadlineMilliseconds = options.deadlineMilliseconds
-    ?? PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS;
+    ?? PRIVATE_ARTIFACT_IDLE_MS;
   if (
     !Number.isFinite(deadlineMilliseconds)
     || deadlineMilliseconds <= 0
@@ -345,192 +282,125 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
     throw new WorkshopPrivateArtifactReadError();
   }
 
-  return Object.freeze({
-    download(rawInput) {
-      let release: WorkshopTavernReleaseIdentityV1 | undefined;
-      const controller = new AbortController();
-      // A caller may abort with any object, even another download's failure,
-      // so this download cancels with its own error and leaves that reason intact.
-      const abortForCaller = () => controller.abort(new WorkshopPrivateArtifactReadError(
-        'temporarily-unavailable',
-        'transport',
-        { cause: rawInput.signal?.reason, detail: 'cancelled' },
-      ));
-      if (rawInput.signal?.aborted) abortForCaller();
-      else {
-        rawInput.signal?.addEventListener('abort', abortForCaller, {
-          once: true,
-        });
-      }
-      // One deadline covers both hops, their bodies and the digests; it
-      // aborts the download's signal with the failure the caller sees.
-      const deadline = fork(timerSleep(deadlineMilliseconds).pipe(
-        Effect.andThen(Effect.sync(() => {
-          controller.abort(new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', {
+  const download = Effect.fn('previewer.download-artifact')(function* (
+    input: Parameters<WorkshopPrivateArtifactClient['download']>[0],
+  ) {
+    // The session decoded the release and bounded its document at the Worker boundary.
+    const { release, releaseDocumentBytes: document } = input;
+    // Only the interrupted read annotates this download's own failure, never a sibling's.
+    let interrupted: WorkshopPrivateArtifactReadError | undefined;
+    function exchange<A, E>(work: (active: DownloadExchange) => Effect.Effect<A, E>) {
+      return Effect.suspend(() => {
+        const timeout = Deferred.makeUnsafe<never, WorkshopPrivateArtifactReadError>();
+        const idle = startIdleDeadline(runner, deadlineMilliseconds, () => {
+          interrupted = new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', {
             diagnostic: { deadlineMs: deadlineMilliseconds },
-          }));
-        })),
-        Effect.withSpan('previewer.download-artifact-deadline'),
-      ), { runner });
-      const signal = controller.signal;
-      return runPromise(Effect.gen(function* () {
-        throwIfAborted(signal);
-        release = workshopTavernReleaseIdentitySchemaV1.parse(
-          rawInput.release,
-        );
-        if (
-          !workshopTavernArtifactTransferSchemaV1.shape.releaseDocumentBytes.safeParse(rawInput.releaseDocumentBytes).success
-          || release.artifact.byteLength > DYMOD_MAX_ARTIFACT_BYTES
-        ) {
-          return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'byte-length' }));
+          });
+          Deferred.doneUnsafe(timeout, Effect.fail(interrupted));
+        });
+        const progress = () => {
+          idle.progress();
+          input.onProgress?.();
+        };
+        return Effect.raceFirst(
+          withExchangeSignal((signal) => work({ signal, progress, interruption: () => interrupted })),
+          Deferred.await(timeout),
+        ).pipe(Effect.ensuring(Effect.sync(idle.close)));
+      });
+    }
+
+    const transfer = Effect.gen(function* () {
+      if (release.artifact.byteLength > DYMOD_MAX_ARTIFACT_BYTES) {
+        return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'byte-length' }));
+      }
+      const canonicalUrl = yield* Effect.try({
+        try: () => new URL(registryArtifactDownloadApiPath(release.packageId, release.version), origin).toString(),
+        catch: (cause) => new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { cause }),
+      });
+      // Transfer detaches the entire backing buffer. Isolate borrowed subviews before hashing.
+      const releaseDocumentBytes = viewsWholeBuffer(document) ? document : Uint8Array.from(document);
+      const capabilityBytes = yield* exchange((active) => verifyDigest(releaseDocumentBytes, release.releaseDocumentSha256).pipe(
+        Effect.andThen(fetchBytes(active, 'capability', (signal) => options.fetchCapability(canonicalUrl, {
+          method: 'GET',
+          credentials: 'include',
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+          cache: 'no-store',
+          signal,
+          headers: { Accept: 'application/json' },
+        }), CAPABILITY_RESPONSE_MAX_BYTES, now)),
+      ));
+      const capability = yield* Effect.try({
+        try: () => {
+          const payload: unknown = JSON.parse(utf8Decoder.decode(capabilityBytes));
+          return artifactDownloadCapabilityResponseCodec.decode(payload).data;
+        },
+        catch: (cause) => new WorkshopPrivateArtifactReadError('verification-failed', 'capability', {
+          cause, status: 200, detail: 'response-decode',
+        }),
+      });
+      if (!capabilityMatchesRelease(release, capability)) {
+        return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'capability', { detail: 'release-mismatch' }));
+      }
+
+      // A new signed GET always starts at byte zero. The URL must still be
+      // valid when it starts, even if the previous response outlived it.
+      const validUntil = Date.parse(capability.download.validUntil);
+      const artifactBytes = yield* exchange((active) => Effect.gen(function* () {
+        if (validUntil <= now()) {
+          return yield* Effect.fail(new WorkshopPrivateArtifactReadError('download-expired', 'capability'));
         }
-        // Transfer detaches the entire backing buffer. Isolate borrowed subviews before hashing.
-        const document = rawInput.releaseDocumentBytes;
-        const releaseDocumentBytes = viewsWholeBuffer(document) ? document : Uint8Array.from(document);
-        if ((yield* sha256(releaseDocumentBytes, signal)) !== release.releaseDocumentSha256) {
-          return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
-        }
-        const canonicalUrl = new URL(
-          registryArtifactDownloadApiPath(
-            release.packageId,
-            release.version,
-          ),
-          origin,
-        ).toString();
-        const capabilityResponse = yield* settleFetch(
-          () => options.fetchCapability(canonicalUrl, {
+        return yield* fetchBytes(active, 'artifact', (signal) => requestFetch(
+          new Request(capability.download.url, {
             method: 'GET',
-            credentials: 'include',
+            credentials: 'omit',
             redirect: 'error',
             referrerPolicy: 'no-referrer',
             cache: 'no-store',
             signal,
-            headers: { Accept: 'application/json' },
+            headers: { Accept: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE },
           }),
-          signal,
-          'capability',
-        );
-        if (!capabilityResponse.ok || capabilityResponse.status !== 200) {
-          cancelBodyBestEffort(capabilityResponse.body);
-          return yield* Effect.fail(httpFailure(capabilityResponse, 'capability', now()));
-        }
-        if (
-          capabilityResponse.redirected
-          || capabilityResponse.type === 'opaqueredirect'
-          || mediaType(capabilityResponse) !== 'application/json'
-        ) {
-          cancelBodyBestEffort(capabilityResponse.body);
-          return yield* Effect.fail(new WorkshopPrivateArtifactReadError(
-            'verification-failed',
-            'capability',
-            { status: capabilityResponse.status, detail: 'response-format' },
-          ));
-        }
-        const capabilityBytes = yield* readBoundedBytes(
-          capabilityResponse,
-          CAPABILITY_RESPONSE_MAX_BYTES,
-          signal,
-          'capability',
-        );
-        const capability = yield* Effect.try({
-          try: () => {
-            const capabilityInput: unknown = JSON.parse(
-              utf8Decoder.decode(capabilityBytes),
-            );
-            return artifactDownloadCapabilityResponseCodec.decode(capabilityInput).data;
-          },
-          catch: (cause) => new WorkshopPrivateArtifactReadError('verification-failed', 'capability', {
-            cause, status: capabilityResponse.status, detail: 'response-decode',
-          }),
-        });
-        if (!capabilityMatchesRelease(release, capability)) {
-          return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'capability', { detail: 'release-mismatch' }));
-        }
-        if (Date.parse(capability.download.validUntil) <= now()) {
-          return yield* Effect.fail(new WorkshopPrivateArtifactReadError('download-expired', 'capability'));
-        }
+        ), release.artifact.byteLength, now);
+      })).pipe(Effect.retry({
+        times: 2,
+        schedule: artifactBackoff,
+        while: (failure) => failure.reason === 'temporarily-unavailable'
+          && (failure.detail !== 'http' || isTransientHttpStatus(failure.status))
+          && !failure.retryAfterMilliseconds,
+      }));
+      yield* exchange(() => verifyDigest(artifactBytes, release.artifact.sha256));
+      return { release, releaseDocumentBytes, artifactBytes };
+    });
+    return yield* untilAborted(transfer, input.signal, (signal) => {
+      interrupted = new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', {
+        cause: signal.reason, detail: 'cancelled',
+      });
+      return interrupted;
+    }).pipe(Effect.tapError((failure) => Effect.sync(() => {
+      const readError = failure instanceof WorkshopPrivateArtifactReadError ? failure : undefined;
+      if (readError) {
+        readError.diagnostic = {
+          ...readError.diagnostic,
+          packageId: release.packageId,
+          version: release.version,
+          artifactBytes: release.artifact.byteLength,
+          releaseDocumentBytes: document.byteLength,
+        };
+        if (!isReportableWorkshopPrivateArtifactFailure(readError)) return;
+      }
+      if (input.signal?.aborted) return;
+      const failureId = reportWorkshopClientFailure(failure, {
+        subsystem: 'session', operation: 'download_artifact',
+        ...(readError ? {
+          errorProjection: projectWorkshopPrivateArtifactFailure(readError),
+          ...(readError.failureId ? { failureId: readError.failureId } : {}),
+        } : {}),
+      });
+      if (readError) readError.failureId ??= failureId;
+    })));
+  });
 
-        throwIfAborted(signal);
-        const artifactResponse = yield* settleFetch(
-          () => requestFetch(
-            new Request(capability.download.url, {
-              method: 'GET',
-              credentials: 'omit',
-              redirect: 'error',
-              referrerPolicy: 'no-referrer',
-              cache: 'no-store',
-              signal,
-              headers: {
-                Accept: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-              },
-            }),
-          ),
-          signal,
-          'artifact',
-        );
-        if (!artifactResponse.ok || artifactResponse.status !== 200) {
-          cancelBodyBestEffort(artifactResponse.body);
-          return yield* Effect.fail(httpFailure(artifactResponse, 'artifact', now()));
-        }
-        if (
-          artifactResponse.redirected
-          || artifactResponse.type === 'opaqueredirect'
-          || mediaType(artifactResponse)
-            !== DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
-        ) {
-          cancelBodyBestEffort(artifactResponse.body);
-          return yield* Effect.fail(new WorkshopPrivateArtifactReadError(
-            'verification-failed',
-            'artifact',
-            { status: artifactResponse.status, detail: 'response-format' },
-          ));
-        }
-        const artifactBytes = yield* readBoundedBytes(
-          artifactResponse,
-          release.artifact.byteLength,
-          signal,
-          'artifact',
-        );
-        if ((yield* sha256(artifactBytes, signal)) !== release.artifact.sha256) {
-          return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
-        }
-        throwIfAborted(signal);
-        return { release, releaseDocumentBytes, artifactBytes };
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.catch((error) => Effect.suspend(() => {
-          const failure = error instanceof WorkshopPrivateArtifactReadError || error instanceof CryptoOperationError
-            ? error
-            : new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { cause: error });
-          if (failure instanceof WorkshopPrivateArtifactReadError && release !== undefined) {
-            failure.diagnostic = {
-              ...failure.diagnostic,
-              packageId: release.packageId,
-              version: release.version,
-              artifactBytes: release.artifact.byteLength,
-              ...(rawInput.releaseDocumentBytes instanceof Uint8Array
-                ? { releaseDocumentBytes: rawInput.releaseDocumentBytes.byteLength } : {}),
-            };
-          }
-          if (!rawInput.signal?.aborted && (
-            failure instanceof CryptoOperationError || isReportableWorkshopPrivateArtifactFailure(failure)
-          )) {
-            const failureId = reportWorkshopClientFailure(failure, {
-              subsystem: 'session', operation: 'download_artifact',
-              ...(failure instanceof WorkshopPrivateArtifactReadError ? {
-                errorProjection: privateArtifactFailureProjection(failure),
-                ...(failure.failureId ? { failureId: failure.failureId } : {}),
-              } : {}),
-            });
-            if (failure instanceof WorkshopPrivateArtifactReadError) failure.failureId ??= failureId;
-          }
-          return Effect.fail(failure);
-        })),
-        Effect.ensuring(Effect.sync(() => {
-          deadline.interruptUnsafe();
-          rawInput.signal?.removeEventListener('abort', abortForCaller);
-        })),
-      ));
-    },
+  return Object.freeze({
+    download(input) { return runPromise(download(input), { runner }); },
   });
 }

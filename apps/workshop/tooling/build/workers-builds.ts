@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
@@ -13,7 +13,6 @@ import {
   parseCloudflareWorkersBuildInput,
 } from '../environment/cloudflare-environment';
 import {
-  assertCloudflareDeploymentArtifact,
   cloudflareDeploymentProvider,
   publishCloudflareWorkersBuildArtifact,
 } from '../deployment/providers/cloudflare';
@@ -45,11 +44,6 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
     monorepoRoot,
     runCommand,
   }, target);
-  await assertCloudflareDeploymentArtifact(
-    projectRoot,
-    target,
-    input.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID,
-  );
 }
 
 async function publish(

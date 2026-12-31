@@ -14,7 +14,6 @@ describe('generation finalization target resolver', () => {
     })).toEqual({
       messageId: 1,
       root: 'message-1',
-      source: 'end-exclusive-hint',
     });
   });
 
@@ -27,7 +26,6 @@ describe('generation finalization target resolver', () => {
     })).toEqual({
       messageId: 4,
       root: 'message-4',
-      source: 'event-hint',
     });
   });
 
@@ -40,7 +38,6 @@ describe('generation finalization target resolver', () => {
     })).toEqual({
       messageId: 4,
       root: 'message-4',
-      source: 'end-exclusive-hint',
     });
   });
 
@@ -57,7 +54,6 @@ describe('generation finalization target resolver', () => {
     })).toEqual({
       messageId: 4,
       root: 'current-message',
-      source: 'event-hint',
     });
   });
 
@@ -74,7 +70,6 @@ describe('generation finalization target resolver', () => {
     })).toEqual({
       messageId: 2,
       root: 'exact-message',
-      source: 'event-hint',
     });
   });
 
@@ -88,7 +83,6 @@ describe('generation finalization target resolver', () => {
     })).toEqual({
       messageId: 3,
       root: 'active-message',
-      source: 'active-stream',
     });
   });
 

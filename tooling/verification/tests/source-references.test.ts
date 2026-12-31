@@ -2,7 +2,8 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { findBrokenSourceReferences, listRepositoryFiles } from '../docs/markdown';
+import { findBrokenSourceReferences } from '../docs/markdown';
+import { listRepositoryFiles } from '../path-inventory';
 
 const root = resolve(import.meta.dirname, '../../..');
 

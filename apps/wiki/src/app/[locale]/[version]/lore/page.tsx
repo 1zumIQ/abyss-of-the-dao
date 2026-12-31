@@ -1,17 +1,19 @@
 import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
-import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PageSources } from '@/app/composition/PageSources';
 import {
   PUBLISHED_VERSION_KEYS,
   normalizeVersionKey,
   VERSION_LABELS,
 } from '@daoyuan/content/versioning';
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
-import { LoreIndexRouteContent } from '@/app/composition/lore/LoreIndexRouteContent';
+import { LoreCatalogContent } from '@/app/composition/lore/LoreCatalogContent';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
+import { NavigationSuspense } from '@daoyuan/ui/navigation-suspense';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -42,7 +44,7 @@ export function generateMetadata({ params }: { params: Promise<LoreIndexPagePara
     return {
       title: formatWikiTitle(translate(messages, locale, 'lore'), VERSION_LABELS[version]),
       description: translate(messages, locale, 'loreDescription', { p0: VERSION_LABELS[version] }),
-      alternates: page.alternates,
+      ...page,
       openGraph: {
         ...page.openGraph,
         title: formatWikiTitle(translate(messages, locale, 'lore')),
@@ -52,16 +54,19 @@ export function generateMetadata({ params }: { params: Promise<LoreIndexPagePara
   }));
 }
 
-export default function LorePage({ params }: { params: Promise<LoreIndexPageParams> }) {
+export default function LorePage({ params }: { params: Promise<LoreIndexPageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion } = yield* portStep(() => params);
+    const { locale, version: rawVersion } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
     return (
-      <Suspense fallback={<CatalogShellLoadingState section="lore" />}>
-        <LoreIndexRouteContent version={version} />
-      </Suspense>
+      <>
+        <NavigationSuspense fallback={<CatalogShellLoadingState section="lore" />}>
+          <LoreCatalogContent version={version} />
+        </NavigationSuspense>
+        <PageSources locale={locale} page={loreIndexPath(version)} section="lore" version={version} />
+      </>
     );
   }));
 }

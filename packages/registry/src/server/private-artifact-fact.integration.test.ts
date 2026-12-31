@@ -88,13 +88,11 @@ async function seedPrivateArtifact(): Promise<void> {
 }
 
 async function readFact() {
-  return testDatabase.execute((database) => database.transaction(
-    (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-      packageId,
-      version: '1.2.3',
-      environment: 'preview',
-    }),
-  ));
+  return testDatabase.execute((database) => readDrizzlePrivateArtifactFact(database, {
+    packageId,
+    version: '1.2.3',
+    environment: 'preview',
+  }));
 }
 
 const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
@@ -107,13 +105,10 @@ beforeEach(async () => {
 describe('private artifact fact projection', () => {
   it('returns only a verified private object whose release and ledger identities agree', async () => {
     await expect(readFact()).resolves.toEqual({
-      packageRecordId,
       packageId,
       version: '1.2.3',
       environment: 'preview',
-      storeIdentity: 'workshop-preview-blob-private',
       pathname,
-      etag,
       artifact: {
         sha256,
         byteLength: 2_048,
@@ -123,13 +118,13 @@ describe('private artifact fact projection', () => {
     });
   });
 
-  it('fails closed for incomplete, public, or cross-environment facts', async () => {
+  it('names what an incomplete, public, or cross-environment fact lacks', async () => {
     await testDatabase.database.query(`
       update workshop_release_publication_objects
       set content_type = $2
       where object_id = $1
     `, [artifactObjectId, DYMOD_ARTIFACT_MEDIA_TYPE]);
-    await expect(readFact()).resolves.toBeNull();
+    await expect(readFact()).rejects.toMatchObject({ reason: 'content_type_mismatch' });
 
     await testDatabase.database.query(`
       update workshop_release_publication_objects
@@ -137,7 +132,7 @@ describe('private artifact fact projection', () => {
           status = 'written', verified_at = null
       where object_id = $1
     `, [artifactObjectId, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE]);
-    await expect(readFact()).resolves.toBeNull();
+    await expect(readFact()).rejects.toMatchObject({ reason: 'status_unverified' });
 
     await expect(testDatabase.database.query(`
       update workshop_release_publication_objects
@@ -149,12 +144,10 @@ describe('private artifact fact projection', () => {
       constraint: 'workshop_release_publication_objects_store',
     });
 
-    await expect(testDatabase.execute((database) => database.transaction(
-      (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-        packageId,
-        version: '1.2.3',
-        environment: 'production',
-      }),
-    ))).resolves.toBeNull();
+    await expect(testDatabase.execute((database) => readDrizzlePrivateArtifactFact(database, {
+      packageId,
+      version: '1.2.3',
+      environment: 'production',
+    }))).rejects.toMatchObject({ reason: 'record_missing' });
   });
 });

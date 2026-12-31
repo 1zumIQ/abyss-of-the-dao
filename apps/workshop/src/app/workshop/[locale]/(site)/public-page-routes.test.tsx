@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate } from '@daoyuan/i18n/core';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -9,11 +10,11 @@ import {
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
-import WorkshopDirectoryPage, * as workshopDirectoryRoute from './(consumer)/page';
+import * as workshopDirectoryRoute from './(consumer)/(registry)/page';
 import { WorkshopDirectoryProjection } from '../../_components/WorkshopDirectoryProjection';
-import PackagePage, * as packageRoute from './(consumer)/packages/[packageId]/page';
-import ExactReleasePage, * as exactReleaseRoute from './(consumer)/packages/[packageId]/releases/[version]/page';
-import PublisherPage, * as publisherRoute from './(consumer)/publishers/[publisherId]/page';
+import PackagePage, * as packageRoute from './(consumer)/(registry)/packages/[packageId]/page';
+import ExactReleasePage, * as exactReleaseRoute from './(consumer)/(registry)/packages/[packageId]/releases/[version]/page';
+import PublisherPage, * as publisherRoute from './(consumer)/(registry)/publishers/[publisherId]/page';
 
 const routeState = vi.hoisted(() => {
   const missing = new Error('Missing public Registry projection');
@@ -22,11 +23,11 @@ const routeState = vi.hoisted(() => {
   });
 
   return {
+    loadCover: vi.fn(),
     loadDirectory: vi.fn(),
     loadExactRelease: vi.fn(),
     loadPackage: vi.fn(),
     loadPublisher: vi.fn(),
-    requestDirectory: vi.fn(),
     missing,
     notFound: vi.fn((): never => {
       throw notFoundError;
@@ -39,21 +40,18 @@ vi.mock('next/navigation', () => ({
   notFound: routeState.notFound,
 }));
 
-vi.mock('#workshop/provider/public-directory-request', () => ({
-  waitForWorkshopPublicDirectoryRequest: routeState.requestDirectory,
-}));
-
 vi.mock('../../_lib/public-registry', () => ({
   isPublicRegistryNotFound: (error: unknown) => error === routeState.missing,
   loadExactPublicPackageRelease: routeState.loadExactRelease,
   loadLatestPublicPackage: routeState.loadPackage,
+  loadPublicPackageCover: routeState.loadCover,
+  loadPublicReleaseContent: () => Effect.succeed(null),
   loadPublicPackageDirectory: routeState.loadDirectory,
   loadPublicPublisher: routeState.loadPublisher,
 }));
 
 describe('Workshop public page routes', () => {
   beforeEach(() => {
-    routeState.requestDirectory.mockReset().mockResolvedValue(undefined);
     routeState.loadDirectory.mockRejectedValue(routeState.missing);
     routeState.loadExactRelease.mockRejectedValue(routeState.missing);
     routeState.loadPackage.mockRejectedValue(routeState.missing);
@@ -61,17 +59,19 @@ describe('Workshop public page routes', () => {
   });
 
   it.each([
-    { path: '/workshop', route: workshopDirectoryRoute, staticParams: undefined },
-    { path: '/workshop/packages/:packageId', route: packageRoute, staticParams: [] },
+    // A list's URL state would otherwise bail its stored document out to client rendering.
+    { path: '/workshop', route: workshopDirectoryRoute, dynamic: 'force-static', staticParams: undefined },
+    { path: '/workshop/packages/:packageId', route: packageRoute, dynamic: undefined, staticParams: [] },
     {
       path: '/workshop/packages/:packageId/releases/:version',
       route: exactReleaseRoute,
+      dynamic: undefined,
       staticParams: [],
     },
-    { path: '/workshop/publishers/:publisherId', route: publisherRoute, staticParams: [] },
-  ])('declares a one-year ISR fallback for $path', ({ route, staticParams }) => {
+    { path: '/workshop/publishers/:publisherId', route: publisherRoute, dynamic: 'force-static', staticParams: [] },
+  ])('declares a one-year ISR fallback for $path', ({ route, dynamic, staticParams }) => {
     expect(route.revalidate).toBe(31_536_000);
-    expect('dynamic' in route).toBe(false);
+    expect('dynamic' in route ? route.dynamic : undefined).toBe(dynamic);
     expect('generateStaticParams' in route ? route.generateStaticParams() : undefined)
       .toEqual(staticParams);
   });
@@ -106,27 +106,12 @@ describe('Workshop public page routes', () => {
   });
 
   it('renders the default directory projection with no URL state dependency', async () => {
-    const order: string[] = [];
-    routeState.requestDirectory.mockImplementation(async () => {
-      order.push('request-boundary');
-    });
-    routeState.loadDirectory.mockImplementation(async () => {
-      order.push('registry-read');
-      return { items: [] };
-    });
+    routeState.loadDirectory.mockResolvedValue({ items: [] });
 
     await expect(WorkshopDirectoryProjection()).resolves.not.toBe(undefined);
 
-    expect(order).toEqual(['request-boundary', 'registry-read']);
     expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null, null);
     expect(routeState.notFound).not.toHaveBeenCalled();
-  });
-
-  it('delivers the directory shell before the Registry read starts', () => {
-    expect(WorkshopDirectoryPage()).not.toBeInstanceOf(Promise);
-
-    expect(routeState.requestDirectory).not.toHaveBeenCalled();
-    expect(routeState.loadDirectory).not.toHaveBeenCalled();
   });
 
   it('terminates a missing directory projection with notFound', async () => {
@@ -268,19 +253,35 @@ describe('Workshop public page metadata', () => {
       title: 'Snowfield',
       description: 'A quiet field of snow.',
       alternates: { canonical: `${origin}/workshop${prefix}/packages/${encodedPackage}` },
+      openGraph: { images: [{ url: `${origin}/api/og/workshop/packages/${encodedPackage}?lang=${locale}` }] },
     });
     expect(releaseMetadata).toMatchObject({
       title: 'Snowfield v1.2.0',
       description: 'A quiet field of snow.',
       alternates: { canonical: `${origin}/workshop${prefix}/packages/${encodedPackage}/releases/1.2.0` },
+      openGraph: { images: [{ url: `${origin}/api/og/workshop/packages/${encodedPackage}/releases/1.2.0?lang=${locale}` }] },
     });
     expect(publisherMetadata).toMatchObject({
       title: 'Snow Author',
       description: translate(messages, locale, 'metadata.publisherDescription', { publisher: 'Snow Author' }),
       alternates: { canonical: `${origin}/workshop${prefix}/publishers/${publisherId}` },
+      openGraph: { images: [{ url: `${origin}/api/og/workshop?lang=${locale}` }] },
     });
     expect(routeState.loadPublisher).toHaveBeenCalledWith(publisherId, null);
     expect(decodes.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
+  it('gives the package and release pages the cover their first HTML shows', async () => {
+    const cover = { url: 'https://content.example/cover.webp', width: 600, height: 800, blurDataURL: 'data:image/webp;base64,AAAA' };
+    routeState.loadCover.mockResolvedValue(cover);
+
+    const pages = await Promise.all([
+      PackagePage({ params: Promise.resolve({ locale: 'en', packageId: encodedPackage }) }),
+      ExactReleasePage({ params: Promise.resolve({ locale: 'en', packageId: encodedPackage, version: '1.2.0' }) }),
+    ]);
+
+    expect(pages.map((page) => page.props.initialCover)).toEqual([cover, cover]);
+    expect(routeState.loadCover).toHaveBeenCalledWith(packageId);
   });
 
   it('describes a package with no selectable version in the route language', async () => {

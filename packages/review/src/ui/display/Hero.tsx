@@ -45,7 +45,7 @@ export function Hero({
     <header className="c-pub-hero c-review-hero">
       <div className="c-pub-hero__heading">
         <p className="c-pub-hero__kicker" aria-hidden="true">
-          Workshop / Submission
+          {translateCopy("reviewhero.kicker")}
         </p>
         <div className="c-pub-hero__badges c-review-hero__badges">
           <PackageTypeBadge label="long" size="md" type={submission.packageType ?? 'mod'} />

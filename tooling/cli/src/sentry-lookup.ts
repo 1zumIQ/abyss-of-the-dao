@@ -8,8 +8,10 @@ if (!process.env.SENTRY_AUTH_TOKEN?.trim()) {
   process.exit(1);
 }
 
-const { status } = spawnSync(process.execPath, [getPath(), ...process.argv.slice(2)], {
+const { status, signal, error } = spawnSync(process.execPath, [getPath(), ...process.argv.slice(2)], {
   stdio: 'inherit',
   env: { ...process.env, SENTRY_FORCE_ENV_TOKEN: '1' },
 });
+if (error) console.error(`The Sentry CLI could not start (${(error as NodeJS.ErrnoException).code ?? error.name}).`);
+else if (signal) console.error(`The Sentry CLI was terminated by ${signal}.`);
 process.exitCode = status ?? 1;

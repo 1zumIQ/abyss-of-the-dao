@@ -1,11 +1,8 @@
 import type { z } from 'zod';
 
-import type {
-  WorkshopTavernObservableEntryV2,
-  WorkshopTavernRegexV1,
-  WorkshopTavernRegexV2,
-  WorkshopTavernWorldbookEntryV2,
-} from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservableEntryV2 } from '@daoyuan/domain/tavern/observable';
+import type { WorkshopTavernRegexV1, WorkshopTavernRegexV2 } from '@daoyuan/domain/tavern/regex';
+import type { WorkshopTavernWorldbookEntryV2 } from '@daoyuan/domain/tavern/worldbook';
 import type { WorkshopEntryContent, WorkshopNativeBody } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 

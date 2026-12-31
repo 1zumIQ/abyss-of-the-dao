@@ -1,12 +1,11 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useCallback, useMemo } from 'react';
 import { Star } from 'lucide-react';
-import { publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
+import { DEFAULT_PACKAGE_LIST_PAGE_SIZE, publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import { PublisherProfile } from '@daoyuan/registry/ui/PublisherProfile';
 import type {
@@ -20,18 +19,17 @@ import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './dire
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
-  useDirectoryScope,
 } from './directory/DirectoryScopeFilters';
 import { PackageFavoriteButton } from './favorites/PackageFavoriteButton';
-import { useDirectorySearchMode } from './directory/use-directory-search-mode';
 import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
 import { useDirectoryQueryState, useDirectorySortState } from './directory/use-directory-query-state';
 import { useDirectoryCollection } from './directory/use-directory-collection';
-import { useDirectoryEntrySearch } from './directory/use-directory-entry-search';
+import { useDirectoryResults } from './directory/use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './directory/DirectoryEntrySearchStatus';
-import { DirectoryFilterChips, useDirectoryEmptyAction } from './directory/DirectoryFilterChips';
+import { DirectoryLoadFailure } from './directory/DirectoryLoadFailure';
+import { DirectoryFilterChips, hasDirectoryFilters, useDirectoryEmptyAction } from './directory/DirectoryFilterChips';
 
 type ConsumerPublisherPageProps = Readonly<{
   initialProjection: unknown | null;
@@ -42,14 +40,12 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   const t = useTranslations(registryMessages);
   const {
     slots: { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus },
-    installedPackageIds,
-    isPackageUpdatable,
   } = useConsumerRegistryActions();
   const { query, setQuery, setTag, setType } = useDirectoryQueryState();
   const { sort, setSort } = useDirectorySortState();
   const registryQuery = useMemo(() => ({
     kind: 'publisher' as const, publisherId,
-    query: publisherPackageListQueryCodec.encode({ cursor: null, limit: 60, query: null }),
+    query: publisherPackageListQueryCodec.encode({ cursor: null, limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE, query: null }),
   }), [publisherId]);
   const pinned = usePinnedPublisherProjection({
     initialProjection,
@@ -57,18 +53,14 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
     routeKey: `publisher:${publisherId}?${JSON.stringify(registryQuery.query.data)}`,
   });
   const page = pinned.projection;
-  const collection = useDirectoryCollection(page?.packages ?? null, registryQuery);
+  const collection = useDirectoryCollection(page?.packages ?? null, useMemo(() => ({ publisherId }), [publisherId]));
   const items = useMemo(() => collection.items.filter((item) => (
     (query.type === 'all' || item.type === query.type)
     && (query.tag === null || item.latestRelease.tags.includes(query.tag))
   )), [collection.items, query.tag, query.type]);
-  const { searchMode } = useDirectorySearchMode();
-  const entrySearch = useDirectoryEntrySearch(items, query.query, searchMode === 'detailed');
-  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems } = useDirectoryScope(
-    entrySearch.items,
-    installedPackageIds,
-    isPackageUpdatable,
-  );
+  const {
+    scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus, entrySearch,
+  } = useDirectoryResults(items, query.query, pinned);
   // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageAction
@@ -80,9 +72,9 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageStatus, pinned.interactive]);
-  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t,
-    query.query !== null || query.type !== 'all' || query.tag !== null);
-  const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
+  const filtersActive = hasDirectoryFilters(query);
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive, favoritesStatus);
+  const hasActiveFilters = filtersActive || scope !== 'all';
   // The sidebar no longer carries a reset; chips and the empty state offer it, as on the public directory.
   const filterControls = { query, setQuery, setType, setTag };
   const emptyAction = useDirectoryEmptyAction({
@@ -102,19 +94,22 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
       avatar={<PublisherAvatar avatarUrl={page.publisher.currentAvatarUrl} displayName={page.publisher.currentDisplayName} />} />
       : <div className="c-directory__banner c-app-entrance__lead"><h1>{t("publisher_s_packages")}</h1></div>}>
     {page === null ? <ConsumerMissingContent checking={pinned.status === 'loading'} failureReason={pinned.failureReason}
-      failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
-      <RegistryStatus failureReason={pinned.failureReason} failureId={pinned.failureId}
+      failure={pinned.failure} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
+      <RegistryStatus failureReason={pinned.failureReason} failure={pinned.failure}
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
       <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} sort={sort}
         onSortChange={setSort}
-        emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading}
+        searchFailed={entrySearch.failed > 0}
         collectionLoading={collection.loading}
-        collectionFailed={collection.failed || collection.unavailable}
+        collectionFailed={collection.failure !== null || collection.unavailable}
+        onRetryCollection={collection.failure ? collection.retry : undefined}
         headingActions={<DirectoryScopeFilters
           scope={scope}
           installedScope={installedScope}
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
+          updatableCount={updatableCount}
         />}
         filters={<DirectoryFilterChips {...filterControls} />}
         title={t("public_packages")} titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope === 'all'}
@@ -123,7 +118,8 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
         emptyIcon={scope === 'favorited' ? Star : undefined}
         emptyAction={emptyAction}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_packages")}</p>
-          : collection.failed ? <div role="alert">{t("remaining_packages_temporarily_unavailable")}<Button type="button" variant="outline" onClick={collection.retry}>{t("retry_loading")}</Button></div>
+          : collection.failure ? <DirectoryLoadFailure failure={collection.failure} message={t("remaining_packages_temporarily_unavailable")}
+            onRetry={collection.retry} retryLabel={t("retry_loading")} />
           : null}
         showPublisher={false}
         renderAction={renderDirectoryAction}

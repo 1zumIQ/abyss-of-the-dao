@@ -4,6 +4,7 @@ import { translate } from '@daoyuan/i18n/core';
 import { DataScopeBridge } from '@daoyuan/workshop-client/shell/DataScopeBridge';
 import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/testing';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,9 +76,17 @@ function createDashboardServer() {
   const reads: Record<string, string>[] = [];
   const holds = new Map<'mine' | 'others', Promise<void>>();
   let refusal: number | null = null;
+  let deletions = 0;
 
-  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
+    if (init?.method === 'DELETE') {
+      deletions += 1;
+      return Response.json({
+        schemaVersion: 1,
+        data: { packageRecordId: url.pathname.split('/').at(-1), releasedSlug: false, reclaimedDraftBytes: 0, cleanupBatchIds: [] },
+      });
+    }
     if (url.pathname !== '/workshop/api/authoring/dashboard/packages') {
       throw new Error(`Unhandled request ${url.pathname}`);
     }
@@ -99,6 +108,8 @@ function createDashboardServer() {
     fetch: fetchStub,
     reads,
     refuse(status: number) { refusal = status; },
+    recover() { refusal = null; },
+    get deletions() { return deletions; },
     /** Delays the next read of `ownership` until the returned release is called. */
     hold(ownership: 'mine' | 'others') {
       let release!: () => void;
@@ -115,6 +126,14 @@ const sessionSnapshot = (key: string): BrowserAuthSnapshot => ({
   flow: { generation: 0, phase: 'idle' },
   session: { sessionKey: key } as NonNullable<BrowserAuthSnapshot['session']>,
 });
+
+/** The snapshot of a page load before the browser's first session answer. */
+const unconfirmedSnapshot: BrowserAuthSnapshot = {
+  status: 'loading',
+  sessionRevision: 0,
+  consumerAuthorizations: [],
+  flow: { generation: 0, phase: 'idle' },
+};
 
 /** The signed-in session the auth facade reports; `signInAs` replaces it. */
 const auth = {
@@ -154,7 +173,7 @@ function mount(
   // URL update while notifying the mounted dashboard.
   return render(<NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} searchParams={url.searchParams} onUrlUpdate={url.onUrlUpdate}>
     <WorkshopBrowserAuthProvider createFacade={signedInFacade}>
-      <DataScopeBridge>
+      <DataScopeBridge initialSessionKey={initial.sessionKey}>
         <AuthoringDashboardData initial={initial} />
       </DataScopeBridge>
     </WorkshopBrowserAuthProvider>
@@ -183,6 +202,19 @@ describe('Dashboard query changes with the real SWR cache', () => {
     mount(ssrMine);
 
     expect(await screen.findByRole('heading', { name: 'My SSR MOD' })).toBeInTheDocument();
+    expect(server.reads).toEqual([]);
+  });
+
+  it('does not read the server-rendered page again when the browser confirms its session', async () => {
+    auth.snapshot = unconfirmedSnapshot;
+    mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
+
+    auth.signInAs(sessionKey);
+    // SWR sends the read of a rotated key in the next animation frame.
+    await act(() => new Promise<void>((resolve) => { window.requestAnimationFrame(() => resolve()); }));
+
+    expect(screen.getByRole('heading', { name: 'My SSR MOD' })).toBeInTheDocument();
     expect(server.reads).toEqual([]);
   });
 
@@ -231,7 +263,7 @@ describe('Dashboard query changes with the real SWR cache', () => {
   });
 
   it('keeps a search being typed when the browser confirms the server-rendered session', async () => {
-    auth.snapshot = { ...sessionSnapshot(sessionKey), status: 'loading', session: undefined };
+    auth.snapshot = unconfirmedSnapshot;
     mount(ssrMine);
     const search = await screen.findByRole('searchbox', { name: t('authoringdashboard.searchWorks') });
     search.focus();
@@ -268,6 +300,25 @@ describe('Dashboard query changes with the real SWR cache', () => {
     expect(await screen.findByRole('heading', { name: 'My refreshed MOD' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Other author MOD' })).not.toBeInTheDocument();
     await waitFor(() => expect(newWork()).toBeEnabled());
+  });
+
+  it('keeps a committed deletion and retries only the list read that failed', async () => {
+    const user = userEvent.setup();
+    mount(ssrMine);
+    await user.click(await screen.findByRole('button', { name: /My SSR MOD/u }));
+    await user.click(screen.getByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') }));
+    server.refuse(503);
+
+    await user.click(within(await screen.findByRole('dialog'))
+      .getByRole('button', { name: t('dashboardpackageactions.confirmDeletion') }));
+
+    const row = await screen.findByText(t('dashboardpackageactions.theWorkWasDeletedButTheWorkListCould'));
+    expect(row).toBeInTheDocument();
+    server.recover();
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('heading', { name: 'My refreshed MOD' })).toBeInTheDocument();
+    expect(server.deletions).toBe(1);
   });
 
   it('withdraws cached rows when authority is rejected', async () => {

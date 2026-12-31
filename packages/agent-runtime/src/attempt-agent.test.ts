@@ -1,6 +1,7 @@
+import type { ThinkSubmissionInspection } from '@cloudflare/think';
 import * as Effect from 'effect/Effect';
-import { beforeEach, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import * as z from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import { AgentBudgetExhaustedError, runAgentConversation, type AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
@@ -9,7 +10,7 @@ import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentSdkDescriptorShape, agentSdkManifestShape } from '@daoyuan/agent-runtime/sdk';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
@@ -72,6 +73,7 @@ const delivery: AttemptAgentDelivery<TestEnv> = {
     },
     prefix: (revision) => `task/sdk/${revision}/`,
   },
+  loader: () => { throw new Error('Code Mode requires workerd'); },
   sdkBucket: (env) => env.BUCKET,
   sandboxes: (env) => env.SANDBOXES,
   reportSandboxReleaseFailure,
@@ -94,6 +96,10 @@ class TestAttemptAgent extends AttemptAgent<TestEnv> {
     }));
   }
 
+  reportSubmission(submission: ThinkSubmissionInspection): void {
+    this.onSubmissionStatus(submission);
+  }
+
   async beginConversation(fixed: AgentSettings = settings): Promise<void> {
     this.openConversationBudget(fixed);
   }
@@ -107,7 +113,7 @@ class TestAttemptAgent extends AttemptAgent<TestEnv> {
   }
 
   protected override toolOffered(name: string): boolean {
-    return name === 'read' || name === AGENT_COMMAND_TOOL;
+    return name === 'read' || name === 'exec' || name === AGENT_COMMAND_TOOL;
   }
 
   protected override systemPrompt(instructions: string): string {
@@ -260,6 +266,71 @@ const answerNow = {
   messages: [...stepMessages, { role: 'user', content: 'Answer with what you have.' }],
 };
 
+async function codeModeTurn(tools: Record<string, unknown> = { exec: {} }) {
+  const { agent } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await agent.prepare();
+  await agent.beginConversation();
+  const begin = (requestId: string) => agent.beforeTurn({ requestId, tools } as never);
+  await begin('current');
+  return {
+    begin,
+    step: (stepNumber: number) => agent.beforeStep({ stepNumber, messages: stepMessages } as never),
+    call: (stepNumber: number, requestId = 'current', abortSignal?: AbortSignal) => agent.beforeToolCall({
+      toolName: 'exec', stepNumber, requestId, abortSignal,
+    } as never),
+  };
+}
+
+it('allows multiple Code Mode calls during the same authorized step', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  expect(call(0, 'previous')).toMatchObject({ action: 'block' });
+  expect(call(0)).toBeUndefined();
+  expect(call(0)).toBeUndefined();
+  step(1);
+  expect(call(0)).toMatchObject({ action: 'block' });
+  expect(call(1)).toBeUndefined();
+});
+
+it('requires a new step before the next turn can run Code Mode', async () => {
+  const { begin, step, call } = await codeModeTurn();
+  step(0);
+  await begin('next');
+  expect(call(0, 'next')).toMatchObject({ action: 'block' });
+  step(0);
+  expect(call(0, 'next')).toBeUndefined();
+});
+
+it('refuses Code Mode once a step must answer, including a late call from a previous step', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  expect(step(settings.maxSteps - 1)).toEqual(answerNow);
+  expect(call(0)).toMatchObject({ action: 'block' });
+  expect(call(settings.maxSteps - 1)).toMatchObject({ action: 'block' });
+});
+
+it('refuses a call when the turn did not offer exec', async () => {
+  const { step, call } = await codeModeTurn({ read: {} });
+  step(0);
+  expect(call(0)).toMatchObject({ action: 'block' });
+});
+
+it('blocks Code Mode after the caller cancels the request', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  expect(call(0, 'current', AbortSignal.abort())).toMatchObject({ action: 'block' });
+});
+
+it('keeps the answer reserve if the model spent the rest of its time generating code', async () => {
+  const { step, call } = await codeModeTurn();
+  step(0);
+  await clock.advance('479 seconds');
+  expect(call(0)).toBeUndefined();
+  await clock.advance('1 second');
+  expect(call(0)).toMatchObject({ action: 'block' });
+});
+
 it('uses the same clock for turn setup and synchronous steps without a running submission', async () => {
   const { agent } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
@@ -304,6 +375,109 @@ function runSteps(agent: TestAttemptAgent, count: number, usage = { inputTokens:
     agent.onStepEnd({ usage } as never);
   }
 }
+
+function observeTurns() {
+  const records: unknown[] = [];
+  const spy = vi.spyOn(console, 'info').mockImplementation((line: string) => { records.push(JSON.parse(line)); });
+  onTestFinished(() => spy.mockRestore());
+  return records;
+}
+
+it('preserves lost starts across recovery and isolates the next submission from the first', async () => {
+  const records = observeTurns();
+  const first = attemptAgent();
+  await first.agent.beginConversation();
+  const running = { status: 'running', submissionId: 'first', createdAt: now } as const;
+  first.agent.reportSubmission(running);
+  runSteps(first.agent, 1);
+  first.agent.beforeStep({ stepNumber: 1, messages: stepMessages } as never);
+  const reset = attemptAgent();
+  for (const [key, value] of first.stored) reset.stored.set(key, value);
+  reset.agent.reportSubmission(running);
+  runSteps(reset.agent, 1);
+  reset.agent.reportSubmission({ ...running, status: 'error', error: 'private provider details' });
+  const correction = { ...running, submissionId: 'second' };
+  reset.agent.reportSubmission(correction);
+  runSteps(reset.agent, 1, { inputTokens: 12, outputTokens: 3 });
+  reset.agent.reportSubmission({ ...correction, status: 'completed' });
+  expect(records).toMatchObject([
+    { event: 'agent.turn', submissionId: 'first', status: 'error',
+      usage: { startedSteps: 3, completedSteps: 2, inputTokens: 200, outputTokens: 2 } },
+    { submissionId: 'second', status: 'completed',
+      usage: { startedSteps: 1, completedSteps: 1, inputTokens: 12, outputTokens: 3 } },
+  ]);
+  expect(JSON.stringify(records)).not.toContain('private provider details');
+});
+
+it('keeps charged starts when the provider totals become unreadable during a correction', async () => {
+  const records = observeTurns();
+  const { agent, stored } = attemptAgent();
+  await agent.beginConversation();
+  runSteps(agent, 2);
+  const running = { submissionId: 'correction', status: 'running', createdAt: now } as const;
+  agent.reportSubmission(running);
+  runSteps(agent, 1);
+  stored.set('test:usage', { invalid: true });
+  agent.reportSubmission({ ...running, status: 'completed' });
+  expect(records).toMatchObject([{
+    usage: { startedSteps: 1, completedSteps: null, inputTokens: null, outputTokens: null },
+  }]);
+});
+
+async function startMeasuredTurn(inputTokens: number) {
+  const { agent, submissions, stored } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await agent.prepare();
+  await agent.beginConversation();
+  runSteps(agent, 1, { inputTokens, outputTokens: 10 });
+  const running = { submissionId: 'forced', status: 'running', createdAt: now } as const;
+  submissions.push(running);
+  agent.reportSubmission(running);
+  await agent.beforeTurn({ requestId: 'current', tools: { exec: {} } } as never);
+  return { agent, stored, running };
+}
+
+it.each([
+  ['steps', settings.maxSteps - 1, 0, 0],
+  ['time', 0, 8, 0],
+  ['tokens', 0, 0, 35_000],
+] as const)('counts the %s decision even if the forced request never completes', async (reason, stepNumber, minutes, inputTokens) => {
+  const records = observeTurns();
+  const { agent, running } = await startMeasuredTurn(inputTokens);
+  await clock.advance(minutes * 60_000);
+  expect(agent.beforeStep({ stepNumber, messages: stepMessages } as never)).toEqual(answerNow);
+  expect(agent.beforeToolCall({ toolName: 'exec', requestId: 'current', stepNumber } as never)).toMatchObject({ action: 'block' });
+  agent.reportSubmission({ ...running, status: 'aborted' });
+  expect(records).toMatchObject([{
+    forced: { steps: 0, time: 0, tokens: 0, unreadable: 0, [reason]: 1 },
+    usage: { startedSteps: 1, completedSteps: 0, inputTokens: 0, outputTokens: 0 },
+  }]);
+});
+
+it('still charges and forces the last step when only the diagnostic write fails', async () => {
+  const { agent, stored } = await startMeasuredTurn(0);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  onTestFinished(() => warn.mockRestore());
+  const save = stored.set.bind(stored);
+  vi.spyOn(stored, 'set').mockImplementation((key, value) => {
+    if (key === 'test:turn-usage-v1') throw new Error('private diagnostic failure');
+    return save(key, value);
+  });
+  expect(agent.beforeStep({ stepNumber: settings.maxSteps - 1, messages: stepMessages } as never)).toEqual(answerNow);
+  expect(await agent.readConversationBudget()).toMatchObject({ spentSteps: 2 });
+  expect(warn).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+    event: 'agent.turn_measurement_failed', attemptId, submissionId: 'forced', reason: 'steps',
+  }));
+});
+
+it('leaves pre-deployment usage unknown when only the terminal status arrives', async () => {
+  const records = observeTurns();
+  const { agent } = attemptAgent();
+  await agent.beginConversation();
+  runSteps(agent, 2);
+  agent.reportSubmission({ status: 'completed', createdAt: now, submissionId: 'legacy' });
+  expect(records).toMatchObject([{ usage: null, forced: null }]);
+});
 
 it('gives a conversation twice the per-turn steps and its task\'s tokens, counted from when it opens and kept across a cleared conversation', async () => {
   const { agent } = attemptAgent();
@@ -413,6 +587,7 @@ it('ends a restarted conversation once its rounds leave the persisted budget spe
   };
   const outcomes: ('lost' | 'answer')[] = ['lost', 'answer'];
   const step: AgentConversationStep = {
+    turn: (stepName) => ({ executionId: 'test', stepName }),
     do: async (_name, callback) => callback(),
     prompt: async (_name, { output }) => output.parse(await turn(outcomes.shift() ?? 'answer')),
   };

@@ -6,7 +6,8 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { defineOperation } from '../../../kernel/operation';
 import { readDraftEditor, updateDraftSection } from '../client';
 import { workshopDraftUpdateContract } from '../contract';
-import { operatorClient, requireRevision } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
+import { requireRevision } from '../stages';
 import { step } from '../../../kernel/step';
 
 export default defineOperation(workshopDraftUpdateContract, Effect.fn('ops-cli.workshop.draft.update')(function* (input, context) {

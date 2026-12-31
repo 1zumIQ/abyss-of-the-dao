@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./browser-write": "./src/browser-write.ts",
+    "./ingress-rate-limit": "./src/ingress-rate-limit.ts",
     "./origins": "./src/origins.ts",
     "./request-body": "./src/request-body.ts"
   },
@@ -15,6 +16,7 @@
   },
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

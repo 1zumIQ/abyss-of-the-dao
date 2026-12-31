@@ -5,55 +5,38 @@ import { fileURLToPath } from 'node:url';
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
-  parseCloudflareDeployedVersion,
   prepareSentrySourceMaps,
   readSentryBuildMetadata,
   readSentrySourceRevision,
   readSentryUploadConfiguration,
   recordSentryRelease,
+  sentryArtifactDirectory,
   SENTRY_SOURCE_MAPS_ENV,
   uploadSentrySourceMaps,
   writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
+import { InvalidDeploymentInputError, invalidInputVariables } from '@daoyuan/cli/target';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
 import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import {
   assertWorkersBuildArtifact,
-  resolveWorkersBuildArtifactPath,
   workersDeployArguments,
 } from '@daoyuan/workers-builds/artifact';
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
-import { captureWranglerOutput, type WranglerOutputCapture } from '@daoyuan/workers-builds/wrangler-output';
+import { captureWranglerOutput, parseCloudflareDeployedVersion, type WranglerOutputCapture } from '@daoyuan/workers-builds/wrangler-output';
 import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
-import { z } from 'zod';
+import * as z from 'zod';
+
+import { wikiBuildVariables } from './build-variables';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
 const artifact = { projectRoot, label: 'Wiki' };
-const sentryArtifactDirectory = resolve(projectRoot, '.sentry-sourcemaps');
 const actionSchema = z.enum(['prepare', 'deploy', 'upload']);
-const targetSchema = z.enum(['preview', 'production']);
-const bareHttpsOriginSchema = z.url().superRefine((value, context) => {
-  const url = new URL(value);
-  if (
-    url.protocol !== 'https:'
-    || url.origin !== value
-    || url.username !== ''
-    || url.password !== ''
-  ) {
-    context.addIssue({ code: 'custom', message: 'Expected one HTTPS origin' });
-  }
-});
 const buildInputSchema = z.strictObject({
-  DAOYUAN_ENVIRONMENT: targetSchema,
+  ...wikiBuildVariables,
   DAOYUAN_WIKI_PLATFORM_PROVIDER: z.literal('cloudflare'),
-  DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
-  DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
-  NEXT_PUBLIC_SITE_URL: bareHttpsOriginSchema,
-  NEXT_PUBLIC_CANONICAL_ORIGIN: bareHttpsOriginSchema,
-  NEXT_PUBLIC_LEGACY_ORIGINS: z.literal(''),
-  APPLAUSE_ALLOWED_ORIGINS: z.literal(''),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: z.string().min(1),
   NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: z.string().optional(),
   NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
@@ -85,12 +68,12 @@ export function parseWikiWorkersBuildInput(
   input.NEXT_PUBLIC_LEGACY_ORIGINS ??= '';
   input.APPLAUSE_ALLOWED_ORIGINS ??= '';
   const parsed = buildInputSchema.safeParse(input);
-  if (
-    !parsed.success
-    || parsed.data.NEXT_PUBLIC_SITE_URL
-      !== parsed.data.NEXT_PUBLIC_CANONICAL_ORIGIN
-  ) {
-    throw new Error('Invalid Wiki Workers Builds input');
+  if (!parsed.success) {
+    throw new InvalidDeploymentInputError('Wiki Workers Builds', invalidInputVariables(parsed.error), { cause: parsed.error });
+  }
+  // A Wiki build serves exactly its canonical origin.
+  if (parsed.data.NEXT_PUBLIC_SITE_URL !== parsed.data.NEXT_PUBLIC_CANONICAL_ORIGIN) {
+    throw new InvalidDeploymentInputError('Wiki Workers Builds', ['NEXT_PUBLIC_SITE_URL', 'NEXT_PUBLIC_CANONICAL_ORIGIN']);
   }
   return parsed.data;
 }
@@ -122,13 +105,6 @@ export function wikiWorkersBuildEnvironment(
   });
 }
 
-export function resolveWikiWorkersBuildArtifactPath(
-  path: string,
-  boundary: 'dist' | 'server',
-): string {
-  return resolveWorkersBuildArtifactPath(artifact, path, boundary);
-}
-
 /** Restore raw compilation before validating and attributing the current build. */
 export async function prepareWikiWorkersBuild(
   input: WorkersBuildInput,
@@ -136,13 +112,13 @@ export async function prepareWikiWorkersBuild(
   context: Readonly<{ projectRoot: string; monorepoRoot: string; runCommand: typeof runCommand }>,
 ): Promise<void> {
   const { projectRoot, monorepoRoot, runCommand } = context;
-  const sentryArtifactDirectory = resolve(projectRoot, '.sentry-sourcemaps');
+  const artifactDirectory = sentryArtifactDirectory(projectRoot);
   const target = input.DAOYUAN_ENVIRONMENT;
   const sentryEnabled = wikiSentrySourceMapsEnabled(input);
   const sourceRevision = sentryEnabled ? readSentrySourceRevision(monorepoRoot) : null;
   if (sentryEnabled) {
     await readSentryUploadConfiguration(monorepoRoot, target);
-    await rm(sentryArtifactDirectory, { recursive: true, force: true });
+    await rm(artifactDirectory, { recursive: true, force: true });
   }
   const source = readWranglerSource(projectRoot);
   const wranglerEnvironment = wranglerTargetEnvironment(source, target);
@@ -162,14 +138,14 @@ export async function prepareWikiWorkersBuild(
   if (wikiBrowserSentryEnabled(input)) {
     await prepareSentrySourceMaps(
       resolve(projectRoot, 'dist/client'),
-      resolve(sentryArtifactDirectory, 'client'),
+      resolve(artifactDirectory, 'client'),
     );
   }
   if (wikiServerSentryEnabled(input)) {
     // Wrangler still uploads the retained maps for Workers Logs and Issues.
     await prepareSentrySourceMaps(
       resolve(projectRoot, 'dist/server'),
-      resolve(sentryArtifactDirectory, 'server'),
+      resolve(artifactDirectory, 'server'),
       { retainSourceMaps: true },
     );
   }
@@ -178,12 +154,6 @@ export async function prepareWikiWorkersBuild(
 
 export function wikiWorkersBuildCheckArguments(): readonly string[] {
   return ['run', 'typecheck', 'lint', '--filter=@daoyuan/wiki...'];
-}
-
-export function wikiWorkersDeployArguments(
-  action: 'deploy' | 'upload',
-): readonly string[] {
-  return workersDeployArguments(artifact, action);
 }
 
 /**
@@ -272,12 +242,12 @@ async function publish(
   await assertWorkersBuildArtifact(artifact, wranglerWorkerName(source, wranglerTargetEnvironment(source, target)));
   await publishWikiWorkersBuild(action, input, {
     readSentryConfiguration: () => readSentryUploadConfiguration(monorepoRoot, target),
-    uploadSourceMaps: (configuration) => uploadSentrySourceMaps(sentryArtifactDirectory, configuration),
+    uploadSourceMaps: (configuration) => uploadSentrySourceMaps(sentryArtifactDirectory(projectRoot), configuration),
     readBuildMetadata: () => readSentryBuildMetadata(projectRoot),
     captureWranglerOutput: () => captureWranglerOutput(process.env, projectRoot),
     runWrangler: (outputEnvironment) => runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
-      wikiWorkersDeployArguments(action),
+      workersDeployArguments(artifact, action),
       {
         cwd: projectRoot,
         environment: wranglerPublishEnvironment(withoutBuildCacheCredentials(process.env), outputEnvironment),

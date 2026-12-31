@@ -44,7 +44,7 @@ function WorkshopConsumerFixture() {
       onOpenChange={(open) => { if (!open) auth.closeDialog(); }}
       {...(auth.dialog.kind === 'consumer' ? {
         consumerPolicyId: auth.dialog.consumerPolicyId,
-        initialErrorKey: auth.dialog.initialErrorKey,
+        initialError: auth.dialog.initialError,
         onConsumerAuthorized: auth.completeConsumerAuthorization,
       } : {})}
     /> : null}

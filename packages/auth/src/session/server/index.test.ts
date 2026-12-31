@@ -11,8 +11,10 @@ import {
 } from '@daoyuan/auth/session/server';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EncryptJWT, jwtDecrypt } from 'jose';
+
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 
 const LEGACY_AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session:v1';
 
@@ -61,6 +63,7 @@ type SessionTokenOptions = Readonly<{
   typ?: string;
   issuer?: string;
   audience?: string;
+  issuedAt?: number;
 }>;
 
 function encryptSessionClaims(
@@ -75,8 +78,8 @@ function encryptSessionClaims(
     })
     .setIssuer(options.issuer ?? 'daoyuan:development')
     .setAudience(options.audience ?? AUTH_SESSION_AUDIENCE)
-    .setIssuedAt(issuedAt)
-    .setExpirationTime(issuedAt + AUTH_SESSION_TTL_SECONDS)
+    .setIssuedAt(options.issuedAt ?? issuedAt)
+    .setExpirationTime(Math.max(options.issuedAt ?? issuedAt, issuedAt) + AUTH_SESSION_TTL_SECONDS)
     .encrypt(config.sessionSecret);
 }
 
@@ -113,6 +116,16 @@ describe('shared encrypted Discord session', () => {
     });
     expect(payload).not.toHaveProperty('version');
     expect(payload).not.toHaveProperty('discordUserId');
+  });
+
+  it('fails on a key this server cannot import instead of calling the session invalid', async () => {
+    const { token } = await createDiscordSessionToken(identity, config, DAOYUAN_WIKI_LEGAL_VERSION, NOW);
+    const fault = new DOMException('The operation failed', 'OperationError');
+    using _importKey = vi.spyOn(nativeSubtleForTest(), 'importKey').mockRejectedValue(fault);
+
+    await expect(inspectRequestSession(new Request('https://wiki.example/', {
+      headers: { Cookie: `${config.primaryCookieName}=${token}` },
+    }), config, NOW)).rejects.toBe(fault);
   });
 
   it('rejects the pre-consent session lineages', async () => {
@@ -163,6 +176,22 @@ describe('shared encrypted Discord session', () => {
 
     for (const token of invalidTokens) {
       await expect(decryptDiscordSessionToken(token, config, NOW)).rejects.toThrow();
+    }
+  });
+
+  it('accepts only a Discord subject and an issue time within the representable dates', async () => {
+    const lastSecond = 253_402_300_799;
+    await expect(decryptDiscordSessionToken(
+      await encryptSessionClaims(currentClaims, { issuedAt: lastSecond }), config, NOW,
+    )).resolves.toMatchObject({ issuedAt: lastSecond });
+    for (const token of [
+      await encryptSessionClaims(currentClaims, { issuedAt: lastSecond + 1 }),
+      await encryptSessionClaims(currentClaims, { issuedAt: -1 }),
+      await encryptSessionClaims({ ...currentClaims, data: { ...currentClaims.data, discordUserId: 'not-a-discord-id' } }),
+    ]) {
+      await expect(inspectRequestSession(new Request('https://wiki.example/', {
+        headers: { Cookie: `${config.primaryCookieName}=${token}` },
+      }), config, NOW)).resolves.toEqual({ authenticated: false, reason: 'session-invalid' });
     }
   });
 

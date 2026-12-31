@@ -1,15 +1,15 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
-
-
-import { SafeReadme } from '@daoyuan/release-presentation/ui/SafeReadme';
+import { DeferredReadme } from '@daoyuan/release-presentation/ui/DeferredMarkdown';
 
 import {
   ReviewErrorNote,
   ReviewSection,
   ReviewSkeleton,
 } from '@daoyuan/review/ui/display/ReviewSection';
+
+import { reviewSubmissionReadmeApiPath } from '@daoyuan/review/ui/routes';
 
 import { useReviewSubmissionSection } from './hooks';
 
@@ -43,7 +43,7 @@ export function ReadmeSectionData({
                   {translateCopy("reviewreadmesectiondata.thisContentIsTooLongToPreviewOpenThe")}</p>
               ) : (
                 <div className="c-pub-readme">
-                  <SafeReadme allowedImageUrls={[]} source={readme.preview} />
+                  <DeferredReadme allowedImageUrls={[]} source={readme.preview} />
                 </div>
               )}
               <div className="c-review-actions">
@@ -52,7 +52,7 @@ export function ReadmeSectionData({
                     {translateCopy("reviewreadmesectiondata.onlyPartOfThisContentIsShownOpenThe")}</span>
                 ) : null}
                 <a
-                  href={`/workshop/api/review/submissions/${submissionId}/readme`}
+                  href={reviewSubmissionReadmeApiPath(submissionId)}
                   rel="noopener"
                   target="_blank"
                 >

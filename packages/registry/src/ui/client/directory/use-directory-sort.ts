@@ -16,9 +16,11 @@ import {
 export function useDirectorySortedItems<Item extends PublicPackageListItemV1>(
   items: readonly Item[],
   sort: PublicDirectorySort,
-  downloadCounts: ReadonlyMap<string, number> | null,
+  counts: ReadonlyMap<string, number> | null,
 ): readonly Item[] {
   const seed = useDocumentShuffleSeed();
+  // Only a changed order should make the masonry repack its lanes.
+  const downloadCounts = sort === 'downloads' ? counts : null;
 
   return useMemo(
     () => orderDirectoryItems(items, sort, { seed, downloadCounts }),
@@ -27,11 +29,9 @@ export function useDirectorySortedItems<Item extends PublicPackageListItemV1>(
 }
 
 /**
- * Until the document seed is ready, render a loading state instead of an intermediate order. This decision must
- * be independent of sort choice so hydration matches the sort-neutral ISR shell.
+ * Server markup and its hydration show Registry order whatever sort the address names; the visit's own order
+ * replaces it right after.
  */
-export function useDirectoryOrderPending(): boolean {
-  const seed = useDocumentShuffleSeed();
-
-  return seed === null;
+export function useProvisionalDirectoryOrder(): boolean {
+  return useDocumentShuffleSeed() === null;
 }

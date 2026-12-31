@@ -1,8 +1,8 @@
 # Cloud development
 
 Cloud- and CI-specific provisioning for Claude Code Cloud, Codex Cloud and the
-existing GitHub workflows. Use the [README](../../README.md#local-development)
-for ordinary local setup, service commands and verification. Agent-specific
+existing GitHub workflows. Use the [local guide](../development/local-development.md)
+for setup and service commands, and the [verification guide](../development/verification.md) for checks. Agent-specific
 instruction files link here rather than duplicating this runbook.
 
 Platform references:
@@ -34,9 +34,14 @@ Start Skill below performs this synchronization.
 
 Core runs a frozen, prefer-offline install and checks the pinned Node runtime.
 It writes missing local environment files as described under
-[full five-zone development](#full-five-zone-development). A shallow cloud
+[all-zone development](#all-zone-development). A shallow cloud
 checkout also needs full history for the Catalog Data build. Bootstrap tries
 to fetch it once per invocation while the checkout is shallow.
+It also downloads the [Git LFS files](../development/local-development.md#1-install-dependencies),
+installing Git LFS when it runs as root on Linux. GitHub's LFS API is asked
+directly and without credentials. If the platform refuses it, the files come
+from `media.githubusercontent.com`, which has only pushed commits. When both
+are blocked, bootstrap warns and continues, and only the Wiki build fails.
 
 Prepare only what your task uses. The flags combine in one invocation:
 
@@ -67,7 +72,7 @@ Node and tsx links skips installation. Runtime verification and missing-file
 setup still run. If a partial restore left broken dependencies, delete
 `node_modules/.daoyuan-core` and retry `pnpm bootstrap:cloud`.
 
-Start and inspect services using the README or the shared
+Start and inspect services using the [local guide](../development/local-development.md) or the shared
 [`daoyuan-start` Skill](../../.agents/skills/daoyuan-start/SKILL.md). Shared
 Skills live in `.agents/skills/`; `.claude/skills/` contains relative links to
 those same directories, not copies. Add a corresponding link when adding a
@@ -78,7 +83,9 @@ shared Skill.
 ### Environment fields
 
 Create a dedicated environment for this repository. Select **Limited** network
-access with **Allow package managers** enabled, and use this Setup Script:
+access with **Allow package managers** enabled. Add `github-cloud.githubusercontent.com`
+and `media.githubusercontent.com` to **Allowed domains** for the Git LFS files,
+and use this Setup Script:
 
 ```bash
 bash tooling/agent-environment/system.sh --prefetch --minimal
@@ -127,9 +134,7 @@ credentials.
 
 No committed MCP server is required for bootstrap, testing or acceptance.
 User/local MCP definitions do not carry into cloud sessions. If a project MCP
-server is added later, document its domains and credentials here. The existing
-PreToolUse safety hook uses platform-independent Node.js; the SessionStart
-limitations above still apply.
+server is added later, document its domains and credentials here.
 
 ## Current Codex Cloud
 
@@ -141,7 +146,7 @@ Create an environment, attach this repository and set:
   body if the environment form does not offer a file picker).
 - **HTTP Preview ports** when needed: `3000`, `3001`, `3002`, `3003` and `3004`.
 - **Environment variables**: the isolated Preview values under
-  [full five-zone development](#full-five-zone-development), as direct
+  [all-zone development](#all-zone-development), as direct
   variables, when the task runs remote-backed zones.
 
 Let Codex test the setup, save and **Publish** it. Start a new task, not an
@@ -191,7 +196,7 @@ credential in the task environment. Supply the team signing key through
 Allow the cache endpoint over HTTPS. Keep CI write credentials out of agent
 environments, snapshots and logs. Without credentials, use local caching.
 
-### Full five-zone development
+### All-zone development
 
 Wiki uses the development values in its `.env.example`, with isolated
 `DAOYUAN_AUTH_SESSION_SECRET`, `CONSUMER_SUBJECT_HMAC_SECRET`,
@@ -283,6 +288,8 @@ security.ubuntu.com
 github.com
 codeload.github.com
 raw.githubusercontent.com
+github-cloud.githubusercontent.com
+media.githubusercontent.com
 sh.rustup.rs
 static.rust-lang.org
 index.crates.io
@@ -317,7 +324,7 @@ environment files, certificates or secret values.
    committed scripts and Skill; do not create a second agent-specific workflow.
 2. Enable package-manager access and add only the optional service hosts the
    task needs. The minimal smoke test needs no provider credential.
-3. For full five-zone development, provision the isolated Preview values listed
+3. For all-zone development, provision the isolated Preview values listed
    above. Never copy them into the repository or use Production for routine
    development and tests.
 4. Publish the Codex environment and start a **new** task, or select the Claude
@@ -350,15 +357,15 @@ pnpm services status
 pnpm services stop
 ```
 
-Then run the README's checks-by-change rows and its full gate when required.
-Full five-zone startup additionally proves the isolated Preview configuration;
+Then run the [checks by change](../development/verification.md#checks-by-change) and its full gate when required.
+All-zone startup additionally proves the isolated Preview configuration;
 a successful build or smoke test is not evidence that remote-backed Workshop
 development is ready.
 
 ## Platform limits
 
 - Cloud VM resources vary. Use the existing concurrency controls documented in
-  the README on constrained machines; never reduce the required test coverage.
+  the [verification guide](../development/verification.md) on constrained machines; never reduce the required test coverage.
 - Claude snapshots and Codex published filesystems do not preserve running
   processes. Start services in each task and synchronize dependencies after a
   repository refresh.

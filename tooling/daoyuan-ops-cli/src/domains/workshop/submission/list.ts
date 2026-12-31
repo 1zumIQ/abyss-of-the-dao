@@ -4,7 +4,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../kernel/operation';
 import { workshopSubmissionListContract } from '../review-contract';
-import { operatorClient } from '../stages';
+import { operatorClient } from '../../auth/operator-client';
 import { listReviewSubmissions } from '../review-client';
 import { step } from '../../../kernel/step';
 

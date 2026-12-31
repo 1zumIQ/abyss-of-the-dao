@@ -42,6 +42,7 @@ export default {
       'i18n.core',
     ],
     'publication.workflow': [
+      'effect-kit.failure-run',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.tracing',
@@ -51,6 +52,8 @@ export default {
       'workshop-observability.server',
     ],
     'publication.server': [
+      'effect-kit.failure',
+      'effect-kit.failure-run',
       'effect-kit.ports',
       'effect-kit.run',
       'content.workshop-identity',
@@ -58,7 +61,6 @@ export default {
       'assets.server',
       'blob.workshop',
       'blob.workshop.server',
-      'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.assets',
@@ -77,11 +79,13 @@ export default {
       'schema.canonical-json',
       'schema.canonical-json-identity',
       'schema.deep-freeze',
+      'schema.runtime-environment',
       'schema.text',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
       'workshop-observability.failure',
       'workshop-observability.server',
+      'effect-kit.dom',
     ],
   },
   entryFamilies: {
@@ -89,6 +93,5 @@ export default {
   },
   // Script Review stays a sibling: Publication never depends on it.
   forbiddenImports: { workspace: ['@daoyuan/script-review'] },
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

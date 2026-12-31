@@ -50,8 +50,15 @@ function runFrames() {
   }
 }
 
+/** jsdom lays nothing out: gives every box 200px of which a native scrollbar takes `gutter`. */
+function stubScrollbarGutter(gutter: number) {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(200 - gutter);
+}
+
 describe('WikiScrollbarCompatibility', () => {
   beforeEach(() => {
+    stubScrollbarGutter(15);
     frames.clear();
     scrollbarMock.instances.length = 0;
     appEntranceMock.readiness.length = 0;
@@ -68,7 +75,21 @@ describe('WikiScrollbarCompatibility', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('releases the entrance without the library where native scrollbars take no space', async () => {
+    stubScrollbarGutter(0);
+    scrollbarMock.overlayScrollbars.env.mockReturnValue({
+      scrollbarsOverlaid: { x: false, y: false },
+    });
+
+    await act(async () => { render(<WikiScrollbarCompatibility />); });
+    expect(appEntranceMock.readiness.at(-1)).toEqual({ ready: true });
+
+    await vi.dynamicImportSettled();
+    expect(scrollbarMock.overlayScrollbars.env).not.toHaveBeenCalled();
   });
 
   it('leaves Chrome-style native overlay scrollbars untouched and releases the entrance at once', async () => {

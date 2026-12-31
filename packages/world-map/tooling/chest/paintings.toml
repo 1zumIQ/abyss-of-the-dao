@@ -1,0 +1,796 @@
+# The glutton coffer under the ribs of 陨圣乱墟, all of it by Nano Banana. Every sheet of drawings is shown the model sheet, so
+# the three stay themselves, and `stuck`, so the coffer stays in its place.
+[shared]
+# How many pixels wide a sheet is kept. That is still four times finer than the map shows it.
+keeps = 2496
+hand = '''
+Miniature gouache on silk with broken brush marks and fine lost-and-found edges, like a figure from an old Chinese
+handscroll in mineral pigments, painted for a very small size: clear silhouettes, few big shapes, dark accents only
+where the eye should stop. Overcast cool light from the UPPER LEFT, slate-blue shadows, a trace of moss-green light
+from below. Seen from a little above at a three-quarter angle. No thick outlines, no sticker border, no vector look,
+no glossy anime rendering, no photograph.
+'''
+cast = '''
+XIAONUAN, the younger sister, a short cheerful treasure hunter: thick dark-brown HIGH PONYTAIL with a big soft yellow
+silk bow, round rosy face, a goose-yellow short cross-collared jacket with long sleeves over a cream undershirt, a
+rust-red sash, loose cream trousers tucked into brown cloth boots, fully dressed for travel. On her back an absurdly
+overstuffed round dark-brown leather PACK, nearly as big as she is, tied with red cord, a rolled scroll, a small
+copper pot and a brush handle sticking out of the top.
+
+YUEQING, the elder sister, a head taller, slender, calm and tired of this: silver-grey hair in a TALL TOPKNOT held by
+a vermilion comb, one long loose tress behind, a high-collared floor-length moon-white robe under a long AQUA-TEAL
+gauze overcoat with very wide sleeves, a dark teal sash. Fully dressed, hands usually hidden in her sleeves.
+
+THE COFFER, an old treasure chest that eats: a waist-high box of dark ox-blood lacquer, worn and chipped, with
+verdigris bronze corner straps, a domed lid, a round bronze beast mask with a ring in its mouth as the lock, moss on
+the lid, and FOUR SHORT BRONZE LION PAWS as feet. Shut, it is a plain old chest. Open, the rim of lid and box have a
+row of blunt bronze studs like teeth and the red silk lining lolls out like a tongue.
+'''
+keyed = '''
+Produce an animation cel sheet on ONE perfectly flat, even, pure MAGENTA background (#FF00FF) from edge to edge, with no
+gradient, texture, shadow, floor or halo, and no magenta or pink light on the figures. Every drawing complete, clearly
+separated from its neighbours by wide empty magenta gutters on all sides, all at exactly the same scale, all standing on
+the same invisible ground line within their row. No grid lines, no frames, no numbers, no lettering, no scenery, no
+glow.
+'''
+group = '''
+In each drawing the coffer and Xiaonuan hang together as ONE group. The coffer stands on the LEFT, its front with the
+beast mask towards our RIGHT, its four paws at the same place in every cell. Xiaonuan is in front of it on the RIGHT and
+faces it, seen exactly from the SIDE. She is one and a half times as tall as the shut coffer. Broad innocent slapstick:
+the big pack covers her back, the jacket and the baggy trousers stay in order. Limbs and coffer keep their volume,
+nothing is stretched like dough. The coffer has short stubby BRONZE teeth along both rims, big enough to read when small.
+'''
+stuck = '''
+FOUR columns by THREE rows, exactly TWELVE drawings, one per invisible cell, in reading order.
+In every drawing she is swallowed HEAD FIRST to the waist: head, arms and shoulders are inside and cannot be seen, the
+round pack is jammed in the mouth like a cork with the lid resting on it, pot and scroll sticking out, the end of her
+rust-red sash hangs over the rim, and her legs in cream trousers and brown boots stick out to the RIGHT over the front
+rim, off the ground.
+
+ROWS 1 and 2, EIGHT successive drawings of one lazy loop, as if this happened every day, neighbours differ only a little:
+her knees are bent and her boots swing in turn like those of a bored child on a high bench, the coffer chews slowly.
+(1) left boot forward, right boot back, lid low. (2) boots nearly level, lid rising a little. (3) right boot forward,
+left back, lid highest. (4) the same, toes curled up. (5) boots nearly level, lid sinking. (6) left boot forward, lid low.
+(7) boots crossed at the ankles, resting. (8) boots uncrossing.
+ROW 3, she has found something in there: (9) the boots stop, both toes point up, all attention. (10) one arm in a yellow
+sleeve worms out from under the lid beside the pack. (11) the hand holds a gold coin up high in triumph, both boots
+kick for joy. (12) the red silk tongue of the coffer has curled out and takes the coin back, the hand grabs after it.
+'''
+heave = '''
+FOUR columns by THREE rows, exactly TWELVE drawings, one per invisible cell, in reading order.
+YUEQING, a head taller than her sister, stands on the far RIGHT and faces LEFT. Xiaonuan is swallowed HEAD FIRST to the
+waist, head and arms inside the coffer, the round pack jammed in its mouth like a cork, her legs straight out to the
+RIGHT, and Yueqing pulls at them.
+
+ROW 1: (1) Yueqing pushes up her wide sleeves with a sigh, the boots dangle in front of her. (2) she has taken one boot
+under each arm. (3) she leans back and pulls, the coffer's front paws slide. (4) she pulls harder, the coffer leans back
+the other way, paws dug in, lid clenched.
+ROW 2, a tug of war, FOUR successive drawings of one loop: (5) all lean to the RIGHT, the coffer on its front paws. (6)
+upright, all gather strength. (7) all lean to the LEFT, Yueqing pulled off her heels, topknot askew. (8) upright again.
+ROW 3: (9) she stands still, holds both boots under one arm and blows a strand of hair from her face. (10) her free hand
+draws a small yellow paper talisman out of the sleeve. (11) she slaps it flat on the front of the coffer beside the bronze
+mask. (12) she has let go and steps back, hands in her sleeves, the coffer stiff as a board on the tips of its paws, the
+talisman on its front, Xiaonuan's legs stick straight up.
+'''
+spit = '''
+FOUR columns by THREE rows, exactly TWELVE drawings, one per invisible cell, in reading order.
+ROW 1, the coffer with a small yellow paper talisman on its front beside the mask, Xiaonuan swallowed HEAD FIRST to the
+waist, only her legs outside at the right: (1) trembling, her boots tremble too. (2) its sides bulge like a toad's
+cheeks. (3) swollen to bursting, up on the tips of its paws, lid rattling. (4) the lid bursts open and she shoots out to
+the RIGHT, boots first, half out, gold coins flying.
+ROW 2, Xiaonuan ALONE with her pack, flying to the RIGHT through the air: (5) stretched out, boots first, hugging an armful
+of gold coins. (6) turning over, head down. (7) coming round, seat down, coins all about her. (8) landed on her seat,
+squashed low, facing us and a little LEFT, hair wild, bow crooked, eyes wide.
+ROW 3, the coffer ALONE and empty, the talisman still on it: (9) lid wide open, leaning far back, blowing. (10) lid half
+shut, limp, the red silk tongue hanging out. (11) a small burp, one last gold coin hops out. (12) lid shut, tilted, sulking.
+'''
+elder = '''
+In every drawing she faces our
+LEFT and stays on one spot, robe hem on the ground. Successive moments of one continuous small movement, neighbours
+differ only a little. She is graceful, patient and has seen this before.
+
+ROW 1, waiting: (1) standing, hands in her sleeves, looking left. (2) the same, the tress and hem stirred by a breeze.
+(3) the same, eyes closed. (4) the same, breeze the other way.
+ROW 2, warning: (5) one hand coming out of the sleeve. (6) one finger raised: do not touch that. (7) finger raised
+higher, eyebrows up. (8) hand sinking, she already knows.
+ROW 3, resigned: (9) eyes closed, fingertips on her forehead. (10) the same, shoulders dropping in a long sigh. (11)
+reaching into her other sleeve. (12) a small yellow paper talisman between two fingers, eyes half closed.
+'''
+stroll = '''
+In every
+drawing she faces our LEFT, in profile, both hands hidden together in her sleeves, resigned, eyes half closed.
+
+TWELVE successive drawings of one slow walking cycle to the LEFT, the hem and the wide sleeves swinging late: (1) left
+foot ahead under the hem. (2) weight coming onto it. (3) weight on it, body lowest. (4) the right foot drawn up. (5)
+passing, body highest. (6) right foot swinging out. (7) right foot ahead. (8) weight coming onto it. (9) weight on it,
+body lowest. (10) the left foot drawn up. (11) passing, body highest. (12) left foot swinging out.
+'''
+big = '''
+The coffer is BIG: shut, it is as tall as Xiaonuan. Keep its size, its angle and its place in the cell exactly as in the
+SECOND image, with the same four bronze lion paws, ivory fangs, bronze beast mask with the ring on its front, verdigris
+straps and moss. Its near front paw stands on the same spot of every cell unless the text lifts it.
+'''
+plain = '''
+The pose alone tells the movement: no speed lines, no tremble marks, no sweat drops, no stars, no puffs, no symbols.
+Neighbouring drawings are successive moments of ONE continuous movement and differ only by one small step.
+'''
+twelve = '''
+FOUR columns by THREE rows, exactly TWELVE drawings, one per invisible cell, in reading order.
+'''
+between = '''
+The image is an UNFINISHED animation cel sheet on one perfectly flat, even, pure MAGENTA background (#FF00FF). Some of its
+cells hold finished key drawings, the cells between them are still empty. Finish the sheet: keep every finished drawing
+exactly as it is, in its place, in its size, and paint the missing drawings into the empty cells.
+
+They are the IN-BETWEENS of one movement. Each is one solid new drawing in the same hand, line, colours, light and scale as
+its two finished neighbours, and shows the moment between them, evenly spaced in time: where three cells are empty, one
+quarter, one half and three quarters of the way, where one cell is empty, half of the way. Whatever is alike in both
+neighbours stays exactly alike and in the same place in between, and only what differs moves, on a natural arc. Nothing
+fades, nothing is transparent, nothing is doubled, no ghost images, no motion blur, no speed lines, no tremble marks, no
+puffs, no symbols. The magenta stays flat and pure up to every edge. No grid lines, no frames, no numbers, no lettering.
+'''
+
+[model]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["before/ribs"]
+prompt = '''
+The image is a piece of a finished hand-painted Chinese fantasy map. Take ONLY its brushwork, pigments and soft light
+from it, nothing that it shows. {keyed}
+
+{hand}
+
+{cast}
+
+A model sheet in two rows. TOP ROW, four drawings: Xiaonuan standing at a three-quarter view facing our LEFT, hands on
+the straps; Xiaonuan from the side facing LEFT, crouching low, chin in both hands, delighted; Yueqing standing at a
+three-quarter view facing our LEFT, hands in sleeves; Yueqing holding up a small yellow paper talisman between two
+fingers, one eyebrow raised.
+BOTTOM ROW, four drawings of the coffer at a three-quarter view with its front towards our RIGHT: shut and still; the
+lid open a hand's breadth with warm gold light inside; wide open, studs bared, the red silk tongue hanging out over the
+mask; shut and sneaking away on its four bronze paws, one paw lifted.
+'''
+
+[stuck]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model"]
+prompt = '''
+{keyed} The FIRST image is the model sheet. Paint XIAONUAN and THE COFFER exactly as there. {hand}
+
+{group}
+
+{stuck}
+'''
+
+[heave]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "stuck"]
+prompt = '''
+{keyed} The FIRST image is the model sheet. The SECOND shows how she is stuck: keep that and the scale. Paint XIAONUAN, YUEQING and THE COFFER exactly as there. {hand}
+
+{group}
+
+{heave}
+'''
+
+[spit]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "stuck"]
+prompt = '''
+{keyed} The FIRST image is the model sheet. The SECOND shows how she is stuck: keep that and the scale. Paint XIAONUAN and THE COFFER exactly as there. {hand}
+
+{group}
+
+{spit}
+'''
+
+[elder]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model"]
+prompt = '''
+{keyed} FOUR columns by THREE rows, exactly TWELVE drawings, one per invisible cell, in reading order.
+
+The image is the model sheet. Paint only YUEQING, exactly as there. {hand} {elder}
+'''
+
+[stroll]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model"]
+prompt = '''
+{keyed} FOUR columns by THREE rows, exactly TWELVE drawings, one per invisible cell, in reading order.
+
+The image is the model sheet. Paint only YUEQING, exactly as there. {hand} {stroll}
+'''
+
+[reach]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "stuck"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows how she is stuck, and the scale. Paint XIAONUAN and THE COFFER exactly as there. {hand}
+
+{big}
+
+{plain}
+
+She stands in front of the coffer at our RIGHT and faces it, seen from the side, her big overstuffed pack on her back.
+
+ROW 1, temptation: (1) the coffer is shut but for a thread of warm gold light in the gap. She has just run up to it and
+stands on tiptoe, both hands on the edge of the lid, eyes shining. (2) she lifts the lid a hand's breadth, gold light on
+her face. (3) the lid half open, gold light and gold coins inside. (4) the lid wide open and leaning back, she holds the
+rim with both hands, mouth open with delight. In this row there are NO fangs to be seen: it looks like an ordinary chest,
+lined with red silk and full of gold light.
+ROW 2, in she goes: (5) bent forward over the rim, looking down, one boot leaving the ground. (6) one arm reaching deep
+down, up on the toes of one foot. (7) lying over the rim on her stomach, head and both arms inside, both boots off the
+ground, the pack sliding towards her head. (8) deeper, head and shoulders gone, legs level behind her, toes pointed.
+ROW 3, the bite: (9) the gold light has gone out, it is dark red inside, ivory fangs stand along both rims, her boots stop
+in mid-air. (10) the lid has begun to fall behind her like a jaw. (11) the lid halfway down. (12) SNAP: the lid has shut
+on her waist and pack, the coffer pressed a little flat and wide by its own force, both her legs shot out stiff and
+straight to the right.
+'''
+
+[gulp-down]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "stuck"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows how she is stuck, and the scale. Paint XIAONUAN and THE COFFER exactly as there. {hand}
+
+{big}
+
+{plain}
+
+In every drawing she is swallowed HEAD FIRST to the waist, the pack jammed in the mouth: of her only the hem of the yellow
+jacket, the cream trousers and the brown boots are outside.
+
+ROW 1: (1) the lid has just snapped shut on her: the coffer squashed low and wide on its four paws, her legs stiff and
+straight out to the right. (2) it springs up tall on the tips of its paws, her legs are thrown up a little. (3) it begins
+to rear like a horse: the two paws at the right leave the ground, it tips back to the left on its hind paws, her legs
+swing up. (4) reared further, the mouth turning to the sky at the upper right.
+ROW 2: (5) fully reared like a heron that swallows a fish, the mouth to the sky, her legs straight up in the air, boots
+apart. (6) the same, a gulp: she has slid in to the hips, a bulge pushes the sides of the coffer out. (7) the same, a
+small nod, the bulge has sunk lower. (8) it begins to tip forward again, her legs swing over to the right.
+ROW 3: (9) the paws at the right are just above the ground, her legs trail behind in the air. (10) landed on all four
+paws, squashed low, her legs whipped down against its front. (11) it springs back to its usual height, her legs bounce up
+once more. (12) at rest, exactly like the first drawing of the SECOND image.
+'''
+
+[pedal]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "stuck"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows how she is stuck, and the scale. Paint XIAONUAN and THE COFFER exactly as there. {hand}
+
+{big}
+
+{plain}
+
+In every drawing she is swallowed HEAD FIRST to the waist exactly as in the SECOND image, the pack jammed in the mouth, and
+only her legs move. The coffer stands perfectly still and is the same in all twelve cells.
+
+ROWS 1 and 2, EIGHT successive drawings of one furious pedalling cycle, as if she ran in the air on her stomach: (1) left
+knee drawn up under her, right leg stretched far back to the right. (2) left leg pushing down and back, right boot
+coming down. (3) legs passing each other. (4) left leg stretching back, right knee coming forward. (5) right knee drawn up
+under her, left leg stretched far back to the right. (6) right leg pushing down and back, left boot coming down. (7) legs
+passing each other. (8) right leg stretching back, left knee coming forward.
+ROW 3, she gives up: (9) slower, both knees half bent. (10) one last weak kick with the right boot. (11) both legs sink,
+toes down. (12) dangling limp, exactly like the first drawing of the SECOND image.
+'''
+
+[burst]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "stuck", "heave"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows how she is stuck, and the scale. The THIRD shows the talisman. Paint XIAONUAN and THE COFFER exactly as there. {hand}
+
+{big}
+
+{plain}
+
+In EVERY drawing one small yellow paper talisman with red marks sticks to the LEFT half of the coffer's front, between its
+near corner and the bronze mask, exactly where it is in the last drawing of the THIRD image. Yueqing is not in this sheet.
+
+ROW 1, she is swallowed HEAD FIRST to the waist, legs outside at the right: (1) the coffer stiff as a board on the tips of
+its paws, her legs stiff too. (2) it shivers, leaning a little to the left. (3) it shivers, leaning a little to the right.
+(4) its sides begin to bulge.
+ROW 2: (5) bulging more, the lid pushed up. (6) round like a toad. (7) swollen to bursting, all boards bent outwards, her
+boots rigid. (8) the lid flies open and she comes out backwards to the RIGHT, boots first, only her head and arms are still
+inside, the first gold coins fly.
+ROW 3, the coffer ALONE and empty: (9) thin again, the lid thrown wide open, leaning far back to the left on its hind paws,
+a few gold coins in the air at the right. (10) tipping forward onto all four paws, the lid bouncing. (11) limp, lid half
+shut, the red tongue flopping out over the rim. (12) panting, the tongue hanging down over its front beside the mask.
+'''
+
+# Another take of it is kept as `bait`: there the coffer stands finely ajar at the end.
+[lick]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "spit", "heave"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows the coffer alone, and its scale. The THIRD shows the talisman. Paint THE COFFER exactly as there. {hand}
+
+{big}
+
+{plain}
+
+Only the coffer, ALONE and empty, no people. In the first five drawings one small yellow paper talisman with red marks
+sticks to the LEFT half of its front, between its near corner and the bronze mask, exactly where it is in the last drawing
+of the THIRD image. It moves like a sly old toad.
+
+ROW 1: (1) lid half open, panting, the red tongue hanging down over its front beside the mask. (2) the tongue has drawn
+up a little and points to the left: there is something on its front. (3) the tongue curls round to the left towards the
+talisman. (4) its tip pushes under the lower corner of the talisman.
+ROW 2: (5) the talisman peels off, stuck to the tip of the tongue. (6) the tongue holds it up before the open mouth, the
+front is bare again. (7) tongue and talisman slip inside, lid coming down. (8) lid shut, chewing, one side bulging.
+ROW 3: (9) chewing, the other side bulging. (10) swallowed, shut and a little stretched. (11) shut and perfectly still, an
+innocent old chest, no fangs to be seen. (12) the same, the lid lifted by a finger, a thread of warm gold light in the gap.
+'''
+
+[daze]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "spit"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows how she landed, and the scale. Paint XIAONUAN exactly as there. {hand}
+
+{plain}
+
+Only Xiaonuan with her pack, in the scale of the SECOND image, always on the same spot.
+
+ROW 1, she has just landed: (1) sitting on her seat, legs apart, hair wild, bow crooked, eyes wide, turned to us and a
+little to our RIGHT, like the eighth drawing of the SECOND image. (2) shaking her head, face to the left, hair flying. (3)
+shaking her head, face to the right. (4) still dizzy, eyes closed, one hand on her head.
+ROW 2: (5) she sees a gold coin in her lap. (6) she picks it up with two fingers. (7) she bites its edge to test it. (8)
+it is real: eyes shining, the coin held up high in one hand.
+ROW 3: (9) hugging the coin to her cheek, eyes closed in bliss. (10) one eye opens: something glitters over there at our
+LEFT. (11) her head has turned to our LEFT, a warm gold gleam on her face, mouth open. (12) she has rolled over onto hands
+and knees, facing our LEFT, ready to dash.
+'''
+
+[dash]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "spit"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows her scale. Paint XIAONUAN exactly as there. {hand}
+
+{plain}
+
+Only Xiaonuan with her big pack, in the scale of the SECOND image. In every drawing she faces our LEFT, in profile,
+beaming, eyes on something wonderful at the left.
+
+ROW 1, up she gets: (1) on hands and knees. (2) one knee up, hands leaving the ground. (3) pushing off, leaning far forward
+to the left. (4) the first long step.
+ROWS 2 and 3, EIGHT successive drawings of one running cycle to the LEFT, light and gleeful, arms stretched out in front,
+the pack bouncing on her back at the right, the ponytail bobbing late: (5) left boot lands ahead. (6) weight on it, knees
+bent, lowest. (7) pushing off, body rising. (8) both boots off the ground, highest. (9) right boot lands ahead. (10) weight
+on it, knees bent, lowest. (11) pushing off, body rising. (12) both boots off the ground, highest.
+'''
+
+[depart]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "elder"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows her scale. Paint YUEQING exactly as there. {hand}
+
+{plain}
+
+Only Yueqing, in the scale of the SECOND image, calm, hands hidden together in her sleeves. Her work here is done.
+
+ROW 1, she turns round on the spot: (1) facing our LEFT, eyes half closed. (2) her head has turned to us. (3) her body
+turns to us too, the hem of the robe swinging. (4) turned to our RIGHT, in profile, the first small step.
+ROWS 2 and 3, EIGHT successive drawings of one unhurried walking cycle to our RIGHT, in profile facing RIGHT, eyes closed,
+chin up, hair and hem trailing to the left: (5) right foot ahead under the hem. (6) weight on it, lowest. (7) the left foot
+drawn up. (8) passing, highest. (9) left foot ahead. (10) weight on it, lowest. (11) the right foot drawn up. (12) passing,
+highest.
+'''
+
+[return]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "elder"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows her scale. Paint YUEQING exactly as there. {hand}
+
+{plain}
+
+Only Yueqing, in the scale of the SECOND image, always standing on the same spot.
+
+ROW 1, she faces our RIGHT, in profile, hands in her sleeves, something bursts behind her back at the left: (1) standing
+calmly, eyes closed. (2) a gust from the left lifts her hair, sleeves and hem forward to the right. (3) the gust at its
+strongest, hair and wide sleeves streaming to the RIGHT past her face, she does not even open her eyes. (4) it dies down,
+everything falls back.
+ROW 2: (5) one eye opens and looks down to the right. (6) she turns: her head towards us, eyebrows up. (7) her body towards
+us, one hand coming out of the sleeve. (8) turned to our LEFT, the hand reaching out.
+ROW 3, facing our LEFT: (9) one finger raised: do not touch that. (10) the arm stretched out to the left, eyes wide:
+stop! (11) too late: the hand sinks, eyes closed. (12) hands hidden in her sleeves again, like the first drawing of the
+SECOND image.
+'''
+
+[gust]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "depart"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows YUEQING walking to our right. Paint only YUEQING,
+exactly as in the last eight drawings of the SECOND image: the same scale, the same line. {hand}
+
+{plain}
+
+In the first nine drawings she is seen in PROFILE and faces our RIGHT, her nose points to the right, her long hair hangs down
+her back at the left. She always stands on the same spot.
+
+ROW 1, she comes to a stop: (1) the last short step to the right. (2) feet together, hair and hem still swinging on to the
+right. (3) standing still, hair and hem falling back, eyes closed, hands hidden in her sleeves. (4) standing perfectly
+calm.
+ROW 2, something bursts behind her back at the left, and she does not even open her eyes: (5) a gust from the left lifts her
+hair off her back. (6) hair, sleeves and hem fly forward to the RIGHT past her face. (7) the gust at its strongest, her long
+hair streams level to the RIGHT in front of her. (8) it dies down, the hair sinks.
+ROW 3: (9) calm again, one eye opens. (10) her head turns towards us, eyebrows raised. (11) her whole body has turned
+towards us. (12) she has turned round to our LEFT, hands in her sleeves, looking to the left, exactly like the first drawing
+of the SECOND image.
+'''
+
+[tumble]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "spit"]
+prompt = '''
+{keyed} {twelve} The FIRST image is the model sheet. The SECOND shows her scale. Paint XIAONUAN exactly as there. {hand}
+
+{plain}
+
+Only Xiaonuan with her big pack, a cheerful little treasure hunter who sails through the air like an acrobat in a circus,
+from left to right, and turns ONE even backward somersault on the way. Fully dressed, arms full of gold coins at first.
+
+ROW 1: (1) curled up like a ball, knees drawn up, boots ahead to our RIGHT, hugging an armful of gold coins, astonished.
+(2) turned a little further back, boots higher. (3) boots straight up. (4) boots up and to the left, ponytail hanging down.
+ROW 2: (5) upside down, a neat ball. (6) turned further, head to the right below. (7) head coming up at the right. (8)
+nearly upright again, arms opening, coins slipping away.
+ROW 3: (9) upright, coming down seat first, legs in front of her, arms out for balance, hair and bow flying up. (10) landed
+on her seat, pressed low, legs apart, eyes shut, hair falling. (11) a little bounce, stretched, eyes opening. (12) sitting,
+hair wild, bow crooked, eyes wide, like the eighth drawing of the SECOND image.
+'''
+
+[swing]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/swing-gaps"]
+prompt = '''
+{between}
+
+FOUR columns by FOUR rows, read like a page. The first and the third cell of every row are finished, the second and the fourth are empty. A coffer with fangs has swallowed a girl head first to the waist, and she waits, bored, swinging her boots like a child on a
+high bench while it slowly chews. Every empty cell shows the moment between the drawing before it and the drawing after
+it in reading order: the boots on their way from the one pose to the other, the lid between its two heights. The last
+empty cell lies between the drawing before it and the very FIRST drawing of the sheet, for the movement goes round.
+'''
+
+[coin]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/coin-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished and the three between them are empty. A coffer with fangs has swallowed a girl head first to the waist.
+ROW 1: one arm in a yellow sleeve worms its way out from under the lid beside the pack: first only the fingertips show at the
+right end of the gap, then the hand, then the forearm. ROW 2: the hand dips back under the lid for a gold coin and comes
+out again, holding it up higher and higher, while her boots kick up for joy. ROW 3: the red tongue of the coffer comes out of
+its mouth over her back, longer in each drawing, creeps up behind the hand and curls round the coin.
+'''
+
+[heave-first]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/heave-first-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished and the three between them are empty. An elder sister in an aqua robe wants to pull the girl out of the coffer that has swallowed her head first.
+ROW 1: she lowers her hands from her sleeves, bends forward and takes hold of both boots. ROW 2: she sets one foot against
+the ground in front of her, leans back and begins to pull, the coffer slides a little towards her. ROW 3: she leans back
+further and pulls harder, the coffer leans away from her to the left and digs its paws in.
+'''
+
+[heave-again]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/heave-again-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In ROW 1 the first and the last cell are finished and the three between them are empty. In ROWS 2 and 3 the first, the third and the last cell are finished, the second and the fourth are empty. A tug of war: an elder sister in an aqua robe pulls at the boots of a girl whom a coffer has swallowed head first. Her
+weight swings back and forth over her feet, her hair and sleeves follow late, the coffer gives way and pulls back.
+'''
+
+[heave-last]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/heave-last-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished and the three between them are empty. An elder sister in an aqua robe has pulled in vain at the boots of a girl whom a coffer has swallowed head first.
+ROW 1: she stands up straight, tucks both boots under her left arm and lifts the other hand to brush a strand of hair from
+her face. ROW 2: that hand goes down into her sleeve and comes out again with a small yellow paper talisman. ROW 3: she bends
+forward to the left, the arm with the talisman stretching out in front of the coffer until her palm slaps it onto the left
+half of its front.
+'''
+
+[swell]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/swell-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In ROWS 1 and 2 the first, the third and the last cell are finished, the second and the fourth are empty. In ROW 3 the first and the last cell are finished and the three between them are empty. A coffer with fangs has swallowed a little treasure hunter head first, and a yellow talisman on its front turns its stomach.
+ROW 1: it shivers from one side to the other, stiff as a board. ROW 2: its sides bulge out more and more. ROW 3: it bursts
+open: the lid is forced up further in each drawing and the treasure hunter comes out boots first to the right.
+'''
+
+[gasp]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/gasp-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished and the three between them are empty. An empty coffer with fangs, a yellow talisman on its front, has just spat somebody out.
+ROW 1: it tips forward out of its lean, the paws at the right come down onto the ground, the fangs come out again along both
+rims, the lid falls a little and bounces, the last coins drop out of sight. ROW 2: the red tongue slides out from inside
+over the front rim, longer in each drawing. ROW 3: the tongue sinks down over its front, the lid droops.
+'''
+
+[lift]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/lift-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In ROWS 1 and 2 the first and the last cell are finished and the three between them are empty. In ROW 3 the first, the third and the last cell are finished, the second and the fourth are empty. A little treasure hunter with a big pack opens an old coffer full of gold.
+ROW 1: she gets hold of the edge of the lid and pushes it up, a little higher in each drawing, the gold light grows. ROW 2:
+the lid swings up and back, her hands let go of it and come down to the rim. ROW 3: the lid leans back, she bends forward
+over the rim.
+'''
+
+[lean]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/lean-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In ROWS 1 and 2 the first and the last cell are finished and the three between them are empty. In ROW 3 the first, the third and the last cell are finished, the second and the fourth are empty. A little treasure hunter with a big pack climbs into an old coffer full of gold.
+ROW 1: she leans in deeper, one arm goes down for the gold, the boot behind her lifts. ROW 2: she tips over the rim onto her
+stomach, both boots leave the ground, the pack slides up her back towards her head. ROW 3: she slides in to the shoulders,
+the gold light goes out, then ivory fangs push up along both rims.
+'''
+
+[dizzy]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/dizzy-gaps"]
+prompt = '''
+{between}
+
+FOUR columns by FOUR rows, read like a page. The first and the third cell of every row are finished, the second and the fourth are empty. A little treasure hunter sits on the ground where she has landed, shakes her head, finds a gold coin, tests it with her
+teeth and holds it up in triumph. Every empty cell shows the moment between the drawing before it and the drawing after it
+in reading order. The very last cell lies after the last finished drawing: the coin still held up high, her eyes closed
+with joy.
+'''
+
+[idle]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/idle-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished and the three between them are empty. An elder sister in an aqua robe waits patiently on one spot, hands in her sleeves.
+ROW 1: a light breeze takes hold of her loose hair and her hem and lifts them to the right. ROW 2: the breeze dies down, hair
+and hem fall back, her eyes close slowly. ROW 3: her eyes open slowly again.
+'''
+
+[sigh]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/sigh-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished and the three between them are empty. An elder sister in an aqua robe stands on one spot and has seen this all before.
+ROW 1: one hand comes out of her sleeve and rises to her forehead, her eyes close. ROW 2: fingertips on her forehead, her
+shoulders sink in a long sigh. ROW 3: the hand sinks and slips back into the other sleeve, her eyes open.
+'''
+
+[turn-away]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/turn-away-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In ROW 1 the first, the third and the last cell are finished, the second and the fourth are empty. In ROWS 2 and 3 the first and the last cell are finished and the three between them are empty. An elder sister in an aqua robe turns round on the spot, away from us at the left, and walks off to the right.
+ROW 1: her head turns towards us, then her body. ROW 2: her body turns on to the right into profile, hair and hem swing after
+it. ROW 3: she takes the first step to the right.
+'''
+
+[rear]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/rear-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first, the third and the last cell are finished, the second and the fourth are empty. A coffer with fangs has just snapped shut on a little treasure hunter who climbed in head first, and now it gulps her down
+to the waist.
+ROW 1: squashed flat by its own bite, it springs up tall and begins to rear up on its hind paws. ROW 2: it rears higher, her
+legs swing up into the air, then it comes upright again. ROW 3: a gulp: a bulge swells in its front and sinks down again,
+her legs come down.
+'''
+
+[drop]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/drop-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first, the third and the last cell are finished, the second and the fourth are empty. A coffer with fangs has swallowed a little treasure hunter head first to the waist.
+ROW 1: her legs sink and swing out to the right again. ROW 2: the coffer drops onto its paws, is pressed low by its weight and
+springs back up, her legs whip down and up. ROW 3: everything comes to rest, her legs dangle and begin to swing.
+'''
+
+[tongue]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/tongue-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In ROWS 1 and 2 the first, the third and the last cell are finished, the second and the fourth are empty. In ROW 3 the first and the last cell are finished and the three between them are empty. An empty coffer with fangs licks at the yellow talisman that sticks to its front.
+ROW 1: it stands up straight, its tongue draws up and begins to curl to the left. ROW 2: the tongue reaches for the talisman
+and pushes its tip under the corner. ROW 3: the talisman comes off its front, more in each drawing, and swings with the tip
+of the tongue in an arc below the bronze mask over to the right. The front is bare where the talisman was.
+'''
+
+[chew]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/chew-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In ROWS 1 and 3 the first, the third and the last cell are finished, the second and the fourth are empty. In ROW 2 the first and the last cell are finished and the three between them are empty. An empty coffer with fangs eats a yellow talisman.
+ROW 1: the tongue lifts the talisman up to the open mouth and draws it in. ROW 2: tongue and talisman disappear inside, the lid
+comes down in even steps until it is shut and the fangs are hidden. ROW 3: it chews with its lid shut, the sides bulging in
+and out.
+'''
+
+[blown]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/blown-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished, and so is the third in some of them; paint every empty cell. An elder sister in an aqua robe stands calmly in profile, facing right, while something bursts behind her back.
+ROW 1: a gust from the left lifts her long hair off her back and blows it forward. ROW 2: hair, sleeves and hem fly out to
+the right, further in each drawing. ROW 3: the gust is over, hair, sleeves and hem sink and swing back to the left until
+they hang down her back again. Her eyes stay closed all the time.
+'''
+
+[turn-back]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/turn-back-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished, and so is the third in some of them; paint every empty cell. An elder sister in an aqua robe turns round on the spot, from the right by way of us to the left.
+ROW 1: her head turns first, then her shoulders. ROW 2: her body turns on to the left, hem and hair swing after it. ROW 3: one
+hand comes out of her sleeve and rises, one finger up.
+'''
+
+[notice]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/notice-gaps"]
+prompt = '''
+{between}
+
+FIVE columns by THREE rows. In every row the first and the last cell are finished, and so is the third in some of them; paint every empty cell. A little treasure hunter sits on the ground with a gold coin.
+ROW 1: she brings the coin down from above her head and hugs it to her cheek. ROW 2: one eye opens, she looks to the left, the
+coin has jumped out of her hand and is gone, her empty hand stays in the air. ROW 3: she rolls over to the left, onto her
+knees and both hands.
+'''
+
+[bed]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["before/ribs"]
+keeps = 1536
+prompt = '''
+Restore this picture like an expert conservator. It is a small, heavily enlarged and therefore blurred piece of a finished
+hand-painted Chinese fantasy map: giant bleached ribs that stand in moss and thin mist, slate-blue worn paving, a sandy
+flat, a pale footpath, dark rocks in front. The result is laid back over the same painting, so it has to be the SAME
+picture from edge to edge: every contour, every rib, crack, stone, mossy hump and rock at exactly the same place, size
+and angle, the same camera, the same light from the upper left, the same muted colours and brightness everywhere.
+
+Only repaint what is blurred with a fine brush: broken gouache strokes on silk, the grain and hairline cracks of old bone,
+short blades of grass and little cushions of moss, worn joints between slabs of slate, gravel and sand, lichen on the
+rocks, thin mist that stays thin. Soft and painterly, never photographic, no hard outlines, no added contrast.
+
+Nothing new: no people, no animals, no objects, no buildings, no plants that are not there, no lettering, no frame.
+'''
+
+[lair]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["bed", { lines = "guides/lair.svg", over = "bed" }]
+keeps = 1536
+prompt = '''
+The FIRST image is a piece of a finished hand-painted Chinese fantasy map: giant ribs in moss, worn slate paving, a sandy
+flat. The SECOND is the same piece with orange lines drawn over it, which show where a few small old things lie. Paint
+these things into the FIRST image, exactly where the lines have them, in their size, and nothing else. The lines
+themselves must not be seen. Everything outside of them stays exactly as it is in the first image, at the same place.
+
+From left to right: a flat conical straw hat, weathered grey, a big bite missing from its brim. A crooked post with a small
+weathered wooden board, on it in faded vermilion brush writing the two characters 勿开. The rusty upper half of a sword stuck
+into the turf behind that, a scrap of faded cloth on its hilt. In the middle a shallow hollow worn into the turf by
+something heavy: trampled dark earth, flattened grass, a fringe of longer blades along its near edge, EMPTY. In front of
+that three parallel claw scratches across the slabs. To the right of them one single old cloth shoe. Further to the right a
+trail of five small gold coins, half sunk into moss and sand, dull with only a tiny glint.
+
+All of it is old, half overgrown, muted, painted with the same broken gouache strokes on silk as the ground around it,
+lit softly from the upper left, with small soft shadows. No people, no animals, no chest, no other objects, no frame.
+'''

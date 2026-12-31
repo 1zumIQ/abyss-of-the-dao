@@ -5,7 +5,7 @@ import {
   DPOP_GRANT_TTL_SECONDS,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-  decodeDpopTokenExchangeError,
+  dpopTokenExchangeErrorCodec,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 import type { AuthAdapterFailure } from './types';
@@ -34,9 +34,10 @@ describe('browser Auth facade DPoP consumer authorization', () => {
 
   const PROOF_FAILURE = {
     kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential',
+    diagnostics: { error: new Error('signing failed') },
   } as const satisfies AuthAdapterFailure;
-  const exchangeError = (status: number, error: 'reauth-required' | 'invalid-dpop-proof') => (
-    async () => ({ kind: 'error' as const, status, error })
+  const exchangeError = (error: 'reauth-required' | 'invalid-dpop-proof') => (
+    async () => ({ kind: 'error' as const, error })
   );
 
   afterEach(async () => {
@@ -68,6 +69,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       // Native navigation must happen in this click, not after another await.
       expect(harness.navigations).toEqual([{ kind: 'auth-attempt', href: DPOP_START_URL }]);
     }
+    expect(facade.getSnapshot().flow.noticeKey).toBe('completeAuthorization');
     await advance(500);
     await settle();
 
@@ -85,10 +87,6 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     expect(results[0]).toMatchObject({
       kind: 'authorized',
       intent: 'settings',
-      context: {
-        kind: 'dpop-consumer',
-        consumerPolicyId,
-      },
     });
     expect(facade.getSnapshot()).toMatchObject({
       status: 'unauthenticated',
@@ -98,7 +96,6 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const restored = startFacade(harness, surface).facade;
     await expect(restored.requireConsumer(consumerPolicyId)).resolves.toMatchObject({
       kind: 'authorized',
-      context: { kind: 'dpop-consumer', consumerPolicyId },
     });
     await expect(restored.logout()).resolves.toEqual({ kind: 'success' });
     expect(harness.getDpopState().credential).toBeNull();
@@ -206,9 +203,6 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({
       kind: 'authorized',
-      context: {
-        consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      },
     });
     expect(harness.requests('dpop-create')).toHaveLength(1);
     expect(harness.requests('dpop-write')).toHaveLength(1);
@@ -262,7 +256,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     await settle();
 
     expect(harness.requests('dpop-poll')).toHaveLength(2);
-    expect(results).toMatchObject([{ kind: 'authorized', context: { kind: 'dpop-consumer' } }]);
+    expect(results).toMatchObject([{ kind: 'authorized' }]);
   });
 
   it('drops a late OAuth grant after logout advances the generation', async () => {
@@ -367,7 +361,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     );
 
     expect(response.status).toBe(503);
-    expect(decodeDpopTokenExchangeError(await response.json())).toEqual({ error: 'service-unavailable' });
+    expect(dpopTokenExchangeErrorCodec.decode(await response.json()).data).toEqual({ error: 'service-unavailable' });
     expect(failures).toEqual([expect.objectContaining({
       stage: 'grant-exchange', diagnostics: { error },
     })]);
@@ -409,7 +403,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     harness.signOut();
-    harness.respond('token-exchange', exchangeError(401, 'reauth-required'));
+    harness.respond('token-exchange', exchangeError('reauth-required'));
     const { facade } = startFacade(harness, 'wiki-iframe');
     await settle();
 
@@ -419,7 +413,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     );
 
     expect(response.status).toBe(401);
-    expect(decodeDpopTokenExchangeError(await response.json()))
+    expect(dpopTokenExchangeErrorCodec.decode(await response.json()).data)
       .toEqual({ error: 'reauth-required' });
     expect(harness.requests('dpop-clear')).toContainEqual(['00000000-0000-4000-8000-000000000002']);
     expect(harness.getDpopState().credential).toBeNull();
@@ -451,7 +445,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     expect(harness.requests('dpop-clear')).toEqual([]);
     expect(harness.getDpopState().credential).not.toBeNull();
 
-    harness.respond('token-exchange', exchangeError(401, 'reauth-required'));
+    harness.respond('token-exchange', exchangeError('reauth-required'));
     const response = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       '/api/v1/characters/applause/quota',
@@ -466,7 +460,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     harness.signOut();
-    harness.respond('token-exchange', exchangeError(401, 'reauth-required'));
+    harness.respond('token-exchange', exchangeError('reauth-required'));
     harness.failStorage('dpop-clear');
     const { facade } = startFacade(harness, 'wiki-iframe');
     await settle();
@@ -530,11 +524,46 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     expect(logout.facade.getSnapshot().consumerAuthorizations).toEqual([]);
   });
 
+  it('keeps a store the browser refuses quiet until a login needs it', async () => {
+    const harness = createHarness();
+    harness.signOut();
+    const cause = new Error('storage refused');
+    harness.respond('dpop-read', async () => ({ kind: 'failure', reason: 'storage-unavailable', cause }));
+    const { facade, failures } = startFacade(harness, 'wiki-iframe');
+    await settle();
+    expect(failures).toEqual([]);
+
+    await expect(facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID)).resolves.toMatchObject({
+      kind: 'failure', failure: { stage: 'credential-storage', reason: 'storage-unavailable' },
+    });
+    expect(failures).toEqual([expect.objectContaining({ reason: 'storage-unavailable', diagnostics: { error: cause } })]);
+  });
+
+  it('reports a bug in the credential store as itself, not as unavailable storage', async () => {
+    const harness = createHarness();
+    harness.signOut();
+    const bug = new TypeError('decode is not a function');
+    harness.respondOnce('dpop-read', async () => { throw bug; });
+    const { facade, failures } = startFacade(harness, 'wiki-iframe');
+    await settle();
+
+    expect(failures).toEqual([expect.objectContaining({
+      stage: 'credential-storage', reason: 'unexpected-http-status', status: 0, diagnostics: { error: bug },
+    })]);
+    // The next read works, so the page is not left without its state.
+    await expect(facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID)).resolves.not.toMatchObject({ kind: 'failure' });
+    expect(failures).toHaveLength(1);
+  });
+
   it('preserves the bundle for mismatched errors and local proof failures', async () => {
     const mismatched = createHarness();
     mismatched.setDpopState(persistentDpopState());
     mismatched.signOut();
-    mismatched.respond('token-exchange', exchangeError(403, 'reauth-required'));
+    // The adapter reports an error under another status than its own as a failure.
+    mismatched.respond('token-exchange', async () => ({
+      kind: 'failure',
+      failure: { kind: 'terminal', stage: 'grant-exchange', reason: 'unexpected-http-status', status: 403 },
+    }));
     const first = startFacade(mismatched, 'wiki-iframe');
     await settle();
 
@@ -542,7 +571,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       '/api/v1/characters/applause/quota',
     );
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(503);
     expect(mismatched.requests('dpop-clear')).toEqual([]);
     expect(mismatched.getDpopState().credential).not.toBeNull();
 
@@ -560,6 +589,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       '/api/v1/characters/applause/quota',
     );
     expect(unavailable.status).toBe(503);
+    expect(second.failures).toEqual([PROOF_FAILURE]);
     expect(signingFailure.requests('token-exchange')).toEqual([]);
     expect(signingFailure.requests('dpop-clear')).toEqual([]);
     expect(signingFailure.getDpopState().credential).not.toBeNull();
@@ -589,7 +619,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     harness.signOut();
-    harness.respond('token-exchange', exchangeError(400, 'invalid-dpop-proof'));
+    harness.respond('token-exchange', exchangeError('invalid-dpop-proof'));
     const { facade } = startFacade(harness, 'wiki-iframe');
     await settle();
 
@@ -609,7 +639,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     harness.signOut();
-    harness.respondOnce('token-exchange', exchangeError(400, 'invalid-dpop-proof'));
+    harness.respondOnce('token-exchange', exchangeError('invalid-dpop-proof'));
     const { facade, failures } = startFacade(harness, 'wiki-iframe');
     await settle();
 

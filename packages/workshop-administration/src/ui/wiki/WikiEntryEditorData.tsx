@@ -1,8 +1,7 @@
 'use client';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
-import { useRef, useState } from 'react';
-import { v7 as uuidV7 } from 'uuid';
+import { useState } from 'react';
 
 import {
   builtinWikiCharacterFacetValues,
@@ -16,21 +15,17 @@ import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { shouldWithdrawWorkshopData, useWorkshopDataReload, workshopDataFailureKind } from '@daoyuan/workshop-client/data';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { workshopDataFailureDetails, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 import {
-  WorkshopMutationError,
-  workshopMutationFailureDetails,
-} from '@daoyuan/workshop-client/shell/client-http';
-import {
-  WIKI_REVISION_CONFLICT_CODE,
   type WikiEntryEditorView,
   type WikiEntryRevisionCommand,
-  type WikiEntryRevisionContentView,
-  type WikiEntryRevisionView,
 } from '@daoyuan/workshop-administration/domain';
 import { WIKI_ENTRY_TEXT_LIMITS } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
@@ -41,18 +36,19 @@ import {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import * as Result from 'effect/Result';
 
-import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
+import { useAdministrationMutation } from '../actions/administration-mutation';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
 import { AdministrationDataState, isAdministrationRecordMissing } from '../data/AdministrationDataState';
 import { messages as dataMessages } from '../data/messages';
 import { formatAdministrationDateTime } from '../format';
 import {
-  getWikiEntryRevision,
   selectWikiEntryRevision,
   useWikiEntryEditor,
+  useWikiEntryRevision,
   wikiAdministrationDataKeys,
+  WIKI_ENTRY_REVISION_REPORT,
 } from './client';
 import {
   initialWikiEntryForm,
@@ -69,12 +65,8 @@ function notice(tone: 'success' | 'error', key: keyof typeof messages.en, error?
   return {
     tone,
     text: selectMessage(messages, key) satisfies LocalizedText,
-    ...(error === undefined ? {} : { error, details: workshopMutationFailureDetails(error, 'select_wiki_entry_revision') }),
+    ...(error === undefined ? {} : { error, details: workshopMutationFailureDetails(error, WIKI_ENTRY_REVISION_REPORT) }),
   };
-}
-
-function isConflict(error: unknown): boolean {
-  return error instanceof WorkshopMutationError && error.code === WIKI_REVISION_CONFLICT_CODE;
 }
 
 /** The entry's public Wiki path; the Wiki is another application on this origin. */
@@ -133,7 +125,7 @@ function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base:
           <dd>
             {t(`published.${view.published}`)}
             {showWikiLink && wikiPath !== null ? (
-              <> · <a href={wikiPath} rel="noreferrer" target="_blank">{t('editor.openOnWiki')}</a></>
+              <> · <DocumentLink href={wikiPath} rel="noreferrer" target="_blank">{t('editor.openOnWiki')}</DocumentLink></>
             ) : null}
           </dd>
         </div>
@@ -148,26 +140,32 @@ function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base:
   );
 }
 
+function useRevisionPreview(entryId: string, view: WikiEntryEditorView | undefined) {
+  const [viewedId, setViewedId] = useState<string | null>(null);
+  const viewed = view?.history.find(({ revisionId }) => revisionId === viewedId);
+  const isHead = viewedId === view?.head?.revision.revisionId;
+  const revisionRead = useWikiEntryRevision(entryId, viewed && !isHead ? viewed.revisionId : null);
+  const content = isHead ? view?.head?.content : revisionRead.data?.content;
+  return { viewed, setViewedId, revisionRead, content };
+}
+
+type RevisionPreview = ReturnType<typeof useRevisionPreview>;
+
 function History({
   view,
+  preview,
   disabled,
   onRestore,
 }: Readonly<{
   view: WikiEntryEditorView;
+  preview: RevisionPreview;
   disabled: boolean;
   onRestore: (revisionId: string) => void;
 }>) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
-  const [viewed, setViewed] = useState<WikiEntryRevisionContentView | 'failed' | null>(null);
+  const { viewed, setViewedId, revisionRead, content } = preview;
   const headId = view.head?.revision.revisionId ?? null;
-
-  function show(revision: WikiEntryRevisionView): Promise<void> {
-    return runPromise(portStep(() => getWikiEntryRevision(view.entryId, revision.revisionId)).pipe(
-      Effect.map(setViewed),
-      Effect.catch(() => Effect.sync(() => setViewed('failed'))),
-    ));
-  }
 
   return (
     <section aria-label={t('history.title')} className="l-stack">
@@ -196,7 +194,7 @@ function History({
                 </p>
               </div>
               <div className="c-rowlist__actions">
-                <Button onClick={() => { void show(revision); }} type="button" variant="outline">
+                <Button onClick={() => setViewedId(revision.revisionId)} type="button" variant="outline">
                   {t('history.view')}
                 </Button>
                 {revision.revisionId === headId ? null : (
@@ -214,17 +212,27 @@ function History({
           ))}
         </div>
       )}
-      {viewed === null ? null : (
+      {viewed === undefined ? null : (
         <section aria-label={t('history.viewing')} className="l-stack">
           <h3>{t('history.viewing')}</h3>
-          {viewed === 'failed' ? <p className="c-feedback-text" data-tone="error">{t('history.loadFailed')}</p> : (
+          <p className="c-rowlist__id">
+            {formatAdministrationDateTime(viewed.createdAt, locale)}
+            {' · '}{t('history.source', { version: viewed.sourceVersion })}
+          </p>
+          {revisionRead.error ? (
             <>
-              <p><strong>{viewed.content.title}</strong></p>
-              <p>{viewed.content.summary}</p>
-              <pre className="c-admin-wiki-source">{viewed.content.body}</pre>
+              <p className="c-feedback-text" data-tone="error">{t('history.loadFailed')}</p>
+              <FailureDetails {...workshopDataFailureDetails(revisionRead.error)} />
+              <Button onClick={() => { void revisionRead.mutate(); }} type="button" variant="outline">{t('history.retry')}</Button>
             </>
-          )}
-          <Button onClick={() => { setViewed(null); }} type="button" variant="outline">{t('history.close')}</Button>
+          ) : content ? (
+            <>
+              <p><strong>{content.title}</strong></p>
+              <p>{content.summary}</p>
+              <pre className="c-admin-wiki-source">{content.body}</pre>
+            </>
+          ) : <p role="status">{t('history.loading')}</p>}
+          <Button onClick={() => setViewedId(null)} type="button" variant="outline">{t('history.close')}</Button>
         </section>
       )}
     </section>
@@ -233,8 +241,10 @@ function History({
 
 function WikiEntryEditor({
   view,
+  preview,
   reload,
-}: Readonly<{ view: WikiEntryEditorView; reload: () => Promise<unknown> }>) {
+}: Readonly<{ view: WikiEntryEditorView; preview: RevisionPreview; reload: () => Promise<unknown> }>) {
+  const { locale } = useLocale();
   const t = useTranslations(messages);
   const [form, setForm] = useState<WikiEntryForm>(() => initialWikiEntryForm(view));
   /** The head this form was loaded from; every command names it as its base. */
@@ -244,10 +254,8 @@ function WikiEntryEditor({
    * head. Until then the base is ahead of the head shown, so writing stays paused.
    */
   const [restored, setRestored] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<AdministrationNoticeState | null>(null);
-  // One ID per intended action: a retry after an unknown outcome repeats it.
-  const operation = useRef<Readonly<{ intent: string; operationId: string }> | null>(null);
+  const { pending, run: runMutation } = useAdministrationMutation(reload);
   const headId = view.head?.revision.revisionId ?? null;
   const kind = view.kind;
 
@@ -286,38 +294,30 @@ function WikiEntryEditor({
   /** Runs a command; `selected` receives the revision it selected, by default the form's new base. */
   function run(action: Action, selected: (revisionId: string) => void = setBase): Promise<void> {
     return runPromise(Effect.gen(function* () {
-      if (pending) return;
-      const intent = JSON.stringify({ base, action });
-      if (operation.current?.intent !== intent) operation.current = { intent, operationId: uuidV7() };
-      const { operationId } = operation.current;
-      setPending(true);
-      yield* Effect.gen(function* () {
-        const sent = yield* Effect.result(portStep(() => selectWikiEntryRevision(view.entryId, {
-          operationId,
-          base,
-          action,
-        })));
-        if (Result.isFailure(sent)) {
-          const error = sent.failure;
-          if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) operation.current = null;
-          if (isConflict(error)) {
-            setFeedback(notice('error', 'notice.conflict'));
-            // A failed reload leaves the conflict notice; the form still holds the text. The entry
-            // read reports its own failure as request_data and its view shows it; the conflict is
-            // what this action tells the author.
-            yield* Effect.ignore(portStep(reload));
-          } else {
-            setFeedback(notice('error', 'notice.failed', error));
-          }
+      const outcome = yield* portStep(() => runMutation({ base, action }, (operationId) => (
+        selectWikiEntryRevision(view.entryId, { operationId, base, action })
+      )));
+      switch (outcome.status) {
+        case 'ignored':
           return;
+        case 'reconciling':
+          // The form still holds the text; the reload behind this shows the head it lost to.
+          setFeedback(notice('error', 'notice.conflict'));
+          return;
+        case 'failed':
+          setFeedback(notice('error', 'notice.failed', outcome.error));
+          return;
+        case 'committed': {
+          selected(outcome.value.revisionId);
+          const saved = notice('success', outcome.value.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted');
+          setFeedback(saved);
+          // The revision is selected; only the page could not follow it.
+          setFeedback(reloadedAdministrationNotice(yield* portStep(() => outcome.reloaded), saved, {
+            reloadFailed: selectMessage(messages, 'notice.savedReloadFailed'),
+            report: WIKI_ENTRY_REVISION_REPORT,
+          }));
         }
-        operation.current = null;
-        selected(sent.success.revisionId);
-        setFeedback(notice('success', sent.success.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
-        const reloaded = yield* Effect.result(portStep(reload));
-        // The revision is selected; only the page could not follow it.
-        if (Result.isFailure(reloaded)) setFeedback(notice('error', 'notice.savedReloadFailed', reloaded.failure));
-      }).pipe(Effect.ensuring(Effect.sync(() => setPending(false))));
+      }
     }));
   }
 
@@ -348,9 +348,9 @@ function WikiEntryEditor({
   return (
     <div className="l-stack">
       <Button asChild variant="outline">
-        <NavigationLink href={wikiPackageAdministrationRoute(view.packageRecordId)}>
+        <ReturnLink href={wikiPackageAdministrationRoute(view.packageRecordId)}>
           {t('editor.backToPackage')}
-        </NavigationLink>
+        </ReturnLink>
       </Button>
       <EntryStatus base={base} view={view} />
       {stale ? (
@@ -433,12 +433,12 @@ function WikiEntryEditor({
               rows={24}
             />
             {view.head === null ? null : (
-              <FieldDescription>{t('form.images', { count: view.head.images.length })}</FieldDescription>
+              <FieldDescription>{t(view.head.images.length === 1 ? 'form.imagesOne' : 'form.images', { count: view.head.images.length })}</FieldDescription>
             )}
           </Field>
           <div className="c-toolbar">
             <Button disabled={pending || stale} type="submit">
-              {pending ? t('form.saving') : t('form.save')}
+              {pending ? t('form.saving') : t(view.head?.revision.visibility === 'hidden' ? 'form.saveHidden' : 'form.save')}
             </Button>
             {view.head === null ? null : (
               <Button
@@ -465,11 +465,11 @@ function WikiEntryEditor({
           <p className="c-rowlist__id">{view.source.name}</p>
           {view.source.keys.length === 0
             ? null
-            : <p className="c-rowlist__id">{t('source.keys', { keys: view.source.keys.join(', ') })}</p>}
+            : <p className="c-rowlist__id">{t('source.keys', { keys: view.source.keys.join(locale === 'zh' ? '、' : ', ') })}</p>}
           <pre className="c-admin-wiki-source">{view.source.text}</pre>
         </details>
       )}
-      <History disabled={pending || stale} onRestore={restore} view={view} />
+      <History disabled={pending || stale} onRestore={restore} preview={preview} view={view} />
     </div>
   );
 }
@@ -478,10 +478,21 @@ export function WikiEntryEditorData({ entryId }: Readonly<{ entryId: string }>) 
   const t = useTranslations(messages);
   const dataCopy = useTranslations(dataMessages);
   const state = useWikiEntryEditor(entryId);
+  const preview = useRevisionPreview(entryId, state.data);
+  // A missing revision affects just that preview. Losing permission withdraws the whole editor.
+  const failure = workshopDataFailureKind(preview.revisionRead.error);
+  const denied = !shouldWithdrawWorkshopData(state.error) && (failure === 'authentication' || failure === 'forbidden');
+  const retryAccess = () => {
+    preview.setViewedId(null);
+    return state.mutate(undefined, { revalidate: true });
+  };
   const reloadData = useWorkshopDataReload();
   const reload = () => reloadData([wikiAdministrationDataKeys.entry(entryId)]);
   return (
     <AdministrationPage
+      actions={denied && failure === 'forbidden' ? (
+        <Button onClick={() => { void retryAccess(); }} type="button" variant="outline">{t('history.retry')}</Button>
+      ) : null}
       entityHead={isAdministrationRecordMissing(state.error)}
       lead={t('editor.lead')}
       section="packages"
@@ -500,9 +511,9 @@ export function WikiEntryEditorData({ entryId }: Readonly<{ entryId: string }>) 
           },
         }}
         returnTo={wikiEntryAdministrationRoute(entryId)}
-        state={state}
+        state={denied ? { data: undefined, error: preview.revisionRead.error, mutate: retryAccess } : state}
       >
-        {(view) => <WikiEntryEditor key={view.entryId} reload={reload} view={view} />}
+        {(view) => <WikiEntryEditor key={view.entryId} preview={preview} reload={reload} view={view} />}
       </AdministrationDataState>
     </AdministrationPage>
   );

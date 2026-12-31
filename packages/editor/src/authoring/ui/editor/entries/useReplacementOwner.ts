@@ -6,8 +6,7 @@ import useSWR from 'swr';
 
 import { listReplacementTargets } from '../../api/replacements';
 import { authoringDataKeys } from '../../data-keys';
-import { useRegistryTargetSearch } from '../data/relations-data';
-import { targetLabel } from '../relations/CommonRelationShortcuts';
+import { targetLabel, useRelationTarget } from '../relations/CommonRelationShortcuts';
 import { useDraftRelations } from './useDraftRelations';
 
 /**
@@ -17,16 +16,20 @@ import { useDraftRelations } from './useDraftRelations';
  * dependency admits, else the latest.
  */
 export function useReplacementOwner(draftId: string, ownerId: string, locale: Locale) {
-  const search = useRegistryTargetSearch(ownerId);
-  const target = search.normalizedQuery === ownerId
-    ? search.data?.find((candidate) => candidate.targetId === ownerId)
-    : undefined;
+  const { search, target } = useRelationTarget(ownerId);
   const label = target === undefined ? ownerId : targetLabel(target, locale);
   const versions = target?.availableVersions ?? [];
-  const relations = useDraftRelations(draftId);
+  const declarations = useDraftRelations(draftId);
+  const { relations, lastRelations, awaitingFirstRead } = declarations;
   const declaredRange = relations?.dependencies[ownerId];
   const baseline = replacementOwnerVersion(versions, declaredRange);
-  return { versions, label, search, relations, declaredRange, baseline, defaultVersion: baseline ?? versions[0] ?? null };
+  // Every save and window focus reads the declarations again. The default
+  // version must not leave the pin meanwhile, nor name the latest before the
+  // first read; when that read fails, the latest opens and stays open.
+  const defaultVersion = awaitingFirstRead
+    ? null
+    : replacementOwnerVersion(versions, lastRelations?.dependencies[ownerId]) ?? versions[0] ?? null;
+  return { versions, label, search, declarations, relations, declaredRange, baseline, defaultVersion };
 }
 
 /**
@@ -44,7 +47,7 @@ export function useReplacementTargetName(
   const targets = useSWR(
     version === null ? null : authoringDataKeys.replacementTargets(ownerId, version),
     () => listReplacementTargets(ownerId, version!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
+    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   return targets.data?.entries.find((entry) => entry.entryId === target.entryId)?.label ?? null;
 }

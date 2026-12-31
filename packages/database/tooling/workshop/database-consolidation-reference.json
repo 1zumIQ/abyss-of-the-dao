@@ -65,7 +65,7 @@
   "generator": {
     "contract": "workshop-catalog-consolidation-v1",
     "sourcePath": "packages/database/tooling/workshop/database-catalog.ts",
-    "sourceSha256": "a494c0b3a72a5cace68b83a758515ea34afef54c3c9c48821739ff332ce88436",
+    "sourceSha256": "fc4a385a1f467d870f0b34662ae1e9604f9d75e05bf4cc11ba98691f43d53bb5",
     "serialization": "query-ordered rows -> JSON.stringify -> LF join -> UTF-8 SHA-256"
   },
   "runtime": {

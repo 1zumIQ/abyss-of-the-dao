@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/data/testing/wiki-dataset-store';
 import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
 import { inject } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * `cloudflare:workers` under Vitest. The Wiki reads its catalog from the

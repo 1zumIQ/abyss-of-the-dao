@@ -284,7 +284,9 @@ Return the rendered text directly to the calling controller. Never persist gener
 directories to the Worldbook or Ledger. Without injection the original
 card runs independently. If the Runtime API is unavailable or returns a
 nullish result, use the corresponding original `getwi` read and surface
-the loss of filtering. An empty string is a successful result.
+the loss of filtering. An empty string is a successful result. The host
+names each reason for a nullish result in its
+[degradation notices](./tavern-runtime-host-operations.md#degradation-notices).
 
 ## Runtime selection
 
@@ -321,6 +323,15 @@ built-in ID collisions. Reject unknown or mismatched records, including
 mixed histories. The [deployment gate](./workshop-single-core-and-entry-replacement.md#workshop-deployment-gate)
 and normal resolution use that same catalog. Frozen plans retain their
 original inputs. Require a fresh Preview if replay is unsupported.
+
+The shipped catalogs read a record under any reserved built-in ID by its
+availability alone. A withdrawn record is retired history: it stays out of
+external candidates and never occupies the card's built-in node, while its
+signed history can still prove what it installed. An available record
+collides with the built-in node, and the Tavern runtime rejects an Index
+that holds one. Classifying former
+official releases by environment and signed artifact identities, and
+rejecting mixed histories, are not implemented.
 
 ### Source and target selection
 

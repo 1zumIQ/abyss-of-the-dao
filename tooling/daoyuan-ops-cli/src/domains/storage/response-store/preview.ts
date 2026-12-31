@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path';
 import { defineOperation } from '../../../kernel/operation';
 import { responseStorePreviewContract } from '../contract';
 
+import { readCloudflareAccountCredentials, type CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import {
   createCloudflareClient,
   resolveStorageTarget,
@@ -11,12 +12,10 @@ import {
   type CacheTarget,
 } from '@daoyuan/response-store-tooling/cloudflare';
 import { DEFAULT_SETTLE_MS, ROLLBACK_DEPTH, takeInventory, type Inventory } from '@daoyuan/response-store-tooling/retention';
-import { resolveRetentionCredentials } from './credentials';
 import {
   formatInventory,
   summarizeInventory,
   writeRetentionPlan,
-  type RetentionCredentials,
   type RetentionPlan,
 } from '@daoyuan/response-store-tooling/plan';
 import * as Effect from 'effect/Effect';
@@ -44,7 +43,7 @@ export const previewResponseStoreRetention = Effect.fn('ops-cli.storage.preview-
   app: CacheApp;
   target: CacheTarget;
   storage: CacheStorageTarget;
-  credentials: RetentionCredentials;
+  credentials: CloudflareAccountCredentials;
   retain?: readonly string[];
   maxPages?: number;
   now?: number;
@@ -80,7 +79,9 @@ export default defineOperation(responseStorePreviewContract, Effect.fn('ops-cli.
   // Response Store Workers are named for their App directory, which the persisted plan records.
   const app = input.worker;
   const storage = yield* step(context, 'resolve-storage', resolveStorageTarget(context.repositoryRoot, app, input.target));
-  const credentials = yield* step(context, 'resolve-credentials', resolveRetentionCredentials(context, app, input.target));
+  const credentials = yield* step(context, 'resolve-credentials', readCloudflareAccountCredentials({
+    repositoryRoot: context.repositoryRoot, workspace: `apps/${app}`, target: input.target, environment: context.environment,
+  }));
   const { inventory, plan } = yield* step(context, 'take-inventory', previewResponseStoreRetention({
     app,
     target: input.target,

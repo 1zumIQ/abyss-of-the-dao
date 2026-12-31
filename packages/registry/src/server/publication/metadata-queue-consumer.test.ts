@@ -22,6 +22,7 @@ const refreshFailure = { kind: 'ConsumerPageRefreshFailure', code: 'REFRESH_FAIL
 
 function message(data: RegistryMetadataQueueMessageDataV1, attempts = 1) {
   return {
+    id: 'queue-message-1',
     body: registryMetadataQueueMessageCodec.encode(data),
     attempts,
     ack: vi.fn<() => void>(),
@@ -164,7 +165,7 @@ describe('Registry Queue consumer', () => {
     expect(pending.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 60 });
     expect(pending.ack).not.toHaveBeenCalled();
     expect(reportWorkshopFailure).toHaveBeenCalledWith(refreshError, expect.objectContaining({
-      operation: 'consume_registry_metadata_refresh', retryable: true,
+      operation: 'consume_registry_metadata_refresh', terminal: false,
     }));
   });
 
@@ -189,7 +190,7 @@ describe('Registry Queue consumer', () => {
     expect(pending.retry).toHaveBeenCalledOnce();
     expect(pending.ack).not.toHaveBeenCalled();
     expect(reportWorkshopFailure).toHaveBeenCalledWith(publishError, expect.objectContaining({
-      operation: 'consume_registry_publish_request', retryable: true,
+      operation: 'consume_registry_publish_request', terminal: false,
     }));
   });
 

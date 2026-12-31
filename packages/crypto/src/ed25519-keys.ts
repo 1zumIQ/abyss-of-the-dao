@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { bytesToHex, isBytes } from '@noble/hashes/utils.js';
 
 import { CryptoOperationError, operationFailure, type CryptoOperation } from '@daoyuan/crypto/errors';
+import { isPrimeOrderPoint } from './prime-order';
 
 // JavaScript-managed keys for runtimes without native key operations. The private key is ordinary
 // bytes, so it never has the protection of a nonextractable CryptoKey. Callers own that tradeoff.
@@ -50,16 +51,6 @@ export function signEd25519(
 const strictPublicKeys = new Map<string, boolean>();
 const MAX_CACHED_KEYS = 2048;
 
-function isPrimeOrderKey(ed25519: Ed25519, bytes: Uint8Array): boolean {
-  let point;
-  try {
-    point = ed25519.Point.fromBytes(bytes, false);
-  } catch {
-    return false;
-  }
-  return !point.isSmallOrder() && point.isTorsionFree();
-}
-
 /** Canonical and prime-order only; native engines disagree about small-order keys. */
 export function isStrictEd25519PublicKey(publicKey: Uint8Array): Effect.Effect<boolean, CryptoOperationError> {
   return withEd25519('import-key', (ed25519) => {
@@ -69,7 +60,7 @@ export function isStrictEd25519PublicKey(publicKey: Uint8Array): Effect.Effect<b
     const key = bytesToHex(bytes);
     const cached = strictPublicKeys.get(key);
     if (cached !== undefined) return cached;
-    const valid = isPrimeOrderKey(ed25519, bytes);
+    const valid = isPrimeOrderPoint(ed25519, bytes);
     if (strictPublicKeys.size === MAX_CACHED_KEYS) {
       strictPublicKeys.delete(strictPublicKeys.keys().next().value!);
     }

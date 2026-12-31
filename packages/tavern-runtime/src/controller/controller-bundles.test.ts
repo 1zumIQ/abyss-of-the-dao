@@ -8,6 +8,7 @@ import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/origi
 import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { evaluateWorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
+import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { projectWorkshopDymodRegexToTavernV2, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
@@ -15,12 +16,18 @@ import * as Effect from 'effect/Effect';
 import { expect, it } from 'vitest';
 
 import {
-  apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
+  apply, applyOutdated, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan, failureReports,
   fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, recordedMembership, registerSignedPatch, removalPlan, resetControllerFixtures,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
-import { readWorkshopTavernRuntimeContent } from './inventory';
+import { readWorkshopTavernRuntimeContent, type WorkshopTavernRuntimeContent } from './inventory';
+
+/** The filtered text, or the reason the original directory shows. */
+function directoryText({ directories }: WorkshopTavernRuntimeContent, kind: WorkshopDirectory) {
+  const resolution = directories?.resolutions[kind];
+  return resolution?.status === 'filtered' ? resolution.text : resolution?.reason;
+}
 
 async function bundleHarness(useDefaults = false) {
   resetControllerFixtures();
@@ -59,7 +66,7 @@ async function bundleHarness(useDefaults = false) {
     worldbooks: [{ name, entries: modified }], regexes,
   };
   const harness = createHarness(adapter, {
-    coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals }) },
+    coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals: { status: 'loaded', originals } }) },
   });
   return { harness, adapter, name, primary, modified, installedIds, injection, originals, bundleIds, regexMembers };
 }
@@ -146,16 +153,16 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
     expect(runtime.entities).toEqual([]);
     expect([...bundleIds].filter(uid => runtime.builtins.has(uid))).toHaveLength(installed ? bundleIds.size : 0);
     if (installed) {
-      expect(runtime.directories?.immortalCharacters).toEqual(primary.find(entry => entry.uid === 5)!.content);
-      expect(runtime.directories?.characters).toEqual(primary.find(entry => entry.uid === 36)!.content);
-      expect(runtime.directories?.factions).toEqual(primary.find(entry => entry.uid === 24)!.content);
+      expect(directoryText(runtime, 'immortalCharacters')).toEqual(primary.find(entry => entry.uid === 5)!.content);
+      expect(directoryText(runtime, 'characters')).toEqual(primary.find(entry => entry.uid === 36)!.content);
+      expect(directoryText(runtime, 'factions')).toEqual(primary.find(entry => entry.uid === 24)!.content);
     } else {
-      expect(runtime.directories?.immortalCharacters).toContain('玖柒');
-      expect(runtime.directories?.immortalCharacters).not.toMatch(/南可熙|李未晞|檀虹羽/u);
-      expect(runtime.directories?.characters).toContain('广寒宫');
-      expect(runtime.directories?.characters).not.toMatch(/桃幽|万金柝|金玉满|公孙清|顶尖商会势力关键人物|苏半夏|洛挽心|叶云娇|白祈昼/u);
-      expect(runtime.directories?.factions).toContain('，暗藏斩仙盟反抗势力');
-      expect(runtime.directories?.factions).not.toMatch(/- (桃花宗|星道宗|万宝楼|黑金阁):/u);
+      expect(directoryText(runtime, 'immortalCharacters')).toContain('玖柒');
+      expect(directoryText(runtime, 'immortalCharacters')).not.toMatch(/南可熙|李未晞|檀虹羽/u);
+      expect(directoryText(runtime, 'characters')).toContain('广寒宫');
+      expect(directoryText(runtime, 'characters')).not.toMatch(/桃幽|万金柝|金玉满|公孙清|顶尖商会势力关键人物|苏半夏|洛挽心|叶云娇|白祈昼/u);
+      expect(directoryText(runtime, 'factions')).toContain('，暗藏斩仙盟反抗势力');
+      expect(directoryText(runtime, 'factions')).not.toMatch(/- (桃花宗|星道宗|万宝楼|黑金阁):/u);
     }
   }
 });
@@ -308,12 +315,64 @@ it.each(installedInjectionEdits)('refuses $name before writing an installed inje
   const pending = await proposal();
   await expect(prepare(harness, pending)).rejects.toThrow();
   expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', diagnostic: { reason: edit.failure } });
+  if (edit.name === 'renamed directory') {
+    expect(failureReports.at(-1)).toMatchObject({ error: { evidence: {
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界关键人物' }, failure: 'directory-binding',
+    } } });
+  }
   expect(adapter.calls).toEqual([]);
   if ('slot' in edit && edit.slot && 'replaceString' in edit.slot) {
     pending.target.replacements[0]!.write = 'restore';
     await apply(harness, pending, 'restore_slot');
     expect(adapter.state.regexes[0]).toEqual(installed.regexes[0]);
   }
+});
+
+it('restores one unpatched directory in place, keeping its switch, metadata and every other local edit', async () => {
+  const fixture = await bundleHarness(true);
+  const { adapter, harness, name, installedIds, injection, originals } = fixture;
+  const { replacements } = await injectionPatches(fixture);
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界关键人物' };
+  const side = { packages: [], cardRegexes: [], primaryWorldbooks: [] };
+  const installedBuiltinDlcs = [...installedIds, injection.packageId].sort();
+  const restore = {
+    target, kind: 'worldbook', write: 'restore', declarations: [],
+    contentSha256: await workshopReplacementContentSha256({ target, kind: 'worldbook', content: originals.get(target.entryId)! }),
+  };
+  async function proposal(restoring: boolean) {
+    const snapshot = await capture(harness);
+    return currentPlan({
+      kind: 'source-target', snapshotId: snapshot.snapshotId,
+      registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
+      source: { ...side, ...recordedMembership(snapshot), replacements: capturedSourceReplacements(snapshot) },
+      target: { ...side, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs,
+        replacements: [...replacements, ...restoring ? [restore] : []] },
+    });
+  }
+  await apply(harness, await proposal(false), 'install_injection');
+  // The host's own metadata, a switch the player turned off and a second edited entry stay as they are.
+  const books = (content?: string) => adapter.state.worldbooks.map(book => book.name !== name ? book : {
+    ...book, entries: book.entries.map(entry => entry.uid !== 36 ? entry
+      : { ...entry, enabled: false, extra: { local: 'kept' }, ...(content !== undefined && { content }) }),
+  });
+  const expected = books();
+  const edit = (content: string) => { adapter.state = { ...adapter.state, worldbooks: books(content) }; };
+  edit('A removed character row');
+  await expect(prepare(harness, await proposal(false))).rejects.toThrow();
+
+  // A directory edited again after Preview is never overwritten.
+  const stale = await proposal(true);
+  edit('Edited after Preview');
+  adapter.calls.length = 0;
+  const { previewId } = await prepare(harness, stale);
+  expect(await applyOutdated(harness, previewId, 'action_apply_stale_restore')).toMatchObject({ reason: 'source-state-changed' });
+  expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale' });
+  expect(adapter.calls).toEqual([]);
+
+  await apply(harness, await proposal(true), 'restore_directory');
+  expect(adapter.state.worldbooks).toEqual(expected);
+  // The next capture reads the original back from the host and needs no restore.
+  await prepare(harness, await proposal(false));
 });
 
 it('checks retained local directories but accepts a provider removal that restores the readable original', async () => {
@@ -366,5 +425,5 @@ it('checks retained local directories but accepts a provider removal that restor
     type: 'failure', diagnostic: { reason: 'replacement-patch-invalid', entryId: target.entryId },
   });
   await apply(harness, await proposal(false), 'remove_directory_provider');
-  expect((await runPromise(readWorkshopTavernRuntimeContent(adapter))).directories?.factions).toBe(original.worldbook.content);
+  expect(directoryText(await runPromise(readWorkshopTavernRuntimeContent(adapter)), 'factions')).toBe(original.worldbook.content);
 });

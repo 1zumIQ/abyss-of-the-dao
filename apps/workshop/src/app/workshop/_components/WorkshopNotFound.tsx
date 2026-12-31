@@ -6,7 +6,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { Button } from '@daoyuan/ui/button';
 import { FileQuestion } from 'lucide-react';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 
 import { StatePanel } from '@daoyuan/ui/state-panel';
 
@@ -19,7 +19,7 @@ export default function WorkshopNotFound() {
       description={translateCopy("thisPackageVersionOrPublisherMayNotExistOr")}
       action={(
         <Button asChild>
-          <IntentPrefetchLink href={publicPageRoute('/workshop')} prefetchMode="full">{translateCopy('returnToPublicDirectory')}</IntentPrefetchLink>
+          <ReturnLink href={publicPageRoute('/workshop')}>{translateCopy('returnToPublicDirectory')}</ReturnLink>
         </Button>
       )}
     />

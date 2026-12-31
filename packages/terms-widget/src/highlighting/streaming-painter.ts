@@ -4,19 +4,8 @@ import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 import type { TermRecord } from '@daoyuan/content/terms/index';
 import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 
-type HighlightLike = {
-  add(range: Range): unknown;
-};
-
-type HighlightConstructor = new () => HighlightLike;
-
-type HighlightRegistryLike = {
-  set(name: string, highlight: HighlightLike): unknown;
-  delete(name: string): unknown;
-};
-
 type StreamingPaintResult =
-  | { status: 'painted'; paintedSpanCount: number }
+  | { status: 'painted' }
   | { status: 'unsupported' }
   | { status: 'fallback-needed'; reason: string };
 
@@ -50,10 +39,7 @@ export function createStreamingHighlightPainter(
   options: StreamingHighlightPainterOptions,
 ): StreamingHighlightPainter {
   const ownerDocument = resolveOwnerDocument(options.root);
-  const view = ownerDocument?.defaultView as (Window & {
-    Highlight?: HighlightConstructor;
-    CSS?: { highlights?: HighlightRegistryLike };
-  }) | null | undefined;
+  const view = ownerDocument?.defaultView;
   const HighlightImpl = view?.Highlight;
   const registry = view?.CSS?.highlights;
 
@@ -87,25 +73,23 @@ export function createStreamingHighlightPainter(
   `;
   (ownerDocument.head ?? ownerDocument.documentElement).append(style);
 
-  const syncRegistry = (): void => {
-    for (const kind of WIKI_ENTRY_KINDS) syncHighlightKind(kind);
+  // A Highlight tracks live Ranges. Keep one Range per ordinal within the
+  // message and kind, growing or shrinking only the affected collection.
+  const highlights = { character: new HighlightImpl(), lore: new HighlightImpl() };
+  const trim = (painted: PaintedRanges, used: Record<WikiEntryKind, number>): void => {
+    for (const kind of WIKI_ENTRY_KINDS) {
+      const ranges = painted[kind];
+      const highlight = highlights[kind];
+      while (ranges.length > used[kind]) highlight.delete(ranges.pop()!);
+      if (highlight.size === 0) registry.delete(names[kind]);
+      else if (registry.get(names[kind]) !== highlight) registry.set(names[kind], highlight);
+    }
   };
-
-  const syncHighlightKind = (kind: keyof PaintedRanges): void => {
-    const ranges: Range[] = [];
-    for (const painted of rangesByMessageId.values()) {
-      ranges.push(...painted[kind]);
-    }
-    if (ranges.length === 0) {
-      registry.delete(names[kind]);
-      return;
-    }
-
-    const highlight = new HighlightImpl();
-    for (const range of ranges) {
-      highlight.add(range);
-    }
-    registry.set(names[kind], highlight);
+  const clear = (messageId: number): void => {
+    const painted = rangesByMessageId.get(messageId);
+    if (!painted) return;
+    trim(painted, { character: 0, lore: 0 });
+    rangesByMessageId.delete(messageId);
   };
 
   return {
@@ -113,38 +97,36 @@ export function createStreamingHighlightPainter(
     paint(messageId, snapshot, spans) {
       const planResult = planHighlightSpans(snapshot, spans);
       if (planResult.status !== 'ok') {
-        rangesByMessageId.delete(messageId);
-        syncRegistry();
+        clear(messageId);
         return planResult;
       }
 
-      const painted: PaintedRanges = { character: [], lore: [] };
+      const painted: PaintedRanges = rangesByMessageId.get(messageId) ?? { character: [], lore: [] };
+      rangesByMessageId.set(messageId, painted);
+      const used = { character: 0, lore: 0 };
       for (const plan of planResult.plans) {
-        const rangeResult = resolveHighlightSpanRange(snapshot, plan);
+        const kind = options.getRecord(plan.span.recordId)?.kind ?? 'lore';
+        const previous = painted[kind][used[kind]++];
+        const rangeResult = resolveHighlightSpanRange(snapshot, plan, previous);
         if (rangeResult.status !== 'ok') {
-          rangesByMessageId.delete(messageId);
-          syncRegistry();
+          clear(messageId);
           return { status: 'fallback-needed', reason: rangeResult.reason };
         }
-        const kind = options.getRecord(plan.span.recordId)?.kind ?? 'lore';
+        if (previous) continue;
         painted[kind].push(rangeResult.range);
+        highlights[kind].add(rangeResult.range);
       }
 
-      rangesByMessageId.set(messageId, painted);
-      syncRegistry();
-      return {
-        status: 'painted',
-        paintedSpanCount: spans.length,
-      };
+      trim(painted, used);
+      return { status: 'painted' };
     },
-    clear(messageId) {
-      if (rangesByMessageId.delete(messageId)) {
-        syncRegistry();
-      }
-    },
+    clear,
     dispose() {
       rangesByMessageId.clear();
-      for (const kind of WIKI_ENTRY_KINDS) registry.delete(names[kind]);
+      for (const kind of WIKI_ENTRY_KINDS) {
+        highlights[kind].clear();
+        registry.delete(names[kind]);
+      }
       style.remove();
     },
   };

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 

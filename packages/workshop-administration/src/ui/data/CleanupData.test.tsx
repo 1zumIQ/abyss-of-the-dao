@@ -43,7 +43,7 @@ vi.mock('next/link', () => ({
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: () => ({
     facade: { loadSession: mocks.loadSession },
-    snapshot: { status: mocks.auth.status },
+    snapshot: { status: mocks.auth.status, flow: { generation: 0, phase: 'idle' } },
   }),
 }));
 vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({

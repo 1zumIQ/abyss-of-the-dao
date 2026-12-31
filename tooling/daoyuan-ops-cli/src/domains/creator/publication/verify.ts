@@ -2,7 +2,7 @@ import { defineOperation } from '../../../kernel/operation';
 import { readRegexArtifact } from '../artifact';
 import { creatorPublicationVerifyContract } from '../contract';
 import { verifyPublishedRegex } from '../release-verification';
-import { operatorClient } from '../../workshop/stages';
+import { operatorClient } from '../../auth/operator-client';
 import * as Effect from 'effect/Effect';
 import { step } from '../../../kernel/step';
 

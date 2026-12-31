@@ -3,6 +3,7 @@ import 'server-only';
 import * as Data from 'effect/Data';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
@@ -57,12 +58,7 @@ const deleteReport = Effect.fn('script-review.report-cleanup.delete')(function* 
   item: ScriptReviewReportCleanupItem,
 ) {
   // The store's failures keep their identity: the cleanup classifies them by class and reports them as raised.
-  yield* deleteScriptReviewReport(store, {
-    packageRecordId: item.packageRecordId,
-    attemptId: item.attemptId,
-    submissionId: item.submissionId,
-    report: item.report,
-  }).pipe(Effect.timeoutOrElse({
+  yield* deleteScriptReviewReport(store, item).pipe(Effect.timeoutOrElse({
     duration: DELETE_TIMEOUT,
     orElse: () => Effect.fail(new ScriptReviewReportDeleteTimedOut()),
   }));
@@ -120,15 +116,12 @@ export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
     // Every item settles before a failed ledger write fails the run.
     const settled = yield* Effect.forEach(
       pending.items,
-      (item) => Effect.result(cleanItem(item).pipe(Effect.catchDefect(Effect.fail))),
+      (item) => Effect.exit(cleanItem(item)),
       { concurrency: 'unbounded' },
     );
-    const unsettled = settled.find(Result.isFailure);
-    if (unsettled) return yield* Effect.fail(unsettled.failure);
+    yield* Exit.asVoidAll(settled);
     for (const outcome of settled) {
-      if (Result.isSuccess(outcome) && outcome.success !== null) {
-        return { status: 'retryable', failure: outcome.success };
-      }
+      if (Exit.isSuccess(outcome) && outcome.value !== null) return { status: 'retryable', failure: outcome.value };
     }
     return { status: pending.hasMore ? 'continue' : 'completed' };
   });

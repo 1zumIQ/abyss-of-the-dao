@@ -198,6 +198,9 @@ export function OpeningFortuneFields({ value, included, partial, disabled, locke
   );
 }
 
+/** The labels of the Draft's character entries, or that they could not be read. */
+export type CompanionEntryNames = readonly string[] | 'unavailable';
+
 export type CompanionSource = Readonly<{ sub: string; companion: Companion }>;
 
 export function OpeningCompanionList({ value, included, partial, disabled, lockedMode, idPrefix, entryNames, otherCompanions, onLoadEntries, onInclude, onChange, onEdit }: Readonly<{
@@ -209,7 +212,7 @@ export function OpeningCompanionList({ value, included, partial, disabled, locke
   lockedMode: string | null;
   idPrefix: string;
   /** Character entry names in this draft; null until they load. */
-  entryNames: readonly string[] | null;
+  entryNames: CompanionEntryNames;
   /** Companions of the other presets, labelled with the preset they come from. */
   otherCompanions: readonly CompanionSource[];
   onLoadEntries: () => void;
@@ -259,7 +262,9 @@ export function OpeningCompanionList({ value, included, partial, disabled, locke
             <DropdownMenuItem onSelect={() => add({ name: nextOpeningItemName(translateCopy('companion.newCompanion'), value) })}>
               <span className="c-opening-menu__option"><b>{translateCopy('companion.newCompanion')}</b><small>{translateCopy('companion.newCompanionHint')}</small></span>
             </DropdownMenuItem>
-            {entryNames && entryNames.length > 0 ? (
+            {entryNames === 'unavailable' ? (
+              <p className="c-opening-menu__label" role="status">{translateCopy('companion.entriesUnavailable')}</p>
+            ) : entryNames.length > 0 ? (
               <>
                 <div role="separator" className="c-opening-menu__separator" />
                 <p className="c-opening-menu__label">{translateCopy('companion.fromEntry')}</p>

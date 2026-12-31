@@ -13,10 +13,11 @@ describe('Wiki suite selection', () => {
   });
 
   it('sends a focused Wiki run only to the suites it selects tests in', async () => {
-    // Playwright's own listing decides, so file, line, grep and project filters all count.
     expect(await wikiSuitesSelecting(['mobile-controls.spec.ts'])).toEqual(['fixtures']);
+    // A line past the end of that same file must exclude fixtures, even in a mixed selection.
     expect(await wikiSuitesSelecting([
-      'locale-routing.spec.ts', 'gallery-query-state.spec.ts:3', 'gallery-modal-routing.spec.ts', 'modal-layout-parity.spec.ts',
+      'mobile-controls.spec.ts:999999',
+      'locale-routing.spec.ts', 'gallery-query-state.spec.ts', 'gallery-modal-routing.spec.ts', 'modal-layout-parity.spec.ts',
     ])).toEqual(['pages', 'routing', 'layout', 'cross-zone']);
     expect(await wikiSuitesSelecting(['--grep', 'zz-no-test-has-this-title-zz'])).toEqual([]);
     expect(await wikiSuitesSelecting([])).toEqual(Object.keys(wikiSuites));

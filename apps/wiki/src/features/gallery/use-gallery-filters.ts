@@ -1,7 +1,7 @@
 'use client';
 
-import { wikiEntrySearchKey } from '@daoyuan/content/search';
-import { useCallback, useDeferredValue, useMemo } from 'react';
+import { wikiEntrySearchKey } from '@daoyuan/content/search/keys';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import {
@@ -17,20 +17,21 @@ import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionPro
 import {
   everyOptionSelected,
   facetFilters,
+  facetsWithinWorlds,
   filterCharacters,
   GALLERY_FACETS,
   galleryFacetFilterGroups,
   hasFilterOptions,
+  MIN_FILTER_OPTIONS,
   type GalleryFacet,
+  type GalleryFilter,
   type GalleryFilterGroup,
 } from "./filter-characters";
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
-import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
+import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, hasSameMembers, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
-import { useTranslations } from '@daoyuan/i18n/react';
-import { messages as galleryMessages } from './gallery-client-messages';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];
@@ -38,6 +39,7 @@ type UseGalleryFiltersInput = {
   packages: readonly GalleryPackage[];
   favoriteIds: Set<WikiEntryId>;
   source: GallerySource;
+  map?: typeof import('./components/WorldMapFilter');
   preservedBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
 };
@@ -45,26 +47,19 @@ type UseGalleryFiltersInput = {
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
 const NO_FAVORITES: ReadonlySet<WikiEntryId> = new Set();
-/** A package filter needs two packages to tell characters apart. */
-const MIN_FILTERED_PACKAGES = 2;
+const NO_LOCATIONS: ReadonlySet<string> = new Set();
 
-export const GALLERY_SEARCH_MODES = [
-  { value: GALLERY_SEARCH_MODE_VALUES[0], label: 'keywordSearch', description: 'keywordSearchDescription' },
-  { value: GALLERY_SEARCH_MODE_VALUES[1], label: 'fullTextSearch', description: 'fullTextSearchDescription' },
-] as const;
-
-/** The search modes in the reader's language, for a SearchModeSwitch. */
-export function useGallerySearchModes() {
-  const t = useTranslations(galleryMessages);
-  return useMemo(() => [
-    { ...GALLERY_SEARCH_MODES[0], label: t(GALLERY_SEARCH_MODES[0].label), description: t(GALLERY_SEARCH_MODES[0].description) },
-    { ...GALLERY_SEARCH_MODES[1], label: t(GALLERY_SEARCH_MODES[1].label), description: t(GALLERY_SEARCH_MODES[1].description) },
-  ] as const, [t]);
-}
+/** What narrows the gallery now, in the order the panel names it. */
+export type ActiveGalleryFilter = 'search' | GalleryFilter;
 type GallerySearchMode = GalleryFilterValues['searchMode'];
 
-function hasSameMembers(selected: ReadonlySet<string>, values: readonly string[]): boolean {
-  return selected.size === values.length && values.every((value) => selected.has(value));
+// The modal's return URL and the gallery URL can spell the same selection
+// differently. Keep the inputs to filtering stable across that handoff.
+function useFilterSelection(values: readonly string[] | null) {
+  const [selection, setSelection] = useState(values);
+  if (selection === values || (selection && values && hasSameMembers(selection, values))) return selection;
+  setSelection(values);
+  return values;
 }
 
 /**
@@ -95,6 +90,7 @@ export function useGalleryFilters({
   packages,
   favoriteIds,
   source,
+  map,
   preservedBackgroundSearch,
   onResetModalBackgroundFilters,
 }: UseGalleryFiltersInput) {
@@ -115,7 +111,7 @@ export function useGalleryFilters({
     void setFilters({ favorites: value });
   }, [setFilters]);
   const packageIds = useMemo(
-    () => (packages.length < MIN_FILTERED_PACKAGES ? [] : packages.map(({ packageId }) => packageId)),
+    () => (packages.length < MIN_FILTER_OPTIONS ? [] : packages.map(({ packageId }) => packageId)),
     [packages],
   );
   const setPackageIds = useCallback((selected: Set<string>) => {
@@ -135,21 +131,37 @@ export function useGalleryFilters({
   const effectiveQuery = effectiveFilters.q;
   const effectiveSearchMode = effectiveFilters.searchMode;
   const filterOptions = useMemo(() => galleryFilterOptions(source, characters), [characters, source]);
-  const { gender, world, realm, affiliation } = effectiveFilters;
+  const gender = useFilterSelection(effectiveFilters.gender);
+  const world = useFilterSelection(effectiveFilters.world);
+  const realm = useFilterSelection(effectiveFilters.realm);
+  const affiliation = useFilterSelection(effectiveFilters.affiliation);
   const facets = useMemo(
     () => facetFilters(filterOptions, (facet, options) => urlSelection(facet, options, { gender, world, realm, affiliation }[facet])),
     [affiliation, filterOptions, gender, realm, world],
   );
   // Every option selected is the URL's default, whatever the options are.
   const setFacetSelection = useCallback((facet: GalleryFacet, selected: Set<string>) => {
-    const { options } = facets[facet];
-    void setFilters({ [facet]: everyOptionSelected({ options, selected }) ? null : options.filter((option) => selected.has(option)) });
-  }, [facets, setFilters]);
-  const packageSelection = effectiveFilters[WORKSHOP_LIST_PACKAGE_PARAM];
+    const selections = { ...(facet === 'world' ? facetsWithinWorlds(filterOptions, facets, selected) : {}), [facet]: selected };
+    void setFilters(Object.fromEntries(GALLERY_FACETS.flatMap((key) => {
+      const selection = selections[key];
+      if (!selection) return [];
+      const { options } = facets[key];
+      return [[key, everyOptionSelected({ options, selected: selection }) ? null : options.filter((option) => selection.has(option))]];
+    })));
+  }, [facets, filterOptions, setFilters]);
+  const packageSelection = useFilterSelection(effectiveFilters[WORKSHOP_LIST_PACKAGE_PARAM]);
   const effectivePackageIds = useMemo(
     () => selectedPackageIds(packageSelection, packageIds),
     [packageIds, packageSelection],
   );
+  const placeSelection = useFilterSelection(effectiveFilters.place);
+  const locationIds = useMemo(
+    () => map && placeSelection ? map.selectedPlaces(placeSelection) : NO_LOCATIONS,
+    [map, placeSelection],
+  );
+  const setLocation = useCallback((id: string | null) => {
+    void setFilters({ place: id === null ? null : [id] });
+  }, [setFilters]);
   const effectiveFavoritesOnly = effectiveFilters.favorites;
   const effectiveOrderMode = effectiveFilters.sort;
   // A catalog that publishes no search of the gallery's source offers no search: a query is ignored.
@@ -186,31 +198,33 @@ export function useGalleryFilters({
     [effectiveFilters],
   );
   const filterFavoriteIds = effectiveFavoritesOnly ? favoriteIds : NO_FAVORITES;
-  const candidates = useMemo(() => (
-    filterCharacters(
-      searchedCharacters,
-      {
-        facets,
-        packageIds: packageIds.length === 0 ? null : effectivePackageIds,
-        favoritesOnly: effectiveFavoritesOnly,
-        favoriteIds: filterFavoriteIds,
-      },
-    )
-  ), [
+  const characterFilters = useMemo(() => ({
+    facets,
+    packageIds: packageIds.length === 0 ? null : effectivePackageIds,
+    inPlace: locationIds.size > 0 ? map?.inPlaces(locationIds) : undefined,
+    favoritesOnly: effectiveFavoritesOnly,
+    favoriteIds: filterFavoriteIds,
+  }), [
     effectiveFavoritesOnly,
     effectivePackageIds,
     facets,
     filterFavoriteIds,
+    locationIds,
+    map,
     packageIds,
-    searchedCharacters,
   ]);
+  const { shown: candidates, options: reach, mapped: mappedCharacters } = useMemo(
+    () => filterCharacters(searchedCharacters, characterFilters),
+    [characterFilters, searchedCharacters],
+  );
   const filterGroups = useMemo<GalleryFilterGroup[]>(() => [
-    ...galleryFacetFilterGroups(filterOptions, facets, setFacetSelection),
+    ...galleryFacetFilterGroups(filterOptions, facets, reach, setFacetSelection),
     {
       key: 'package' as const,
       sections: [{ values: packageIds }],
       optionLabels: new Map(packages.map(({ packageId, title }) => [packageId, title])),
       selected: effectivePackageIds,
+      reach: reach.package,
       onChange: setPackageIds,
     },
   ].filter(hasFilterOptions), [
@@ -219,31 +233,37 @@ export function useGalleryFilters({
     filterOptions,
     packageIds,
     packages,
+    reach,
     setFacetSelection,
     setPackageIds,
   ]);
-  const activeFilterCount = useMemo(() => [
-    searchActive,
-    ...GALLERY_FACETS.map((facet) => !everyOptionSelected(facets[facet])),
-    !hasSameMembers(effectivePackageIds, packageIds),
-    effectiveFavoritesOnly,
-  ].filter(Boolean).length, [
+  const activeFilters = useMemo(() => {
+    const active: ActiveGalleryFilter[] = [];
+    if (searchActive) active.push('search');
+    if (locationIds.size > 0) active.push('place');
+    active.push(...GALLERY_FACETS.filter((facet) => !everyOptionSelected(facets[facet])));
+    if (!hasSameMembers(effectivePackageIds, packageIds)) active.push('package');
+    if (effectiveFavoritesOnly) active.push('favorites');
+    return active;
+  }, [
     effectiveFavoritesOnly,
     effectivePackageIds,
     facets,
+    locationIds,
     packageIds,
     searchActive,
   ]);
-  const isFilteredView = activeFilterCount > 0;
   const hasFemalePortraits = useMemo(() => characters.some(galleryHasFemalePortrait), [characters]);
   const hasSpecialPortraits = useMemo(() => characters.some(galleryHasSpecialPortrait), [characters]);
 
+  const resetSearch = useMemo(
+    () => buildGalleryFilterBackgroundSearch({ ...effectiveFilters, ...GALLERY_FILTER_RESET }),
+    [effectiveFilters],
+  );
   const resetFilters = useCallback(() => {
-    onResetModalBackgroundFilters?.(
-      buildGalleryFilterBackgroundSearch({ ...effectiveFilters, ...GALLERY_FILTER_RESET }),
-    );
+    onResetModalBackgroundFilters?.(resetSearch);
     void setFilters(GALLERY_FILTER_RESET, { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
-  }, [effectiveFilters, onResetModalBackgroundFilters, setFilters]);
+  }, [onResetModalBackgroundFilters, resetSearch, setFilters]);
 
   return {
     searchable,
@@ -252,6 +272,10 @@ export function useGalleryFilters({
     searchMode: effectiveSearchMode,
     setSearchMode,
     filterGroups,
+    locationIds,
+    placeLinked: Boolean(placeSelection?.length),
+    setLocation,
+    mappedCharacters,
     favoritesOnly: effectiveFavoritesOnly,
     setFavoritesOnly,
     orderMode: effectiveOrderMode,
@@ -261,8 +285,7 @@ export function useGalleryFilters({
     searchIndexState: searchIndex.state,
     preloadSearchIndex: searchIndex.preload,
     retrySearchIndex: searchIndex.retry,
-    activeFilterCount,
-    isFilteredView,
+    activeFilters,
     hasFemalePortraits,
     hasSpecialPortraits,
     galleryBackgroundSearch,

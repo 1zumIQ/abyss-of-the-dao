@@ -14,6 +14,11 @@ import {
 import {
   PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE,
 } from './fixture-contract';
+import { registryMessages } from '@daoyuan/registry/messages';
+import { messages } from '../../../../src/app/workshop/_lib/application-messages';
+
+const previewHeading = messages.en['localpreviewpageheader.configuration'];
+const previewTitle = messages.en['metadata.titleTemplate'].replace('%s', previewHeading);
 
 const SCREENSHOT_DIRECTORY =
   '/tmp/daoyuan-workshop-public-production-screenshots';
@@ -192,9 +197,7 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
   const contentComposition = hero.getByRole('navigation', {
     name: "Content breakdown",
   });
-  const releaseContent = page.getByRole('status', {
-    name: "Loading release…",
-  });
+  const releaseContent = page.getByRole('region', { name: registryMessages.en.release_notes });
 
   // Desktop back navigation is projected into the topbar after hydration.
   // Without JavaScript, the server-rendered Wiki link remains available.
@@ -262,11 +265,11 @@ test('the client preview surface is responsive and keyboard operable', async ({
   expect((await sessionResponses).map((sessionResponse) => (
     sessionResponse.status()
   ))).toEqual([404, 200]);
-  await expect(page).toHaveTitle(/Configuration/u);
+  await expect(page).toHaveTitle(previewTitle);
   await expectHealthyViewport(page);
   const configurationHeading = page.getByRole('heading', {
     level: 1,
-    name: /Configuration/u,
+    name: previewHeading,
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();
@@ -380,80 +383,84 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   expect(browserErrors).toEqual([]);
 });
 
-test('returning from a package page restores the scrolled directory in its chosen sort at once', async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop-config');
-  const baseURL = testInfo.project.use.baseURL;
-  if (typeof baseURL !== 'string') {
-    throw new TypeError('Public production base URL is unavailable');
-  }
-  const origin = new URL(baseURL).origin;
-  await routePublicClientFixtures(page, origin);
-  await routeEmptyDownloadCounts(page);
+for (const { directory, via, copy } of [
+  { directory: '/workshop', via: 'browser', copy: registryMessages.en },
+  { directory: '/workshop/zh', via: 'link', copy: registryMessages.zh },
+] as const) {
+  test(`returning from a package page via the ${via} restores the scrolled directory in its chosen sort at once`, async ({
+    page, baseURL,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-config');
+    if (!baseURL) throw new TypeError('Public production base URL is unavailable');
+    const origin = new URL(baseURL).origin;
+    await routePublicClientFixtures(page, origin);
+    await routeEmptyDownloadCounts(page);
 
-  await page.goto('/workshop');
-  const content = page.getByRole('region', { name: 'Public content', exact: true });
-  await expect(content.getByRole('article').first()).toBeVisible();
-  const latest = page.getByRole('radio', { name: 'Sort by publication date', exact: true })
-    .filter({ visible: true });
-  await latest.click();
-  await expect(latest).toBeChecked();
-  await expect(page).toHaveURL(/[?&]sort=latest/u);
+    await page.goto(directory);
+    const content = page.getByRole('region', { name: copy.public_content, exact: true });
+    await expect(content.getByRole('article').first()).toBeVisible();
+    const latest = page.getByRole('radio', { name: copy.sort_by_publication_date, exact: true })
+      .filter({ visible: true });
+    await latest.click();
+    await expect(latest).toBeChecked();
+    await expect(page).toHaveURL(/[?&]sort=latest/u);
 
-  // A package from the middle of the sorted directory. At its end the page sits at its bottom scroll limit,
-  // which the sticky preview dock lowers when it grows as it loads, so the saved position may no longer exist.
-  const packageLinks = content.locator('a[href*="/workshop/packages/"]');
-  const packageHref = await packageLinks.nth(Math.floor((await packageLinks.count()) / 2)).getAttribute('href');
-  if (!packageHref) throw new Error('Expected a package in the sorted directory');
-  const selected = content.locator(`a[href="${packageHref}"]`).first();
-  await selected.scrollIntoViewIfNeeded();
-  // The position to restore is the one at the click, which the router saves. Playwright scrolls again before
-  // clicking when the sticky preview dock, which grows as it loads, covers the card.
-  await page.evaluate(() => {
-    addEventListener('click', () => {
-      (window as Window & { __scrollAtClick?: number }).__scrollAtClick = window.scrollY;
-    }, { capture: true, once: true });
-  });
-  await selected.click();
-  const scrollBeforeOpening = await page.evaluate(() => (window as Window & { __scrollAtClick?: number }).__scrollAtClick);
-  expect(scrollBeforeOpening).toBeGreaterThan(0);
-  await expect(page).toHaveURL(/\/workshop\/packages\//u);
-  await expect(content).toHaveCount(0);
-
-  // The sort is a shallow URL update, so this history entry is restored from the router's saved tree. No
-  // render after the return may show another sort, not even one replaced before the next paint: mounting in
-  // the default order rearranges the grid and loses the scroll position. Attribute records keep the old
-  // value, so a sort that was checked and corrected within one task is still seen.
-  await page.evaluate(() => {
-    const seen = new Set<string>();
-    (window as Window & { __checkedSorts?: Set<string> }).__checkedSorts = seen;
-    const note = (radio: Element) => {
-      const label = radio.getAttribute('aria-label') ?? '';
-      if (/sort/iu.test(label)) seen.add(label);
-    };
-    new MutationObserver((records) => {
-      for (const record of records) {
-        if (record.type === 'attributes' && record.oldValue === 'true' && record.target instanceof Element) {
-          note(record.target);
-        }
-      }
-      document.querySelectorAll('[role="radio"][aria-checked="true"]').forEach(note);
-    }).observe(document.documentElement, {
-      attributeFilter: ['aria-checked'],
-      attributeOldValue: true,
-      childList: true,
-      subtree: true,
+    // A package from the middle of the sorted directory. At its end the page sits at its bottom scroll limit,
+    // which the sticky preview dock lowers when it grows as it loads, so the saved position may no longer exist.
+    const packageLinks = content.locator(`a[href^="${directory}/packages/"]`);
+    const packageHref = await packageLinks.nth(Math.floor((await packageLinks.count()) / 2)).getAttribute('href');
+    if (!packageHref) throw new Error('Expected a package in the sorted directory');
+    const selected = content.locator(`a[href="${packageHref}"]`).first();
+    await selected.scrollIntoViewIfNeeded();
+    // The position to restore is the one at the click, which the router saves. Playwright scrolls again before
+    // clicking when the sticky preview dock, which grows as it loads, covers the card.
+    await page.evaluate(() => {
+      addEventListener('click', () => {
+        (window as Window & { __scrollAtClick?: number }).__scrollAtClick = window.scrollY;
+      }, { capture: true, once: true });
     });
+    await selected.click();
+    const scrollBeforeOpening = await page.evaluate(() => (window as Window & { __scrollAtClick?: number }).__scrollAtClick);
+    expect(scrollBeforeOpening).toBeGreaterThan(0);
+    await expect(page).toHaveURL(packageHref);
+    await expect(content).toHaveCount(0);
+
+    // The sort is a shallow URL update, so this history entry is restored from the router's saved tree. No
+    // render after the return may show another sort, not even one replaced before the next paint: mounting in
+    // the default order rearranges the grid and loses the scroll position. Attribute records keep the old
+    // value, so a sort that was checked and corrected within one task is still seen.
+    await page.evaluate((sortLabels: string[]) => {
+      const seen = new Set<string>();
+      (window as Window & { __checkedSorts?: Set<string> }).__checkedSorts = seen;
+      const note = (radio: Element) => {
+        const label = radio.getAttribute('aria-label') ?? '';
+        if (sortLabels.includes(label)) seen.add(label);
+      };
+      new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.type === 'attributes' && record.oldValue === 'true' && record.target instanceof Element) {
+            note(record.target);
+          }
+        }
+        document.querySelectorAll('[role="radio"][aria-checked="true"]').forEach(note);
+      }).observe(document.documentElement, {
+        attributeFilter: ['aria-checked'],
+        attributeOldValue: true,
+        childList: true,
+        subtree: true,
+      });
+    }, [copy.sort_by_publication_date, copy.random_sort, copy.sort_by_downloads]);
+    if (via === 'browser') await page.goBack();
+    else await page.getByRole('link', { name: copy.back_to_directory, exact: true }).click();
+    await expect(page).toHaveURL(`${directory}?sort=latest`);
+    await expect(latest).toBeChecked();
+    await expect(selected).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollBeforeOpening);
+    expect(await page.evaluate(() => [
+      ...((window as Window & { __checkedSorts?: Set<string> }).__checkedSorts ?? []),
+    ])).toEqual([copy.sort_by_publication_date]);
   });
-  await page.goBack();
-  await expect(latest).toBeChecked();
-  await expect(selected).toBeInViewport();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollBeforeOpening);
-  expect(await page.evaluate(() => [
-    ...((window as Window & { __checkedSorts?: Set<string> }).__checkedSorts ?? []),
-  ])).toEqual(['Sort by publication date']);
-});
+}
 
 test('directory content links stay idle until intent and still navigate', async ({
   page,
@@ -552,6 +559,35 @@ test('the mobile directory keeps variable-height cards separated while scrolling
   expect(browserErrors).toEqual([]);
 });
 
+test('browse a package, read one Regex and search entries without fetching a release document', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const origin = new URL(testInfo.project.use.baseURL!).origin;
+  await routePublicClientFixtures(page, origin);
+  await routeEmptyDownloadCounts(page);
+  await page.route('**/api/v1/workshop-wiki/visibility', (route) => route.fulfill({ status: 404 }));
+  const documents: string[] = [];
+  const reads: URL[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/release-document.json')) documents.push(url.pathname);
+    if (url.pathname.endsWith('/browse')) reads.push(url);
+  });
+
+  await page.goto(FIXTURE_PACKAGE_PATH);
+  await expect(page.getByRole('heading', { name: 'Harbour guide' })).toBeVisible();
+  await page.getByRole('button', { name: /Workshop slot 1/u }).click();
+  await expect(page.getByRole('dialog', { name: 'Workshop slot 1' })).toBeVisible();
+  expect(reads.map((url) => url.searchParams.get('kind'))).toEqual(['entry-detail']);
+
+  await page.goto('/workshop?query=lighthouse&searchMode=detailed');
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(page.getByRole('article')).toContainText('HTTP semantics fixture');
+  await expect(page.getByRole('region', { name: registryMessages.en.entry_search_status })).toBeHidden();
+  expect(reads.slice(1).some((url) => url.searchParams.get('kind') === 'search')).toBe(true);
+  expect(reads.every((url) => !url.search.includes('lighthouse'))).toBe(true);
+  expect(documents).toEqual([]);
+});
+
 test('the no-JavaScript public path defers directory filters to client state and navigates with real HTTP pages', async ({
   page,
 }, testInfo) => {
@@ -564,10 +600,9 @@ test('the no-JavaScript public path defers directory filters to client state and
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/Public directory/u);
   // Client URL state owns directory search/filters. Without JavaScript the
-  // server renders the directory skeleton; the client takes over when enabled.
-  await expect(
-    page.getByRole('status').filter({ hasText: "Sorting…" }),
-  ).toBeVisible();
+  // document keeps the directory's first page; the client filters it when enabled.
+  await expect(page.getByRole('article')).toHaveCount(12);
+  await expect(page.getByRole('status').filter({ hasText: "Sorting…" })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: "Finding public content" }))
     .toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -583,6 +618,8 @@ test('the no-JavaScript public path defers directory filters to client state and
     page.getByRole('heading', { level: 1 })
       .filter({ hasText: 'HTTP semantics fixture' }),
   ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Harbour guide' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Harbour records/u })).toBeVisible();
   await expectHealthyViewport(page);
   if (testInfo.project.name === 'desktop-public-no-javascript') {
     await expectCompactDesktopPackageHero(page);

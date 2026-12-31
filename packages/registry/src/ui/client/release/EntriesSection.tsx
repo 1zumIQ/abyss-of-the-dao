@@ -7,39 +7,29 @@ import type { ReactNode } from 'react';
 
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 
-import {
-  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-  type ConsumerReleaseEntryPageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
-import {
-  entryKindLabelForLocale,
-  replacementTargetOwnerLabel,
-} from '@daoyuan/registry/domain/presentation';
+import type { ConsumerReleaseEntryPageV1 } from '@daoyuan/registry/domain/release-browse';
+import { replacementTargetOwnerLabel } from '@daoyuan/registry/domain/presentation';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
-import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds';
 
-type ConsumerReleaseEntryItem = ConsumerReleaseEntryPageV1['items'][number];
-type ConsumerReleaseAddedEntryItem = Extract<ConsumerReleaseEntryItem, Readonly<{ operation: 'add' }>>;
-type ConsumerReleaseReplacementEntryItem = Extract<ConsumerReleaseEntryItem, Readonly<{ operation: 'replace' }>>;
+export type ConsumerReleaseEntryItem = ConsumerReleaseEntryPageV1['items'][number];
 
-const isAddedEntry = (entry: ConsumerReleaseEntryItem): entry is ConsumerReleaseAddedEntryItem => (
-  entry.operation === 'add'
-);
-const isReplacementEntry = (entry: ConsumerReleaseEntryItem): entry is ConsumerReleaseReplacementEntryItem => (
-  entry.operation === 'replace'
-);
+type EntryActions = Readonly<{
+  onDetailShow(entry: ConsumerReleaseEntryItem): void;
+  onIntent?(entry: ConsumerReleaseEntryItem | null): void;
+  pendingDetail: boolean;
+}>;
 
 function EntryGroup<Entry extends ConsumerReleaseEntryItem>({
   items,
   onDetailShow,
+  onIntent,
   pendingDetail,
   renderState,
   title,
   titleId,
-}: Readonly<{
+}: EntryActions & Readonly<{
   items: readonly Entry[];
-  onDetailShow(entryId: string): void;
-  pendingDetail: boolean;
   renderState(entry: Entry): ReactNode;
   title: string;
   titleId: string;
@@ -58,7 +48,8 @@ function EntryGroup<Entry extends ConsumerReleaseEntryItem>({
             <ConsumerReleaseEntryButton
               label={entry.label}
               pending={pendingDetail}
-              onShow={() => onDetailShow(entry.entryId)}
+              onIntent={onIntent && ((active) => onIntent(active ? entry : null))}
+              onShow={() => onDetailShow(entry)}
             >
               {renderState(entry)}
             </ConsumerReleaseEntryButton>
@@ -76,29 +67,31 @@ function EntryGroup<Entry extends ConsumerReleaseEntryItem>({
  */
 export function EntriesSection({
   onDetailShow,
+  onIntent,
   onPage,
   page,
   pendingDetail,
   pendingPage,
   regionId,
-}: Readonly<{
-  onDetailShow(entryId: string): void;
-  onPage(offset: number): void;
+}: EntryActions & Readonly<{
+  onPage(offset: number | 'previous'): void;
   page: ConsumerReleaseEntryPageV1;
-  pendingDetail: boolean;
   pendingPage: boolean;
   regionId: string;
 }>) {
   const t = useTranslations(registryMessages);
   const { locale } = useLocale();
-  const additions = page.items.filter(isAddedEntry);
-  const replacements = page.items.filter(isReplacementEntry);
-  const groups = REGISTRY_ENTRY_GROUP_ORDER
-    .map((kind) => ({
-      kind,
-      items: additions.filter((entry) => entry.kind === kind),
-    }))
-    .filter((group) => group.items.length > 0);
+  // Character and Worldbook share a signed ordering. Group only adjacent
+  // additions, so a mixed inventory is read in exactly that order.
+  type Addition = Extract<ConsumerReleaseEntryItem, { operation: 'add' }>;
+  const groups: { kind: Addition['kind']; items: Addition[] }[] = [];
+  const replacements = page.items.filter((entry) => entry.operation === 'replace');
+  for (const entry of page.items) {
+    if (entry.operation === 'replace') break;
+    const last = groups.at(-1);
+    if (last?.kind === entry.kind) last.items.push(entry);
+    else groups.push({ kind: entry.kind, items: [entry] });
+  }
 
   return (
     <section
@@ -113,12 +106,13 @@ export function EntriesSection({
       <div className="c-pub-entry-groups">
         {groups.map((group) => (
           <EntryGroup
-            key={group.kind}
+            key={group.items[0].entryId}
             items={group.items}
             pendingDetail={pendingDetail}
-            title={entryKindLabelForLocale(group.kind, locale)}
-            titleId={`${regionId}-entries-${group.kind}-title`}
+            title={entryKindLabel(group.kind, locale)}
+            titleId={`${regionId}-entries-${group.items[0].entryId}-title`}
             onDetailShow={onDetailShow}
+            onIntent={onIntent}
             renderState={(entry) => (
               <span
                 className="c-pub-entry__state"
@@ -140,7 +134,7 @@ export function EntriesSection({
             renderState={(entry) => (
               <span className="c-pub-entry__state" title={entry.target.packageId}>
                 {t("replacement_target_kind_in_owner", {
-                  value1: entryKindLabelForLocale(entry.kind, locale),
+                  value1: entryKindLabel(entry.kind, locale),
                   value2: replacementTargetOwnerLabel(entry.target.packageId),
                 })}
               </span>
@@ -154,10 +148,7 @@ export function EntriesSection({
         pending={pendingPage}
         previousAvailable={page.offset > 0}
         totalCount={page.totalCount}
-        onPrevious={() => onPage(Math.max(
-          0,
-          page.offset - CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-        ))}
+        onPrevious={() => onPage('previous')}
         onNext={() => {
           if (page.nextOffset !== null) onPage(page.nextOffset);
         }}

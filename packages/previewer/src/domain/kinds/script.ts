@@ -12,14 +12,14 @@ import { contentFields, pickFields } from './fields';
  * Every authored script field is release content. A script has no marker, so
  * unlike a worldbook comment or Regex scriptName its name is content too.
  */
-const scriptFieldLabels = Object.freeze({
-  name: "Name",
-  content: "Script code",
-  info: "Description",
-  button: "Buttons",
-  data: "Script variables",
-  export_with: "Export options",
-} satisfies Readonly<Record<keyof WorkshopControlledBody<'script'>, string>>);
+const scriptFields = Object.freeze({
+  name: true,
+  content: true,
+  info: true,
+  button: true,
+  data: true,
+  export_with: true,
+} satisfies Readonly<Record<keyof WorkshopControlledBody<'script'>, true>>);
 
 function compareScriptContent(observed: unknown, expected: unknown) {
   return compareInstalledContent(observed, expected, omitTavernHelperScriptRuntimeStateV1);
@@ -57,9 +57,9 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
       if (capture?.identity.kind !== 'source-record' || !isRecord(capture.identity.value)) return null;
       return builtinScriptOriginal(capture.identity.value, entry.defaultEnabled) as WorkshopEntryPatchJson;
     },
-    compare(capture, expected) {
+    comparable(capture, expected) {
       if (capture.kind !== 'source-record' || !isRecord(capture.value) || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
-      return compareScriptContent(pickFields(capture.value, scriptFieldLabels), pickFields(expected, scriptFieldLabels));
+      return { observed: pickFields(capture.value, scriptFields), expected: pickFields(expected, scriptFields) };
     },
   },
   body: (entry) => entry.content,
@@ -67,7 +67,6 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
   compareContent: compareScriptContent,
   // Detail and explicit restore retain even local data keys the release lacks.
   wholeFields: true,
-  switchField: { key: 'enabled', inverted: false },
-  fields: contentFields('script', scriptFieldLabels),
+  fields: contentFields('script', scriptFields),
   reusesLedgerMetadata: () => true,
 };

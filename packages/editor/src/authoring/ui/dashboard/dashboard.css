@@ -708,7 +708,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .c-dashboard-filter-panel[data-state="open"],
   .c-dashboard-menu__panel[data-state="open"] {
-    animation: c-dashboard-menu-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+    animation: c-dashboard-menu-in 140ms var(--ease-out);
   }
 }
 

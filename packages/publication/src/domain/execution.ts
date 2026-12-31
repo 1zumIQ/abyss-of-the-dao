@@ -1,7 +1,7 @@
 import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
 
 import {
@@ -227,8 +227,6 @@ type PublicationWorkflowArtifactResult = z.infer<
 >;
 export type PublicationWorkflowResultEnvelope = ReturnType<typeof publicationWorkflowResultCodec.encode>;
 
-export type PublicationWorkflowFence = PublicationExecutionFenceV1;
-
 export type PublicationWorkflowStepOutcome<Value> =
   | Readonly<{ status: 'completed'; value: Value }>
   | Readonly<{
@@ -241,6 +239,8 @@ export type PublicationWorkflowStepExecution<Value> =
   | Readonly<{
       status: 'retry';
       failure: PublicationFailureV1;
+      /** The attempt's own failure, in process only: no step output carries it. */
+      cause: unknown;
       retryAfterMs?: number;
     }>;
 
@@ -253,14 +253,14 @@ export interface WorkshopPublicationWorkflowStepService {
     address: PublicationExecutionFenceV1,
   ): Promise<PublicationWorkflowClaimResult>;
   listUnverifiedAssetObjectIds(
-    fence: PublicationWorkflowFence,
+    fence: PublicationExecutionFenceV1,
   ): Promise<PublicationWorkflowAssetWorkResult>;
   publishAsset(
-    fence: PublicationWorkflowFence,
+    fence: PublicationExecutionFenceV1,
     objectId: string,
   ): Promise<PublicationWorkflowAssetResult>;
   buildAndPublishArtifact(
-    fence: PublicationWorkflowFence,
+    fence: PublicationExecutionFenceV1,
   ): Promise<PublicationWorkflowArtifactResult>;
   classifyFailure(
     phase: PublicationWorkflowOperationPhase,
@@ -272,7 +272,7 @@ export interface WorkshopPublicationWorkflowStepService {
 /** Freezes the release input; only Registry Queue can publish it. */
 export interface WorkshopRegistryPublicationWorkflowStepService {
   prepareRegistryPublication(
-    input: Readonly<{ fence: PublicationWorkflowFence }>,
+    input: Readonly<{ fence: PublicationExecutionFenceV1 }>,
   ): Promise<Readonly<{ registryRequestId: string }>>;
   classifyFailure(
     phase: 'prepare_registry_publication',

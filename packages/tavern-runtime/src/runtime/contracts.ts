@@ -1,6 +1,8 @@
 import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
-import { z } from 'zod';
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
+import * as z from 'zod';
 
+import { brandWorkshopTavernFailure } from '../host-operations/errors';
 import type { WorkshopCharacters } from './content';
 import type { DaoyuanWorkshopPublicApi } from './public-api';
 
@@ -32,17 +34,7 @@ const REGISTRATION_SCHEMA = z.object({
   releaseId: registrationId,
   buildId: registrationId.optional(),
   channel: z.enum(['prod', 'preview']),
-  workshopOrigin: z.string().refine((value) => {
-    try {
-      const parsed = new URL(value);
-      return (parsed.protocol === 'https:' || parsed.protocol === 'http:')
-        && parsed.origin === value
-        && parsed.username === '' && parsed.password === ''
-        && parsed.pathname === '/' && parsed.search === '' && parsed.hash === '';
-    } catch {
-      return false;
-    }
-  }),
+  workshopOrigin: z.string().refine((value) => parseHttpOrigin(value) !== null),
 });
 const LIFECYCLE_STATE_SCHEMA = z.enum(['active', 'disposing', 'disposed']);
 const LEGACY_PUBLIC_API_OWNER = Symbol.for('daoyuan.workshop.runtime.public-api-owner');
@@ -52,6 +44,8 @@ export type WorkshopRuntimeAdmissionReason =
   | 'disposing' | 'disposed' | 'incomplete';
 
 export class WorkshopRuntimeAdmissionError extends Error {
+  readonly _tag = 'WorkshopRuntimeAdmissionError';
+
   constructor(readonly reason: WorkshopRuntimeAdmissionReason, options?: ErrorOptions) {
     const messages: Record<WorkshopRuntimeAdmissionReason, string> = {
       legacy: 'Workshop runtime requires a whole-page upgrade',
@@ -94,20 +88,6 @@ function ownData(value: unknown, key: PropertyKey): unknown {
   return descriptor && 'value' in descriptor ? descriptor.value : undefined;
 }
 
-// Classified failures carry their reason across the loader and controller
-// bundles, whose class copies live in different realms; readers validate the
-// branded string against the reasons they know.
-const WORKSHOP_TAVERN_FAILURE_REASON =
-  Symbol.for('@daoyuan/workshop/tavern/failure-reason');
-
-export function brandWorkshopTavernFailure(target: object, reason: string): void {
-  Object.defineProperty(target, WORKSHOP_TAVERN_FAILURE_REASON, { value: reason });
-}
-
-export function readWorkshopTavernFailureReason(failure: unknown): unknown {
-  return ownData(failure, WORKSHOP_TAVERN_FAILURE_REASON);
-}
-
 function frozenObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null && Object.isFrozen(value);
 }
@@ -127,7 +107,7 @@ export function normalizeWorkshopTavernRegistration(
     channel: ownData(input, 'channel'),
     workshopOrigin: ownData(input, 'workshopOrigin'),
   });
-  if (!parsed.success) throw new WorkshopRuntimeAdmissionError('incompatible');
+  if (!parsed.success) throw new WorkshopRuntimeAdmissionError('incompatible', { cause: parsed.error });
   return Object.freeze(parsed.data);
 }
 

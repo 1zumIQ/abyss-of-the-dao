@@ -1,3 +1,4 @@
+import type { LocalPreviewResolverPortV1 } from '@daoyuan/previewer/domain/proposal';
 import {
   bindLocalSnapshotToCardManifest,
   prepareLocalCardManifestCatalogV1,
@@ -12,12 +13,10 @@ import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   createLocalPreviewResolverV1,
-  type LocalPreviewResolverV1,
 } from '@daoyuan/previewer/domain/resolver/adapter';
-import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
+import type { LocalPreviewIncompleteCheckError, LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
-import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import { RegistryAcceptanceError, RegistryNotReadyError } from './runtime-errors';
 import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
@@ -72,7 +71,7 @@ type WorkshopPreviewRegistryAcceptanceContext = Readonly<{
   now(): number;
   /** Read by the resolver while it solves, not at acceptance time. */
   isCancelled: () => boolean;
-  reportFailure: WorkshopPreviewWorkerFailureReporter;
+  reportIncompleteCheck(error: LocalPreviewIncompleteCheckError): void;
 }>;
 
 /**
@@ -84,10 +83,10 @@ export async function acceptWorkshopPreviewRegistrySnapshot(
   context: WorkshopPreviewRegistryAcceptanceContext,
 ): Promise<Readonly<{
   registry: WorkshopPreviewRegistryState;
-  resolver: LocalPreviewResolverV1;
+  resolver: LocalPreviewResolverPortV1;
 }>> {
   let accepted;
-  let resolver: LocalPreviewResolverV1;
+  let resolver: LocalPreviewResolverPortV1;
   let cardManifestCatalog: PreparedLocalCardManifestCatalogV1;
   try {
     accepted = await context.acceptRegistrySnapshotBytes({
@@ -99,12 +98,7 @@ export async function acceptWorkshopPreviewRegistrySnapshot(
       registryIndex: accepted.index,
       kernel: context.resolverKernel,
       isCancelled: context.isCancelled,
-      reportSolverRejection: (error) => {
-        context.reportFailure(error, {
-          subsystem: 'local-preview',
-          operation: 'resolver input rejected',
-        });
-      },
+      reportIncompleteCheck: context.reportIncompleteCheck,
     });
     cardManifestCatalog = prepareLocalCardManifestCatalogV1(accepted.index);
   } catch (error) {

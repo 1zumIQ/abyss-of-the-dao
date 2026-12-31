@@ -21,7 +21,7 @@ import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import { createWikiPackagePublicationHttpHandler } from '../packages/[packageId]/wiki/_lib/handler';
 import type { DownloadRankingSnapshotRead } from '@daoyuan/registry/server/download-rankings';
 import { createWorkshopRegistryHttpHandlers } from './handlers';
-import { createWorkshopRegistryHeadHandler } from './head';
+import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 import { dynamic } from '../packages/route';
 import { dynamic as countsMode } from '../downloads/counts/route';
 import { dynamic as rankingsMode } from '../downloads/rankings/route';
@@ -55,6 +55,7 @@ const cases: Array<[string, (request: Request) => Promise<Response>]> = [
   [releasePath, (req) => handlers.getExactRelease(req, releaseParams)],
   [`${releasePath}/readme`, (req) => handlers.getReleaseReadme(req, releaseParams)],
   [`${releasePath}/readme/raw`, (req) => handlers.getReleaseReadmeRaw(req, releaseParams)],
+  [`${releasePath}/browse?kind=search&offset=0`, (req) => handlers.getReleaseBrowse(req, releaseParams)],
   [`${releasePath}/entries`, (req) => handlers.getReleaseEntries(req, releaseParams)],
   [`${releasePath}/assets`, (req) => handlers.getReleaseAssets(req, releaseParams)],
   [`${releasePath}/relations`, (req) => handlers.getReleaseRelations(req, releaseParams)],
@@ -67,7 +68,7 @@ async function read(path: string, handler: (request: Request) => Promise<Respons
   return runCdnRoute(new Request(`https://workshop.example${path}`, { method, headers: { Accept: 'application/json' } }), {
     middleware: { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) },
     dynamic,
-    handler: method === 'HEAD' ? createWorkshopRegistryHeadHandler(handler) : handler,
+    handler: method === 'HEAD' ? createWorkshopHeadHandler(handler) : handler,
   });
 }
 
@@ -80,7 +81,7 @@ describe('published Registry final CDN responses', () => {
       type: 'workshop', ...params, entryType: 'character', document: createWorkshopModalTestDocument(),
     });
     const authorize = vi.fn();
-    const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment: production, authorize, loadEntry: async () => ({ ...params, asset }) });
+    const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment: production, authorize, loadEntry: async () => asset });
     const handler = kind === 'directory'
       ? createWorkshopOpeningDirectoryHttpHandler({ environment: production, authorize, loadDirectory: async () => '{"published":true}' })
       : (request: Request) => entryHandler(request, params);
@@ -173,7 +174,7 @@ describe('published Registry final CDN responses', () => {
     for (const allowed of [false, true]) {
       const authorize = async () => ({ kind: allowed ? 'allowed' as const : 'unauthenticated' as const });
       const loadDirectory = vi.fn(async () => '{"protected":"directory"}');
-      const loadEntry = vi.fn(async () => ({ ...params, asset }));
+      const loadEntry = vi.fn(async () => asset);
       const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment, authorize, loadEntry });
       const handler = kind === 'directory'
         ? createWorkshopOpeningDirectoryHttpHandler({ environment, authorize, loadDirectory })
@@ -207,12 +208,12 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   }
   for (const locale of ['en', 'zh']) {
     cached.set(`/workshop/${locale}`, buildAppPageTags(
-      `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)'],
+      `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)', '(registry)'],
     ).map(encodeCloudflareCacheTag));
   }
   cached.set('production', ['workshop-registry-public:v1:production']);
   const apiTag = cached.get(queryPaths[0])![0];
-  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/page');
+  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/(registry)/layout');
   let rejectApi = true;
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {
@@ -235,11 +236,11 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     const failure = await refresh();
-    expect(failure.status).toBe(500);
+    // The route answers its own purge; the framework purges the pages after the route returned.
+    expect(failure.status).toBe(rejectedCache === 'api' ? 503 : 500);
     expect(failure.headers.get('cache-control')).toContain('no-store');
-    expect(failures).toHaveLength(1);
-    expect(failures[0].message).toContain('Cloudflare cache purge failed');
-    expect(logged).toHaveBeenCalledOnce();
+    expect(failures).toHaveLength(rejectedCache === 'api' ? 0 : 1);
+    expect(logged).toHaveBeenCalledTimes(rejectedCache === 'api' ? 0 : 1);
     if (rejectedCache === 'api') {
       expect(cached.has(queryPaths[0])).toBe(true);
       expect(cached.has(queryPaths[1])).toBe(true);

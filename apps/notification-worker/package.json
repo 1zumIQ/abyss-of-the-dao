@@ -21,11 +21,10 @@
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@daoyuan/app-manifest": "workspace:*",
-    "@daoyuan/cli": "workspace:*",
+    "@daoyuan/auth": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
     "@types/node": "catalog:",
-    "dotenv": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",

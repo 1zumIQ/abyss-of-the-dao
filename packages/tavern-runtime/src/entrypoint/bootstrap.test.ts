@@ -8,7 +8,7 @@ import {
   WORKSHOP_TAVERN_RUNTIME_KEY,
   type DaoyuanWorkshopRuntime,
 } from '../runtime/contracts';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import {
   WindowModuleLoadError,
   importWindowModule,
@@ -150,7 +150,7 @@ describe('Workshop Tavern bootstrap URL', () => {
     }
   });
 
-  it('reports one rejection once and shows its ID on every path that meets it', async () => {
+  it('reports one rejection once and copies its ID from each recovery notice', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let open!: () => void;
     vi.mocked(registerWorkshopOpenButtonEvent).mockImplementationOnce((_source, listener) => {
@@ -158,7 +158,10 @@ describe('Workshop Tavern bootstrap URL', () => {
       return () => undefined;
     });
     const toastError = vi.fn();
-    Reflect.set(window, 'toastr', { error: toastError });
+    const writeText = vi.fn(async (_report: string) => {});
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    Reflect.set(window, 'toastr', { error: toastError, success: vi.fn() });
 
     try {
       runWorkshopTavernBootstrap({
@@ -175,8 +178,16 @@ describe('Workshop Tavern bootstrap URL', () => {
       const bootstrapLines = consoleError.mock.calls.filter(([line]) => String(line).includes('bootstrap'));
       expect(bootstrapLines).toHaveLength(1);
       const failureId = /[0-9a-f]{32}/.exec(String(bootstrapLines[0]![0]))?.[0];
-      for (const [message] of toastError.mock.calls) expect(String(message)).toContain(failureId);
+      expect(failureId).toBeDefined();
+      for (const [message, , options] of toastError.mock.calls) {
+        expect(String(message)).not.toContain(failureId);
+        options.onclick();
+      }
+      expect(writeText).toHaveBeenCalledTimes(3);
+      for (const [report] of writeText.mock.calls) expect(report).toContain(failureId);
     } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
       Reflect.deleteProperty(window, 'toastr');
       consoleError.mockRestore();
     }
@@ -422,7 +433,7 @@ describe('Workshop Tavern global discovery', () => {
       // Deliver the import on either side of the host-clock deadline, independently of timer delivery.
       if (order === 'join timeout first') {
         timers.advance(8_000);
-        await vi.waitFor(() => expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'incomplete' })));
+        await vi.waitFor(() => expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'controller-timeout' })));
         clockLead = -1;
       } else {
         clockLead = 8_001;
@@ -433,9 +444,7 @@ describe('Workshop Tavern global discovery', () => {
       });
       expect(install).not.toHaveBeenCalled();
       expect(Reflect.get(window, key)).toBe(load);
-      await expect(start(sourceWindow())).rejects.toMatchObject({
-        reason: order === 'module first' ? 'controller-timeout' : 'incomplete',
-      });
+      await expect(start(sourceWindow())).rejects.toMatchObject({ reason: 'controller-timeout' });
       expect(importWindowModule).toHaveBeenCalledOnce();
       await original;
     },

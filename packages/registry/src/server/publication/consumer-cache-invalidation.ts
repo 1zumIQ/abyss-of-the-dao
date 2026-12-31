@@ -101,7 +101,7 @@ function planInvalidation(
         if (publisherId !== null) {
           // Publication also converges this publisher's frozen public projection.
           addPublisherFamily(publisherId, request);
-          addPublisherReads(publisherId, true);
+          addPublisherReads(publisherId, request.publisherProjectionChanged);
         }
         break;
       }

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { managedImageSchema } from '@daoyuan/content/images';
 import {
@@ -14,7 +14,7 @@ import {
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import type { WikiDatasetStore } from './store';
-import { readVerifiedStored } from './stored-resources';
+import { readStored } from './stored-resources';
 
 const [characterDocument, loreDocument] = wikiEntryDocumentDataSchema.options;
 const indexed = { id: true, kind: true, title: true, aliases: true, keywords: true, summary: true, sources: true } as const;
@@ -45,7 +45,7 @@ const datasetProjectionSchema = z.object({
    * under. Projection format 9 writes it; a projection without it cannot be
    * carried into a catalog by a run that reads only other packages.
    */
-  presentation: workshopPresentation.optional(),
+  presentation: workshopPresentation.omit({ cover: true }).optional(),
   entries: z.array(projectedEntrySchema),
   editions: z.array(projectedEditionSchema),
 });
@@ -73,5 +73,5 @@ export function readWorkshopDatasetProjection(
   store: WikiDatasetStore,
   revision: WikiResourceRevision,
 ): Effect.Effect<WikiWorkshopDatasetProjection | null, unknown> {
-  return readVerifiedStored(store, wikiDatasetKeys.resource(revision), revision, wikiWorkshopDatasetProjectionCodec);
+  return readStored(store, wikiDatasetKeys.resource(revision), wikiWorkshopDatasetProjectionCodec, revision);
 }

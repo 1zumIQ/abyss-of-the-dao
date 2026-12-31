@@ -57,12 +57,9 @@ describe('resolveExtractionConfig', () => {
 
   it('compiles $all into a valid config', () => {
     const config = makeConfig();
-    expect(config.categories.lore).toEqual(['境界体系', '势力', '种族']);
-    expect(config.categories.character).toBe(true);
-    expect(config.categories.excluded).toBe(true);
+    expect(config.loreCategories).toEqual(['境界体系', '势力', '种族']);
     expect(config.classification).toHaveLength(5);
     expect(config.titleDerivation.lore).toHaveLength(2);
-    expect(config.characterExtraction).toEqual({});
   });
 
   it('rejects unknown lore category in categories', () => {
@@ -155,7 +152,7 @@ describe('resolveExtractionConfig', () => {
     );
     expect(config.classification).toHaveLength(1);
     expect(config.classification[0].bucket).toBe('lore:种族');
-    expect(config.categories.lore).toEqual(['境界体系', '势力', '种族']);
+    expect(config.loreCategories).toEqual(['境界体系', '势力', '种族']);
   });
 });
 

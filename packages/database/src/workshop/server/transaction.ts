@@ -41,5 +41,6 @@ export function runWorkshopTransaction<Result>(
         performance.now() - (commitStartedAt ?? startedAt),
       );
     })),
+    Effect.withSpan('database.run-transaction'),
   ));
 }

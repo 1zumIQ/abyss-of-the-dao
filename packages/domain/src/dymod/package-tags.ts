@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const WORKSHOP_PACKAGE_TAG_MAX_COUNT = 5;
 
@@ -20,10 +20,6 @@ export type WorkshopPackageTagId = (typeof WORKSHOP_PACKAGE_TAG_IDS)[number];
 const tagOrderById = new Map<WorkshopPackageTagId, number>(
   WORKSHOP_PACKAGE_TAG_IDS.map((id, index) => [id, index]),
 );
-
-export function isWorkshopPackageTagId(value: unknown): value is WorkshopPackageTagId {
-  return typeof value === 'string' && tagOrderById.has(value as WorkshopPackageTagId);
-}
 
 export const workshopPackageTagIdSchema = z.enum(WORKSHOP_PACKAGE_TAG_IDS);
 

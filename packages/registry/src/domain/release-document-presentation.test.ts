@@ -1,41 +1,56 @@
 import { zodIssues } from '../../testing/zod-issues';
-import { indexReleaseImages } from './modal-entry-presentation';
+import { entrySearchTextsMatch, releaseBrowseCodec, releaseBrowseViewMatches, type ConsumerReleaseContentViewV1, type ReleaseBrowseView } from './release-browse';
 import { regexIndexRelease } from '../../testing/index-release';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, createTestTextPatch } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
-import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
 import { describe, expect, it } from 'vitest';
 
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { decodeReleaseDocumentWire, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
-  releaseDocumentMatchesEntryQuery,
-  consumerReleaseContentSchemaV1,
-  consumerReleaseEntryDetailPageSchemaV1,
-  consumerReleaseStylePageSchemaV1,
-  projectConsumerReleaseAssetPage,
-  projectOrderedReleaseAssets,
-  projectConsumerReleaseContent,
-  projectConsumerReleaseEntryDetailPage,
-  projectConsumerReleaseEntryPage,
-  projectConsumerReleaseReadmePage,
-  projectConsumerReleaseStyleDetailPage,
-  projectConsumerReleaseStylePage,
-  ReleaseDocumentPresentationError,
-  measureConsumerReleaseTextSource,
-  type ConsumerReleaseTextSourceReader,
+  projectReleaseBrowse,
+  InvalidReleaseBrowseRequest,
 } from './release-document-presentation';
-import { assertReleaseDocumentMatchesIndexReleaseV1, registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from '@daoyuan/domain/registry/snapshot';
+import { assertReleaseDocumentMatchesIndexReleaseV1, registryAvailablePackageSchemaV1 } from '@daoyuan/domain/registry/snapshot';
 
 const packageId = 'dlc:daoyuan.presentation';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';
 const version = '1.0.0';
 const contentBaseUrl = 'https://workshop-content.example/';
 const artifactSha256 = 'a'.repeat(64);
+
+const locator = {
+  pathname: `packages/${packageRecordId}/releases/${version}/release-document.json`,
+  sha256: 'b'.repeat(64), byteLength: 1_024, mediaType: 'application/json' as const,
+};
+
+function browse<Request extends ConsumerReleaseContentViewV1>(
+  document: ReleaseDocument, request: Request,
+): Extract<ReleaseBrowseView, { kind: Request['kind'] }>['projection'];
+function browse(document: ReleaseDocument, request: ConsumerReleaseContentViewV1) {
+  const release = {
+    version, releaseDocument: locator,
+    availability: request.kind === 'entry-detail' ? 'yanked' as const : 'available' as const,
+  };
+  const result = projectReleaseBrowse({ contentBaseUrl, document, release }, request);
+  if (!result || !releaseBrowseViewMatches(result.data, request, result.data.view)) throw new Error('Unexpected projection');
+  return result.data.view.projection;
+}
+
+function parseView(kind: ReleaseBrowseView['kind'], projection: unknown) {
+  return releaseBrowseCodec.currentSchema.parse({
+    schemaVersion: 1,
+    data: { packageId, version, availability: 'available', documentSha256: locator.sha256, view: { kind, projection } },
+  });
+}
+
+const releaseDocumentMatchesEntryQuery = (document: ReleaseDocument, query: string) => (
+  entrySearchTextsMatch(browse(document, { kind: 'search', offset: 0 }).texts, query)
+);
 
 const entryId = (ordinal: number) => (
   `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
@@ -126,10 +141,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     styles: {},
     assets,
   });
-  const commonRelease = regexIndexRelease(document, availability, '2026-07-20T00:00:00.000000Z', {
-    pathname: `packages/${packageRecordId}/releases/${version}/release-document.json`,
-    sha256: 'b'.repeat(64), byteLength: 1_024,
-  });
+  const commonRelease = regexIndexRelease(document, availability, '2026-07-20T00:00:00.000000Z', locator);
   const workshopPackage = registryAvailablePackageSchemaV1.parse({
     packageId,
     type: 'dlc',
@@ -176,29 +188,29 @@ function worldbookContent(id: number, content: string) {
 describe('consumer ReleaseDocument presentation', () => {
   it('cross-checks one exact release and returns only bounded presentation fields', () => {
     const current = fixture();
-    const projection = projectConsumerReleaseContent(
-      projectOrderedReleaseAssets(contentBaseUrl, current.document),
-      current.workshopPackage.releases[0],
-      current.document,
-    );
+    const response = projectReleaseBrowse({
+      contentBaseUrl, document: current.document, release: current.workshopPackage.releases[0],
+    }, { kind: 'overview' });
+    const { view } = releaseBrowseCodec.decodeJson(JSON.stringify(response)).data;
+    if (view.kind !== 'overview') throw new Error('Expected an overview');
+    const projection = view.projection;
 
     expect(projection.readme).toMatchObject({
       preview: 'Complete introduction',
       truncated: true,
     });
-    expect(projection.entries).toMatchObject({ totalCount: 81, truncated: true });
+    expect(projection.entries).toMatchObject({ totalCount: 81, nextOffset: 80 });
     expect(projection.entries.items).toHaveLength(80);
-    expect(projection.assets).toMatchObject({ totalCount: 51, truncated: true });
+    expect(projection.assets).toMatchObject({ totalCount: 51, nextOffset: 50 });
     expect(projection.assets.items).toHaveLength(50);
     expect(projection.styles).toEqual({
       items: [],
       totalCount: 0,
-      truncated: false,
+      offset: 0, nextOffset: null,
     });
-    expect(projection.relations).toMatchObject({ totalCount: 51, truncated: true });
-    expect(
-      projection.relations.dependencies.length + projection.relations.conflicts.length,
-    ).toBe(50);
+    expect(projection).not.toHaveProperty('relations');
+    expect(projection.assets.items[0]).not.toHaveProperty('blobId');
+    expect(projection.readme.allowedImageUrls).toEqual([]);
 
     const keys = collectKeys(projection);
     expect(keys).not.toContain('releaseDocument');
@@ -207,6 +219,18 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(keys).not.toContain('completeArtifactUrl');
     expect(keys).not.toContain('signingKeyId');
     expect(keys).not.toContain('provider');
+  });
+
+  it('rejects stale envelopes and incomplete inventory pages before hydration', () => {
+    const { document, workshopPackage } = fixture();
+    const result = projectReleaseBrowse({ contentBaseUrl, document, release: workshopPackage.releases[0] }, { kind: 'overview' });
+    if (result?.data.view.kind !== 'overview') throw new Error('Expected a first page');
+    const { projection } = result.data.view;
+    expect(releaseBrowseCodec.safeDecode({ ...result, schemaVersion: 2 }).success).toBe(false);
+    expect(releaseBrowseCodec.safeDecode({ ...result, data: { ...result.data, documentSha256: 'invalid' } }).success).toBe(false);
+    expect(() => parseView('overview', {
+      ...projection, entries: { ...projection.entries, items: projection.entries.items.slice(1) },
+    })).toThrow();
   });
 
   it('lists script entries after Regex entries as labelled inert source', () => {
@@ -230,13 +254,9 @@ describe('consumer ReleaseDocument presentation', () => {
       ordering: { ...current.document.ordering, scriptOrder: [scriptEntryId] },
     };
 
-    const overview = projectConsumerReleaseContent(
-      projectOrderedReleaseAssets(contentBaseUrl, scripted),
-      current.workshopPackage.releases[0],
-      scripted,
-    );
-    expect(overview.entries).toMatchObject({ totalCount: 82, truncated: true });
-    expect(projectConsumerReleaseEntryPage(packageId, version, scripted, 80).items).toEqual([
+    const overview = browse(scripted, { kind: 'overview' });
+    expect(overview.entries).toMatchObject({ totalCount: 82, nextOffset: 80 });
+    expect(browse(scripted, { kind: 'entries', offset: 80 }).items).toEqual([
       {
         entryId: entryId(90), kind: 'regex', operation: 'add', ordinal: 80, defaultEnabled: true, label: 'Presentation release',
       },
@@ -250,22 +270,10 @@ describe('consumer ReleaseDocument presentation', () => {
       expect(releaseDocumentMatchesEntryQuery(scripted, body)).toBe(false);
     }
 
-    const detail = projectConsumerReleaseEntryDetailPage(
-      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, scripted)),
-      packageId,
-      version,
-      scripted,
-      scriptEntryId,
-      0,
-    );
-    if (detail.presentation !== 'source') throw new TypeError('Expected a script source page');
+    const detail = browse(scripted, { kind: 'entry-detail', entryId: scriptEntryId });
     expect(detail).toMatchObject({
-      entryId: scriptEntryId,
-      kind: 'script',
-      operation: 'add',
-      page: { offset: 0, nextOffset: null },
+      entryId: scriptEntryId, presentation: 'entry', entry: { type: 'script', content: scriptContent },
     });
-    expect(JSON.parse(detail.page.source)).toEqual(scriptContent);
   });
 
   it('matches character labels and primary/secondary keywords without searching injected bodies', () => {
@@ -282,6 +290,9 @@ describe('consumer ReleaseDocument presentation', () => {
     }
     expect(releaseDocumentMatchesEntryQuery(document, 'Invisible injected body')).toBe(false);
     expect(releaseDocumentMatchesEntryQuery(document, '   ')).toBe(false);
+    // Adjacent texts stay apart: no query matches the end of one and the start of the next.
+    const { keys } = worldbookContent(11, '');
+    expect(releaseDocumentMatchesEntryQuery(document, `${keys[0]}${keys[1]}`)).toBe(false);
   });
 
   it.each([{
@@ -339,24 +350,7 @@ describe('consumer ReleaseDocument presentation', () => {
         regexOrder: [regexEntryId],
       },
     });
-    const [release] = current.workshopPackage.releases;
-    const workshopPackage = registryAvailablePackageSchemaV1.parse({
-      ...current.workshopPackage,
-      releases: [{
-        ...release,
-        counts: {
-          ...release.counts,
-          worldbookEntries: 1,
-          regexEntries: 1,
-        },
-      }],
-    });
-
-    const overview = projectConsumerReleaseContent(
-      projectOrderedReleaseAssets(contentBaseUrl, document),
-      workshopPackage.releases[0],
-      document,
-    );
+    const overview = browse(document, { kind: 'overview' });
     expect(overview.entries.items).toEqual([
       expect.objectContaining({ entryId: worldbookEntryId, label: worldbookLabel }),
       expect.objectContaining({
@@ -365,16 +359,35 @@ describe('consumer ReleaseDocument presentation', () => {
       }),
     ]);
 
-    const page = projectConsumerReleaseEntryPage(
-      packageId,
-      version,
-      document,
-      0,
-    );
+    const page = browse(document, { kind: 'entries', offset: 0 });
     expect(page.items.map(({ entryId, label }) => ({ entryId, label }))).toEqual([
       { entryId: worldbookEntryId, label: worldbookLabel },
       { entryId: regexEntryId, label: regexLabel },
     ]);
+  });
+
+  it('continues a page of wide Regex names without dropping or truncating any name', () => {
+    const { document } = fixture();
+    const ids = document.ordering.regexOrder.slice(0, 48);
+    const name = '界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH);
+    const wide = decodeReleaseDocumentWire({
+      ...document,
+      entries: Object.fromEntries(ids.map(id => [id, {
+        ...document.entries[id], content: { ...regexContent, scriptName: name },
+      }])),
+      ordering: { ...document.ordering, regexOrder: ids },
+    });
+    const first = browse(wide, { kind: 'overview' }).entries;
+    expect(first.nextOffset).not.toBeNull();
+    const seen = [...first.items];
+    let offset = first.nextOffset;
+    while (offset !== null) {
+      const page = browse(wide, { kind: 'entries', offset });
+      seen.push(...page.items);
+      offset = page.nextOffset;
+    }
+    expect(seen.map(({ entryId }) => entryId)).toEqual(ids);
+    expect(seen.every(({ label }) => label === name)).toBe(true);
   });
 
   it('rejects an over-capacity entry label at the ReleaseDocument boundary', () => {
@@ -400,25 +413,16 @@ describe('consumer ReleaseDocument presentation', () => {
 
   it('keeps yanked content readable without creating any install field', () => {
     const current = fixture('yanked');
-    const assets = projectOrderedReleaseAssets(contentBaseUrl, current.document);
-    const projection = projectConsumerReleaseContent(
-      assets,
-      current.workshopPackage.releases[0],
-      current.document,
-    );
-
-    expect(projection.availability).toBe('yanked');
+    const projection = projectReleaseBrowse({
+      contentBaseUrl, document: current.document, release: current.workshopPackage.releases[0],
+    }, { kind: 'overview' });
+    expect(projection?.data.availability).toBe('yanked');
     expect(collectKeys(projection)).not.toContain('downloadUrl');
   });
 
   it('pages every inventory item and only one selected entry body at a time', () => {
     const current = fixture();
-    const secondEntryPage = projectConsumerReleaseEntryPage(
-      packageId,
-      version,
-      current.document,
-      80,
-    );
+    const secondEntryPage = browse(current.document, { kind: 'entries', offset: 80 });
     expect(secondEntryPage).toMatchObject({
       offset: 80,
       totalCount: 81,
@@ -428,12 +432,7 @@ describe('consumer ReleaseDocument presentation', () => {
       expect.objectContaining({ entryId: entryId(90), ordinal: 80 }),
     ]);
 
-    const secondAssetPage = projectConsumerReleaseAssetPage(
-      packageId,
-      version,
-      projectOrderedReleaseAssets(contentBaseUrl, current.document),
-      50,
-    );
+    const secondAssetPage = browse(current.document, { kind: 'assets', offset: 50 });
     expect(secondAssetPage).toMatchObject({
       offset: 50,
       totalCount: 51,
@@ -459,23 +458,13 @@ describe('consumer ReleaseDocument presentation', () => {
         },
       },
     });
-    const detail = projectConsumerReleaseEntryDetailPage(
-      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, detailDocument)),
-      packageId,
-      version,
-      detailDocument,
-      entryId(10),
-      0,
-    );
-    expect(detail.entryId).toBe(entryId(10));
-    if (detail.presentation !== 'source') throw new Error('Expected source presentation');
-    expect(detail.kind).toBe('regex');
-    expect(detail.page.nextOffset).not.toBeNull();
-    expect(new TextEncoder().encode(detail.page.source).byteLength)
-      .toBeLessThanOrEqual(64 * 1024);
+    const detail = browse(detailDocument, { kind: 'entry-detail', entryId: entryId(10) });
+    expect(detail).toMatchObject({
+      entryId: entryId(10), presentation: 'entry', entry: { type: 'regex', content: { replaceString: '界'.repeat(30_000) } },
+    });
   });
 
-  it('pages the complete normalized CSS inventory and one selected source', () => {
+  it('pages the complete normalized CSS inventory and opens one selected file whole', () => {
     const current = fixture();
     const stylePaths = Array.from(
       { length: 81 },
@@ -499,49 +488,42 @@ describe('consumer ReleaseDocument presentation', () => {
       ])),
     });
 
-    const secondPage = projectConsumerReleaseStylePage(
-      packageId,
-      version,
-      document,
-      80,
-    );
+    const secondPage = browse(document, { kind: 'styles', offset: 80 });
     expect(secondPage).toMatchObject({
       offset: 80,
       totalCount: 81,
       nextOffset: null,
       items: [{ path: selectedPath, ordinal: 80 }],
     });
-    expect(zodIssues(() => consumerReleaseStylePageSchemaV1.parse({
+    expect(zodIssues(() => parseView('styles', {
       ...secondPage,
       items: secondPage.items.map((item) => ({ ...item, ordinal: 79 })),
-    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['items', 0, 'ordinal'] })]);
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'view', 'projection', 'items', 0, 'ordinal'] })]);
 
-    let offset = 0;
-    let reconstructed = '';
-    let pageCount = 0;
-    for (;;) {
-      const detail = projectConsumerReleaseStyleDetailPage(
-        packageId,
-        version,
-        document,
-        selectedPath,
-        offset,
-      );
-      expect(detail.page.offset).toBe(offset);
-      expect(new TextEncoder().encode(detail.page.source).byteLength)
-        .toBeLessThanOrEqual(64 * 1024);
-      reconstructed += detail.page.source;
-      pageCount += 1;
-      if (detail.page.nextOffset === null) break;
-      expect(detail.page.nextOffset).toBe(offset + detail.page.source.length);
-      offset = detail.page.nextOffset;
-    }
-
-    expect(pageCount).toBeGreaterThan(1);
-    expect(reconstructed).toBe(selectedSource);
+    expect(browse(document, { kind: 'style-detail', path: selectedPath }))
+      .toEqual({ path: selectedPath, css: selectedSource });
   });
 
-  it('uses modal assets for bounded entries and source pages for oversized or Regex entries', () => {
+  it('admits a listed historical entity without exposing an available entity through the browse route', () => {
+    const current = fixture();
+    const id = entryId(1);
+    const document = decodeReleaseDocumentWire({
+      ...current.document,
+      entries: { [id]: { type: 'character', operation: 'add', defaultEnabled: true, content: {
+        displayName: 'Cloud Guest', worldbook: worldbookContent(11, 'Published body'), images: [],
+      } } },
+      ordering: { ...current.document.ordering, worldbookOrder: [id], regexOrder: [] },
+    });
+    const view = { kind: 'entry-detail', entryId: id } as const;
+    const release = current.workshopPackage.releases[0];
+    expect(projectReleaseBrowse({ contentBaseUrl, document, release }, view)).toBeNull();
+    const history = projectReleaseBrowse({ contentBaseUrl, document, release: { ...release, availability: 'yanked' } }, view);
+    expect(history?.data.view.projection).toMatchObject({
+      presentation: 'modal', asset: { packageId, version, entryId: id, document: { displayName: 'Cloud Guest' } },
+    });
+  });
+
+  it('opens characters and worldbooks of any size as modal assets and a Regex as itself', () => {
     const current = fixture();
     const worldbookEntryId = entryId(1);
     const characterEntryId = entryId(2);
@@ -560,7 +542,7 @@ describe('consumer ReleaseDocument presentation', () => {
           defaultEnabled: true,
           content: {
             displayName: '完整世界书',
-            worldbook: worldbookContent(11, 'Worldbook injection body'),
+            worldbook: worldbookContent(11, `![Image](${matchingImageUrl})`),
             images: [{
               url: 'https://workshop-content.example/worldbook.webp',
               theme: 'default',
@@ -609,7 +591,7 @@ describe('consumer ReleaseDocument presentation', () => {
           defaultEnabled: true,
           content: {
             displayName: '超长世界书',
-            worldbook: worldbookContent(13, '界'.repeat(30_000)),
+            worldbook: worldbookContent(13, `![Image](${matchingImageUrl})${'界'.repeat(40_000)}`),
             images: [],
           },
         },
@@ -625,20 +607,11 @@ describe('consumer ReleaseDocument presentation', () => {
       },
     });
 
-    for (const selectedEntryId of [worldbookEntryId, characterEntryId]) {
-      const detail = projectConsumerReleaseEntryDetailPage(
-        indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
-        packageId,
-        version,
-        document,
-        selectedEntryId,
-        0,
-      );
+    for (const selectedEntryId of [worldbookEntryId, characterEntryId, oversizedWorldbookEntryId]) {
+      const detail = browse(document, { kind: 'entry-detail', entryId: selectedEntryId });
       if (detail.presentation !== 'modal') throw new Error('Expected modal presentation');
-      expect(detail.allowedImageUrls).toHaveLength(51);
-      expect(detail.allowedImageUrls).toContain(matchingImageUrl);
 
-      const decodedAsset = workshopModalAssetCodecV4.decode(detail.asset).data;
+      const decodedAsset = detail.asset;
       expect(decodedAsset).toMatchObject({
         packageId,
         version,
@@ -646,6 +619,10 @@ describe('consumer ReleaseDocument presentation', () => {
         entryType: addedEntry(document, selectedEntryId).type,
         document: addedEntry(document, selectedEntryId).content,
       });
+      if (selectedEntryId === worldbookEntryId) {
+        expect(decodedAsset.textImages).toEqual([{ url: matchingImageUrl, width: 64, height: 96 }]);
+      }
+      if (selectedEntryId === oversizedWorldbookEntryId) expect(decodedAsset.textImages).toEqual([]);
       if (selectedEntryId === characterEntryId) {
         expect(decodedAsset.document.images).toEqual([
           expect.objectContaining({
@@ -657,109 +634,39 @@ describe('consumer ReleaseDocument presentation', () => {
       }
     }
 
-    const modalDetail = projectConsumerReleaseEntryDetailPage(
-      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
-      packageId,
-      version,
-      document,
-      characterEntryId,
-      0,
-    );
-    if (modalDetail.presentation !== 'modal') {
-      throw new Error('Expected modal presentation');
-    }
-    expect(() => consumerReleaseEntryDetailPageSchemaV1.parse({
-      ...modalDetail,
-      asset: {
-        ...modalDetail.asset,
-        data: {
-          ...modalDetail.asset.data,
-          entryId: entryId(99),
-        },
-      },
-    })).toThrow(expect.objectContaining({
-      issues: [expect.objectContaining({ path: ['asset', 'data', 'entryId'] })],
-    }));
-
-    const decodedSources = new Map<string, unknown>();
-    const pageCounts = new Map<string, number>();
-    for (const selectedEntryId of [oversizedWorldbookEntryId, regexEntryId]) {
-      let offset = 0;
-      let source = '';
-      let pages = 0;
-      for (;;) {
-        const detail = projectConsumerReleaseEntryDetailPage(
-          indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
-          packageId,
-          version,
-          document,
-          selectedEntryId,
-          offset,
-        );
-        if (detail.presentation !== 'source') throw new Error('Expected source presentation');
-        expect(detail.kind).toBe(document.entries[selectedEntryId]?.type);
-        expect(detail.page.offset).toBe(offset);
-        expect(new TextEncoder().encode(detail.page.source).byteLength)
-          .toBeLessThanOrEqual(64 * 1024);
-        source += detail.page.source;
-        pages += 1;
-        if (detail.page.nextOffset === null) break;
-        expect(detail.page.nextOffset).toBe(offset + detail.page.source.length);
-        offset = detail.page.nextOffset;
-      }
-      expect(source).toMatch(/^\{\n {2}"/u);
-      expect(JSON.parse(source)).toEqual(addedEntry(document, selectedEntryId).content);
-      decodedSources.set(selectedEntryId, JSON.parse(source));
-      pageCounts.set(selectedEntryId, pages);
-    }
-
-    expect(pageCounts.get(oversizedWorldbookEntryId)).toBeGreaterThan(1);
-    expect(pageCounts.get(regexEntryId)).toBe(1);
-    expect(decodedSources.get(oversizedWorldbookEntryId)).toEqual(expect.objectContaining({
-      displayName: '超长世界书',
-      worldbook: expect.objectContaining({
-        secondary_keys: ['secondary scope'],
-        insertion_order: 100,
-        position: 'before_char',
-        extensions: expect.objectContaining({
-          depth: 4,
-          match_character_description: true,
-          match_character_depth_prompt: true,
-          triggers: ['normal', 'continue'],
-        }),
-      }),
-      images: [],
-    }));
-    expect(decodedSources.get(regexEntryId)).toEqual(expect.objectContaining({
-      findRegex: '/scope/gi',
-      replaceString: 'Regex injection body',
-      placement: [1, 2, 5],
-      substituteRegex: 2,
-      minDepth: -1,
-      maxDepth: 9,
-      markdownOnly: true,
-      promptOnly: false,
-    }));
+    expect(browse(document, { kind: 'entry-detail', entryId: regexEntryId })).toEqual({
+      entryId: regexEntryId, presentation: 'entry', entry: document.entries[regexEntryId],
+    });
   });
+
+  const readmePage = (document: ReleaseDocument, offset: number) => (
+    browse(document, { kind: 'readme', offset })
+  );
 
   it('provides bounded raw README continuation pages without a server URL', () => {
     const current = fixture();
-    const overview = projectConsumerReleaseContent(
-      projectOrderedReleaseAssets(contentBaseUrl, current.document),
-      current.workshopPackage.releases[0],
-      current.document,
-    );
-    const page = projectConsumerReleaseReadmePage(
-      packageId,
-      version,
-      current.document,
-      overview.readme.preview?.length ?? 0,
-    );
+    const overview = browse(current.document, { kind: 'overview' });
+    const page = readmePage(current.document, overview.readme.preview?.length ?? 0);
     expect(page.page).toEqual(expect.objectContaining({
       offset: overview.readme.preview?.length,
       nextOffset: expect.any(Number),
     }));
     expect(collectKeys(page)).not.toContain('rawUrl');
+  });
+
+  it('reads a continuation that starts inside a run of list markers', () => {
+    const current = fixture();
+    // Within its paragraph the run is plain text. Cut from it, the page opens a list per marker.
+    const head = 'a'.repeat(65_536);
+    const document = decodeReleaseDocumentWire({
+      ...current.document,
+      readme: `${head}${'- '.repeat(6_000)}![scene](https://images.example/scene.webp)\n\ntail`,
+    });
+
+    const { page } = readmePage(document, 65_536);
+
+    expect(page?.source).toMatch(/^- - /u);
+    expect(page?.nextOffset).toBeNull();
   });
 
   it('keeps text cursors on Unicode scalar boundaries', () => {
@@ -770,29 +677,14 @@ describe('consumer ReleaseDocument presentation', () => {
       readme: source,
     });
 
-    const first = projectConsumerReleaseReadmePage(
-      packageId,
-      version,
-      document,
-      0,
-    );
+    const first = readmePage(document, 0);
     expect(first.page?.nextOffset).toBe(65_535);
     expect(first.page?.source).toBe('a'.repeat(65_535));
-    const second = projectConsumerReleaseReadmePage(
-      packageId,
-      version,
-      document,
-      first.page?.nextOffset ?? 0,
-    );
+    const second = readmePage(document, first.page?.nextOffset ?? 0);
     expect(`${first.page?.source}${second.page?.source}`).toBe(source);
     expect(second.page?.nextOffset).toBeNull();
 
-    expect(() => projectConsumerReleaseReadmePage(
-      packageId,
-      version,
-      document,
-      65_536,
-    )).toThrow(ReleaseDocumentPresentationError);
+    expect(() => readmePage(document, 65_536)).toThrow(InvalidReleaseBrowseRequest);
   });
 
   it('rejects Index fact drift and malformed presentation views', () => {
@@ -811,12 +703,8 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(() => assertReleaseDocumentMatchesIndexReleaseV1(drifted, version, current.document))
       .toThrow(expect.objectContaining({ code: 'REGISTRY_SNAPSHOT_LINKAGE_INVALID', reason: 'relations-mismatch' }));
 
-    const projection = projectConsumerReleaseContent(
-      projectOrderedReleaseAssets(contentBaseUrl, current.document),
-      current.workshopPackage.releases[0],
-      current.document,
-    );
-    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
+    const projection = browse(current.document, { kind: 'overview' });
+    expect(zodIssues(() => parseView('overview', {
       ...projection,
       styles: {
         items: [{
@@ -825,126 +713,9 @@ describe('consumer ReleaseDocument presentation', () => {
           byteLength: 0,
         }],
         totalCount: 1,
-        truncated: false,
+        offset: 0, nextOffset: null,
       },
-    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['styles', 'items', 0, 'ordinal'] })]);
-
-    const excessiveAstPreview = 'block\n\n'.repeat(3_000);
-    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
-      ...projection,
-      readme: {
-        ...projection.readme,
-        preview: excessiveAstPreview,
-        totalByteLength: new TextEncoder().encode(excessiveAstPreview).byteLength,
-        truncated: false,
-      },
-    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['readme', 'preview'] })]);
-  });
-});
-
-describe('selected source pages', () => {
-  const body = '中a😃'.repeat(20_000);
-  const worldbookId = entryId(1);
-  const regexId = entryId(10);
-  const replacementId = entryId(200);
-  const smallWorldbookId = entryId(2);
-  const stylePath = 'assets/large.css';
-  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
-
-  function sourceDocument() {
-    const current = fixture();
-    return decodeReleaseDocumentWire({
-      ...current.document,
-      entries: {
-        ...current.document.entries,
-        [worldbookId]: { type: 'worldbook', operation: 'add', defaultEnabled: true, content: { displayName: 'Large', worldbook: worldbookContent(1, body), images: [] } },
-        [smallWorldbookId]: { type: 'worldbook', operation: 'add', defaultEnabled: true, content: { displayName: 'Small', worldbook: worldbookContent(2, 'short'), images: [] } },
-        [regexId]: { type: 'regex', operation: 'add', defaultEnabled: true, content: { ...regexContent, replaceString: body } },
-        [replacementId]: { type: 'regex', operation: 'replace', target, patch: [{ op: 'replace', path: '/findRegex', value: body }] },
-      },
-      ordering: { ...current.document.ordering, worldbookOrder: [worldbookId, smallWorldbookId], styleOrder: [stylePath] },
-      styles: { [stylePath]: `:root {\n  --body: "${body}";\n}` },
-    });
-  }
-
-  /** Keeps every selection it formatted, counting the formats. */
-  function retainingReader() {
-    const sources = new Map<string, ReturnType<typeof measureConsumerReleaseTextSource>>();
-    const formats: string[] = [];
-    const read: ConsumerReleaseTextSourceReader = (selection, format) => {
-      const held = sources.get(selection);
-      if (held) return held;
-      formats.push(selection);
-      const text = measureConsumerReleaseTextSource(format());
-      sources.set(selection, text);
-      return text;
-    };
-    return { read, formats };
-  }
-
-  type PageCursor = Readonly<{ offset: number; source: string; totalLength: number; totalByteLength: number; nextOffset: number | null }>;
-
-  function traverse(projectPage: (offset: number) => PageCursor) {
-    const pages: PageCursor[] = [];
-    for (let offset: number | null = 0; offset !== null; offset = pages.at(-1)!.nextOffset) pages.push(projectPage(offset));
-    return pages;
-  }
-
-  it('cuts every page of an addition, replacement or style from one formatted source', () => {
-    const document = sourceDocument();
-    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
-    const entryPage = (id: string, read?: ConsumerReleaseTextSourceReader) => (offset: number) => {
-      const detail = projectConsumerReleaseEntryDetailPage(images, packageId, version, document, id, offset, undefined, read);
-      if (detail.presentation !== 'source') throw new TypeError('Expected a source page');
-      return detail.page;
-    };
-    const stylePage = (read?: ConsumerReleaseTextSourceReader) => (offset: number) => (
-      projectConsumerReleaseStyleDetailPage(packageId, version, document, stylePath, offset, read).page
-    );
-    const regexEntry = addedEntry(document, regexId);
-    const worldbookEntry = addedEntry(document, worldbookId);
-    const expectedSources = new Map([
-      [worldbookId, JSON.stringify(worldbookEntry.content, null, 2)],
-      [regexId, JSON.stringify(regexEntry.content, null, 2)],
-      [replacementId, JSON.stringify({ target, patch: [{ op: 'replace', path: '/findRegex', value: body }] }, null, 2)],
-    ]);
-    const reader = retainingReader();
-    const cases = [
-      ...[...expectedSources].map(([id, source]) => ({ source, every: entryPage(id), retained: entryPage(id, reader.read) })),
-      { source: document.styles[stylePath]!, every: stylePage(), retained: stylePage(reader.read) },
-    ];
-    for (const { source, every, retained } of cases) {
-      const pages = traverse(retained);
-      expect(pages.length).toBeGreaterThan(2);
-      expect(pages).toEqual(traverse(every));
-      expect(pages.map((page) => page.source).join('')).toBe(source);
-      for (const page of pages) {
-        expect(page).toMatchObject({ totalLength: source.length, totalByteLength: new TextEncoder().encode(source).byteLength });
-        expect(new TextEncoder().encode(page.source).byteLength).toBeLessThanOrEqual(64 * 1024);
-      }
-      // Revisiting an earlier page reads the same retained source.
-      expect(retained(pages[1]!.offset)).toEqual(pages[1]);
-      // A cursor inside a surrogate pair is refused either way.
-      const split = source.indexOf('😃') + 1;
-      expect(() => retained(split)).toThrow(ReleaseDocumentPresentationError);
-      expect(() => retained(source.length + 1)).toThrow(ReleaseDocumentPresentationError);
-    }
-    // One format per selection; entries and styles never share a selection.
-    expect(reader.formats).toEqual([
-      `entry\u0000${worldbookId}`, `entry\u0000${regexId}`, `entry\u0000${replacementId}`, `style\u0000${stylePath}`,
-    ]);
-  });
-
-  it('keeps the modal presentation of a bounded entity with any source reader', () => {
-    const document = sourceDocument();
-    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
-    const reader = retainingReader();
-    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0, undefined, reader.read))
-      .toEqual(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0));
-    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0, undefined, reader.read))
-      .toMatchObject({ presentation: 'modal' });
-    expect(() => projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 1, undefined, reader.read))
-      .toThrow(ReleaseDocumentPresentationError);
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'view', 'projection', 'styles', 'items', 0, 'ordinal'] })]);
   });
 });
 
@@ -995,19 +766,18 @@ describe('entry replacement presentation', () => {
 
   it('lists replacements after the additions by entry ID, named by their target, without a switch or slot', () => {
     const document = replacingDocument(true);
-    const [release] = fixture().workshopPackage.releases;
-    const overview = projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document);
+    const overview = browse(document, { kind: 'overview' });
     const additionItem = {
       entryId: additionId, kind: 'regex', operation: 'add', ordinal: 0, defaultEnabled: false, label: 'Presentation release',
     };
 
-    expect(overview.entries).toEqual({ items: [additionItem, ...replacementItems], totalCount: 3, truncated: false });
+    expect(overview.entries).toEqual({ items: [additionItem, ...replacementItems], totalCount: 3, offset: 0, nextOffset: null });
     for (const item of overview.entries.items.slice(1)) {
       expect(item).not.toHaveProperty('ordinal');
       expect(item).not.toHaveProperty('defaultEnabled');
     }
-    expect(projectConsumerReleaseEntryPage(packageId, version, document, 1)).toEqual({
-      packageId, version, offset: 1, items: replacementItems, totalCount: 3, nextOffset: null,
+    expect(browse(document, { kind: 'entries', offset: 1 })).toEqual({
+      offset: 1, items: replacementItems, totalCount: 3, nextOffset: null,
     });
   });
 
@@ -1022,40 +792,56 @@ describe('entry replacement presentation', () => {
       },
       ordering: { ...document.ordering, regexOrder: ids },
     });
-    const first = projectConsumerReleaseEntryPage(packageId, version, mixed, 0);
+    const first = browse(mixed, { kind: 'entries', offset: 0 });
     expect(first.items.slice(-2)).toEqual([
       expect.objectContaining({ entryId: ids.at(-1), ordinal: 78 }), replacementItems[0],
     ]);
-    expect(projectConsumerReleaseEntryPage(packageId, version, mixed, first.nextOffset!))
+    expect(browse(mixed, { kind: 'entries', offset: first.nextOffset! }))
       .toMatchObject({ items: [replacementItems[1]], totalCount: 81, nextOffset: null });
   });
 
   it('presents a patch-only release as a non-empty inventory', () => {
     const document = replacingDocument(false);
-    const [release] = fixture().workshopPackage.releases;
 
-    expect(projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document).entries).toEqual({
-      items: replacementItems, totalCount: 2, truncated: false,
+    expect(browse(document, { kind: 'overview' }).entries).toEqual({
+      items: replacementItems, totalCount: 2, offset: 0, nextOffset: null,
     });
-    expect(projectConsumerReleaseEntryPage(packageId, version, document, 0)).toMatchObject({
+    expect(browse(document, { kind: 'entries', offset: 0 })).toMatchObject({
       items: replacementItems, totalCount: 2, nextOffset: null,
     });
   });
 
-  it('details a replacement as its target and ordered patch source, never as a ModalAsset', () => {
+  it('opens a replacement as its target and ordered patch, never as a ModalAsset', () => {
     const document = replacingDocument(false);
     for (const [selectedId, target, patch] of [
       [characterReplacementId, packageTarget, characterPatch],
       [regexReplacementId, coreTarget, regexPatch],
     ] as const) {
-      const detail = projectConsumerReleaseEntryDetailPage(indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)), packageId, version, document, selectedId, 0);
-      if (detail.presentation !== 'source' || detail.operation !== 'replace') {
-        throw new TypeError('Expected a replacement source page');
-      }
-      expect(detail).toMatchObject({ entryId: selectedId, target, page: { offset: 0, nextOffset: null } });
-      expect(detail.page.source).toMatch(/^\{\n {2}"target"/u);
-      expect(JSON.parse(detail.page.source)).toEqual({ target, patch });
+      expect(browse(document, { kind: 'entry-detail', entryId: selectedId })).toEqual({
+        entryId: selectedId, presentation: 'entry', entry: { operation: 'replace', type: document.entries[selectedId]!.type, target, patch },
+      });
     }
+  });
+
+  it('sends the exact baseline and both forms of editing on a single replacement', () => {
+    const current = replacingDocument(false);
+    const textPatch = createTestTextPatch('1.0.0');
+    const document = decodeReleaseDocumentWire({
+      ...current,
+      entries: {
+        ...current.entries,
+        [characterReplacementId]: {
+          type: 'character', operation: 'replace', target: packageTarget, textPatch,
+          patch: [{ op: 'replace', path: '/worldbook/comment', value: 'An edited comment' }],
+        },
+      },
+    });
+    const result = projectReleaseBrowse({
+      contentBaseUrl, document, release: fixture().workshopPackage.releases[0],
+    }, { kind: 'entry-detail', entryId: characterReplacementId });
+    expect(releaseBrowseCodec.decodeJson(JSON.stringify(result)).data.view.projection).toEqual({
+      entryId: characterReplacementId, presentation: 'entry', entry: document.entries[characterReplacementId],
+    });
   });
 
   it('matches a replacement by its target IDs, never by its own ID or patch body', () => {
@@ -1071,24 +857,23 @@ describe('entry replacement presentation', () => {
 
   it('rejects an addition listed after a replacement and replacements out of entry ID order', () => {
     const document = replacingDocument(true);
-    const [release] = fixture().workshopPackage.releases;
-    const projection = projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document);
+    const projection = browse(document, { kind: 'overview' });
     const [addition, first, second] = projection.entries.items;
 
-    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
+    expect(zodIssues(() => parseView('overview', {
       ...projection,
       entries: { ...projection.entries, items: [first, addition, second] },
-    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['entries', 'items', 1, 'ordinal'] })]);
-    expect(zodIssues(() => consumerReleaseContentSchemaV1.parse({
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'view', 'projection', 'entries', 'items', 1, 'ordinal'] })]);
+    expect(zodIssues(() => parseView('overview', {
       ...projection,
       entries: { ...projection.entries, items: [addition, second, first] },
-    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['entries', 'items', 2, 'entryId'] })]);
+    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'view', 'projection', 'entries', 'items', 2, 'entryId'] })]);
   });
 });
 
 describe('opening preset consumer projection', () => {
   it('preserves preset order, defers bodies, and distinguishes colliding runtime IDs', () => {
-    const { document, workshopPackage } = fixture();
+    const { document } = fixture();
     const sharedId = document.ordering.regexOrder[0]!;
     const otherId = entryId(999);
     document.openingPresets = {
@@ -1096,28 +881,21 @@ describe('opening preset consumer projection', () => {
       [otherId]: { displayName: '旧友', scope: 'partial', values: { companion: { name: '妞妞' } } },
     };
     document.ordering.openingPresetOrder = [otherId, sharedId];
-    const currentPackage = registryAvailablePackageSchemaV2.parse({
-      ...workshopPackage,
-      releases: workshopPackage.releases.map((release) => ({ ...release, counts: { ...release.counts, openingPresets: 2 } })),
-    });
-    const assets = projectOrderedReleaseAssets(contentBaseUrl, document);
-    const images = indexReleaseImages(assets);
-    const overview = projectConsumerReleaseContent(assets, currentPackage.releases[0], document);
+    const overview = browse(document, { kind: 'overview' });
     expect(overview.openingPresets).toEqual([
       { entryId: otherId, displayName: '旧友', scope: 'partial' },
       { entryId: sharedId, displayName: '狐族开局', scope: 'complete' },
     ]);
     expect(JSON.stringify(overview)).not.toContain('失忆后');
-    const detail = projectConsumerReleaseEntryDetailPage(images, packageId, version, document, sharedId, 0, 'opening-presets');
+    const detail = browse(document, { kind: 'entry-detail', entryId: sharedId, collection: 'opening-presets' });
     expect(detail).toMatchObject({ presentation: 'opening-preset', preset: document.openingPresets[sharedId] });
-    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, sharedId, 0)).toMatchObject({ presentation: 'source', kind: 'regex' });
-    expect(() => projectConsumerReleaseEntryDetailPage(images, packageId, version, document, entryId(998), 0, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
-    expect(() => projectConsumerReleaseEntryDetailPage(images, packageId, version, document, sharedId, 1, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
+    expect(browse(document, { kind: 'entry-detail', entryId: sharedId })).toMatchObject({ presentation: 'entry', entry: { type: 'regex' } });
+    expect(() => browse(document, { kind: 'entry-detail', entryId: entryId(998), collection: 'opening-presets' })).toThrow(InvalidReleaseBrowseRequest);
   });
 
   it('keeps historical v1 release documents readable without an opening section', () => {
-    const { document, workshopPackage } = fixture();
-    expect(projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), workshopPackage.releases[0], document).openingPresets).toEqual([]);
+    const { document } = fixture();
+    expect(browse(document, { kind: 'overview' }).openingPresets).toEqual([]);
   });
 });
 
@@ -1133,11 +911,11 @@ describe('legal release inventories and opening search', () => {
       const release = { ...current.workshopPackage.releases[0], counts: { ...current.workshopPackage.releases[0].counts,
         worldbookEntries: 0, characterEntries: 0, regexEntries: 0, openingPresets: 1 } };
       assertReleaseDocumentMatchesIndexReleaseV1({ ...current.workshopPackage, releases: [release] }, version, document);
-      const overview = projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document);
-      expect(overview.entries).toEqual({ items: [], totalCount: 0, truncated: false });
-      const page = projectConsumerReleaseEntryPage(packageId, version, document, 0);
+      const overview = browse(document, { kind: 'overview' });
+      expect(overview.entries).toEqual({ items: [], totalCount: 0, offset: 0, nextOffset: null });
+      const page = browse(document, { kind: 'entries', offset: 0 });
       expect(page).toMatchObject({ items: [], totalCount: 0, nextOffset: null });
-      expect(() => projectConsumerReleaseEntryPage(packageId, version, document, 1)).toThrow(ReleaseDocumentPresentationError);
+      expect(() => browse(document, { kind: 'entries', offset: 1 })).toThrow(InvalidReleaseBrowseRequest);
       expect(zodIssues(() => decodeReleaseDocumentWire({ ...document, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } }))).toContainEqual(expect.objectContaining({ code: 'custom', path: ['entries'] }));
       expect(releaseDocumentMatchesEntryQuery(document, preset.scope === 'complete' ? '潜行侦查' : '青衣')).toBe(true);
     }
@@ -1171,9 +949,9 @@ describe('legal release inventories and opening search', () => {
     const document = decodeReleaseDocumentWire({ ...current.document, styles, ordering: { ...current.document.ordering, styleOrder: Object.keys(styles) } });
     const release = { ...current.workshopPackage.releases[0], counts: { ...current.workshopPackage.releases[0].counts, styles: 4097 } };
     assertReleaseDocumentMatchesIndexReleaseV1({ ...current.workshopPackage, releases: [release] }, version, document);
-    expect(projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document).styles).toMatchObject({ totalCount: 4097, truncated: true });
-    const page = projectConsumerReleaseStylePage(packageId, version, document, 4096);
+    expect(browse(document, { kind: 'overview' }).styles).toMatchObject({ totalCount: 4097, nextOffset: 80 });
+    const page = browse(document, { kind: 'styles', offset: 4096 });
     expect(page).toMatchObject({ totalCount: 4097, nextOffset: null, items: [{ path: 'assets/s4096.css', ordinal: 4096, byteLength: 0 }] });
-    expect(() => projectConsumerReleaseStylePage(packageId, version, document, 4098)).toThrow(ReleaseDocumentPresentationError);
+    expect(() => browse(document, { kind: 'styles', offset: 4098 })).toThrow(InvalidReleaseBrowseRequest);
   });
 });

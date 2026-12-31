@@ -4,8 +4,8 @@ import {
   getDiscordLoginDisclosure,
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
-  type AuthPromptState,
 } from '@daoyuan/auth/contracts';
+import type { AuthDialogsRenderProps } from '@daoyuan/auth/wiki/client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
@@ -52,7 +52,10 @@ function DiscordLoginButton({
   );
 }
 
-function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
+function AuthPromptLoginAction({
+  onLegalAcceptedChange,
+  onLogin,
+}: Pick<AuthDialogsRenderProps['prompt'], 'onLegalAcceptedChange' | 'onLogin'>) {
   const { locale } = useLocale();
   const [legalAccepted, setLegalAccepted] = useState(false);
 
@@ -62,7 +65,10 @@ function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
         checked={legalAccepted}
         document={getDaoyuanWikiLegalDocument(locale)}
         version={DAOYUAN_WIKI_LEGAL_VERSION}
-        onCheckedChange={setLegalAccepted}
+        onCheckedChange={(accepted) => {
+          setLegalAccepted(accepted);
+          onLegalAcceptedChange(accepted);
+        }}
       />
       <DiscordLoginButton
         disabled={!legalAccepted}
@@ -77,23 +83,16 @@ function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
 }
 
 /** The Wiki's sign-in prompt: consent, the Discord login action and the flow's status. */
-export function AuthPromptDialog({
+export default function AuthPromptDialog({
   loginPending,
   continuation,
   onContinueLogin,
   state,
   title,
   onOpenChange,
+  onLegalAcceptedChange,
   onLogin,
-}: {
-  loginPending: boolean;
-  continuation?: 'authorize' | 'confirm-session';
-  onContinueLogin(): void;
-  state: AuthPromptState;
-  title: ReactNode;
-  onOpenChange: (open: boolean) => void;
-  onLogin: () => void;
-}) {
+}: Omit<AuthDialogsRenderProps['prompt'], 'consumerPolicyId'> & { title: ReactNode }) {
   const t = useTranslations(authPromptMessages);
   const chrome = useTranslations(chromeMessages);
   return (
@@ -128,7 +127,7 @@ export function AuthPromptDialog({
           </button>
         ) : null}
         {state.open && !continuation && !loginPending ? (
-          <AuthPromptLoginAction onLogin={onLogin} />
+          <AuthPromptLoginAction onLegalAcceptedChange={onLegalAcceptedChange} onLogin={onLogin} />
         ) : null}
       </DialogContent>
     </Dialog>

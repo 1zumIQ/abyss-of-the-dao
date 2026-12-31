@@ -18,7 +18,7 @@ import {
   workshopApiTransportErrors,
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 export const WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
@@ -54,9 +54,8 @@ const transportErrors = workshopApiTransportErrors('draft asset');
 
 export function workshopDraftAssetError(
   code: WorkshopDraftAssetHttpErrorCode,
-  status: number,
 ): Response {
-  const { message } = workshopApiErrorMapping(
+  const { message, status } = workshopApiErrorMapping(
     code,
     workshopAuthoringErrorPresentation,
     transportErrors,
@@ -73,10 +72,7 @@ export function workshopDraftAssetError(
 export function projectWorkshopDraftAssetError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
-  const { code, status } = classifyWorkshopAuthoringError(error);
-  return Object.freeze({
-    response: workshopDraftAssetError(code, status),
-    code,
-    status,
-  });
+  const code = classifyWorkshopAuthoringError(error);
+  const response = workshopDraftAssetError(code);
+  return Object.freeze({ response, code, status: response.status });
 }

@@ -75,6 +75,7 @@ const routes: readonly Readonly<{
   { path: 'review/publications', load: () => import('../review/publications/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/assets/[assetId]/preview', load: () => import('../review/submissions/[submissionId]/assets/[assetId]/preview/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/decisions', load: () => import('../review/submissions/[submissionId]/decisions/route'), methods: ['POST'] },
+  { path: 'review/submissions/[submissionId]/diff/change', load: () => import('../review/submissions/[submissionId]/diff/change/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/diff', load: () => import('../review/submissions/[submissionId]/diff/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/entries/[entryId]', load: () => import('../review/submissions/[submissionId]/entries/[entryId]/route'), methods: ['GET', 'HEAD'] },
   { path: 'review/submissions/[submissionId]/readme', load: () => import('../review/submissions/[submissionId]/readme/route'), methods: ['GET', 'HEAD'] },
@@ -84,6 +85,7 @@ const routes: readonly Readonly<{
   { path: 'review/submissions/[submissionId]/section', load: () => import('../review/submissions/[submissionId]/section/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/styles/[...stylePath]', load: () => import('../review/submissions/[submissionId]/styles/[...stylePath]/route'), methods: ['GET', 'HEAD'] },
   { path: 'review/submissions', load: () => import('../review/submissions/route'), methods: ['GET'] },
+  { path: 'shares', load: () => import('../shares/route'), methods: ['POST'] },
   { path: 'validation-runs/[runId]', load: () => import('../validation-runs/[runId]/route'), methods: ['GET'] },
 ];
 

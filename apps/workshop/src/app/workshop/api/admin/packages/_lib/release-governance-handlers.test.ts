@@ -78,8 +78,6 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
     readActor: vi.fn(async () => moderator),
     withExistingActor: vi.fn(async (_request, callback) => ({
       actor: moderator,
-      created: false as const,
-      lookupKeyRotated: false,
       result: await callback(moderator, transaction),
     })),
     withMutationActor: vi.fn(async () => {
@@ -145,6 +143,16 @@ describe('Workshop PackageRelease governance HTTP handlers', () => {
     ]) {
       expect(parseReleaseGovernanceQuery(request(search))).toBeNull();
     }
+  });
+
+  it('answers a malformed package record ID as missing without reading it', async () => {
+    const response = await handlers().readPackageReleases(
+      request(),
+      Promise.resolve({ packageRecordId: 'not-a-package-record-id' }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(readPackageReleases).not.toHaveBeenCalled();
   });
 
   it('returns hidden 404 for missing packages and disabled zone', async () => {

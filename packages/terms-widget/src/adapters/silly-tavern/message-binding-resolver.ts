@@ -1,8 +1,8 @@
 import { readTavernStreamingMessageId } from '@daoyuan/tavern-runtime/host-operations';
 import {
   findTavernMessageElement,
-  messageIdForElement,
-} from './scan-eligibility';
+  messageIdForElement, readHostMessageId } from './scan-eligibility';
+import type { ReportTermWidgetFailure } from '../../installation/widget-failures';
 import type { ScanRootResolver } from './scan-root-resolver';
 
 export type MessageBindingResolver = {
@@ -18,9 +18,10 @@ export type MessageBindingResolver = {
  */
 export function createMessageBindingResolver(
   scanRoots: ScanRootResolver,
+  reportFailure?: ReportTermWidgetFailure,
 ): MessageBindingResolver {
   return {
-    activeStreamingMessageId: defaultStreamingProcessorMessageId,
+    activeStreamingMessageId: () => readStreamingMessageId(reportFailure),
     rootForMessageId(messageId) {
       return scanRoots.messageBody(messageId);
     },
@@ -34,19 +35,11 @@ export function createMessageBindingResolver(
   };
 }
 
-function defaultStreamingProcessorMessageId(): number | undefined {
+function readStreamingMessageId(reportFailure: ReportTermWidgetFailure | undefined): number | undefined {
   try {
-    const messageId = readTavernStreamingMessageId(globalThis as typeof globalThis & Window);
-    if (typeof messageId === 'number' && Number.isFinite(messageId)) {
-      return messageId;
-    }
-    if (typeof messageId === 'string') {
-      const parsed = Number.parseInt(messageId, 10);
-      return Number.isFinite(parsed) ? parsed : undefined;
-    }
-  } catch {
+    return readHostMessageId(readTavernStreamingMessageId(globalThis as typeof globalThis & Window));
+  } catch (error) {
+    reportFailure?.('streaming-message-unreadable', error);
     return undefined;
   }
-
-  return undefined;
 }

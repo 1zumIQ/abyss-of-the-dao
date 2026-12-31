@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LocalPreviewActualDiagnosticV1 } from '@daoyuan/previewer/domain/actual-state';
-import { localPreviewDiagnosticOverlayViewModelSchemaV1 } from './contracts';
 import { createLocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
+import { localPreviewOverlayCopyStateV1, localPreviewOverlayToneV1 } from './overlay-summary';
 
 function overlay(diagnostics: readonly LocalPreviewActualDiagnosticV1[]) {
   return createLocalPreviewDiagnosticOverlayViewModelV1({
@@ -18,15 +18,14 @@ function overlay(diagnostics: readonly LocalPreviewActualDiagnosticV1[]) {
 }
 
 describe('actionable local preview diagnostics', () => {
-  it('normalizes older overlays without evidence fields', () => {
-    const current = overlay([{ code: 'TAVERN_EXTENSION_MISSING', effect: 'blocking' }]);
-    const historical = {
-      ...current,
-      items: current.items.map(({ details: _details, omittedDetailCount: _count, ...item }) => item),
-    };
-    const decoded = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(historical);
-    expect(decoded.items[0]!.details).toEqual([]);
-    expect(decoded.items[0]!.omittedDetailCount).toBe(0);
+  it.each([
+    [{ status: 'checking', reason: 'checking' }, 'checking', 'neutral'],
+    [{ status: 'no-verdict', reason: 'check-incomplete' }, 'check-incomplete', 'neutral'],
+    [{ status: 'verdict', reason: null }, 'blocked', 'danger'],
+  ] as const)('speaks for the session, not for the findings a recheck keeps: %o', (analysis, copy, tone) => {
+    const kept = { state: 'blocked' } as const;
+    expect(localPreviewOverlayCopyStateV1(kept, analysis)).toBe(copy);
+    expect(localPreviewOverlayToneV1(kept, analysis)).toBe(tone);
   });
 
   // An earlier host's component selection record is never read: its notices only warn.
@@ -45,6 +44,8 @@ describe('actionable local preview diagnostics', () => {
     'REPLACEMENT_CONFLICT',
     'REPLACEMENT_RESULT_INVALID',
     'CHARACTER_POOL_SLOT_INVALID',
+    'WORLDBOOK_DIRECTORY_MISSING',
+    'WORLDBOOK_DIRECTORY_INVALID',
   ] as const)('%s blocks', (code) => {
     const item = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph: { nodes: [], edges: [], unresolvedRelations: [] },

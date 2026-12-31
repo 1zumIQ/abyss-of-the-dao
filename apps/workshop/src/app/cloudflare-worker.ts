@@ -1,15 +1,14 @@
 import * as Effect from 'effect/Effect';
 import handler from 'vinext/server/fetch-handler';
+import { cacheForRequest } from 'vinext/cache';
+import { bindMarkdownRenderSlot } from '@daoyuan/domain/readme-preview/render';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 
-import {
-  createWorkshopScheduledPass,
-  MAINTENANCE_CRON,
-  RECONCILIATION_CRON,
-} from '@/app/workshop/api/internal/maintenance/_lib/scheduled-pass';
+import { createWorkshopScheduledPass } from '@/app/workshop/api/internal/maintenance/_lib/scheduled-pass';
+import { MAINTENANCE_CRON, RECONCILIATION_CRON } from '@/platform/providers/cloudflare/cron-topology';
 import {
   loadWorkshopImageAssetMaintenanceOperations,
 } from '@/app/workshop/api/assets/_lib/maintenance-operations';
@@ -98,6 +97,8 @@ export type WorkshopWikiSummaryAgent = WikiSummaryAgentClass;
 export {
   WorkshopWikiGenerationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/wiki-generation';
+
+bindMarkdownRenderSlot(cacheForRequest(() => ({})));
 
 const runScheduledPass = createWorkshopScheduledPass();
 

@@ -15,6 +15,7 @@ import type {
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { WorkshopAuthoringApiError } from '../../api/request';
+import { DraftMutationRequestError } from '../../failures';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorProvider, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
@@ -247,7 +248,7 @@ describe('AssetStylesWorkspace image library', () => {
   });
 
   it('shows a rename failure inside the open dialog and keeps it retryable', async () => {
-    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    api.renameAsset.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
@@ -262,7 +263,7 @@ describe('AssetStylesWorkspace image library', () => {
   });
 
   it('shows a delete failure inside the open dialog and keeps it retryable', async () => {
-    api.deleteAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    api.deleteAsset.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.delete') }));
@@ -274,11 +275,7 @@ describe('AssetStylesWorkspace image library', () => {
     expect(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled();
   });
 
-  it('deletes the selected images one at a time after one confirmation', async () => {
-    api.deleteAsset.mockReset().mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => (
-      { revision: input.expectedRevision + 1, changed: true }
-    ));
-    api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 3, assets: [libraryAssets.assets[2]] });
+  async function deleteSelectedImages() {
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(screen.getByRole('button', { name: t('imagelibrary.selectImages') }));
@@ -290,17 +287,64 @@ describe('AssetStylesWorkspace image library', () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));
     });
+  }
 
-    await waitFor(() => expect(api.deleteAsset).toHaveBeenCalledTimes(2));
-    expect(api.deleteAsset.mock.calls.map(([input]) => input.assetId)).toEqual([
-      libraryAssets.assets[0].assetId,
-      libraryAssets.assets[1].assetId,
-    ]);
+  it('serializes selected image deletions and refreshes each affected section once', async () => {
+    api.deleteAsset.mockReset().mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => (
+      { revision: input.expectedRevision + 1, changed: true }
+    ));
+    api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 3, assets: [libraryAssets.assets[2]] });
+    api.getStyleList.mockReset().mockResolvedValue({ ...styles, revision: 3 });
+
+    await deleteSelectedImages();
+
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.deleteAsset.mock.calls.map(([input]) => [input.assetId, input.expectedRevision])).toEqual([
+      [libraryAssets.assets[0].assetId, 1],
+      [libraryAssets.assets[1].assetId, 2],
+    ]);
+    expect(api.getAssets).toHaveBeenCalledOnce();
+    expect(api.getStyleList).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes committed deletions and leaves only the refused image to retry', async () => {
+    api.deleteAsset.mockReset().mockResolvedValueOnce({ revision: 2, changed: true })
+      .mockRejectedValueOnce(new DraftMutationRequestError('Refused'));
+    api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 2, assets: libraryAssets.assets.slice(1) });
+    api.getStyleList.mockReset().mockResolvedValue({ ...styles, revision: 2 });
+
+    await deleteSelectedImages();
+
+    const dialog = await screen.findByRole('dialog', {
+      name: t('assetstylesworkspace.deleteImage', { value1: libraryAssets.assets[1].label }),
+    });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(t('assetstylesworkspace.theImageCouldNotBeDeleted'));
+    expect(api.getAssets).toHaveBeenCalledOnce();
+    expect(api.getStyleList).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes the CSS files whose references an image rename rewrote', async () => {
+    api.renameAsset.mockReset().mockResolvedValue({ revision: 2, changed: true });
+    api.getAssets.mockReset().mockResolvedValue({ ...libraryAssets, revision: 2 });
+    api.getStyleList.mockReset().mockResolvedValue({
+      ...styles, revision: 2, styles: styles.styles.map((style) => ({ ...style, byteLength: 21 })),
+    });
+    renderWorkspace({ assets: libraryAssets });
+
+    fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    const renameDialog = screen.getByRole('dialog');
+    fireEvent.change(within(renameDialog).getByRole('textbox', { name: t('assetstylesworkspace.newFilePath') }), {
+      target: { value: 'assets/p.webp' },
+    });
+    fireEvent.click(within(renameDialog).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^CSS/u, pressed: false }));
+    expect((await screen.findAllByText(/^21 B$/u)).length).toBeGreaterThan(0);
   });
 
   it('clears a rename failure once the dialog is cancelled', async () => {
-    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    api.renameAsset.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
@@ -357,16 +401,59 @@ describe('AssetStylesWorkspace style ordering', () => {
     expect(styleNode('assets/a.css')).toHaveAttribute('aria-current', 'true');
   });
 
+  it('opens a linked style at its text position', async () => {
+    renderWorkspace({
+      selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}\n.b {}', byteLength: 11 },
+      styleTextPosition: { line: 2, column: 3 },
+    });
+    const source = await screen.findByRole('textbox', { name: t('styleeditor.cssSource', { value1: 'assets/a.css' }) });
+    await waitFor(() => expect(source).toHaveFocus());
+    const selection = document.getSelection()!;
+    const line = selection.anchorNode!.parentElement!.closest('.cm-line')!;
+    expect(line).toHaveTextContent('.b {}');
+  });
+
+  it('says so when the CSS editor could not be loaded, and opens the file on the next try', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('./StyleEditor', () => { throw new TypeError('Failed to fetch'); });
+    renderWorkspace();
+    await act(async () => { showCss(); });
+    expect(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).toBeInTheDocument();
+    reported.mockRestore();
+
+    vi.doUnmock('./StyleEditor');
+    fireEvent.click(styleNode('assets/a.css'));
+    expect(await screen.findByRole('textbox', { name: t('styleeditor.cssSource', { value1: 'assets/a.css' }) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).not.toBeInTheDocument();
+  });
+
+  it('says so when a linked style could not load the CSS editor, and opens the file on the next try', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.doMock('./StyleEditor', () => { throw new TypeError('Failed to fetch'); });
+    renderWorkspace({
+      selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '', byteLength: 0 },
+    });
+    expect(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).toBeInTheDocument();
+    reported.mockRestore();
+
+    vi.doUnmock('./StyleEditor');
+    fireEvent.click(styleNode('assets/a.css'));
+    expect(await screen.findByRole('textbox', { name: t('styleeditor.cssSource', { value1: 'assets/a.css' }) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) })).not.toBeInTheDocument();
+  });
+
   it('exposes a reorder failure and restores the saved order', async () => {
-    api.reorderStyles.mockRejectedValue(new Error('Offline'));
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    api.reorderStyles.mockRejectedValue(new DraftMutationRequestError('Offline', false, failureId, null, undefined, 503));
     renderWorkspace({ assetFocusPointer: '/ordering/styleOrder' });
     moveStyle('assets/a.css', 'ArrowDown');
     expect(styleOrder()).toEqual(['assets/b.css', 'assets/a.css', 'assets/c.css']);
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
     fireEvent.click(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) }));
 
-    expect(screen.getByRole('dialog', { name: ui('feedbackDetails', workspaceErrorLabel) }))
-      .toHaveTextContent(t('assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved'));
+    const feedback = screen.getByRole('dialog', { name: ui('feedbackDetails', workspaceErrorLabel) });
+    expect(feedback).toHaveTextContent(t('assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved'));
+    expect(feedback).toHaveTextContent(failureId);
     expect(styleOrder()).toEqual(['assets/a.css', 'assets/b.css', 'assets/c.css']);
   });
 
@@ -403,7 +490,7 @@ describe('AssetStylesWorkspace style ordering', () => {
         selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
       });
       moveStyle('assets/a.css', 'ArrowDown');
-      fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
+      fireEvent.click(await screen.findByRole('button', { name: t('styleeditor.deleteStyle') }));
       await act(async () => {
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('assetcardcontent.delete') }));
       });
@@ -437,11 +524,11 @@ describe('AssetStylesWorkspace style deletion', () => {
     // The page's failure reporter; jsdom has none.
     const reported = vi.fn();
     vi.stubGlobal('reportError', reported);
-    api.deleteStyle.mockReset().mockRejectedValue(new Error('Offline'));
+    api.deleteStyle.mockReset().mockRejectedValue(new DraftMutationRequestError('Offline'));
     renderWorkspace({
       selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
     }, <AutosaveStatus />);
-    fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('styleeditor.deleteStyle') }));
     const dialog = screen.getByRole('dialog');
 
     fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));
@@ -460,7 +547,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
   beforeEach(() => {
     reportProgress = undefined;
     api.uploadAndAttachImage.mockReset();
-    api.getAssets.mockReset();
+    api.getAssets.mockReset().mockResolvedValue({ ...assets, revision: 2 });
     api.uploadAndAttachImage.mockImplementationOnce((input: {
       onProgress: (percentage: number) => void;
     }) => {
@@ -499,7 +586,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
 
   it('reports a failed upload and lets another be sent', async () => {
     const button = await startUpload();
-    await act(async () => { rejectUpload(new Error('Offline')); });
+    await act(async () => { rejectUpload(new DraftMutationRequestError('Offline')); });
 
     expect(workspaceAlert()).toBeInTheDocument();
     expect(button).toBeEnabled();
@@ -547,7 +634,7 @@ describe('AssetStylesWorkspace upload paths', () => {
     })));
   });
 
-  it('uploads several images one after another', async () => {
+  it('reserves each uploaded path and reads the assets once after the batch', async () => {
     let revision = 1;
     api.getAssets.mockImplementation(async () => ({ ...occupiedAssets, revision }));
     api.uploadAndAttachImage.mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => {
@@ -556,14 +643,14 @@ describe('AssetStylesWorkspace upload paths', () => {
     });
     renderWorkspace({ assets: occupiedAssets });
 
-    upload([imageFile('first.webp'), imageFile('second.webp')]);
+    upload([imageFile('first.webp'), imageFile('first.webp')]);
 
-    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(2));
-    expect(api.uploadAndAttachImage.mock.calls.map(([input]) => input.operation)).toEqual([
-      { kind: 'create', label: 'first', path: 'assets/first.webp' },
-      { kind: 'create', label: 'second', path: 'assets/second.webp' },
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('assetstylesworkspace.imagesUploaded')));
+    expect(api.uploadAndAttachImage.mock.calls.map(([input]) => [input.expectedRevision, input.operation.path])).toEqual([
+      [1, 'assets/first.webp'],
+      [2, 'assets/first-2.webp'],
     ]);
-    expect(await screen.findByRole('status')).toHaveTextContent(t('assetstylesworkspace.imagesUploaded'));
+    expect(api.getAssets).toHaveBeenCalledOnce();
   });
 
   it('replaces the current image with a new file', async () => {

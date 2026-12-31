@@ -6,12 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ImageProps, ImageRequestOptions } from '@daoyuan/ui/image';
 import { createImageAdapter, ImageAdapterProvider } from '@daoyuan/ui/image/client';
 import { createImageComponents, useImageComponents } from '@daoyuan/ui/image/components';
-import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
+import { decodedImageHandoffFor, recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
 const ResourceImage = forwardRef<HTMLImageElement, ImageProps>(function ResourceImage({
   alt,
   fill: _fill,
-  quality: _quality,
   unoptimized: _unoptimized,
   placeholder: _placeholder,
   blurDataURL: _blurDataURL,
@@ -46,6 +45,16 @@ const portrait = {
 };
 
 describe('shared image components', () => {
+  it('forgets older thumbnails during long sessions and keeps newly decoded replacements', () => {
+    for (let index = 0; index < 1_000; index += 1) {
+      recordDecodedImageHandoff(`/source/${index}`, `/thumbnail/${index}`);
+      recordDecodedImageHandoff('/current', `/current/${index}`);
+    }
+    expect(decodedImageHandoffFor('/source/0')).toBeUndefined();
+    expect(decodedImageHandoffFor('/source/999')).toBe('/thumbnail/999');
+    expect(decodedImageHandoffFor('/current')).toBe('/current/999');
+  });
+
   it('loads one responsive thumbnail resource and owns its fallback', () => {
     const { rerender } = render(
       <ThumbnailImage
@@ -74,6 +83,23 @@ describe('shared image components', () => {
       'src',
       `${portrait.url}?next`,
     );
+  });
+
+  it.each([
+    ['a lazy image that its box does not crop', { loading: 'lazy' }, 'auto, 12rem'],
+    ['an eager one', { loading: 'eager' }, '12rem'],
+    ['one that is wider than its box', { loading: 'lazy', source: { ...portrait, width: 1_536 } }, 'calc(12rem * 1.5)'],
+  ] as const)('leaves the width to the layout only where that knows it: %s', (_, props, sizes) => {
+    render(<ThumbnailImage source={portrait} sizes="12rem" coverAspectRatio={2 / 3} alt="林若悠" {...props} />);
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('sizes', sizes);
+  });
+
+  it('keeps the sizes of an image that is there as its card moves into the first row', () => {
+    const image = (loading: 'lazy' | 'eager') => <ThumbnailImage source={portrait} sizes="12rem" coverAspectRatio={2 / 3} alt="林若悠" loading={loading} />;
+    const { rerender } = render(image('lazy'));
+    const before = screen.getByRole('img', { name: '林若悠' }).getAttribute('sizes');
+    rerender(image('eager'));
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('sizes', before);
   });
 
   it('loads thumbnail and original in parallel, then reports the original load', () => {
@@ -180,6 +206,8 @@ describe('shared image components', () => {
     const modalThumbnail = screen.getByAltText('');
     expect(modalThumbnail).toHaveAttribute('src', resolvedThumbnailUrl);
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+    expect(onPresentationReady).not.toHaveBeenCalled();
+    fireEvent.load(modalThumbnail);
     expect(onPresentationReady).toHaveBeenCalledOnce();
   });
 
@@ -206,7 +234,7 @@ describe('shared image components', () => {
     );
   });
 
-  it('reuses a recorded decoded thumbnail as handoff without the blur placeholder', () => {
+  it('reuses a recorded thumbnail with its blur instead of showing the loading skeleton', () => {
     const recordedPortrait = { ...portrait, url: `${portrait.url}?recorded` };
     recordDecodedImageHandoff(recordedPortrait.url, '/decoded-thumbnail.webp');
 
@@ -221,6 +249,41 @@ describe('shared image components', () => {
     const thumbnail = screen.getByAltText('');
     expect(thumbnail).toHaveAttribute('src', '/decoded-thumbnail.webp');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+  });
+
+  it('keeps the displayed thumbnail when another view decodes a different size', () => {
+    const source = { ...portrait, url: `${portrait.url}?sizes` };
+    const view = (alt: string) => <ProgressiveImage source={source} alt={alt} deferOriginal />;
+    const { rerender } = render(view('林若悠'));
+    const thumbnail = screen.getByRole('img', { name: '林若悠' });
+    const displayed = thumbnail.getAttribute('src');
+    fireEvent.load(thumbnail);
+
+    recordDecodedImageHandoff(source.url, '/avatar.webp');
+    rerender(view('林若悠 · 1'));
+
+    expect(screen.getByRole('img', { name: '林若悠 · 1' })).toHaveAttribute('src', displayed);
+  });
+
+  it('waits for the current image before replacing a portrait with a previously seen thumbnail', () => {
+    const source = { ...portrait, url: `${portrait.url}?revisit`, blurDataURL: '' };
+    recordDecodedImageHandoff(source.url, '/revisit.webp');
+    const ready = vi.fn();
+    render(
+      <ProgressiveImage
+        source={source}
+        alt="白薇"
+        deferOriginal
+        onPresentationReady={ready}
+        loadingFallback={<span>正在加载</span>}
+      />,
+    );
+
+    expect(ready).not.toHaveBeenCalled();
+    expect(screen.getByText('正在加载')).toBeInTheDocument();
+    fireEvent.load(screen.getByRole('img', { name: '白薇' }));
+    expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+    expect(ready).toHaveBeenCalledOnce();
   });
 
   it('shares one component set across the views under an adapter', () => {

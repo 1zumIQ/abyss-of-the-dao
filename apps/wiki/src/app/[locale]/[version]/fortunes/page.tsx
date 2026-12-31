@@ -3,6 +3,7 @@ import { parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PageSources } from '@/app/composition/PageSources';
 import { Badge } from '@daoyuan/ui/badge';
 import { FortuneCountBadge } from '@/app/[locale]/[version]/fortunes/_components/FortuneCountBadge';
 import { FortuneDirectory } from '@/app/[locale]/[version]/fortunes/_components/FortuneDirectory';
@@ -10,13 +11,15 @@ import { FortuneGallery } from '@/app/[locale]/[version]/fortunes/_components/Fo
 import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
 import { getFortuneSummaryData } from '@/features/fortune/data';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import { fortuneIndexPath } from '@/features/fortune/routes';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { fortuneIndexPath } from '@daoyuan/content/fortune/routes';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { loadCatalogSearchSession } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 type FortunePageParams = {
   version: string;
@@ -44,7 +47,7 @@ export function generateMetadata({ params }: { params: Promise<FortunePageParams
     return {
       title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary'), VERSION_LABELS[version]),
       description: translate(messages, locale, 'fortuneLibraryDescription', { p0: VERSION_LABELS[version] }),
-      alternates: page.alternates,
+      ...page,
       openGraph: {
         ...page.openGraph,
         title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary')),
@@ -54,9 +57,9 @@ export function generateMetadata({ params }: { params: Promise<FortunePageParams
   }));
 }
 
-export default function FortunePage({ params }: { params: Promise<FortunePageParams> }) {
+export default function FortunePage({ params }: { params: Promise<FortunePageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion } = yield* portStep(() => params);
+    const { locale, version: rawVersion } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
     const [initialData, searchSession] = yield* Effect.all([
@@ -85,21 +88,14 @@ export default function FortunePage({ params }: { params: Promise<FortunePagePar
                     </div>
                   </div>
 
-                  <div
-                    className="c-character-detail__separator"
-                    role="separator"
-                    aria-orientation="horizontal"
-                  >
-                    <div className="c-character-detail__separator-line" />
-                    <span className="c-character-detail__separator-icon">✦</span>
-                    <div className="c-character-detail__separator-line" />
-                  </div>
+                  <ReaderSeparator />
 
                   <FortuneGallery />
                 </section>
               </FortunePageProvider>
             </CatalogSearchSessionProvider>
           </article>
+          <PageSources locale={locale} page={fortuneIndexPath(version)} section="fortune" version={version} />
         </div>
       </main>
     );

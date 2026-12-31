@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS } from '@daoyuan/domain/content-diff';
 import {
-  WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS,
   projectWorkshopAuthoringDraftDiffTransport,
   workshopAuthoringDraftDiffTransportCodec,
   workshopAuthoringDraftDiffTransportSchemaV2,
@@ -79,6 +79,7 @@ const readModel = {
   draftId,
   revision: 7,
   baseReleaseId: null,
+  entryLabel: () => undefined,
   diff: {
     isInitialRelease: true,
     baselinePackage: null,
@@ -128,6 +129,16 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       environment,
     );
     expect(getDraftDiff).toHaveBeenCalledWith(transaction, actor, draftId);
+  });
+
+  it('sends no diff whose package identity exceeds the transport limits', async () => {
+    const response = await handlersFor(async () => ({
+      ...readModel,
+      diff: { ...readModel.diff, currentPackage: { ...readModel.diff.currentPackage, displayName: '雪'.repeat(200) } },
+    })).getDraftDiff(new Request(`${origin}/workshop/api/drafts/${draftId}/diff`), Promise.resolve({ draftId }));
+
+    expect(response.status).toBe(503);
+    await expect(response.text()).resolves.not.toContain('雪');
   });
 
   it('replaces author-facing Blob identities with a content-changed fact', async () => {
@@ -345,10 +356,10 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       fieldChangesTruncated: true,
     });
     expect(change && change.kind === 'changed' ? change.fieldChanges : [])
-      .toHaveLength(WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryFieldChanges);
+      .toHaveLength(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryFieldChanges);
     expect(safe.diff.sections.entryFieldChanges).toEqual({
       totalCount: 300,
-      visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryFieldChanges,
+      visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryFieldChanges,
       truncated: true,
     });
     expect(JSON.stringify(change)).not.toContain('POINTER_BEFORE_SECRET_');
@@ -356,13 +367,13 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
   });
 
   it('globally bounds adversarial collections and multibyte metadata', () => {
-    const relationCount = WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.relationChanges + 64;
-    const entryCount = WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryChanges + 64;
-    const assetCount = WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.assetChanges + 64;
-    const styleCount = WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.styleChanges + 64;
+    const relationCount = WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.relationChanges + 64;
+    const entryCount = WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryChanges + 64;
+    const assetCount = WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.assetChanges + 64;
+    const styleCount = WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.styleChanges + 64;
     const fieldsPerEntry = 8;
     const packageChanges = Array.from(
-      { length: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.packageChanges },
+      { length: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.packageChanges },
       (_, index) => ({
         kind: 'changed' as const,
         pointer: `/summary/${index}`,
@@ -371,10 +382,10 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       }),
     );
     const oversizedRelation = '界'.repeat(
-      Math.floor(WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.relationTextBytes / 3) + 1,
+      Math.floor(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.relationTextBytes / 3) + 1,
     );
     const oversizedStylePath = `assets/${'s'.repeat(
-      WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.stylePathBytes,
+      WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.stylePathBytes,
     )}.css`;
     const relations = Array.from({ length: relationCount }, (_, index) => ({
       kind: 'added' as const,
@@ -474,44 +485,44 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     expect(safe.diff.sections).toMatchObject({
       packageChanges: {
         totalCount: packageChanges.length,
-        visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.packageChanges,
+        visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.packageChanges,
         truncated: false,
       },
       relationChanges: {
         totalCount: relationCount,
-        visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.relationChanges,
+        visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.relationChanges,
         truncated: true,
       },
       entryChanges: {
         totalCount: entryCount,
-        visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryChanges,
+        visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryChanges,
         truncated: true,
       },
       entryFieldChanges: {
         totalCount: entryCount * fieldsPerEntry,
-        visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryFieldChanges,
+        visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryFieldChanges,
         truncated: true,
       },
       valueChanges: {
         totalCount: packageChanges.length + assetCount * 16,
-        visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.valueChanges,
+        visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.valueChanges,
         truncated: true,
       },
       assetChanges: {
         totalCount: assetCount,
-        visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.assetChanges,
+        visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.assetChanges,
         truncated: true,
       },
       styleChanges: {
         totalCount: styleCount,
-        visibleCount: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.styleChanges,
+        visibleCount: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.styleChanges,
         truncated: true,
       },
     });
     expect(flattenedPointers).toEqual(
       entries.flatMap((entry) => entry.fields.map((field) => field.pointer)).slice(
         0,
-        WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryFieldChanges,
+        WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryFieldChanges,
       ),
     );
     expect(safe.diff.relationChanges[0]?.targetId).toBe('dependency_1');
@@ -531,11 +542,11 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
 
   it('bounds JSON-escaped control characters before browser serialization', () => {
     const escapedScalar = '\u0000'.repeat(
-      WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.metadataValueBytes * 3,
+      WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.metadataValueBytes * 3,
     );
     const escapedLabel = '\u0000'.repeat(256);
     const packageChanges = Array.from(
-      { length: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.packageChanges },
+      { length: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.packageChanges },
       (_, index) => ({
         kind: 'changed' as const,
         pointer: `/control/${index}`,
@@ -544,7 +555,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       }),
     );
     const assetChanges = Array.from(
-      { length: WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.assetChanges },
+      { length: WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.assetChanges },
       (_, index) => {
         const currentAssetId = fixtureEntityId('asset', index);
         const asset = {
@@ -616,7 +627,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
   it('rejects nested collections that bypass the projector global budgets', () => {
     const safe = projectWorkshopAuthoringDraftDiffTransport(readModel);
     const nestedChangeCount = Math.floor(
-      WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryFieldChanges / 2,
+      WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryFieldChanges / 2,
     ) + 1;
     const totalNestedChanges = nestedChangeCount * 2;
     const fieldChanges = Array.from({ length: nestedChangeCount }, (_, index) => ({
@@ -750,6 +761,11 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
 
   it('strips current additions and rejects obsolete or future transport versions', () => {
     const safe = projectWorkshopAuthoringDraftDiffTransport(readModel);
+    const { entryLabels, ...beforeLabels } = safe;
+    expect(workshopAuthoringDraftDiffTransportSchemaV2.parse(beforeLabels).entryLabels).toEqual(entryLabels);
+    expect(workshopAuthoringDraftDiffTransportSchemaV2.safeParse({
+      ...safe, entryLabels: { [entryIds.added]: 'Not in the diff' },
+    }).success).toBe(false);
 
     expect(workshopAuthoringDraftDiffTransportResponseSchemaV2.parse({
       schemaVersion: 2,

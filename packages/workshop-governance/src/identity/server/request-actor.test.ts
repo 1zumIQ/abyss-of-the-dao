@@ -26,10 +26,8 @@ import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from './config';
 import type {
-  WorkshopExistingActorOutcome,
-  WorkshopIdentityMutationOutcome,
+  WorkshopActorOutcome,
   WorkshopIdentityService,
-  WorkshopReadOnlyActorOutcome,
 } from './profile-service';
 import {
   commitWorkshopProfileMutation,
@@ -120,7 +118,7 @@ function createFakeService() {
       _verifiedSession: VerifiedAuthSession,
       _identityConfig: WorkshopIdentityKeyConfig,
       callback: WorkshopReadOnlyProfileCallback<object, Result>,
-    ): Promise<WorkshopReadOnlyActorOutcome<Result>> {
+    ): Promise<WorkshopActorOutcome<Result>> {
       readOnlyActorCallCount += 1;
       return {
         actor,
@@ -131,15 +129,13 @@ function createFakeService() {
       verifiedSession: VerifiedAuthSession,
       identityConfig: WorkshopIdentityKeyConfig,
       callback: WorkshopExistingProfileCallback<object, Result>,
-    ): Promise<WorkshopExistingActorOutcome<Result>> {
+    ): Promise<WorkshopActorOutcome<Result>> {
       existingActorCallCount += 1;
       existingActorSession = verifiedSession;
       existingActorConfig = identityConfig;
       existingActorCallback = callback;
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: await callback(actor, {}),
       };
     },
@@ -147,14 +143,12 @@ function createFakeService() {
       _session: VerifiedAuthSession,
       _config: WorkshopIdentityKeyConfig,
       mutation: WorkshopProfileMutation<object, Result>,
-    ): Promise<WorkshopIdentityMutationOutcome<Result>> {
+    ): Promise<WorkshopActorOutcome<Result>> {
       mutationCallCount += 1;
       const decision = await mutation(actor, {});
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },
@@ -251,8 +245,6 @@ describe('Workshop request identity composition', () => {
 
       await expect(identity.withExistingActor(request, callback, env)).resolves.toEqual({
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: [],
       });
       expect(callback).toHaveBeenCalledWith(actor, expect.any(Object));
@@ -440,7 +432,7 @@ describe('Workshop operator request identity composition', () => {
       profileIds.push(profileId);
       const decision = await mutation(operatorActor, {});
       if (decision.status === 'rollback') throw decision.error;
-      return { actor: operatorActor, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor: operatorActor, result: decision.value };
     }
     const operators: WorkshopOperatorActors<object> = {
       async readActor(profileId) {
@@ -455,8 +447,6 @@ describe('Workshop operator request identity composition', () => {
         profileIds.push(profileId);
         return {
           actor: operatorActor,
-          created: false,
-          lookupKeyRotated: false,
           result: await callback(operatorActor, {}),
         };
       },
@@ -560,11 +550,11 @@ describe('Workshop request actor helpers', () => {
         async withMutationActor<Result>(
           _request: Request,
           mutation: WorkshopProfileMutation<typeof transaction, Result>,
-        ): Promise<WorkshopIdentityMutationOutcome<Result>> {
+        ): Promise<WorkshopActorOutcome<Result>> {
           const decision = await mutation(actor, transaction);
           decisions.push(decision);
           if (decision.status !== 'commit') throw decision.error;
-          return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+          return { actor, result: decision.value };
         },
       },
     };

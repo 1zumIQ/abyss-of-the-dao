@@ -4,9 +4,13 @@ import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import type {
   ListReviewDecisionsQueryV1,
   ListReviewQueueQueryV1,
+  ReviewDiffChangeQueryV1,
   ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
-import type { WorkshopPublicationOperationsQuery } from '@daoyuan/publication/domain/browser-transport';
+import {
+  WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
+  type WorkshopPublicationOperationsQuery,
+} from '@daoyuan/publication/domain/browser-transport';
 
 /**
  * Review SWR keys describe resource identity only. Authentication
@@ -42,6 +46,9 @@ export const reviewDataKeys = Object.freeze({
   ),
   submissionDiff: (submissionId: string) => (
     ['workshop-data', 'review', 'submission-diff', submissionId] as const
+  ),
+  submissionDiffChange: (submissionId: string, query: ReviewDiffChangeQueryV1) => (
+    ['workshop-data', 'review', 'submission-diff-change', submissionId, ...Object.entries(query).flat()] as const
   ),
   submissionSection: (
     submissionId: string,
@@ -83,7 +90,7 @@ const publicationRetryFirstPages = Object.freeze(
     reviewDataKeys.publicationOperations({
       packageType,
       cursor: null,
-      limit: 20,
+      limit: WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
     })
   )),
 );

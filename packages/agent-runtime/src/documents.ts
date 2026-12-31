@@ -1,17 +1,19 @@
 import 'server-only';
 
+import type { Workspace } from '@cloudflare/computer';
 import { tool } from 'ai';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   AGENT_DOCUMENT_PAGE_BYTES,
   AGENT_SANDBOX_SDK_ROOT,
+  AGENT_SDK_SEARCH_TOOL,
   type AgentSandbox,
 } from '@daoyuan/agent-runtime/sandbox';
-import { AGENT_TRUSTED_ROOT } from '@daoyuan/agent-runtime/workspace';
+import { AGENT_TRUSTED_ROOT, agentWorkspaceFileMissing } from '@daoyuan/agent-runtime/workspace';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 const pathSchema = z.string().min(1).max(1024);
 const readInput = z.object({
@@ -47,7 +49,7 @@ function afterLines(bytes: Uint8Array, count: number): number {
 export function agentDocumentTools(
   materialRoot: string,
   auxiliaryRoots: readonly string[],
-  workspaceRead: (path: string) => Promise<string | null>,
+  workspace: Pick<Workspace['fs'], 'readFile'>,
   sandbox: () => Pick<AgentSandbox, 'readDocumentBytes' | 'searchSdkDocuments'>,
 ) {
   return {
@@ -57,11 +59,19 @@ export function agentDocumentTools(
       execute: ({ path, offset = 0, startLine, limit }) => runPromise(Effect.gen(function* () {
         let bytes: Uint8Array;
         if (inside(path, materialRoot) || inside(path, AGENT_TRUSTED_ROOT)) {
-          const text = yield* awaitPort(workspaceRead(path));
-          if (text === null) return { found: false, path };
-          const file = new TextEncoder().encode(text);
-          if (startLine !== undefined) offset = afterLines(file, startLine - 1);
-          bytes = file.subarray(offset, offset + AGENT_DOCUMENT_PAGE_BYTES + 1);
+          // Only a jump to a later line needs the prefix. Continuations are byte ranges.
+          const skipLines = (startLine ?? 1) - 1;
+          const range = skipLines ? {} : { byteOffset: offset, byteLength: AGENT_DOCUMENT_PAGE_BYTES + 1 };
+          const stream = yield* portStep(() => workspace.readFile(path, range)).pipe(
+            // The read tool reports a missing document as found: false.
+            Effect.catchIf(agentWorkspaceFileMissing, () => Effect.succeed(null)),
+          );
+          if (stream === null) return { found: false, path };
+          bytes = new Uint8Array(yield* portStep(() => new Response(stream).arrayBuffer()));
+          if (skipLines) {
+            offset = afterLines(bytes, skipLines);
+            bytes = bytes.subarray(offset, offset + AGENT_DOCUMENT_PAGE_BYTES + 1);
+          }
         } else {
           const root = [AGENT_SANDBOX_SDK_ROOT, ...auxiliaryRoots].find((dir) => inside(path, dir));
           if (!root) return { found: false, path };
@@ -79,7 +89,7 @@ export function agentDocumentTools(
         return { found: true, path, text, nextOffset: end < bytes.length ? offset + end : null };
       })),
     }),
-    search_sdk: tool({
+    [AGENT_SDK_SEARCH_TOOL]: tool({
       description: 'Find SDK documents containing literal text. Open a returned path with read.',
       inputSchema: searchInput,
       execute: ({ directory, query }) => runPromise(Effect.gen(function* () {

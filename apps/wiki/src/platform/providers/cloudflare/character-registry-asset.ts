@@ -6,13 +6,11 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
- * Serve the public character registry with the CORS contract the asset
- * infrastructure would otherwise drop: Workers Static Assets serve
- * `dist/client` files directly, so `next.config.mjs` headers() never
- * applies to them. This Worker entry point therefore adds the headers
- * `next.config.mjs` declares for the path.
+ * The public character registry, a static asset that `run_worker_first` in
+ * wrangler.jsonc sends through this Worker: Workers Static Assets apply no
+ * `next.config.mjs` headers, so its CORS and cache contract is added here.
  */
-const CHARACTER_REGISTRY_PATH = '/applause-character-registry.json';
+export const CHARACTER_REGISTRY_PATH = '/applause-character-registry.json';
 
 const CHARACTER_REGISTRY_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',

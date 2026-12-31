@@ -1,7 +1,8 @@
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
-import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
+import type { DatasetGalleryCharacter } from '@daoyuan/data/artifacts';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import type { WikiWorkshopPackage } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { ImageSource } from '@daoyuan/ui/image';
 import { resolvePreferredPortraitVariant, type PortraitPreferences } from '@/features/preferences/preferences';
@@ -17,7 +18,7 @@ export type GallerySource =
 
 /** The character fields shared across both galleries. */
 type GalleryCharacterFields = Pick<
-  CharacterRecord,
+  DatasetGalleryCharacter,
   | 'name'
   | 'aliases'
   | 'affiliation'
@@ -25,17 +26,17 @@ type GalleryCharacterFields = Pick<
   | 'gender'
   | 'realm'
   | 'realmTier'
+  | 'cardSummary'
 > & {
   /** Favorites, search keys, element keys and transition names name a character by it. */
   entryId: WikiEntryId;
-  cardSummary: string;
   portrait?: ImageSource;
   femalePortrait?: ImageSource;
   specialPortrait?: ImageSource;
 };
 
 /** A character of a game version, numbered as applause and the version's ordering know it. */
-export type BuiltinGalleryCharacter = GalleryCharacterFields & Pick<CharacterRecord, 'id' | 'world'>;
+export type BuiltinGalleryCharacter = GalleryCharacterFields & Pick<DatasetGalleryCharacter, 'id' | 'world'>;
 
 /** A Workshop character, with the package that publishes it. */
 export type WorkshopGalleryCharacter = GalleryCharacterFields & { packageId: string; world: string };
@@ -47,7 +48,7 @@ export function isBuiltinGalleryCharacter(character: GalleryCharacter): characte
 }
 
 export function galleryHasFemalePortrait(character: GalleryCharacter): boolean {
-  return character.gender === '男' && character.femalePortrait !== undefined;
+  return character.femalePortrait !== undefined;
 }
 
 export function galleryHasSpecialPortrait(character: GalleryCharacter): boolean {
@@ -78,11 +79,10 @@ export function galleryPortraitFor(
 }
 
 /** A Workshop package as the gallery's package filter names it. */
-export type GalleryPackage = Readonly<{ packageId: string; title: string }>;
+export type GalleryPackage = WikiWorkshopPackage;
 
 export type BuiltinGalleryData = {
   source: Extract<GallerySource, { kind: 'builtin' }>;
-  generatedAt: string;
   characters: BuiltinGalleryCharacter[];
   /**
    * SSR-resolved previous-week featured Top N for this version. `unavailable`
@@ -103,7 +103,3 @@ export type GalleryData = BuiltinGalleryData | WorkshopGalleryData;
 export const GALLERY_ORDER_MODES = ['legacy', 'discovery', 'ranked'] as const;
 
 export type GalleryOrderMode = (typeof GALLERY_ORDER_MODES)[number];
-
-export type GalleryFeaturedRow =
-  | { state: 'loading' }
-  | { state: 'ready'; count: number; source: 'previous' | 'current' };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { WorkshopDymodKeyConfigurationError } from '@daoyuan/domain/dymod/signing';
 
@@ -71,7 +71,7 @@ describe('Workshop public .dymod key registry reader', () => {
         },
       },
     });
-    expect(document.canonicalJson).toBe(requireCanonicalJson(document.envelope));
+    expect(document.canonicalJson).toBe(canonicalizeJson(document.envelope));
     expect(Buffer.from(document.bytes).toString('utf8')).toBe(document.canonicalJson);
     expect(document.sha256).toBe(
       createHash('sha256').update(document.bytes).digest('hex'),
@@ -154,6 +154,19 @@ describe('Workshop public .dymod key registry reader', () => {
           .trustedPublicKeyRegistry,
       }),
     );
+  });
+
+  it('refuses a deployment without an environment instead of serving Preview\'s keys', () => {
+    const { DAOYUAN_ENVIRONMENT: _environment, ...unconfigured } = environment(registryJson({
+      trustDomain: 'preview',
+      keys: {
+        'preview-v1': { algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value: rfc8032PublicKey },
+      },
+    }));
+    expect(() => readDymodPublicKeyRegistry(unconfigured)).toThrow(expect.objectContaining({
+      code: 'WORKSHOP_DYMOD_KEY_CONFIGURATION_INVALID',
+      variableName: 'DAOYUAN_ENVIRONMENT',
+    }));
   });
 
   it('attributes an invalid deployment environment without exposing registry bytes', () => {

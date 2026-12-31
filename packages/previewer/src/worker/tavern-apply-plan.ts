@@ -422,6 +422,13 @@ function listedRelease(index: RegistryIndex, packageId: string, version: string)
   return pkg?.availability === 'available' ? lookup.release(pkg, version) : undefined;
 }
 
+/** The release identity a plan carries, and nothing else the Ledger records. */
+function planReleaseOf(
+  { packageId, version, artifactSha256, releaseDocumentSha256 }: WorkshopTavernPlanReleaseV1,
+): WorkshopTavernPlanReleaseV1 {
+  return { packageId, version, artifactSha256, releaseDocumentSha256 };
+}
+
 function requireEvidenceRelease(
   input: Pick<TavernPlanBaseInput, 'index'>,
   release: WorkshopTavernPlanReleaseV1,
@@ -643,12 +650,7 @@ export function createSourcePackages(
       kind: WorkshopTavernPlanSourcePackageV3['entries'][number]['kind'];
     }>[];
     if (exactInstalled !== undefined) {
-      release = {
-        packageId: exactInstalled.packageId,
-        version: exactInstalled.version,
-        artifactSha256: exactInstalled.artifactSha256,
-        releaseDocumentSha256: exactInstalled.releaseDocumentSha256,
-      };
+      release = planReleaseOf(exactInstalled);
       if (recognized.status === 'withdrawn') {
         inventory = exactInstalled.entries.map(
           ({ entryId, kind }) => ({ entryId, kind }),
@@ -812,12 +814,7 @@ export function createSourcePackages(
   for (const installed of installation?.packages ?? []) {
     const key = workshopTavernReleaseCoordinateKeyV1(installed.packageId, installed.version);
     if (sourceKeys.has(key) || !providers.has(key)) continue;
-    const release = {
-      packageId: installed.packageId,
-      version: installed.version,
-      artifactSha256: installed.artifactSha256,
-      releaseDocumentSha256: installed.releaseDocumentSha256,
-    };
+    const release = planReleaseOf(installed);
     packages.push({
       release,
       contentVersion: planPackageContentVersion(documents.get(key)?.document, [], true),
@@ -892,21 +889,6 @@ function createTargetPackage(
   const installed = isWorkshopTavernPlanReleaseExactV1(ledger?.installed, release) ? ledger.installed : null;
   const recognized = exactRecognizedRelease(input, release);
   const physical = recognized && capturedInstallationIndex(input.snapshot).physicalEntries(recognized).claims;
-  if (physical && physical.size !== recognized.entries.length) {
-    return packageRejection(
-      'physical-inventory-ambiguous',
-      'Workshop Tavern physical entry inventory is ambiguous',
-      proposed.id,
-      null,
-      workshopTavernEntryInventoryEvidence(input.snapshot, {
-        comparison: 'physical-unique',
-        release,
-        expected: [...physical.keys()],
-        observed: recognized?.entries.map(({ entryId }) => entryId) ?? [],
-        ordered: false,
-      }),
-    );
-  }
   let bodyIntent: ReturnType<
     typeof projectLocalPreviewPackageBodyIntentV1
   > | null = null;
@@ -999,7 +981,7 @@ function createTargetPackage(
   }
 
   const entries: WorkshopTavernPlanTargetPackageV3['entries'][number][] = [];
-  let needsEvidence = installed === null;
+  let needsEvidence = installed?.displayName !== document.package.displayName;
   for (const [entryId, definition] of orderedEntries) {
     const enabled = enabledByEntryId.get(entryId);
     const intent = intentByEntryId.get(entryId);
@@ -1016,10 +998,15 @@ function createTargetPackage(
       );
     }
     const body = intent?.body ?? { mode: 'restore-signed' as const };
-    const recorded = installed?.entries[entries.length];
     // Preserved bodies can still need signed display metadata. Inventory order is checked below.
-    if (!needsEvidence && (body.mode === 'restore-signed' || !recorded || recorded.kind !== definition.type
-      || !previewerEntryKind(definition.type).reusesLedgerMetadata(recorded, definition))) needsEvidence = true;
+    if (!needsEvidence && installed) {
+      const recorded = installed.entries[entries.length];
+      const source = physical?.get(entryId)?.sources[0];
+      const kind = previewerEntryKind(definition.type);
+      needsEvidence = body.mode === 'restore-signed' || !recorded || recorded.kind !== definition.type
+        || !source || !kind.reusesLedgerMetadata(recorded, definition, installed,
+          kind.source.projections(input.snapshot)[source.sourceIndex]?.locator?.sourceName);
+    }
     entries.push({ entryId, kind: definition.type, enabled, body });
   }
   if (
@@ -1167,12 +1154,7 @@ function removalTargetPackages(
             installedPackage.packageId,
           );
         }
-        const release = {
-          packageId: installedPackage.packageId,
-          version: installedPackage.version,
-          artifactSha256: installedPackage.artifactSha256,
-          releaseDocumentSha256: installedPackage.releaseDocumentSha256,
-        };
+        const release = planReleaseOf(installedPackage);
         requireEvidenceRelease(input, release);
         const recognized = exactRecognizedRelease(input, release);
         // Removal is admitted only with unedited physical workspaces.
@@ -1263,6 +1245,7 @@ function isEvidenceReleaseAvailable(
     requireEvidenceRelease(input, release);
     return true;
   } catch {
+    // The probe asks whether the requirement holds; a release that fails it is simply no evidence.
     return false;
   }
 }

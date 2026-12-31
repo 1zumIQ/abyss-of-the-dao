@@ -10,7 +10,7 @@ import {
   projectWorkshopDymodWorldbookObservableV1,
 } from '@daoyuan/rules/tavern-projection';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * The records of a registered card source (`source.json`) that CardManifest

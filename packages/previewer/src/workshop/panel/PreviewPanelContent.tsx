@@ -1,7 +1,9 @@
 'use client';
 
+import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
+import { fieldHandlesEscape } from '@daoyuan/previewer/ui/field-escape';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { DismissableLayer, type DismissableLayerProps } from '@radix-ui/react-dismissable-layer';
@@ -17,7 +19,7 @@ import { WorkshopPreviewFailureNotices } from '@daoyuan/previewer/workshop/sessi
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
-import { workshopPreviewSessionStatus } from './presentation';
+import { hasPreviewAdjustments, workshopPreviewSessionStatus } from './presentation';
 import { FullPreviewLink } from './FullPreviewLink';
 import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
@@ -49,14 +51,7 @@ export interface PreviewPanelContentProps {
   onExpandedChange(expanded: boolean): void;
   preview: WorkshopPreviewContextValue;
   /** Where the card comes from: a file read on the configuration page, or Tavern's open character. */
-  surface?: 'file' | 'tavern';
-}
-
-/** A search field whose results are open takes Escape for itself before the dock does. */
-function isOpenCombobox(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement
-    && target.getAttribute('role') === 'combobox'
-    && target.getAttribute('aria-expanded') === 'true';
+  surface?: ConfigurationSurface;
 }
 
 export function PreviewPanelContent({
@@ -69,7 +64,9 @@ export function PreviewPanelContent({
   const t = useTranslations(localPreviewMessages);
   const headingId = useId();
   const contentId = useId();
-  const dockRef = useRef<HTMLElement>(null);
+  // State, not a ref: the Activity boundary around the dock hydrates after this component's first effects, so the
+  // effect that measures the dock has to run again once the element is there.
+  const [dock, setDock] = useState<HTMLElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const outsidePointerRef = useRef<AbortController | null>(null);
   const status = workshopPreviewSessionStatus(preview.state, t);
@@ -89,9 +86,7 @@ export function PreviewPanelContent({
   }, []);
 
   useLayoutEffect(() => {
-    if (!desktop || expanded) return;
-    const dock = dockRef.current;
-    if (!dock) return;
+    if (!dock || !desktop || expanded) return;
     const root = document.documentElement;
     let frame = 0;
     const updateToastClearance = () => {
@@ -116,14 +111,17 @@ export function PreviewPanelContent({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate);
     observer?.observe(dock);
     if (dock.parentElement) observer?.observe(dock.parentElement);
+    // The dock slides in from below the viewport, which resizes nothing: measure again where it comes to rest.
+    dock.addEventListener('animationend', scheduleUpdate);
     return () => {
       window.cancelAnimationFrame(frame);
       observer?.disconnect();
+      dock.removeEventListener('animationend', scheduleUpdate);
       window.removeEventListener('scroll', scheduleUpdate);
       window.removeEventListener('resize', scheduleUpdate);
       root.style.removeProperty(TOAST_VIEWPORT_BOTTOM_PROPERTY);
     };
-  }, [desktop, expanded]);
+  }, [desktop, dock, expanded]);
 
   useEffect(() => () => outsidePointerRef.current?.abort(), [desktop, expanded]);
 
@@ -176,7 +174,7 @@ export function PreviewPanelContent({
 
   const content = (
     <section
-      ref={dockRef}
+      ref={setDock}
       aria-labelledby={headingId}
       // The dock joins the site entrance as its last, separate participant.
       className={`${styles.dock} c-app-entrance__panel`}
@@ -188,9 +186,9 @@ export function PreviewPanelContent({
       <SectionHead
         actions={
           <>
-            {/* Phones hide the dock, and its hidden Activity still renders: the command bar loads only once the
-                viewport is measured as desktop, never on a phone. */}
-            {mobileViewport === false ? (
+            {/* The command bar loads only when it has something to draw. Phones hide the dock, and its hidden Activity
+                still renders: there it waits for the viewport to be measured as desktop, never loading on a phone. */}
+            {mobileViewport === false && (expanded || applyAction || hasPreviewAdjustments(preview.state)) ? (
               <LazyDockCommands
                 applyAction={applyAction}
                 expanded={expanded}
@@ -251,14 +249,14 @@ export function PreviewPanelContent({
     </section>
   );
 
-  const dock = expanded ? (
+  const dismissable = expanded ? (
     <DismissableLayer
       asChild
       onDismiss={() => changeExpanded(false)}
       onPointerDownOutside={dismissAfterOutsideClick}
       onEscapeKeyDown={(event) => {
         event.preventDefault();
-        if (isOpenCombobox(event.target)) return;
+        if (fieldHandlesEscape(event)) return;
         changeExpanded(false, true);
       }}
       onFocusOutside={(event) => event.preventDefault()}
@@ -271,7 +269,7 @@ export function PreviewPanelContent({
     <>
       <WorkshopPreviewFailureNotices presentMessage={preview.presentMessage} actionError={preview.actionError} registry={preview.registry} />
       {/* Preserve desktop state while suspending the hidden dock's dismissal effects. */}
-      <Activity mode={desktop ? 'visible' : 'hidden'}>{dock}</Activity>
+      <Activity mode={desktop ? 'visible' : 'hidden'}>{dismissable}</Activity>
     </>
   );
 }

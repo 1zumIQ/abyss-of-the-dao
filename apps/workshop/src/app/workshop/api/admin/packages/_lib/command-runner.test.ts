@@ -52,8 +52,6 @@ function identity(
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     }),

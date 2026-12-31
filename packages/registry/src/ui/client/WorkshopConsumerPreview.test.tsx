@@ -8,7 +8,7 @@ import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/con
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
-import { WorkshopConsumerPreview } from './WorkshopConsumerPreview';
+import { InlineEntryPreview, WorkshopConsumerPreview } from './WorkshopConsumerPreview';
 
 const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
 
@@ -68,28 +68,13 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('public preview', () => {
-  it('renders a published public entry without credentials or a consumer grant', async () => {
-    const requests: Array<Readonly<{ url: string; init?: RequestInit }>> = [];
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      requests.push({ url, init });
-      return Response.json(asset());
-    });
-
-    render(<WorkshopConsumerPreview entry={entry} publicPreview />);
-
-    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
-    expect(requests).toEqual([{ url: expect.stringContaining('/preview'), init: expect.objectContaining({ credentials: 'omit', cache: 'default' }) }]);
-    expect(auth.state.requests).toEqual([]);
-  });
-});
-
 describe('consumer preview login and request lifecycle', () => {
   it('reads the entry through the download consumer grant, uncached', async () => {
     reply(Response.json(asset()));
 
     render(<WorkshopConsumerPreview entry={entry} />);
 
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
     expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
     expect(auth.state.requests).toEqual([expect.objectContaining({
       policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
@@ -146,6 +131,35 @@ describe('consumer preview login and request lifecycle', () => {
     expect(entryHeading()).not.toBeInTheDocument();
   });
 
+  it('drops inline content on logout and waits for a new consumer grant before restoring it', async () => {
+    const documentSha256 = 'a'.repeat(64);
+    const work = { ...entry, name: DISPLAY_NAME, cover: null };
+    const inline = { work, documentSha256, onClose: vi.fn() };
+    const preview = () => <InlineEntryPreview entry={entry} privatePreview inline={inline} />;
+    const giveEntry = () => Response.json(workshopModalAssetCodecV4.encode({
+      ...asset().data, source: { name: work.name, cover: null, documentSha256 },
+    }));
+    const late = deferred<Response>();
+    reply(giveEntry(), late.promise, new Response(null, { status: 401 }), giveEntry());
+    const view = render(preview());
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
+
+    setSnapshot({ sessionRevision: 1 });
+    view.rerender(preview());
+    expect(entryHeading()).toBeNull();
+    await waitFor(() => expect(auth.state.requests).toHaveLength(2));
+    setSnapshot({ sessionRevision: 2 });
+    view.rerender(preview());
+    expect(await signIn()).toBeVisible();
+    await act(async () => late.resolve(giveEntry()));
+    expect(entryHeading()).toBeNull();
+
+    setSnapshot({ consumerAuthorizations: [{ ...GRANT, authorizationId: 'replacement' }] });
+    view.rerender(preview());
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
+    expect(auth.state.requests.every(({ init }) => init?.cache === 'no-store')).toBe(true);
+  });
+
   it('does not render a valid envelope for a different requested identity', async () => {
     reply(Response.json(asset('dlc:daoyuan.other')));
 
@@ -153,6 +167,23 @@ describe('consumer preview login and request lifecycle', () => {
 
     expect(await screen.findByRole('button', { name: t('try_again') })).toBeVisible();
     expect(entryHeading()).not.toBeInTheDocument();
+  });
+
+  it('does not start a sign-in loop for a forbidden preview', async () => {
+    reply(new Response(null, { status: 403 }));
+    render(<WorkshopConsumerPreview entry={entry} />);
+    expect(await screen.findByRole('heading', { name: t('this_account_has_no_access') })).toBeVisible();
+    expect(screen.queryByRole('button', { name: t('sign_in_with_discord') })).not.toBeInTheDocument();
+  });
+
+  it('offers the server failure ID of a failed read beside its retry', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    reply(new Response(null, { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId } }));
+
+    render(<WorkshopConsumerPreview entry={entry} />);
+
+    expect(await screen.findByRole('button', { name: t('try_again') })).toBeVisible();
+    expect(await screen.findByText(new RegExp(failureId, 'u'))).toHaveTextContent('read_entry_preview');
   });
 
   it('hides the prior entry immediately when the requested route changes', async () => {
@@ -192,7 +223,7 @@ describe('consumer preview login and request lifecycle', () => {
   it('cancels the request when the iframe unmounts while the body is still being read', async () => {
     const bodyRead = deferred<void>();
     // Headers arrived; the JSON body never finishes.
-    reply({ ok: true, status: 200, json: () => { bodyRead.resolve(); return new Promise(() => undefined); } } as unknown as Response);
+    reply(new Response(new ReadableStream({ pull: () => { bodyRead.resolve(); return new Promise(() => undefined); } }, { highWaterMark: 0 })));
     const view = render(<WorkshopConsumerPreview entry={entry} />);
     await act(async () => bodyRead.promise);
     expect(auth.state.requests[0]?.init?.signal?.aborted).toBe(false);

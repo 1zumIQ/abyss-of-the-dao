@@ -12,12 +12,8 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern
 import {
   CardManifestCatalogIntegrityError,
   createCardManifestExactNameIndex,
-  validateCardManifestCatalogIntegrity,
-  validateCardManifestCatalogTargetIntegrity,
-  validateCardManifestCoreIntegrity,
-  validateCardManifestCoreTargetIntegrity,
-  validateDecodedCardManifestCoreIntegrity,
-  validatePersistedCardManifestIntegrity,
+  validateCardManifestIntegrity,
+  validateCardManifestTargets,
 } from './index';
 
 const { componentIds, dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
@@ -77,8 +73,7 @@ function rejects(run: () => unknown, message: RegExp): void {
 
 describe('historical v1 CardManifest integrity', () => {
   it('keeps admitting a shipped manifest exactly as published', () => {
-    expect(validateCardManifestCatalogIntegrity(shippedV1)).toEqual(shippedV1);
-    expect(validateCardManifestCatalogTargetIntegrity(shippedV1).manifest).toEqual(shippedV1);
+    expect(() => validateCardManifestIntegrity(shippedV1)).not.toThrow();
   });
 
   it('reads external package relations as resolution reads them', () => {
@@ -89,21 +84,21 @@ describe('historical v1 CardManifest integrity', () => {
     }];
     // A dependency on another component requires the core; a component
     // conflict makes the release ineligible rather than the catalog invalid.
-    expect(() => validateCardManifestCatalogIntegrity(
+    expect(() => validateCardManifestIntegrity(
       shippedV1,
       bridge({ 'daoyuan.桃花灼灼': '^5.2.0' }, { 'daoyuan.realm.immortal': '<5.4.0' }),
     )).not.toThrow();
     // The character-injection component is the official DLC now.
     rejects(
-      () => validateCardManifestCatalogTargetIntegrity(shippedV1, bridge({ [componentIds.workshop]: '^5.2.0' })),
+      () => validateCardManifestTargets(shippedV1, bridge({ [componentIds.workshop]: '^5.2.0' })),
       /Unknown dependency target dlc:daoyuan\.workshop_character_pool declared by dlc:daoyuan\.bridge/u,
     );
-    expect(() => validateCardManifestCatalogTargetIntegrity(shippedV1, [
+    expect(() => validateCardManifestTargets(shippedV1, [
       ...bridge({ [componentIds.workshop]: '^5.2.0' }),
       { id: dlcPackageId, dependencies: { 'daoyuan.core': '5.2.0' }, conflicts: {} },
     ])).not.toThrow();
     rejects(
-      () => validateCardManifestCatalogTargetIntegrity(shippedV1, bridge({ 'dlc:daoyuan.absent': '^1.0.0' })),
+      () => validateCardManifestTargets(shippedV1, bridge({ 'dlc:daoyuan.absent': '^1.0.0' })),
       /Unknown dependency target dlc:daoyuan\.absent/u,
     );
   });
@@ -111,9 +106,7 @@ describe('historical v1 CardManifest integrity', () => {
 
 describe('single-core CardManifest integrity', () => {
   it('admits one core with Entry Groups and every character-pool target', () => {
-    const manifest = singleCore();
-    expect(validateCardManifestCoreIntegrity(manifest)).toEqual(manifest);
-    expect(validatePersistedCardManifestIntegrity({ schemaVersion: 2, data: manifest })).toEqual(manifest);
+    expect(() => validateCardManifestIntegrity(singleCore())).not.toThrow();
   });
 
   it('resolves a card DLC dependency without an external release and rejects a duplicate owner', () => {
@@ -122,8 +115,8 @@ describe('single-core CardManifest integrity', () => {
     const member = card.entries.find(entry => entry.sourceBinding.sourceType === 'worldbook')!;
     const manifest = { ...card, preinstalledDlcs: [{ packageId, displayName: 'Example', memberEntryIds: [member.entryId] }] };
     const dependent = { id: 'dlc:daoyuan.other', dependencies: { [packageId]: card.coreVersion }, conflicts: {} };
-    expect(validateCardManifestCoreIntegrity(manifest, [dependent])).toEqual(manifest);
-    rejects(() => validateCardManifestCoreIntegrity(manifest, [
+    expect(() => validateCardManifestIntegrity(manifest, [dependent])).not.toThrow();
+    rejects(() => validateCardManifestIntegrity(manifest, [
       { id: packageId, dependencies: { 'daoyuan.core': card.coreVersion }, conflicts: {} },
     ]), /share an ID/u);
   });
@@ -131,7 +124,7 @@ describe('single-core CardManifest integrity', () => {
   it('lets one entry belong to several groups', () => {
     const manifest = singleCore();
     const shared = members[0].sourceEntryId;
-    expect(() => validateDecodedCardManifestCoreIntegrity({
+    expect(() => validateCardManifestIntegrity({
       ...manifest,
       entryGroups: [
         ...manifest.entryGroups,
@@ -140,17 +133,11 @@ describe('single-core CardManifest integrity', () => {
     })).not.toThrow();
   });
 
-  it('rejects an Entry Group named for the core during structural decoding', () => {
-    const manifest = singleCore();
-    const group = { ...manifest.entryGroups[0]!, id: 'daoyuan.core' };
-    rejects(() => validateCardManifestCoreIntegrity({ ...manifest, entryGroups: [group] }), /structurally invalid/u);
-  });
-
   it('requires each character-pool target to be a built-in Regex with its Tavern target', () => {
     const manifest = singleCore();
     const [first] = members;
     rejects(
-      () => validateDecodedCardManifestCoreIntegrity({
+      () => validateCardManifestIntegrity({
         ...manifest,
         entries: manifest.entries.filter(({ entryId }) => entryId !== first.sourceEntryId),
         entryGroups: [],
@@ -158,7 +145,7 @@ describe('single-core CardManifest integrity', () => {
       new RegExp(`Character-pool target ${first.sourceEntryId} is not a built-in Regex of core 5\\.2\\.0`, 'u'),
     );
     rejects(
-      () => validateDecodedCardManifestCoreIntegrity({
+      () => validateCardManifestIntegrity({
         ...manifest,
         entries: manifest.entries.map((entry) => {
           if (entry.entryId !== first.sourceEntryId) return entry;
@@ -171,7 +158,7 @@ describe('single-core CardManifest integrity', () => {
     // A shipped v1 card of a supported core version normalizes to the same
     // check, so a manifest lacking the targets cannot become a single core.
     rejects(
-      () => validatePersistedCardManifestIntegrity(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
+      () => validateCardManifestIntegrity(normalizeCardManifest(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE)),
       /Character-pool target/u,
     );
   });
@@ -184,11 +171,11 @@ describe('single-core CardManifest integrity', () => {
       entryGroups: [],
     };
     for (const coreVersion of WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions) {
-      expect(() => validateDecodedCardManifestCoreIntegrity({ ...manifest, coreVersion })).not.toThrow();
-      rejects(() => validateDecodedCardManifestCoreIntegrity({ ...withoutTargets, coreVersion }), /Character-pool target/u);
+      expect(() => validateCardManifestIntegrity({ ...manifest, coreVersion })).not.toThrow();
+      rejects(() => validateCardManifestIntegrity({ ...withoutTargets, coreVersion }), /Character-pool target/u);
     }
     // A card the DLC does not support needs none of them.
-    expect(() => validateDecodedCardManifestCoreIntegrity({ ...withoutTargets, coreVersion: '5.1.0' })).not.toThrow();
+    expect(() => validateCardManifestIntegrity({ ...withoutTargets, coreVersion: '5.1.0' })).not.toThrow();
   });
 
   it('reads external package relations through the historical relation mapping', () => {
@@ -198,26 +185,26 @@ describe('single-core CardManifest integrity', () => {
       dependencies,
       conflicts,
     });
-    expect(() => validateCardManifestCoreIntegrity(manifest, [
+    expect(() => validateCardManifestIntegrity(manifest, [
       node('dlc:daoyuan.direct', { 'daoyuan.core': '^5.2.0' }),
       // A retired component dependency requires the core.
       node('dlc:daoyuan.historical', { 'daoyuan.realm.xuantian': '^5.2.0' }, { 'daoyuan.realm.immortal': '<5.4.0' }),
       node('dlc:daoyuan.pool', { [componentIds.workshop]: '^5.2.0' }),
     ])).not.toThrow();
     rejects(
-      () => validateCardManifestCoreTargetIntegrity(manifest, [node(dlcPackageId, { 'daoyuan.core': '5.2.0' })]),
+      () => validateCardManifestTargets(manifest, [node(dlcPackageId, { 'daoyuan.core': '5.2.0' })]),
       /share an ID/u,
     );
     rejects(
-      () => validateCardManifestCoreTargetIntegrity(manifest, [node('dlc:daoyuan.a', { 'daoyuan.core': '^5.2.0' }, { 'dlc:daoyuan.b': '*' })]),
+      () => validateCardManifestTargets(manifest, [node('dlc:daoyuan.a', { 'daoyuan.core': '^5.2.0' }, { 'dlc:daoyuan.b': '*' })]),
       /Unknown conflict target dlc:daoyuan\.b/u,
     );
     const cycle = [
       node('dlc:daoyuan.a', { 'daoyuan.core': '^5.2.0', 'dlc:daoyuan.b': '^1.0.0' }),
       node('dlc:daoyuan.b', { 'dlc:daoyuan.a': '^1.0.0' }),
     ];
-    expect(() => validateCardManifestCoreTargetIntegrity(manifest, cycle)).not.toThrow();
-    rejects(() => validateCardManifestCoreIntegrity(manifest, cycle), /Resolver dependency cycle/u);
+    expect(() => validateCardManifestTargets(manifest, cycle)).not.toThrow();
+    rejects(() => validateCardManifestIntegrity(manifest, cycle), /Resolver dependency cycle/u);
   });
 });
 

@@ -1,8 +1,9 @@
 import 'server-only';
 
 import { normalizeRegisteredVersionKey, type ConcreteVersionKey } from '@daoyuan/content/versioning';
-import { CATALOG_SEARCH_SCOPES, type CatalogSearchScope } from '@daoyuan/content/search';
-import { WIKI_RESOURCE_REVISION_SOURCE } from '@daoyuan/content/wiki-dataset';
+import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search/keys';
+import { WIKI_RESOURCE_REVISION_SOURCE, wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
+import { WIKI_SEARCH_SCOPE_SOURCE } from '@daoyuan/content/wiki-dataset/identity';
 import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
 import {
   CATALOG_SEARCH_ARTIFACT_KINDS,
@@ -10,10 +11,11 @@ import {
   type CatalogSearchResource,
 } from '@daoyuan/search/resource';
 
-import type { CatalogSearchAssets } from '@daoyuan/data/search';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { matchesIfMatch, matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
+import { SEARCH_DATASET_HEADER } from './search-source';
 export type { CatalogSearchAssets } from '@daoyuan/data/search';
 
 /**
@@ -33,18 +35,6 @@ export type SearchResources = Readonly<{
   ): Promise<CatalogSearchResource>;
 }>;
 
-/** The same by version, as a builtin version route serves them; decoded assets serve too. */
-export type CatalogSearchResourceAssets = Readonly<{
-  loadManifest: CatalogSearchAssets['loadManifest'];
-  loadArtifact(
-    version: ConcreteVersionKey,
-    scope: CatalogSearchScope,
-    kind: CatalogSearchArtifactKind,
-    request?: Request,
-    manifest?: CatalogSearchManifest,
-  ): Promise<CatalogSearchResource>;
-}>;
-
 /**
  * The search resources a URL token names: their resources, `410` when the
  * token names resources that are no longer published, or `404` when it names
@@ -52,11 +42,12 @@ export type CatalogSearchResourceAssets = Readonly<{
  */
 export type SearchResourceLocator = (token: string, scope?: string) => Promise<SearchResources | 404 | 410>;
 
-/** The same for a builtin version route, whose URL also names the version. */
+/** A direct artifact link without a Dataset hint uses the version's current Dataset. */
 export type CatalogSearchResourceLocator = (
   version: ConcreteVersionKey,
-  token: string,
-) => Promise<CatalogSearchResourceAssets | 404 | 410>;
+  token?: string,
+  artifact?: ArtifactTarget,
+) => ReturnType<SearchResourceLocator>;
 
 const IMMUTABLE_CACHE_CONTROL =
   'public, max-age=31536000, immutable, no-transform';
@@ -64,29 +55,23 @@ const NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   'CDN-Cache-Control': 'no-store',
 });
-// A token is a Dataset manifest revision or a Workshop search manifest
-// revision: each is a resource revision.
+// Older builtin artifact URLs carry a bare Dataset revision. Only an explicit
+// sha256: prefix names the artifact bytes themselves.
 const MANIFEST_RESOURCE = new RegExp(
   `^manifest\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
   'u',
 );
 const ARTIFACT_RESOURCE = new RegExp(
-  `^([a-z][a-z0-9-]{0,31})\\.(${CATALOG_SEARCH_ARTIFACT_KINDS.join('|')})\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
+  `^(${WIKI_SEARCH_SCOPE_SOURCE})\\.(${CATALOG_SEARCH_ARTIFACT_KINDS.join('|')})\\.((?:sha256:)?${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
   'u',
 );
-const ENTITY_TAG = '(?:W/)?"[\\x21\\x23-\\x7e\\x80-\\xff]*"';
-const ENTITY_TAG_LIST = new RegExp(`^${ENTITY_TAG}(?:[ \\t]*,[ \\t]*${ENTITY_TAG})*$`, 'u');
-// `matchAll` iterates a copy of a global pattern, so one pattern serves every call.
-const ENTITY_TAGS = new RegExp(ENTITY_TAG, 'gu');
-
-type SearchResourceTarget =
-  | Readonly<{ token: string; kind: 'manifest' }>
-  | Readonly<{
-      token: string;
-      kind: 'artifact';
-      scope: string;
-      artifact: CatalogSearchArtifactKind;
-    }>;
+type ArtifactTarget = Readonly<{
+  token: string;
+  kind: 'artifact';
+  scope: string;
+  artifact: CatalogSearchArtifactKind;
+}>;
+type SearchResourceTarget = Readonly<{ token: string; kind: 'manifest' }> | ArtifactTarget;
 
 function parseSearchResource(resource: string, acceptsScope: (scope: string) => boolean): SearchResourceTarget | null {
   const manifest = MANIFEST_RESOURCE.exec(resource);
@@ -109,22 +94,17 @@ function unavailable(status: 404 | 410): Response {
   return new Response(null, { status, headers: NO_STORE_HEADERS });
 }
 
+function resourceEtag(sha256: string): string {
+  return `"${sha256}"`;
+}
+
 function resourceHeaders(sha256: string): HeadersInit {
   return {
     'Cache-Control': IMMUTABLE_CACHE_CONTROL,
     'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
     'Content-Type': 'application/json; charset=utf-8',
-    ETag: `"${sha256}"`,
+    ETag: resourceEtag(sha256),
   };
-}
-
-function matchesResourceEtag(value: string, sha256: string, comparison: 'strong' | 'weak'): boolean {
-  const header = value.trim();
-  if (header === '*') return true;
-  if (!ENTITY_TAG_LIST.test(header)) return false;
-  const etag = `"${sha256}"`;
-  return [...header.matchAll(ENTITY_TAGS)]
-    .some(([tag]) => (comparison === 'weak' ? tag.replace(/^W\//u, '') : tag) === etag);
 }
 
 /**
@@ -137,6 +117,7 @@ export function getSearchResourceResponse(
   acceptsScope: (scope: string) => boolean,
   resourceInput: unknown,
   request?: Request,
+  locateByDigest?: (target: ArtifactTarget) => ReturnType<SearchResourceLocator>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
     const target = typeof resourceInput === 'string'
@@ -144,7 +125,11 @@ export function getSearchResourceResponse(
       : null;
     if (!target) return unavailable(404);
 
-    const resources = yield* portStep(() => locate(target.token, target.kind === 'artifact' ? target.scope : undefined));
+    const byDigest = target.kind === 'artifact' && target.token.startsWith('sha256:');
+    const resources = yield* portStep(() => {
+      if (byDigest) return locateByDigest?.(target) ?? Promise.resolve(404 as const);
+      return locate(target.token, target.kind === 'artifact' ? target.scope : undefined);
+    });
     if (resources === 404 || resources === 410) return unavailable(resources);
 
     const ifMatch = request?.headers.get('If-Match') ?? null;
@@ -158,10 +143,12 @@ export function getSearchResourceResponse(
       const sha256 = target.kind === 'manifest'
         ? loadedManifest.resource.sha256
         : loadedManifest.manifest.data.scopes[target.scope]!.artifacts[target.artifact].sha256;
-      if (ifMatch !== null && !matchesResourceEtag(ifMatch, sha256, 'strong')) {
+      // The hint selects a retained Dataset, never the bytes at this URL.
+      if (byDigest && sha256 !== target.token) return unavailable(410);
+      if (ifMatch !== null && !matchesIfMatch(ifMatch, resourceEtag(sha256))) {
         return new Response(null, { status: 412, headers: NO_STORE_HEADERS });
       }
-      if (ifNoneMatch !== null && matchesResourceEtag(ifNoneMatch, sha256, 'weak')) {
+      if (matchesIfNoneMatch(ifNoneMatch, resourceEtag(sha256))) {
         return new Response(null, { status: 304, headers: resourceHeaders(sha256) });
       }
     }
@@ -169,6 +156,7 @@ export function getSearchResourceResponse(
     const resource = target.kind === 'manifest'
       ? loadedManifest!.resource
       : (yield* portStep(() => resources.loadArtifact(target.scope, target.artifact, request, loadedManifest?.manifest)));
+    if (byDigest && !loadedManifest && resource.sha256 !== target.token) return unavailable(410);
     return new Response(request?.method === 'HEAD' ? null : resource.bytes, {
       headers: resourceHeaders(resource.sha256),
     });
@@ -185,14 +173,17 @@ export function getCatalogSearchResourceResponse(
   return runPromise(portStep(() => {
     const version = normalizeRegisteredVersionKey(versionInput);
     if (!version) return unavailable(404);
-    return getSearchResourceResponse((token) => runPromise(Effect.gen(function* () {
-      const assets = yield* portStep(() => locate(version, token));
-      return assets === 404 || assets === 410 ? assets : {
-        loadManifest: (request) => assets.loadManifest(version, request),
-        loadArtifact: (scope, kind, request, manifest) => (
-          assets.loadArtifact(version, scope as CatalogSearchScope, kind, request, manifest)
-        ),
-      };
-    })), (scope) => CATALOG_SEARCH_SCOPES.some((allowed) => allowed === scope), resourceInput, request);
+    return getSearchResourceResponse(
+      (token) => locate(version, token),
+      (scope) => CATALOG_SEARCH_SCOPES.some((allowed) => allowed === scope),
+      resourceInput,
+      request,
+      (target) => {
+        const hint = request?.headers.get(SEARCH_DATASET_HEADER) ?? null;
+        if (hint === null) return locate(version, undefined, target);
+        const revision = wikiResourceRevisionSchema.safeParse(hint);
+        return revision.success ? locate(version, revision.data, target) : Promise.resolve(404 as const);
+      },
+    );
   }));
 }

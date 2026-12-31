@@ -25,14 +25,14 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { cardManifestSchemaVersionOf } from './reviewed-source-plan';
-import { buildReviewedCardManifestEnvelope } from './generate-published-manifests';
+import { buildReviewedCardArtifacts } from './generate-published-manifests';
 
 // Each reviewed envelope is built once in this module: the exact-name index
 // and the per-version checks read the same frozen value.
-const reviewedEnvelopes = new Map<CardManifestCoreVersion, ReturnType<typeof buildReviewedCardManifestEnvelope>>();
+const reviewedEnvelopes = new Map<CardManifestCoreVersion, ReturnType<typeof buildReviewedCardArtifacts>['envelope']>();
 function reviewedEnvelope(coreVersion: CardManifestCoreVersion) {
   if (!reviewedEnvelopes.has(coreVersion)) {
-    reviewedEnvelopes.set(coreVersion, deepFreeze(buildReviewedCardManifestEnvelope(coreVersion)));
+    reviewedEnvelopes.set(coreVersion, deepFreeze(buildReviewedCardArtifacts(coreVersion).envelope));
   }
   return reviewedEnvelopes.get(coreVersion)!;
 }

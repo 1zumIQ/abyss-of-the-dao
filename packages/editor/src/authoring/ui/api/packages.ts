@@ -14,6 +14,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
+  authoring,
   encoded,
   jsonRequest,
   requestData,
@@ -39,6 +40,7 @@ export function createNextVersionDraft(
   return packageRequest((signal) => requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}/next-version`,
     createdNextVersionDraftSchemaV1,
+    authoring('create_next_version'),
     {
       ...jsonRequest('POST', {
         schemaVersion: 1,
@@ -56,6 +58,7 @@ export function getSubmissionRejection(
     const response = yield* awaitPort(packageRequest((signal) => requestEnvelope(
       `/workshop/api/authoring/submissions/${encoded(submissionId)}/rejection`,
       authorSubmissionRejectionTransportResponseSchemaV1,
+      { subsystem: 'review', operation: 'get_rejection' },
       { signal },
     )));
     return response.data;
@@ -70,6 +73,7 @@ export function createRejectedRevision(
     const response = yield* awaitPort(packageRequest((signal) => requestEnvelope(
       `/workshop/api/authoring/submissions/${encoded(submissionId)}/revision`,
       authorRejectedRevisionTransportResponseSchemaV1,
+      { subsystem: 'review', operation: 'create_rejected_revision' },
       {
         ...jsonRequest('POST', {
           schemaVersion: 1,
@@ -86,6 +90,7 @@ export function deleteUnpublishedPackage(packageRecordId: string) {
   return packageRequest((signal) => requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}`,
     deletedUnpublishedPackageSchemaV1,
+    authoring('delete_unpublished_package'),
     {
       ...jsonRequest('DELETE', {
         schemaVersion: 1,

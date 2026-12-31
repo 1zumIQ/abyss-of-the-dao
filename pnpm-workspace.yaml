@@ -7,8 +7,8 @@ packages:
 catalog:
   # Exact, like ai: the Script Review Agent's direct provider APIs; Think
   # resolves the same versions for its own default provider.
-  '@ai-sdk/anthropic': 4.0.119
-  '@ai-sdk/openai': 4.0.133
+  '@ai-sdk/anthropic': 4.0.128
+  '@ai-sdk/openai': 4.0.144
   '@cloudflare/workers-types': 5.20261208.1
   '@base-ui/react': ^1.9.0
   '@codemirror/lang-css': ^6.3.1
@@ -24,6 +24,7 @@ catalog:
   '@dnd-kit/utilities': ^3.2.2
   # Exact, and equal: @effect/vitest peers on the same effect release.
   '@effect/vitest': 4.2.1
+  '@fontsource/noto-serif-sc': ^5.3.2
   '@electric-sql/pglite': ^0.5.17
   '@logtape/logtape': 2.4.3
   '@logtape/sentry': 2.4.3
@@ -47,7 +48,6 @@ catalog:
   '@sentry/core': 11.26.0
   '@sentry/browser': 11.26.0
   '@sentry/cloudflare': 11.26.0
-  '@sentry/nextjs': 11.26.0
   '@tailwindcss/postcss': ^4.3.5
   '@tanstack/react-virtual': ^3.14.34
   '@testing-library/jest-dom': ^6.10.0
@@ -57,8 +57,8 @@ catalog:
   '@vitejs/plugin-vue': 6.1.1
   '@vue/compiler-sfc': 3.5.47
   '@vitejs/plugin-rsc': 0.5.41
-  '@types/cli-progress': ^3.11.6
   '@types/ejs': ^3.1.5
+  '@types/js-beautify': ^1.14.3
   '@types/mdast': ^4.0.4
   '@types/node': ^24.19.5
   '@types/jsdom': 30.0.0
@@ -72,7 +72,8 @@ catalog:
   '@upstash/ratelimit': 2.2.4
   '@upstash/redis': 1.41.1
   '@vercel/blob': ^2.9.0
-  '@vercel/functions': ^3.12.3
+  # Exact: the OG Worker's build edits this version's edge bundle, and vinext bundles the same one.
+  '@vercel/og': 1.0.3
   '@vinext/cloudflare': 1.5.1
   '@zip.js/zip.js': 2.25.1
   # Exact: the Tavern Helper script syntax rule's accepted grammar follows this
@@ -83,7 +84,6 @@ catalog:
   aws4fetch: 1.0.20
   badge-maker: ^6.0.0
   class-variance-authority: ^0.7.1
-  cli-progress: ^3.12.0
   clsx: ^2.1.1
   cookie: ^1.1.1
   diff: 9.0.0
@@ -108,6 +108,7 @@ catalog:
   ipaddr.js: ^2.5.0
   jsdom: ^29.1.1
   jose: ^6.3.1
+  js-beautify: ^2.0.3
   jsonc-parser: ^3.3.1
   jscpd: ^5.4.3
   jsondiffpatch: 0.7.7
@@ -115,7 +116,8 @@ catalog:
   lucide-react: ^0.492.0
   mdast-util-definitions: ^6.0.0
   miniflare: 5.20261208.1
-  minimatch: ^11.0.13
+  minimatch: ^11.0.25
+  naga-wasm: 31.1.0
   next: 16.4.6
   next-intl: 4.17.2
   next-themes: ^0.4.6
@@ -149,6 +151,7 @@ catalog:
   semver: ^7.8.6
   # The `sentry` CLI that records releases and uploads source maps.
   sentry: 4.8.0
+  smol-toml: 1.9.1
   swr: ^2.5.1
   tailwind-merge: ^3.7.3
   tailwindcss: ^4.3.5
@@ -179,9 +182,11 @@ catalog:
 overrides:
   # Vulnerable transitive releases that their dependents still pin: satori
   # (vinext's `@vercel/og`) fflate 0.7.3, webpack (Sentry's Next.js plugin)
-  # terser 5.49, and Zod 4 pins in Vercel CLI config, MCP and React Hooks.
+  # terser 5.49, Miniflare ws 8.23.1, and Zod 4 pins in Vercel CLI config, MCP
+  # and React Hooks.
   'fflate@>=0.7.0 <0.7.5': 0.7.5
   'terser@>=5.0.0 <5.51.3': 5.51.3
+  'ws@>=8.0.0 <8.23.4': 8.23.4
   'zod@>=4.0.0 <4.6.6': 4.6.6
   # The last @cloudflare/vite-plugin 1.x pins a Miniflare 5 beta; Wrangler
   # 4.173 runs the stable release. One Miniflare keeps every local Worker on the
@@ -191,6 +196,12 @@ overrides:
   # dependencies they add Babel to Next.js peer resolution, splitting `next`.
   'agents>@babel/plugin-proposal-decorators': '-'
   'agents>@rolldown/plugin-babel': '-'
+  # Only js-beautify's command line loads these; the browser formatter needs none.
+  'js-beautify>config-chain': '-'
+  'js-beautify>editorconfig': '-'
+  'js-beautify>glob': '-'
+  'js-beautify>js-cookie': '-'
+  'js-beautify>nopt': '-'
 
 peerDependencyRules:
   allowedVersions:

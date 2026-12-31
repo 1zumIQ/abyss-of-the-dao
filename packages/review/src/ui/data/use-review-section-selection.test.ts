@@ -1,17 +1,17 @@
 /** @vitest-environment jsdom */
 
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { createElement } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type { ReviewSubmissionSectionQueryV1 } from '@daoyuan/review/domain';
-
-import { useReviewSectionSelection } from './use-review-section-selection';
+import { useReviewSectionSelection, type ReviewSectionSelection } from './use-review-section-selection';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const nextSubmissionId = '01890d57-02d8-7cc1-98a1-123456789a02';
 
 function renderSelection(
-  initialQuery: ReviewSubmissionSectionQueryV1 | null,
+  initialQuery: ReviewSectionSelection,
   initialSubmissionId = submissionId,
 ) {
   return renderHook(
@@ -40,6 +40,20 @@ describe('useReviewSectionSelection', () => {
       `/workshop/review/submissions/${submissionId}`,
     );
     expect(window.location.search).toBe('?section=entries');
+  });
+
+  it('keeps the localized submission and its entry state when selecting a section', () => {
+    const pathname = `/workshop/zh/review/submissions/${submissionId}`;
+    window.history.replaceState({ tab: 'assets' }, '', pathname);
+    const { result } = renderHook(() => useReviewSectionSelection(submissionId, null), {
+      wrapper: ({ children }) => createElement(LocaleProvider, { initialLocale: 'zh', localizesLinks: true, children }),
+    });
+
+    act(() => result.current[1]({ kind: 'readme' }));
+
+    expect(window.location.pathname).toBe(pathname);
+    expect(window.location.search).toBe('?section=readme');
+    expect(window.history.state).toEqual({ tab: 'assets' });
   });
 
   it('clears the section and the search string when collapsed', () => {

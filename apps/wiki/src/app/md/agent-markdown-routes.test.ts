@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as getDirectCharacter } from './[version]/characters/[name]/route';
 import { GET as getDirectLore } from './[version]/lore/[category]/[entry]/route';
-import { GET as getNegotiatedCharacter } from './negotiated/[version]/characters/[name]/route';
-import { GET as getNegotiatedLore } from './negotiated/[version]/lore/[category]/[entry]/route';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
@@ -44,18 +42,14 @@ describe('agent Markdown route handlers', () => {
     expect(body).toContain('# 林若悠');
   });
 
-  it('redirects direct and negotiated character aliases to the correct canonical surface', async () => {
+  it('redirects a character alias to the document of its canonical name', async () => {
     await expect(getDirectCharacter(new Request('https://dao.example.com'), {
       params: Promise.resolve({ version: 'v52', name: '玉灵宫圣女' }),
     })).rejects.toThrow('NEXT_REDIRECT:/md/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-
-    await expect(getNegotiatedCharacter(new Request('https://dao.example.com'), {
-      params: Promise.resolve({ version: 'v52', name: '玉灵宫圣女' }),
-    })).rejects.toThrow('NEXT_REDIRECT:/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
-  it('serves negotiated Markdown while the public route owns Vary: Accept', async () => {
-    const response = await getNegotiatedLore(new Request('https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'), {
+  it('serves Lore Markdown whose negotiated response alone varies by Accept', async () => {
+    const response = await getDirectLore(new Request('https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'), {
       params: Promise.resolve({ version: 'v52', category: '境界体系', entry: '10-境界' }),
     });
     const body = await response.text();

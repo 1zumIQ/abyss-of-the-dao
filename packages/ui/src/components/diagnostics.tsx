@@ -1,6 +1,6 @@
 'use client';
 
-import { defineMessages } from '@daoyuan/i18n/core';
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
 import * as Effect from 'effect/Effect';
@@ -12,33 +12,7 @@ import { fork } from '@daoyuan/effect-kit/run';
 import { Button, buttonVariants } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
-
-const diagnosticsMessages = defineMessages({
-  en: {
-    diagnostics: 'Diagnostics',
-    copyDiagnostics: 'Copy diagnostics',
-    copyError: 'Copy error',
-    copied: 'Copied',
-    copiedCopyAgain: 'Copied. {action} again.',
-    copyFailedTryAgain: 'Copy failed. Try again.',
-    copiedIncludeWhenReporting: 'Copied. Include it when reporting.',
-    copyManually: 'Couldn’t copy. Select the text above to copy it.',
-    copyManuallyBelow: 'Couldn’t copy. Select the text below to copy it.',
-    diagnosticReport: 'Diagnostic report',
-  },
-  zh: {
-    diagnostics: '诊断信息',
-    copyDiagnostics: '复制诊断信息',
-    copyError: '复制报错',
-    copied: '已复制',
-    copiedCopyAgain: '已复制，再次{action}',
-    copyFailedTryAgain: '复制失败，请重试',
-    copiedIncludeWhenReporting: '已复制，反馈时一并提供。',
-    copyManually: '复制失败，请手动选择上方信息复制。',
-    copyManuallyBelow: '复制失败，请手动选择下方信息复制。',
-    diagnosticReport: '诊断报告',
-  },
-});
+import { IconSwap } from '@daoyuan/ui/icon-swap';
 
 /**
  * Copies an app-formatted diagnostic report; renders nothing when the report is empty.
@@ -90,7 +64,9 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint, i
         title={hint}
         onClick={copy}
       >
-        {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : idleIcon ? <Copy aria-hidden="true" /> : null}
+        {status || idleIcon ? (
+          <IconSwap current={status ?? 'idle'} icons={{ idle: <Copy />, copied: <Check />, failed: <CircleAlert /> }} />
+        ) : null}
         {label}
       </Button>
       <span className={status === 'failed' ? 'c-diagnostics-copy__failure' : 'sr-only'} role="status">

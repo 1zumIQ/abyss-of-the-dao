@@ -1,13 +1,17 @@
+import { translate } from '@daoyuan/i18n/core';
+import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
+import { messages } from './messages';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 
-import { requestData } from './api/request';
+import { authoring, requestData } from './api/request';
 
 import {
   DraftMutationObservationError,
@@ -30,22 +34,22 @@ describe('authoring failure details', () => {
       'delete_unpublished_package',
     )).toMatchObject({
       failureId, code: 'SERVICE_UNAVAILABLE', operation: 'delete_unpublished_package',
-      stage: 'rejected', httpStatus: 503, outcome: 'unconfirmed',
+      stage: 'rejected', httpStatus: 503, outcome: 'unknown',
     });
     expect(workshopAuthoringFailureDetails(
       new DraftMutationRequestError('offline', true), 'create_next_version',
-    )).toMatchObject({ stage: 'transport', httpStatus: null, outcome: 'unconfirmed' });
+    )).toMatchObject({ stage: 'transport', reason: 'request-failed', httpStatus: undefined, outcome: 'unknown' });
     expect(workshopAuthoringFailureDetails(
       new WorkshopAuthoringApiError(422, 'INVALID_REQUEST', 'invalid', failureId), 'create_draft_entry',
     )).toMatchObject({ failureId, stage: 'rejected', httpStatus: 422, outcome: 'rejected' });
-    expect(workshopAuthoringFailureDetails(new DraftRevisionConflictError(undefined, failureId), 'draft_save'))
+    expect(workshopAuthoringFailureDetails(new DraftRevisionConflictError(undefined, failureId, undefined, 409), 'draft_save'))
       .toMatchObject({ failureId, code: 'DRAFT_REVISION_CONFLICT', httpStatus: 409, outcome: 'rejected' });
   });
 
   it('records a locally expired upload intent as not sent', () => {
     const expired = new WorkshopAuthoringApiError(410, 'UPLOAD_INTENT_EXPIRED', 'expired', null, null, undefined, 'not-sent');
     expect(workshopAuthoringFailureDetails(expired, 'normalize_image_upload'))
-      .toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED', stage: 'not-sent', httpStatus: null, outcome: 'not_sent' });
+      .toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED', stage: 'not-sent', httpStatus: undefined, outcome: 'not_submitted' });
   });
 
   it('reports a committed action whose refresh failed as committed, not unknown', () => {
@@ -55,8 +59,8 @@ describe('authoring failure details', () => {
 
   it('gives a failed read its stage without a state outcome', () => {
     expect(workshopAuthoringFailureDetails(
-      new WorkshopDataError('http', 'down', 503, 'SERVICE_UNAVAILABLE', null, failureId), 'read_draft_entry',
-    )).toMatchObject({ failureId, stage: 'rejected', httpStatus: 503, outcome: null });
+      new WorkshopDataError('http-status', 'down', 503, 'SERVICE_UNAVAILABLE', null, failureId), 'read_draft_entry',
+    )).toMatchObject({ failureId, stage: 'rejected', httpStatus: 503, outcome: undefined });
   });
 
   it('keeps local validation and stale-editor checks as plain messages', () => {
@@ -84,7 +88,7 @@ describe('authoring failure send', () => {
 
   async function rejectedRequest(response: Response): Promise<unknown> {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
-    return requestData('/workshop/api/drafts/draft/entries', z.unknown(), { method: 'POST' })
+    return requestData('/workshop/api/drafts/draft/entries', z.unknown(), authoring('create_entry'), { method: 'POST' })
       .then(() => { throw new Error('expected a rejection'); }, (error: unknown) => error);
   }
 
@@ -101,7 +105,7 @@ describe('authoring failure send', () => {
     expect(report).not.toContain('private server detail');
     await expect(details?.upload?.()).resolves.toBe('sent');
     expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId, subsystem: 'authoring', operation: 'authoring_request',
+      failureId, subsystem: 'authoring', operation: 'create_entry',
       endpoint: '/workshop/api/drafts/draft/entries', requestId: rayId,
     });
   });
@@ -121,7 +125,7 @@ describe('authoring failure send', () => {
   it('keeps one browser reference and send for a failure without a server ID', async () => {
     const reporter = installReporter();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('private network detail')));
-    const error = await requestData('/workshop/api/drafts/draft/entries', z.unknown(), { method: 'POST' })
+    const error = await requestData('/workshop/api/drafts/draft/entries', z.unknown(), authoring('create_entry'), { method: 'POST' })
       .then(() => { throw new Error('expected a rejection'); }, (rejection: unknown) => rejection);
     const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
 
@@ -129,46 +133,65 @@ describe('authoring failure send', () => {
     expect(workshopAuthoringFailureDetails(error, 'create_draft_entry')?.upload).toBe(details?.upload);
     await details?.upload?.();
     expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId: details?.failureId, subsystem: 'authoring', operation: 'authoring_request',
+      failureId: details?.failureId, subsystem: 'authoring', operation: 'create_entry',
     });
   });
 
-  it('keeps a failure outside the request client copy-only', () => {
-    // The image normalize upload, for one, reports nothing of its own.
+  it.each(['GET', 'PUT'])('copies the operation, stage, reason and outcome the event of a failed %s carries', async (method) => {
+    const reporter = installReporter();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('private network detail')));
+    const error = await requestData('/workshop/api/drafts/draft/basic', z.unknown(), authoring(method === 'GET' ? 'get_editor_basic' : 'updateBasic'), { method })
+      .then(() => { throw new Error('expected a rejection'); }, (rejection: unknown) => rejection);
+    const { operation, stage, reason, outcome } = workshopAuthoringFailureDetails(error, 'draft_save')!;
+    const event = sanitizeWorkshopSentryEvent({ type: undefined, extra: { failure: reporter.reports.at(-1)?.failure } }, {});
+
+    expect({ operation, stage, reason, outcome }).toEqual({
+      operation: event?.tags?.['daoyuan.operation'],
+      stage: event?.tags?.['daoyuan.stage'],
+      reason: event?.tags?.['daoyuan.reason'],
+      outcome: event?.tags?.['daoyuan.outcome'],
+    });
+    expect(operation).toBe(method === 'GET' ? 'get_editor_basic' : 'updateBasic');
+    expect(outcome).toBe(method === 'GET' ? undefined : 'unknown');
+  });
+
+  it('keeps a failure no client filed copy-only, without an ID that would resolve to nothing', () => {
     const details = workshopAuthoringFailureDetails(new DraftMutationRequestError('interrupted', true), 'normalize_image_upload');
 
-    expect(details?.failureId).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(details?.failureId).toBeNull();
     expect(details?.upload).toBeNull();
   });
 
   it('offers no send for a committed action whose refresh failed', () => {
-    expect(workshopAuthoringFailureDetails(new DraftStructuralReloadError(), 'attach_image')?.upload).toBeUndefined();
+    expect(workshopAuthoringFailureDetails(new DraftStructuralReloadError(), 'attach_image')?.upload).toBeNull();
   });
 });
 
 describe('authoring failure copy', () => {
   it.each([
-    ['IMAGE_EMPTY', /is empty/u, /不能为空/u],
-    ['IMAGE_TOO_LARGE', /10 MiB/u, /10 MiB/u],
-    ['IMAGE_CONTENT_UNSUPPORTED', /isn’t a JPEG, PNG, or WebP image/u, /实际内容不是 JPEG、PNG 或 WebP/u],
-    ['IMAGE_UNREADABLE', /Couldn’t read this file/u, /无法读取该文件/u],
-  ] as const)('retains English diagnostics and localized guidance for %s', (code, en, zh) => {
+    ['IMAGE_EMPTY', 'failure.imageEmpty'],
+    ['IMAGE_TOO_LARGE', 'failure.imageTooLarge'],
+    ['IMAGE_CONTENT_UNSUPPORTED', 'failure.imageContentUnsupported'],
+    ['IMAGE_UNREADABLE', 'failure.imageUnreadable'],
+  ] as const)('retains English diagnostics and localized guidance for %s', (code, key) => {
     const error = new WorkshopAuthoringValidationError(code);
-    expect(error.message).toMatch(en);
-    expect(presentWorkshopAuthoringFailure(error, undefined, 'en')).toMatch(en);
-    expect(presentWorkshopAuthoringFailure(error, undefined, 'zh')).toMatch(zh);
+    const params = { value1: WORKSHOP_RAW_IMAGE_MAX_BYTES / (1024 * 1024) };
+    expect(error.message).toBe(translate(messages, 'en', key, params));
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentWorkshopAuthoringFailure(error, undefined, locale)).toBe(translate(messages, locale, key, params));
+    }
   });
 
   it.each([
-    ['workflow_start_failed', /start/iu, /启动/u],
-    ['runner_input_invalid', /input/iu, /输入/u],
-    ['ruleset_integrity_failed', /rules/iu, /规则/u],
-    ['rule_execution_failed', /complete/iu, /完成/u],
-    ['rule_execution_timed_out', /timed out/iu, /超时/u],
-  ] as const)('localizes validation execution code %s without concatenating diagnostics', (code, en, zh) => {
-    expect(presentAuthoringValidationFailure(code, 'en')).toMatch(en);
-    expect(presentAuthoringValidationFailure(code, 'zh')).toMatch(zh);
-    expect(presentAuthoringValidationFailure(code, 'zh')).not.toContain(code);
+    ['workflow_start_failed', 'failure.validationWorkflowStart'],
+    ['runner_input_invalid', 'failure.validationRunnerInput'],
+    ['ruleset_integrity_failed', 'failure.validationRulesetIntegrity'],
+    ['rule_execution_failed', 'failure.validationRuleExecution'],
+    ['rule_execution_timed_out', 'failure.validationRuleTimedOut'],
+  ] as const)('localizes validation execution code %s without concatenating diagnostics', (code, key) => {
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentAuthoringValidationFailure(code, locale)).toBe(messages[locale][key]);
+    }
   });
 
   it.each(['future_execution_failure', 'constructor', '__proto__'])('gives unknown validation code %s localized fallback guidance', (code) => {
@@ -198,12 +221,9 @@ describe('authoring failure copy', () => {
   });
 
   // A mismatch can now only come from a stale page or a hand-made request, so it says to reload, not "unsupported type".
-  it.each([
-    ['en', /didn’t match its contents.*Reload/u],
-    ['zh', /与实际内容不一致.*刷新/u],
-  ] as const)('tells a signature mismatch apart from an unsupported type in %s', (locale, copy) => {
+  it.each(['en', 'zh'] as const)('tells a signature mismatch apart from an unsupported type in %s', (locale) => {
     const mismatch = presentWorkshopAuthoringFailure(new WorkshopAuthoringApiError(415, 'SOURCE_MEDIA_TYPE_MISMATCH', 'private'), 'fallback', locale);
-    expect(mismatch).toMatch(copy);
+    expect(mismatch).toBe(messages[locale]['failure.imageTypeMismatch']);
     expect(mismatch).not.toBe(presentWorkshopAuthoringFailure(new WorkshopAuthoringApiError(415, 'SOURCE_MEDIA_TYPE_UNSUPPORTED', 'private'), 'fallback', locale));
   });
 

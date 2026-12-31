@@ -25,7 +25,7 @@ import {
   reviewMessages,
 } from '@daoyuan/review/testing/messages';
 import { scriptReviewMessages } from '@daoyuan/script-review/testing/messages';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
@@ -89,8 +89,11 @@ async function viewport(page: Page): Promise<Box> {
   }));
 }
 
-function workspaceTrigger(page: Page) {
-  return page.getByRole('button', { name: workspaceName, exact: true });
+function workspaceTrigger(page: Page, locale: Locale = 'en') {
+  return page.getByRole('button', {
+    name: translate(reviewClientMessages, locale, 'reviewworkspace.reviewWorkspace'),
+    exact: true,
+  });
 }
 
 function workspace(page: Page) {
@@ -188,41 +191,68 @@ for (const { width, layout } of [{ width: 320, layout: 'list' }, { width: 1280, 
   });
 }
 
+const diffRegion = (page: Page) => page.getByRole('region', { name: data('reviewdiffdata.versionDiff'), exact: true });
+
+async function openDiff(page: Page) {
+  const region = diffRegion(page);
+  await region.getByRole('button', { name: data('reviewdiffdata.viewCompleteDiff'), exact: true }).click();
+  return region;
+}
+
 for (const width of [320, 1280]) {
-  test(`version diffs keep text rows inside the review panel without scrollbars at ${width}px`, async ({ page }) => {
-    await open(page, width, '/diffs');
-    for (const surface of ['Review version diff']) {
-      const section = page.getByRole('region', { name: surface, exact: true });
-      await section.getByRole('tab', { name: startingWith(client('diffTabs.text')) }).click();
-      const panel = section.getByRole('tabpanel');
-      await expect(panel.getByRole('button', {
-        name: ui('viewHelpFor', { label: client('reviewdiffcompact.textDiff') }),
-        exact: true,
-      })).toBeVisible();
+  test(`every part of the version diff stays inside its section at ${width}px`, async ({ page }) => {
+    await open(page, width, '/review-submission');
+    const region = await openDiff(page);
+    const panel = region.getByRole('tabpanel');
+    for (const tab of await region.getByRole('tab').all()) {
+      await expect(tab).toBeInViewport({ ratio: 1 });
+      await tab.click();
+      await expect(panel.getByRole('listitem')).not.toHaveCount(0);
+      await expectContainedHorizontally(panel, region);
       await expectNoOverflow(panel);
-      const rows = panel.getByRole('listitem');
-      await expect(rows).not.toHaveCount(0);
-      for (const row of await rows.all()) {
-        const metadata = row.getByText(client('textchangerow.linesContentSize'));
-        await expectNoOverflow(metadata);
-        await expectContainedHorizontally(metadata, panel);
-      }
+      await expectNoPageScroll(page);
     }
-    await expectNoPageScroll(page);
   });
 }
 
-// Phones move an administration page's header into the shell's top bar, so its content follows the
-// main column's padding there and the page header below the desktop top bar.
+test('a wide page shows the open entry beside the list', async ({ page }) => {
+  await open(page, 1280, '/review-submission');
+  const region = await openDiff(page);
+  const entry = region.getByRole('button', { name: /剑冢/u });
+  await entry.click();
+  const title = region.getByRole('heading', { level: 3, name: '剑冢' });
+  await expect(title).toBeVisible();
+  await expect(entry).toBeVisible();
+  expect((await box(title)).x).toBeGreaterThan((await box(entry)).x + (await box(entry)).width);
+});
+
+test('a phone shows the entry list or the open entry, and moves focus with it', async ({ page }) => {
+  await open(page, 390, '/review-submission');
+  const region = await openDiff(page);
+  const entry = region.getByRole('button', { name: /剑冢/u });
+  const title = region.getByRole('heading', { level: 3, name: '剑冢' });
+  await expect(title).toBeHidden();
+  await entry.click();
+  await expect(title).toBeVisible();
+  await expect(entry).toBeHidden();
+
+  await region.getByRole('button', { name: client('reviewdiffcompact.entryChanges'), exact: true }).click();
+  await expect(entry).toBeFocused();
+  await expect(title).toBeHidden();
+});
+
 for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 1280, header: 'page' }] as const) {
-  for (const [path, title, content] of [
-    ['/review-desk', 'Review desk', { role: 'group', name: review('reviewqueue.triage') }],
-    ['/works', 'Works', { role: 'search', name: 'Works search' }],
+  for (const [path, title, sections] of [
+    ['/review-desk', data('reviewqueuedatapage.reviewQueue'), [
+      { role: 'navigation', name: review('desktabs.reviewDesk') },
+      { role: 'group', name: review('reviewqueue.type') },
+      { role: 'group', name: review('reviewqueue.triage') },
+    ]],
+    ['/works', 'Works', [{ role: 'search', name: 'Works search' }]],
   ] as const) {
-    test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {
+    test(`${title} content keeps one gap between sections from the header at ${width}px`, async ({ page }) => {
       await open(page, width, path);
       const main = page.getByRole('main');
-      const body = await box(page.getByRole(content.role, { name: content.name, exact: true }));
       const heading = main.getByRole('heading', { level: 1, name: title, exact: true });
       let reference: number;
       if (header === 'page') {
@@ -235,7 +265,18 @@ for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 128
           + parseFloat(getComputedStyle(element).paddingTop));
       }
       const stackGap = await main.evaluate((element) => parseFloat(getComputedStyle(element.firstElementChild!).rowGap));
-      expect(body.y - reference).toBeLessThanOrEqual(Math.max(stackGap, 0) + 1);
+      for (const { role, name } of sections) {
+        const locator = main.getByRole(role, { name, exact: true });
+        // Phones carry the desk's tabs and type filter in the top bar's menu.
+        if (header === 'top bar' && name !== review('reviewqueue.triage') && path === '/review-desk') {
+          await expect(locator).toBeHidden();
+          continue;
+        }
+        const section = await box(locator);
+        expect(section.y - reference, name).toBeLessThanOrEqual(stackGap + 1);
+        // The type filter shares the tabs' row on a wide page.
+        reference = Math.max(reference, section.y + section.height);
+      }
       await expectNoPageScroll(page);
     });
   }
@@ -251,8 +292,44 @@ test('the list loading skeleton stays within a phone screen', async ({ page }) =
   await expectNoPageScroll(page);
 });
 
-test('review type filter options respond across the whole track on a phone', async ({ page }) => {
-  await open(page, 320, '/review-desk');
+test('review desk tabs fit without scrollbars on desktop', async ({ page }) => {
+  await open(page, 1280, '/review-desk?locale=zh');
+  const name = translate(reviewMessages, 'zh', 'desktabs.reviewDesk');
+  await expectNoOverflow(page.getByRole('navigation', { name, exact: true }));
+});
+
+test('the review desk type filter ends the tab row on desktop', async ({ page }) => {
+  await open(page, 1280, '/review-desk');
+  const tabs = await box(page.getByRole('navigation', { name: review('desktabs.reviewDesk'), exact: true }));
+  const filter = await box(page.getByRole('group', { name: review('reviewqueue.type'), exact: true }));
+  const triage = await box(page.getByRole('group', { name: review('reviewqueue.triage'), exact: true }));
+  expect(filter.x).toBeGreaterThanOrEqual(tabs.x + tabs.width);
+  expect(filter.y).toBeGreaterThanOrEqual(tabs.y);
+  expect(filter.y + filter.height).toBeLessThanOrEqual(tabs.y + tabs.height);
+  expectAligned(filter, triage, 'right');
+});
+
+test('a phone keeps the review desk tabs and type filter in the top bar menu', async ({ page }) => {
+  await open(page, 390, '/review-desk');
+  const desk = review('desktabs.reviewDesk');
+  await expect(page.getByRole('navigation', { name: desk, exact: true })).toBeHidden();
+  await expect(page.getByRole('group', { name: review('reviewqueue.type'), exact: true })).toBeHidden();
+  const bar = page.getByRole('banner');
+  await bar.getByRole('button', { name: 'Administration navigation and settings', exact: true }).click();
+  const menu = page.getByRole('menu');
+  for (const name of [
+    review('desktabs.waiting'),
+    review('desktabs.publishing'),
+    review('desktabs.decided'),
+    review('reviewqueue.all'),
+    review('typelabels.communityMod'),
+    review('typelabels.officialDlc'),
+  ]) await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  await expectNoPageScroll(page);
+});
+
+test('review type filter options respond across the whole track', async ({ page }) => {
+  await open(page, 1280, '/review-desk');
   const filters = page.getByRole('group', { name: review('reviewqueue.type'), exact: true });
   const track = await box(filters);
   const links = [review('reviewqueue.all'), review('typelabels.communityMod'), review('typelabels.officialDlc')]
@@ -390,39 +467,22 @@ for (const width of [390, 1280]) {
   }
 }
 
-test('review submission keeps summary cards in the desktop aside', async ({ page }) => {
+test('review submission leads with checks and changes at the full content width', async ({ page }) => {
   await open(page, 1280, '/review-submission');
-  const images = data('reviewassetssectiondata.imageAsset');
-  const aside = page.getByRole('complementary');
-  for (const title of [data('reviewvalidationdata.validationReport'), display('reviewdiffsummary.changeSummary')]) {
-    await expect(aside.getByRole('region', { name: title, exact: true })).toBeVisible();
-    await expect(page.getByRole('region', { name: title, exact: true })).toHaveCount(1);
+  const section = (name: string) => page.getByRole('region', { name, exact: true });
+  const readme = section(data('reviewreadmesectiondata.releaseDescriptionReadme'));
+  const report = section(data('reviewvalidationdata.validationReport'));
+  expectAbove(await box(report), await box(diffRegion(page)));
+  expectAbove(await box(diffRegion(page)), await box(readme));
+  for (const part of [report, diffRegion(page)]) {
+    expectAligned(await box(part), await box(readme), 'left');
+    expectAligned(await box(part), await box(readme), 'right');
   }
-  for (const title of [images, data('reviewreadmesectiondata.releaseDescriptionReadme')]) {
-    await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
-    await expect(aside.getByRole('region', { name: title, exact: true })).toHaveCount(0);
-  }
-  await expect(aside.getByRole('region', { name: display('publicationstatus.publicationStatus'), exact: true }))
-    .toHaveCount(0);
-
-  // Counts share a row; the rule set version takes a wider row of its own below them.
-  const validationStats = aside.getByRole('region', { name: data('reviewvalidationdata.validationReport'), exact: true })
-    .getByRole('definition');
-  const statBoxes = await Promise.all((await validationStats.all()).map((stat) => box(stat)));
-  const [countBox, , lastCountBox, rulesetBox] = statBoxes;
-  expectAligned(lastCountBox!, countBox!, 'top');
-  expectAbove(countBox!, rulesetBox!);
-  expect(rulesetBox!.width).toBeGreaterThan(2 * countBox!.width);
-  await expectNoOverflow(validationStats.last());
-  const asideBox = await box(aside);
-  expect(asideBox.x).toBeGreaterThanOrEqual((await box(page.getByRole('region', { name: images, exact: true }))).x
-    + (await box(page.getByRole('region', { name: images, exact: true }))).width);
   await expectNoPageScroll(page);
 
-  // The floating workspace trigger lines up with the aside's end.
-  await page.getByRole('region', { name: data('reviewreadmesectiondata.releaseDescriptionReadme'), exact: true })
-    .scrollIntoViewIfNeeded();
-  expectAligned(await box(workspaceTrigger(page)), asideBox, 'right');
+  // The workspace button belongs to the page head and covers no content.
+  expectAbove(await box(workspaceTrigger(page)), await box(report));
+  expectAligned(await box(workspaceTrigger(page)), await box(report), 'right');
 });
 
 test('the review workspace keeps its sections and a rejection draft across reopening', async ({ page }) => {
@@ -460,19 +520,13 @@ test('the review workspace keeps its sections and a rejection draft across reope
   await expect(reason).toHaveValue('Preserve this review draft');
 });
 
-test('approved review keeps exactly three ordered cards in the aside', async ({ page }) => {
+test('approved review shows its publication after the checks and changes', async ({ page }) => {
   await open(page, 1280, '/review-submission?state=approved');
-  const aside = page.getByRole('complementary');
-  const publicationStatus = display('publicationstatus.publicationStatus');
-  await expect(aside.getByRole('region')).toHaveCount(3);
-  await expect(aside.getByRole('heading', { level: 2 })).toHaveText([
-    data('reviewvalidationdata.validationReport'),
-    display('reviewdiffsummary.changeSummary'),
-    publicationStatus,
-  ]);
-  await expect(aside.getByRole('link', { name: data('reviewsubmissiondata.openSeparatePublicationRecord'), exact: true }))
+  const publicationStatus = page.getByRole('region', { name: display('publicationstatus.publicationStatus'), exact: true });
+  await expect(publicationStatus).toHaveCount(1);
+  await expect(publicationStatus.getByRole('link', { name: data('reviewsubmissiondata.openSeparatePublicationRecord'), exact: true }))
     .toBeVisible();
-  await expect(page.getByRole('region', { name: publicationStatus, exact: true })).toHaveCount(1);
+  expectAbove(await box(diffRegion(page)), await box(publicationStatus));
   await expectNoPageScroll(page);
 });
 
@@ -489,13 +543,12 @@ test('review failure diagnostics stay open without moving the close button', asy
   await page.getByRole('dialog', { name: client('reviewdecisionconfirmationpolicy.approveAndStartPublication'), exact: true })
     .getByRole('button', { name: client('reviewdecisionconfirmationpolicy.confirmApprovalAndPublication'), exact: true })
     .click();
-  // The shared diagnostics disclosure keeps its words in a catalog private to @daoyuan/ui/diagnostics.
-  const diagnostics = drawer.getByText('Diagnostics', { exact: true });
+  const diagnostics = drawer.getByText(diagnosticsMessages.en.diagnostics, { exact: true });
   await expect(diagnostics).toBeVisible();
   const close = closeWorkspace(drawer);
   const before = await box(close);
   await diagnostics.click();
-  await expect(drawer.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeVisible();
   const after = await box(close);
   expectAligned(after, before, 'left');
   expectAligned(after, before, 'top');
@@ -609,10 +662,7 @@ for (const locale of ['en', 'zh'] as const) {
     const localScript = catalog(scriptReviewMessages, locale);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, 1220, `/review-submission?scripts&long-comments&locale=${locale}`);
-    await page.getByRole('button', {
-      name: translate(reviewClientMessages, locale, 'reviewworkspace.reviewWorkspace'),
-      exact: true,
-    }).click();
+    await workspaceTrigger(page, locale).click();
     const drawer = page.getByRole('dialog');
     const risk = drawer.getByRole('region', { name: localScript('stage.classification'), exact: true });
     const checks = drawer.getByRole('region', { name: localScript('checks.heading'), exact: true });
@@ -747,11 +797,11 @@ for (const width of [390, 1440]) {
 test('the phone review workspace opens from the shell dock and stays within the viewport', async ({ page }) => {
   await open(page, 320, '/review-submission');
   await expectNoPageScroll(page);
-  const aside = page.getByRole('complementary');
-  await expectNoOverflow(aside);
-  for (const card of await aside.getByRole('region').all()) await expectNoOverflow(card);
+  for (const name of [data('reviewvalidationdata.validationReport'), data('reviewdiffdata.versionDiff')]) {
+    await expectNoOverflow(page.getByRole('region', { name, exact: true }));
+  }
 
-  // The floating trigger gives way to the dock's action, above the tab bar and inside the screen.
+  // The page head and its button give way to the dock's action, above the tab bar and inside the screen.
   const trigger = workspaceTrigger(page);
   await expect(trigger).toHaveCount(1);
   const dock = page.getByRole('toolbar', { name: ui('pageActions'), exact: true });
@@ -785,6 +835,38 @@ test('the phone review workspace opens from the shell dock and stays within the 
   await expect(drawer.getByRole('textbox', { name: reasonName, exact: true })).toHaveValue('Mobile review draft');
 });
 
+for (const { locale, width, fontSize } of [
+  { locale: 'zh', width: 320, fontSize: 24 },
+  { locale: 'en', width: 320, fontSize: 32 },
+  { locale: 'en', width: 390, fontSize: 32 },
+  { locale: 'en', width: 412, fontSize: 24 },
+] as const) {
+  test(`the focused review decision fits at ${width}px with enlarged ${locale} text`, async ({ page }) => {
+    const copy = catalog(reviewClientMessages, locale);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, width, `/review-submission?locale=${locale}`);
+    await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}px`; }, fontSize);
+    await workspaceTrigger(page, locale).click();
+    const tabs = page.getByRole('tablist', { name: copy('reviewdecisionform.reviewDecision') });
+    const approve = tabs.getByRole('tab', { name: copy('reviewdecisionform.approveAndPublish') });
+    const reject = tabs.getByRole('tab', { name: copy('reviewdecisionform.rejectAndRequestRevisions') });
+    // Start with the first row at the bottom of the drawer.
+    await approve.evaluate((tab) => tab.scrollIntoView({ block: 'end' }));
+    await approve.press('End');
+    await expect(reject).toBeFocused();
+    await expect(reject).toHaveAttribute('aria-selected', 'true');
+    const label = await reject.evaluate((tab) => {
+      const range = document.createRange();
+      range.selectNodeContents(tab);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    await expectContained(label, tabs);
+    await expectNoOverflow(tabs);
+    await expect(reject).toBeInViewport({ ratio: 0.999 });
+  });
+}
+
 for (const width of [390, 1280]) {
   test(`rejected review feedback returns to interactive content at ${width}px`, async ({ page }) => {
     await page.route('**/workshop/api/review/submissions/**/assets/**/preview', (route) => route.fulfill({
@@ -794,8 +876,8 @@ for (const width of [390, 1280]) {
     await open(page, width, '/review-feedback');
     const trigger = workspaceTrigger(page);
     const drawer = workspace(page);
-    const location = (label: string) => `${display('reviewdecision.location')}：${label}`;
-    const related = (label: string) => `${display('reviewdecision.related')}：${label}`;
+    const location = (label: string) => `${display('reviewdecision.location')}: ${label}`;
+    const related = (label: string) => `${display('reviewdecision.related')}: ${label}`;
 
     for (const { linkName, targetId, focusRole } of [
       {

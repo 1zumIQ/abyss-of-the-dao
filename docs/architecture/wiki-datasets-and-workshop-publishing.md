@@ -60,9 +60,10 @@ category belong to their respective variants. Workshop output does not invent
 builtin-only fields or reuse `rawText` to mean generated prose. Keep authored
 languages; filter choices come from the values entries actually carry.
 
-A builtin document also carries the complete generated record in an optional
-`builtin` field of its variant (the character record or the Lore record), so a
-builtin page renders exactly what the generated catalog gives today. Its common
+The builtin KV writer stores the body and images once in the document's common
+fields. The v2 reader reconstructs the complete generated `builtin` record with
+those values for the page and accepts retained v1 documents that carried both
+copies. Workshop documents and editorial history keep their v1 format. Common
 fields are derived from that record: the name or title, aliases, Lore keys as
 keywords, images, the validated term summary, `rawText` as the body, the
 character's facets (the record's fields of the same names, empty ones left out)
@@ -89,8 +90,7 @@ new manifest. Builtin production reads only committed generated artifacts and us
 no wall-clock time, so one checkout always yields the same bytes. Builtin
 inputs and generators remain in Git; an explicit data publication updates KV
 without redeploying Wiki for every game version the deployed Wiki registers. The
-catalog also supplies search revisions, term/link data and Modal resource
-references. Catalog resources for existing Fortune/Changelog consumers move with
+catalog also supplies search revisions and term/link data. Catalog resources for existing Fortune/Changelog consumers move with
 their generated read closure where necessary; their product behavior is not
 redesigned.
 
@@ -139,7 +139,11 @@ extras omits the field, so builtin document bytes are unchanged.
 A Workshop character's manifest summary carries its facets and extras when it
 has any, and the [Workshop gallery index](#workshop-gallery-resources) is
 built from those summaries, so the gallery filters without reading documents.
-Builtin summaries carry neither; the builtin gallery reads the generated index. The
+Builtin summaries carry neither. The builtin gallery and rankings use the
+Dataset's `gallery` resource, which holds the card fields, primary portraits
+and the first portrait for each weekly ranking tag. Only rankings use those
+weekly portraits. An older manifest without the resource still renders the
+same cards from its full documents. The
 Dataset lineage stays at schema version 1: the earlier open-facet shape never
 reached Production, and unpublished development shapes need no readers
 ([schema evolution](./schema-evolution.md), §2.2).
@@ -180,10 +184,12 @@ existing canonical JSON/hash utilities. Named resources and search artifacts
 keep the bytes and schemas of their existing formats; the manifest lists them as
 `resources: [{ name, resource }]` and `search: [{ scope, kind, resource }]`, with
 `kind` `orama` or `documents`. A name identifies its format to readers. Builtin
-manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
+manifests name `dataset-index`, `gallery`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
-that every builtin manifest references. A Workshop manifest names no resources
-and no search: Workshop search is a catalog-level manifest, described under
+that every builtin manifest references. A Workshop
+manifest's presentation is its package ID and the title and cover of the
+package's highest available release. It names no resources and no search:
+Workshop search is a catalog-level manifest, described under
 [Workshop gallery resources](#workshop-gallery-resources). A catalog that lists a Workshop Dataset also names one
 `wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
@@ -307,14 +313,16 @@ unconditional rule serves `on` (true) when enabled. The Worker checks before
 serving HTML, RSC, embeds, Markdown, search resources, release editions and
 the Lore directory.
 A closed or unavailable flag returns an uncached 404. The two public sitemaps
-then serve their builtin-only copies. Clients check
+and `/md` then serve their builtin-only copies. Clients check
 `HEAD /api/v1/workshop-wiki/visibility` before showing a Wiki entry point.
-A 204 reveals it. Workshop package pages otherwise use their raw entry previews.
+A 204 reveals it. Workshop package pages and the Terms Widget otherwise use
+the exact release preview. The visibility check and the public package
+publication answer allow credential-free cross-origin reads from Tavern.
 Generation and publication have their own controls.
 
 Both lists are the Wiki's own pages with another source, not separate
-pages: `/characters/workshop` renders the builtin gallery (topbar, filter
-panel, virtual grid, cards, search modes) and `/lore/workshop` the builtin
+pages: `/vws/characters` renders the builtin gallery (topbar, filter
+panel, virtual grid, cards, search modes) and `/vws/lore` the builtin
 Lore shell, directory, category and entry cards. A gallery or Lore source is
 a game version or Workshop, and one module per feature answers what differs:
 paths, search identity, and which version-only features apply. The Workshop
@@ -323,7 +331,9 @@ the world is absent. For gender and realm tier, it uses the game's values
 and maps other or absent values to `未知`. Both galleries share the filter
 panel, URL state and matching rule. A version offers the game's own options,
 with realms and factions grouped by world. Workshop offers the values its
-cards carry, including custom worlds and factions. Its world filter lists
+cards carry, including custom worlds and factions, and `未知` where a card
+has no value. Its realms are grouped by world too, but stay open when that
+world is filtered out: a custom world may use the game's realms. Its world filter lists
 builtin worlds in game order, followed by custom worlds in catalog order.
 Opening a character's world link selects that world. With no `world` query
 parameter, all worlds are selected. A facet with no options has no filter
@@ -347,11 +357,11 @@ entry preview, rendered from the Workshop modal asset, is only the remainder:
   Modal shell, fed by the common entry view. What differs is data, not a
   component: applause and share links appear only for an entry that has
   that identity. A Workshop character's facts grid holds what a builtin
-  character's does and nothing else, and a Workshop Lore entry keeps its
-  summary as a fact because a Lore page shows it nowhere else. The entry's
-  package, source release and cited entries are behind an info action among
-  the entry's other actions (the mobile action menu of a character Modal),
-  not beside its facts. Where a builtin character has its version select, a
+  character's does and nothing else. The entry's summary, package, source
+  release and cited entries are in the card of an info action among the
+  entry's other actions, not in its body. A page keeps the summary in its
+  own flow and leaves it out of that card. On a phone the info action stays
+  in the bar while the Wiki link, share and favorite fold into one menu. Where a builtin character has its version select, a
   Workshop entry has a release switch: the package releases the Wiki has a
   document of the entry from, or a plain tag naming the one release while
   there is nothing to choose. A game version is no choice there, since a
@@ -360,24 +370,33 @@ entry preview, rendered from the Workshop modal asset, is only the remainder:
   `/api/v1/workshop-entries/<kind>/<entryId>/releases/<version>` and shows it
   in place; the choice is the page's own state, so the route, its canonical
   URL and every link stay the entry's. The mobile chrome treats
-  `/characters/workshop` and `/lore/workshop` as the character and Lore
+  `/vws/characters` and `/vws/lore` as the character and Lore
   sections, with those two tabs staying in the Workshop source. A Workshop
   body links the other characters and Lore
   entries of its package, from its Dataset manifest's entries, as a builtin
   body links its version's.
 - **Workshop shows the Wiki's entry** wherever the entry has a public Wiki
   document: its package and release pages open the Wiki's embed of
-  `/characters/workshop/<entryId>` or `/lore/workshop/<entryId>` through the
-  existing embed protocol, and no longer render that entry themselves.
+  `/vws/characters/<entryId>` or `/vws/lore/<entryId>` through the
+  existing embed protocol. The Terms Widget uses that same entry embed
+  for installed releases. Both consumers use the [same rule](../../packages/domain/src/wiki-package-publication/index.ts)
+  to check the package, entry ID, kind and release. An older v1 answer without
+  `contentVersions` covers only the cited source version. Visibility and
+  publication are read separately from the stored Registry page. Both hosts
+  wait up to 1.5 seconds for a pending match. A failed lookup, changed entry
+  or missing document chooses the exact available Workshop release. A late
+  answer cannot switch an open frame to a different source. A Wiki frame
+  error, missing page or readiness timeout can hand off once to that same
+  Workshop embed. A failure there leaves a retry on the page. A resting
+  pointer can warm one public frame. A click keeps its pending lookup or
+  loaded document. A failed warmup never excludes the Wiki on a later visit.
+  [Historical reads and nested Tavern pages](./workshop-cache-invalidation.md#exact-release-browsing)
+  use the in-page Modal.
 
-Workshop keeps a raw preview only where no public Wiki document can exist:
-an entry kind the Wiki does not publish, a release whose entry content differs
-from the release the document was written against, a hidden or not yet
-generated entry, and the
-authoring and review surfaces, which must show exactly what a release
-contains. That preview is the reduced remainder, not a second presentation
-of the same content. The Workshop modal asset contract is retired when no
-reader of it is left.
+The Workshop preview also handles entry kinds outside the Wiki, releases with
+different content and hidden or unpublished entries. Authoring and review
+surfaces always show exactly what the release contains. Retain the Workshop
+modal asset contract while any of these surfaces still consumes it.
 
 Use two Workflow definitions with distinct work:
 
@@ -418,7 +437,8 @@ run did not read, and this sole writer performs one `step.do()` callback that:
    package. Runs without packages, such as scheduled, operator, takedown and
    older queued runs, read every package.
 2. Computes each Workshop Dataset's selection hash, over the projection format,
-   the Dataset's ID and title and each entry's revision and edition revisions,
+   the Dataset's ID, title and cover and each entry's revision and edition
+   revisions,
    and the selection fingerprint: the canonical hash of the builtin references
    and every Workshop Dataset's `{ datasetId, selection }`, read or carried, so
    a run that reads every package and one that reads some agree. If the current
@@ -560,15 +580,20 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
   resolves the current revisions again, once.
 - The object adopts the `wiki:current` copy when it is first created, with
   nothing to refresh, and with a full refresh when its stored state is unreadable.
+  A missing copy means that nothing is published only for an object without
+  state. When the copy is unreadable, or missing beside an unreadable state, the
+  object stores nothing and refuses to start: a pointer that cannot be read
+  answers 503, never an empty catalog.
 
 ### Page refresh
 
 Public catalog pages, their embeds and Modal transport, builtin Markdown, and
 the Workshop entry edition API use a one-year revalidation interval
-(`revalidate = 31_536_000`). The Worker selects the sitemap for the current browsing flag before reading
-the Response Store. Both variants use the discovery policy internally.
-Public responses require a fresh flag check. A builtin catalog change
-refreshes both variants, and a Workshop change refreshes the full sitemaps. Fortune descriptions are immutable
+(`revalidate = 31_536_000`). The discovery documents are both sitemaps and the Markdown
+root `/md`. The Worker selects their variant for the current browsing flag
+before reading the Response Store. Public responses require a fresh flag
+check. A builtin catalog change refreshes both variants, and a Workshop
+change refreshes the full ones. Workshop Markdown is never stored. Fortune descriptions are immutable
 only when the URL's revision matches the current projection.
 The applause rankings pages use the same lifetime; the weekly cron refreshes
 them and the Gallery as before. Freshness comes from the pointer:
@@ -605,18 +630,20 @@ them and the Gallery as before. Freshness comes from the pointer:
 
 | A transition changes | Its refresh purges |
 | --- | --- |
-| A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag. A rebuild that differs only in provenance (source commit and generation times) never reaches this row: `wiki publish` keeps the selected manifest ([runbook](../operations/wiki-datasets.md#publication)) |
-| A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; both Workshop lists; both sitemaps |
-| The Workshop Lore index or Workshop search manifest | The Lore directory route (`/api/v1/workshop-lore/directory`), which every Workshop Lore entry page loads in the browser for its directory and search session; each Workshop Lore entry page whose neighbours in its category changed (their ID, package, category, title or aliases), but not its embed or Modal transport; both Workshop lists, which also pin the search; both sitemaps. A search-only change refreshes no entry page. A new search format or reprojection without a Dataset change takes this row |
-| The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; both Workshop lists; both sitemaps |
+| A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag, builtin Markdown directories and documents included. A rebuild that differs only in provenance (source commit and generation times) never reaches this row: `wiki publish` keeps the selected manifest ([runbook](../operations/wiki-datasets.md#publication)) |
+| A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries, title and cover, with their embed and Modal transport pages and edition API responses; the Workshop home and both lists; the discovery documents |
+| The Workshop Lore index or Workshop search manifest | The Lore directory route (`/api/v1/workshop-lore/directory`), which every Workshop Lore entry page loads in the browser for its directory and search session; each Workshop Lore entry page whose neighbours in its category changed (their ID, package, category, title or aliases), but not its embed or Modal transport; the Workshop home; both Workshop lists, which also pin the search; the discovery documents. A search-only change refreshes no entry page. A new search format or reprojection without a Dataset change takes this row |
+| The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; the Workshop home and both lists; the discovery documents |
 | An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it, found in the new catalog's citation index; a catalog without one is a full refresh |
-| The catalog revision advances without a builtin or Workshop change | Nothing. No page carries the catalog revision: builtin character Modal and embed responses reference their character asset by digest, which only a builtin change alters ([runtime](./wiki-cloudflare-runtime.md)), and Workshop pages render from the Datasets, indexes and search the rows above compare |
+| The catalog revision advances without a builtin or Workshop change | Nothing. No page carries the catalog revision: builtin pages, Modals and embeds render from the builtin Datasets, and Workshop pages render from the Datasets, indexes and search the rows above compare |
 
 A Workshop Lore entry page renders only what its entry, its Dataset and its
-neighbours say: the document, its package's title and other entries (which
+neighbours say: the document, its package's title, cover and other entries (which
 its body links), its citations, its release list and the previous and next
 entries of its category in the Lore index. Its directory, package choice and
-search load from the Lore directory route after the stored page, so an
+search share one browser cache entry for a minute. The Workshop Lore list
+supplies the initial value when available. Otherwise the browser reads the
+Lore directory route alongside the stored page, so an
 unrelated publication changes that one response and not every entry page
 ([#1249](https://github.com/1zumIQ/abyss-of-the-dao/issues/1249)). An entry
 page therefore still refreshes when its own Dataset changes, when a neighbour
@@ -646,10 +673,10 @@ that serves it.
 
 Keep vinext's existing Response Store, locale-aware cache identity and public
 response admission. Remove version-only process memoization of published
-datasets. New detail routes generate on demand. The Wiki catalog
-reader shares each source read within the request's catalog scope, so a
-render's metadata, layouts, page and static params read a value once; nothing
-is shared between requests.
+datasets. New detail routes generate on demand. The Dataset
+reader shares each read in flight within the request's catalog scope, so a
+render's metadata, layouts, page and static params read a value once. Across
+requests it keeps only settled, revision-keyed values.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
 once. The public catalog shows which revision is live: the editor compares the
@@ -734,20 +761,22 @@ Preserve existing builtin URLs, which address characters by name and Lore by
 
 | Page | Builtin | Workshop |
 | --- | --- | --- |
-| Gallery | `/{version}` | `/characters/workshop` |
-| Lore list | `/{version}/lore` | `/lore/workshop` |
+| Source home | `/{version}`, the gallery | `/vws` |
+| Gallery | `/{version}` | `/vws/characters` |
+| Lore list | `/{version}/lore` | `/vws/lore` |
 | Lore category | `/{version}/lore/<category>` | none; a category is a filter of the Lore list |
-| Character detail | `/{version}/characters/<name>` | `/characters/workshop/<entryId>` |
-| Lore detail | `/{version}/lore/<category>/<id-title>` | `/lore/workshop/<entryId>` |
+| Character detail | `/{version}/characters/<name>` | `/vws/characters/<entryId>` |
+| Lore detail | `/{version}/lore/<category>/<id-title>` | `/vws/lore/<entryId>` |
 
-A builtin list route's leading segment selects its Dataset. The two Workshop
-list routes select none: each lists every public Workshop entry of its kind
+A route's leading segment names its source: a game version, which selects its
+Dataset, or `vws`, the Workshop, which is never a version. The two Workshop
+list routes select no Dataset: each lists every public Workshop entry of its kind
 across packages and is the parent path of that kind's detail routes. There is
 no `/packages/<packageId>` route. Package, facets, Lore category, the search
 query and favorites-only are client state of the list. A link may preselect a
 package with `?package=<packageId>`, which the page reads in the browser: the
 stored response is the same for every query. Workshop's package page links to
-`/characters/workshop?package=<packageId>` while the catalog lists the
+`/vws/characters?package=<packageId>` while the catalog lists the
 package, and a Workshop entry page links to Workshop's
 `/workshop/packages/<packageId>` and back to its list. Workshop detail routes
 carry no Dataset segment because an entry ID is globally unique; the page
@@ -793,6 +822,13 @@ script execution. One entry produces one Wiki document in the first version.
 1. Fix the source release. When an automatic update changes only the images of
    a listed Agent document, carry its writing and provenance forward, select
    the new images under the automatic selection rule and request publication.
+   Image preparation uses the release it already loaded to checkpoint the
+   refresh batches as entry IDs and material hashes. Each batch of up to 16
+   entries shares a database session. One query checks the heads and previous
+   commits for this run. Only potential matches and replays enter individual
+   selection transactions, which recheck the locked head. The lane settles
+   each batch before the next and requests publication once for its selections,
+   including those settled before a later batch failed.
 2. For entries that still need writing, prepare the lane's `WikiSummaryAgent`
    with the configured model and Wiki SDK revision, then use
    the shared conversation runner and `ThinkWorkflow`'s `step.prompt()` for its
@@ -874,7 +910,12 @@ prune finished runs and their outcomes through the database CLI. If a lane
 ends before settling, scheduled reconciliation recovers its committed selections,
 settles the remaining entries and releases its Agent. A failed usage read or
 Agent release emits a lane-correlated warning. Settled results and the original
-generation error survive either failure.
+generation error survive either failure. Adjacent failures with the same
+reason settle in one update. Only rows that changed count toward the run.
+Preparation failures identify the stage (image preparation, image refresh,
+admission check or Agent setup) and distinguish Workflow timeouts. A failed
+turn records a safe reason on its unwritten entries. The lane log and warning
+use the same counts. Neither copies provider messages into the report.
 
 ### WikiSummaryAgent responsibilities
 
@@ -906,7 +947,7 @@ Both Agents run on one implementation: the
 [model adapter](../../packages/agent-runtime/src/model.ts) and the settings,
 SDK, workspace and sandbox contracts beside them, each task supplying its own
 preparation, tools, answer schema, settings object and SDK repository. Wiki
-renews its sandbox checkout for the 120-minute maximum at each turn, restoring
+renews its sandbox checkout for 120 minutes to cover earlier pinned waits, restoring
 the pinned SDK if it stopped, and its outbound events use
 `wiki.sandbox_outbound` with `laneId` set to `<runId>-<lane>`.
 
@@ -928,8 +969,10 @@ reference corpus is not placed in its prompt.
 
 The [source tools](../../packages/wiki-authoring/src/agent/source.ts) and the
 [document reader](../../packages/agent-runtime/src/documents.ts) define the
-Agent's tools; `check_summary` runs the same application-owned schema and
-evidence checks as final acceptance.
+Agent's readers. The Agent can compose those reads and searches in JavaScript
+using [Code Mode](./workshop-cloudflare-runtime.md#durable-execution-and-database)
+through `exec`. It calls `run_command` directly for sandbox commands and
+`check_summary` directly for the same schema and evidence checks as final acceptance.
 
 Search results locate evidence. The Agent reads the complete primary entry, then
 opens related entries and references as needed. A writing turn receives only the
@@ -1034,21 +1077,28 @@ transport the settings choose:
 | Bound | Where it holds | When it is reached |
 | --- | --- | --- |
 | Turn | The [attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts)'s turn hooks: the settings' steps per turn and the last fifth of the prompt's wait | The step must answer with what the turn finished |
-| Group conversation | Every round of one group's conversation, its corrections, its restart and Think's continuations of a lost reply included, draws on twice the settings' steps per turn (`AGENT_CONVERSATION_TURN_BUDGETS`) and on 24 million input and output tokens, opened by `beginGroup`. Steps count every request a step starts, in `beforeStep`, so a request whose reply is lost counts; tokens count what the provider reported for each finished request, cached input included. A turn gets at most the steps that are left, and a step after which a request as large as the attempt's largest so far would not fit must answer; the hooks read the count at every step, so a continuation numbered from its own first step answers too. Before another round, `runAgentConversation` reads the count in a `budget before round <n>` step | No round is sent. The gate's selections stay, the group's other entries fail as `budget_exhausted`, and the lane goes on to its next group under a new budget |
+| Group conversation | Every round of one group's conversation, its corrections, its restart and Think's continuations of a lost reply included, draws on twice the settings' steps per turn (`AGENT_CONVERSATION_TURN_BUDGETS`) and on 16 million input and output tokens, opened by `beginGroup`. Steps count every request a step starts, in `beforeStep`, so a request whose reply is lost counts; tokens count what the provider reported for each finished request, cached input included. A turn gets at most the steps that are left, and a step after which a request as large as the attempt's largest so far would not fit must answer; the hooks read the count at every step, so a continuation numbered from its own first step answers too. Before another round, `runAgentConversation` reads the count in a `budget before round <n>` step | No round is sent. The gate's selections stay, the group's other entries fail as `budget_exhausted`, and the lane goes on to its next group under a new budget |
 | Run fan-out | At most four lanes per run ([allocation](#allocation)) | — |
 | Writing lanes | At most four lanes across all runs write at a time (`WIKI_GENERATION_MAX_WRITING_LANES`) | A lane waits before it prepares its Agent, for a day at most |
 
-The first turn and one restart each get a full turn's steps; corrections draw
-on what those leave. Measured groups of twelve entries took 6 to 19 requests,
-so the default 400 steps per turn leaves a 64-entry group's conversation 800.
-The one completed Production lane on record wrote 38 entries in 12 requests
-and 841,146 tokens, so a 64-entry group at that rate needs about 1.4 million;
-24 million leaves about seventeen times that, where 800 steps of
-200,000-token requests would allow 160 million. A budget record the Agent
-cannot decode counts as spent: its turn gets one step, which must answer, the
-runner sends no further round and the lane reports a `conversation_budget`
-warning. Only a group begun before budgets existed, which has no record,
-keeps only its per-turn budgets.
+New settings tables default to 128 steps and 30 minutes per turn. At those
+defaults, a group shares 256 steps across the first turn, corrections and
+one possible restart. Each turn must answer on its next step after 24 minutes.
+The step limit and the token budget can require an earlier answer.
+The [turn measurements](../../packages/agent-runtime/README.md#agent-turn-measurements)
+link these limits to validation results for the entries still outstanding in that round.
+
+Existing tables keep their stored values and SQL defaults. For new runs the
+settings reader caps previously valid rows at 400 steps and 60 minutes per
+turn. The administration view shows the effective values. A pending command
+or a lane already admitted keeps its pinned steps and timeout, which may
+reach the previous limits of 800 steps and 120 minutes. Each group keeps the
+token budget it opened with, including 24 million for older groups.
+
+A budget record the Agent cannot decode counts as spent. Its turn gets one
+step, which must answer. The runner sends no further round and the lane
+reports a `conversation_budget` warning. A group begun before budgets
+existed has no record and keeps only its per-turn budgets.
 
 Tokens are counted only as providers report them. A request whose reply is
 lost mid-stream or whose turn is aborted reaches no step end, and an

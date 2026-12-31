@@ -1,6 +1,6 @@
 'use client';
 import { createWebMcpTool } from '@daoyuan/webmcp/registration';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
 import { isActiveRelationTargetId } from '@daoyuan/domain/resolution/historical-relations';
@@ -21,7 +21,7 @@ const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe
  */
 const activeTargetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId
   .refine(isActiveRelationTargetId, "Card components are no longer relation targets. Depend on daoyuan.core or a published package. Preview plans character pools automatically.")
-  .describe("ID of daoyuan.core or a published MOD/DLC to depend on. Find it with search_registry_targets.");
+  .describe("ID of daoyuan.core or a published MOD/DLC to depend on. Find it with list_targets.");
 const managementSchema = z.discriminatedUnion('action', [
   previewSchema,
   z.strictObject({

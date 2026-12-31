@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
 import { presentTestPreviewMessage } from '../../../testing/registry-presentation';
@@ -35,6 +36,11 @@ const READY_BRIDGE = Object.freeze({
   generation: 1,
   dismissible: true,
 });
+const FAILED_BRIDGE = {
+  status: 'failed',
+  reason: 'controller-incompatible',
+  failure: { failureId: '76f711c7-fcef-4db4-902b-b0c67f956ae2', operation: 'connection_deadline', code: 'connection-timeout' },
+} as const;
 const IDLE_OPERATION = Object.freeze({ status: 'idle' as const });
 const PREPARED_PREVIEW = Object.freeze({
   snapshotId: 'snapshot_0123456789',
@@ -77,11 +83,11 @@ function createPreview(input: Readonly<{
       },
       diff: {
         groups: [],
-        summary: { hasChanges: true, changedNodes: 2, changedEntries: 2, unchangedNodes: 1 },
+        summary: { hasChanges: true, changedNodes: 2, changedEntries: 2 },
       },
     },
   }, {
-    registry: { status: 'idle', source: null, error: null },
+    registry: { status: 'idle', error: null },
     tavern: {
       bridge: input.bridge ?? READY_BRIDGE,
       operation: input.operation ?? IDLE_OPERATION,
@@ -94,15 +100,14 @@ function withAnalysis(preview: WorkshopPreviewContextValue, analysis: Analysis):
   return { ...preview, state: { ...preview.state, analysis } };
 }
 
-/** The slots a host lays out: the desktop actions, the phone dock and the status details. */
+/** The slots a host lays out: the desktop actions and the phone dock. */
 function renderPicker(preview: WorkshopPreviewContextValue) {
   const tree = (value: WorkshopPreviewContextValue) => (
     <TavernSnapshotPicker preview={value}>
-      {({ action, details, mobileAction, previewAction }) => (
+      {({ action, mobileAction, previewAction }) => (
         <>
           <div role="group" aria-label="Desktop actions">{action}{previewAction}</div>
           <div role="group" aria-label="Phone dock">{mobileAction}</div>
-          <div role="group" aria-label="Preview status">{details}</div>
         </>
       )}
     </TavernSnapshotPicker>
@@ -138,29 +143,6 @@ describe('TavernSnapshotPicker capture', () => {
     const preview = createPreview();
     renderStrictAction(preview);
     await waitFor(() => expect(preview.actions.activateTavernBridge).toHaveBeenCalled());
-  });
-
-  it('tells the Tavern host when bridge activation fails', async () => {
-    const postMessage = vi.fn();
-    const ownParent = Object.getOwnPropertyDescriptor(window, 'parent');
-    Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage } });
-    try {
-      const preview = createPreview();
-      vi.mocked(preview.actions.activateTavernBridge)
-        .mockRejectedValue(new TypeError('Listener registration failed'));
-      renderPicker(preview);
-      await waitFor(() => expect(postMessage).toHaveBeenCalledWith({
-        schemaVersion: 1,
-        data: {
-          source: 'daoyuan-workshop-tavern-frame',
-          type: 'startup-failed',
-          reason: 'bridge-activation-failed',
-        },
-      }, '*'));
-    } finally {
-      if (ownParent) Object.defineProperty(window, 'parent', ownParent);
-      else Reflect.deleteProperty(window, 'parent');
-    }
   });
 
   it('does not capture while Preview is initializing or checking', async () => {
@@ -214,12 +196,22 @@ describe('TavernSnapshotPicker capture', () => {
   it.each([
     ['connecting', createPreview({ bridge: { status: 'connecting' } }), busy(t('connecting'))],
     ['expired', createPreview({ bridge: { status: 'invalidated', reason: 'closed', dismissible: true } }), t('session_expired')],
+    ['failed', createPreview({ bridge: FAILED_BRIDGE }), t('connection_failed')],
     ['reading', createPreview({ operation: { status: 'capturing' } }), busy(t('reading'))],
   ] as const)('keeps the dock’s place, disabled, while %s', (_case, preview, label) => {
     renderPicker(preview);
     const action = phoneDock().getByRole('button', { name: label });
     expect(action).toBeDisabled();
     expect(desktop().getByRole('button', { name: label })).toBeDisabled();
+  });
+
+  it.each([
+    ['could not start', FAILED_BRIDGE],
+    ['broke its protocol', { status: 'invalidated', reason: 'protocol', dismissible: true, failure: FAILED_BRIDGE.failure }],
+  ] as const)('offers the failure of a connection that %s to copy', (_case, bridge) => {
+    renderPicker(createPreview({ bridge }));
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connection_failed_reopen'));
+    expect(screen.getByRole('button', { name: t('copy_failure_details'), hidden: true })).toBeInTheDocument();
   });
 
   it('marks the reading action busy', () => {
@@ -289,6 +281,16 @@ describe('TavernSnapshotPicker save', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent(t('diff.summary.counts', { adjustments: 2, entries: 2 }));
   });
 
+  it('repeats in the confirmation what saving does about Workshop Injection', () => {
+    const preview = prepared();
+    renderPicker({ ...preview, state: { ...preview.state, card: {
+      status: 'exact', coreVersion: '5.7.1',
+      injection: { live: { reason: null, recovery: null }, pending: [{ kind: 'sync', from: '5.7.0', to: '5.7.1' }], resets: [] },
+    } } });
+    expect(screen.getByRole('dialog'))
+      .toHaveTextContent(translate(configurationWorkbenchMessages, 'en', 'injection.pending.sync', { from: '5.7.0', to: '5.7.1' }));
+  });
+
   it('keeps a prepared save when its notice is closed', () => {
     const preview = prepared();
     renderPicker(preview);
@@ -353,7 +355,6 @@ describe('TavernSnapshotPicker failures', () => {
     renderPicker(preview);
 
     expect(screen.getByRole('alert')).toHaveTextContent(presentTestPreviewMessage(message, 'en'));
-    expect(screen.getByRole('group', { name: 'Preview status' })).toBeEmptyDOMElement();
     fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText(close));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(desktop().getByRole('button', { name: t('read_current_character') })).toBeEnabled();

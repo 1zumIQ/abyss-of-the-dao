@@ -1,5 +1,4 @@
 'use client';
-import { WORKSHOP_MODERATION_REASON_MAX_LENGTH } from '@daoyuan/workshop-governance/moderation/domain';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { codePointLength } from '@daoyuan/schema/text';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -19,7 +18,7 @@ import {
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 import { AdministrationIdChip } from '../administration-detail';
 import { AdministrationCoverMark, type AdministrationCover } from '../administration-list';
@@ -111,7 +110,7 @@ type ModerationReasonFormProps = Readonly<{
   effects: readonly ModerationReasonEffect[];
   error: string | null;
   /** Copyable facts of a failed action; absent for a rejected reason. */
-  errorDetails?: WorkshopMutationFailureDetails | null;
+  errorDetails?: WorkshopFailureDetailsData | null;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   pending: boolean;
   pendingLabel: string;
@@ -120,7 +119,8 @@ type ModerationReasonFormProps = Readonly<{
   /** Whether `error` rejects the reason itself rather than the action. */
   reasonInvalid?: boolean;
   reasonLabel: string;
-  reasonMaxLength?: number;
+  /** The limit of the field the action submits, in code points. */
+  reasonMaxLength: number;
   reasonPlaceholder?: string;
   target: ModerationReasonTarget;
 }>;
@@ -138,7 +138,7 @@ function ModerationReasonForm({
   reasonId,
   reasonInvalid = error !== null,
   reasonLabel,
-  reasonMaxLength = WORKSHOP_MODERATION_REASON_MAX_LENGTH,
+  reasonMaxLength,
   reasonPlaceholder,
   target,
 }: ModerationReasonFormProps) {

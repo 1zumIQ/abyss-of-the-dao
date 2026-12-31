@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { gridItemTransitionName, isGridReflowActive, registerGridReflowLayout } from '@daoyuan/ui/grid-reflow';
 import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
@@ -22,8 +22,6 @@ import {
   type GridFrame,
   type GridMotion,
 } from '@daoyuan/ui/live-grid-reflow';
-
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type MasonryMetrics = DirectoryGridGeometry & {
   scrollMargin: number;
@@ -60,6 +58,7 @@ const ITEM_ELEMENTS = '.c-directory-masonry__item';
 export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>({
   items,
   downloadCounts,
+  deferCovers,
   showPublisher,
   renderAction,
   renderStatus,
@@ -79,7 +78,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   // geometry (hidden by the reveal) falls back to the static first window as before.
   const [reservedSize] = useState(() => (remembered.metrics === null ? null : remembered.totalSize));
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
     const measure = (animate = false) => {
@@ -151,7 +150,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     ])].sort((a, b) => a - b) : defaultRangeExtractor(range)
   ), [items.length, reflowing]);
 
-  const { isActive, virtualItems: entries, totalSize, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
+  const { isActive, virtualItems: entries, totalSize, isScrolling, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     enabled: measurable,
     count: items.length,
     lanes: metrics.columns,
@@ -184,7 +183,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     }
   }, [virtualizer]);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     // A new order packs its lanes afresh as well: TanStack keeps lanes by index, so a reordered list would
     // otherwise inherit the previous order's columns, and a remount could not reproduce that arrangement.
     virtualizer.measure();
@@ -196,7 +195,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     }
   }, [items, metrics.columnWidth, metrics.columns, virtualizer, measureCard]);
 
-  useBrowserLayoutEffect(() => registerGridReflowLayout(() => {
+  useLayoutEffect(() => registerGridReflowLayout(() => {
     // View Transition suppresses rendering, including ResizeObserver delivery.
     // Commit columns and card measurements synchronously inside its callback.
     flushSync(() => measureGridRef.current());
@@ -204,7 +203,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
 
   // Remember the geometry and each measured height for the next mount. Heights belong to one column
   // width; a different width starts a new set.
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (!isActive) return;
     remembered.metrics = metrics;
     remembered.totalSize = totalSize;
@@ -223,7 +222,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
       x: entry.lane * (metrics.columnWidth + metrics.gap), y: entry.start - metrics.scrollMargin }] : [];
   }), [entries, metrics.columnWidth, metrics.gap, metrics.scrollMargin, virtualizer]);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!reflowing || !grid) return;
     animateGridFrames(grid, itemTargets(), previousFrames.current, motions.current);
@@ -233,7 +232,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   // Use one FLIP transition when sorting or filtering changes item order. Column-width
   // changes use observeGridResize, which sets reflowing before measurements commit,
   // so the two paths never animate the same elements together.
-  useGridReorderFlip({
+  const reorderBaseline = useGridReorderFlip({
     grid: gridRef,
     items,
     itemSelector: ITEM_ELEMENTS,
@@ -245,12 +244,14 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const card = (item: Item) => (
     <MasonryPackageCard item={item}
       downloadCount={downloadCounts?.get(item.packageId) ?? null}
-      showPublisher={showPublisher}
+      deferCovers={deferCovers} showPublisher={showPublisher}
       renderAction={renderAction} renderStatus={renderStatus} />
   );
 
   return (
-    <section ref={gridRef} className="c-directory-masonry" aria-label={t("public_content")}>
+    <section ref={gridRef} className="c-directory-masonry" aria-label={t("public_content")}
+      data-scrolling={isScrolling ? '' : undefined}>
+      {reorderBaseline}
       {isActive ? (
         <div className="c-directory-masonry__canvas" style={{ height: totalSize }}>
           {entries.map((entry) => items[entry.index] ? (

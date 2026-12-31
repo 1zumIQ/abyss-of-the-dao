@@ -2,7 +2,7 @@ import { cardManifestSchemaVersionOf } from './build/reviewed-source-plan';
 import fs from 'node:fs';
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
 

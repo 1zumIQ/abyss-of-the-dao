@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 
 import * as Effect from 'effect/Effect';
@@ -37,7 +39,7 @@ import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
-import { workshopAssetCallWithin } from './deadline';
+import { failWhenAborted, workshopAssetCallWithin } from './deadline';
 
 import { entryContentAttachmentFingerprint } from './drizzle-entry-content-attachment';
 import {
@@ -46,9 +48,11 @@ import {
   type EntryContentObjectIdentity,
 } from './entry-content-object';
 import {
+  isConcurrentIntentSettlement,
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
+  settleAfterFailure,
   type AssetRequestOptions,
   type WorkshopImageIdGenerator,
 } from './operation-primitives';
@@ -118,7 +122,7 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = AssetRequestOpti
     record: AttachEntryContentRecord,
   ) => Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent>>;
   blobPlatform: Readonly<{
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     privateStore: WorkshopBlobStorePort<'private'>;
   }>;
   runTransaction: WorkshopTransactionRunner<Transaction>;
@@ -130,19 +134,13 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = AssetRequestOpti
   runner?: EffectRunner;
 }>;
 
-function attachMutationFingerprint(input: AttachEntryContentCommandV1['data']): string {
+function attachMutationFingerprint(input: AttachEntryContentCommandV1): string {
   return entryContentAttachmentFingerprint({
     draftId: input.draftId,
     uploadIntentId: input.uploadIntentId,
     expectedRevision: input.expectedRevision,
     operation: input.operation,
   });
-}
-
-/** Another request already settled the intent; its own outcome stands. */
-function isConcurrentIntentSettlement(error: unknown): boolean {
-  return isAuthenticWorkshopImageError(error)
-    && ['UPLOAD_INTENT_STATE_CONFLICT', 'UPLOAD_INTENT_NOT_FOUND'].includes(error.code);
 }
 
 type EntryStoreOptions<Transaction> = Pick<CreateWorkshopEntryContentOperationsOptions<Transaction>,
@@ -152,7 +150,7 @@ function entryContentStore<Transaction>(options: EntryStoreOptions<Transaction>)
   const { persistence, blobPlatform, runTransaction, deferCleanupOutbox, generateId = uuidV7, now = () => new Date() } = options;
   const { environment } = blobPlatform;
 
-  function reservation(data: BeginEntryContentUploadCommandV1['data']) {
+  function reservation(data: BeginEntryContentUploadCommandV1) {
     const createdAt = now();
     return Object.freeze({
       environment,
@@ -177,7 +175,6 @@ function entryContentStore<Transaction>(options: EntryStoreOptions<Transaction>)
       gcOutboxId: generateId(),
     }))).pipe(
       Effect.map((failed) => deferCommittedCleanupOutbox(failed.gcOutboxId, deferCleanupOutbox)),
-      Effect.catchDefect(Effect.fail),
       // Another request already settled the intent; its own outcome stands.
       Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
     );
@@ -205,7 +202,7 @@ function entryContentStore<Transaction>(options: EntryStoreOptions<Transaction>)
       return yield* Effect.fail(new WorkshopImageError('PRIVATE_RESOURCE_BUSY', 'An equal private resource is still being deleted'));
     }
     if (resolved.kind === 'reused') return true;
-    signal?.throwIfAborted();
+    yield* failWhenAborted(signal);
     const written = yield* putEntryContentObject(blobPlatform.privateStore, {
       pathname,
       canonicalBytes: prepared.canonicalBytes,
@@ -234,7 +231,7 @@ export function preparePatchUpload<Transaction>(
     const { actor, draftId, resourceKind, canonicalBytes, contentVersion } = input;
     const prepared = identifyEntryContent({ canonicalBytes, contentVersion });
     if (prepared.byteLength > WORKSHOP_ENTRY_CONTENT_MAX_BYTES) {
-      throw new WorkshopImageError('ENTRY_CONTENT_SIZE_EXCEEDED', 'Entry content exceeds the resource limit');
+      return yield* Effect.fail(new WorkshopImageError('ENTRY_CONTENT_SIZE_EXCEEDED', 'Entry content exceeds the resource limit'));
     }
     const record = reservation({
       draftId, resourceKind, declaredByteLength: prepared.byteLength, clientRequestId: (options.generateId ?? uuidV7)(),
@@ -247,10 +244,7 @@ export function preparePatchUpload<Transaction>(
     if (!pending) return { ...identity, uploadIntentId: null };
     const { claim, expiryOutboxId } = pending;
     deferCommittedCleanupOutbox(expiryOutboxId, options.deferCleanupOutbox);
-    yield* storeObject(claim, prepared).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch(error => failClaim(claim, error).pipe(Effect.andThen(Effect.fail(error)))),
-    );
+    yield* settleAfterFailure(storeObject(claim, prepared), (error) => failClaim(claim, error));
     return { ...identity, uploadIntentId };
   }));
 }
@@ -349,7 +343,6 @@ export function createWorkshopEntryContentOperations<Transaction>(
       ));
     }).pipe(
       Effect.asVoid,
-      Effect.catchDefect(Effect.fail),
       // Another request already settled the intent; its own outcome stands.
       Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
     );
@@ -360,8 +353,8 @@ export function createWorkshopEntryContentOperations<Transaction>(
     command: BeginEntryContentUploadCommandV1,
     requestEnvironment?: Readonly<Record<string, string | undefined>>,
   ) {
-    yield* requireKindAvailable(command.data.resourceKind);
-    const record = reservation(command.data);
+    yield* requireKindAvailable(command.resourceKind);
+    const record = reservation(command);
     const reserved = yield* runCommittedImageMutation(
       requestIdentity,
       request,
@@ -387,18 +380,13 @@ export function createWorkshopEntryContentOperations<Transaction>(
     openUpload: () => WorkshopEntryContentUpload,
     requestEnvironment?: Readonly<Record<string, string | undefined>>,
   ) {
-    const { uploadIntentId } = command.data;
+    const { uploadIntentId } = command;
     const admission = yield* authorize(request, uploadIntentId, requestEnvironment);
-    const rejectAfter = (error: unknown) => rejectIntent(
-      request,
-      uploadIntentId,
-      admission.resourceKind,
-      requestEnvironment,
-    ).pipe(Effect.andThen(Effect.fail(error)));
+    const reject = () => rejectIntent(request, uploadIntentId, admission.resourceKind, requestEnvironment);
 
-    const { bytes, scriptAuthoringEnabled } = yield* Effect.gen(function* () {
+    const { bytes, scriptAuthoringEnabled } = yield* settleAfterFailure(Effect.gen(function* () {
       const enabled = yield* requireKindAvailable(admission.resourceKind);
-      const upload = openUpload();
+      const upload = yield* portStep(() => openUpload());
       if (upload.byteLength !== admission.declaredByteLength) {
         return yield* Effect.fail(new WorkshopImageError(
           'UPLOAD_DECLARED_SIZE_MISMATCH',
@@ -407,9 +395,9 @@ export function createWorkshopEntryContentOperations<Transaction>(
       }
       const read = yield* readBeforeDeadline(upload, admission.uploadDeadlineAt, request.signal);
       return { bytes: read, scriptAuthoringEnabled: enabled };
-    }).pipe(Effect.catchDefect(Effect.fail), Effect.catch(rejectAfter));
+    }), reject);
 
-    const claim = yield* runCommittedImageMutation(requestIdentity, request, requestEnvironment, (actor, transaction) => (
+    const claim = yield* settleAfterFailure(runCommittedImageMutation(requestIdentity, request, requestEnvironment, (actor, transaction) => (
       imagePersistenceStep(() => persistence.claimContent(transaction, {
         actor,
         environment,
@@ -418,9 +406,9 @@ export function createWorkshopEntryContentOperations<Transaction>(
         claimedAt: now(),
         receivedByteLength: bytes.byteLength,
       }))
-    )).pipe(Effect.catchDefect(Effect.fail), Effect.catch(rejectAfter));
+    )), reject);
 
-    return yield* Effect.gen(function* () {
+    return yield* settleAfterFailure(Effect.gen(function* () {
       const prepared = identifyEntryContent(yield* portStep(() => prepareEntryContent({
         resourceKind: claim.resourceKind,
         bytes,
@@ -439,10 +427,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
           seed: prepared.seed,
         },
       });
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => failClaim(claim, error).pipe(Effect.andThen(Effect.fail(error)))),
-    );
+    }), (error) => failClaim(claim, error));
   });
 
   const attachContent = Effect.fn('assets.attach-entry-content')(function* (
@@ -450,7 +435,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
     command: AttachEntryContentCommandV1,
     requestEnvironment?: Readonly<Record<string, string | undefined>>,
   ) {
-    const { operation } = command.data;
+    const { operation } = command;
     const scriptAuthoringEnabled = yield* portStep(() => isScriptAuthoringEnabled());
     const attached = yield* runCommittedImageMutation(
       requestIdentity,
@@ -459,18 +444,18 @@ export function createWorkshopEntryContentOperations<Transaction>(
       (actor, transaction) => imagePersistenceStep(() => applyPreparedContent(transaction, {
         actor,
         environment,
-        draftId: command.data.draftId,
-        uploadIntentId: command.data.uploadIntentId,
-        expectedRevision: command.data.expectedRevision,
+        draftId: command.draftId,
+        uploadIntentId: command.uploadIntentId,
+        expectedRevision: command.expectedRevision,
         operation: operation.kind === 'create'
           ? {
               kind: 'create',
-              entryId: `entry_${generateId()}`,
+              entryId: workshopEntryId(generateId()),
               regexId: generateRegexId(),
               metadata: { name: operation.name, enabled: operation.enabled, localId: operation.localId },
             }
           : operation,
-        mutationFingerprint: attachMutationFingerprint(command.data),
+        mutationFingerprint: attachMutationFingerprint(command),
         attachedAt: now(),
         scriptAuthoringEnabled,
       })),

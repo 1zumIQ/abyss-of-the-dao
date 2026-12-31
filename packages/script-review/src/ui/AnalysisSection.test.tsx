@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScriptReviewAnalysisSection } from './AnalysisSection';
 import { useScriptReviewAnalysis, type ScriptReviewAnalysis } from './data/hooks';
 import { presentScriptReviewFailure } from './failure-presentation';
-import { formatScriptReviewStageList, scriptReviewIntlLocale } from './format';
+import { formatScriptReviewStageList } from './format';
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 
 const { attemptId, submissionId, laterAttemptId } = scriptReviewReportFixtureIds;
@@ -90,7 +90,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
 
   it('offers a reload when the analysis could not be loaded', async () => {
     const { panel, message, reload } = renderSection(locale, {
-      error: new WorkshopDataError('network', 'The network connection was interrupted.'),
+      error: new WorkshopDataError('request-failed', 'The network connection was interrupted.'),
     });
     expect(within(panel()).getByRole('alert')).toHaveTextContent(message('section.loadFailed'));
     await act(async () => {
@@ -102,7 +102,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
   it('keeps the analysis loaded earlier beside a failed refresh', async () => {
     const { panel, message, reload } = renderSection(locale, {
       view: available(),
-      error: new WorkshopDataError('http', 'Unavailable', 503),
+      error: new WorkshopDataError('http-status', 'Unavailable', 503),
     });
     expect(within(panel()).getAllByRole('status').some(
       (notice) => notice.textContent?.includes(message('section.stale')),
@@ -195,7 +195,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
 
   it('formats when the evidence was recorded in the page locale', () => {
     const { decisionRecord } = renderSection(locale, { view: available({ decisionRecord: record() }) });
-    const formatted = new Intl.DateTimeFormat(scriptReviewIntlLocale(locale), {
+    const formatted = new Intl.DateTimeFormat(locale, {
       dateStyle: 'medium',
       timeStyle: 'short',
     }).format(new Date(recordedAt));

@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   createWorkshopCatalogManifest,
@@ -23,6 +23,7 @@ import { assertRecordedMigrationJournalExactMatch } from './migration-plumbing';
 import {
   readWorkshopMigrationPlan,
   workshopMigrationJournalSchema,
+  workshopMigrationJournalTable,
   workshopMigrationsFolder,
   type WorkshopMigrationPlan,
 } from './migration-contract';
@@ -259,8 +260,7 @@ export async function verifyPGliteCurrentLineage(
   const database = new PGlite();
   const migrationOptions = {
     migrationsFolder: lineage.folder,
-    migrationsSchema: 'drizzle',
-    migrationsTable: '__workshop_migrations',
+    ...workshopMigrationJournalTable,
   } as const;
 
   try {

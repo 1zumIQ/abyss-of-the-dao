@@ -14,10 +14,9 @@ import {
   type Ruleset,
   type RulesetResult,
 } from '@daoyuan/rule-engine/engine';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import * as z from 'zod';
 
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   validationFindingSchemaV1,
   type ValidationFindingV1,
@@ -26,6 +25,8 @@ import {
   MAX_VALIDATION_REPORT_FINDINGS,
   completedValidationExecutionReportSchemaV1,
   validationExecutionReportDataSchemaV1,
+  validationReportLineage,
+  VALIDATION_DEADLINE_EXCEEDED_MESSAGE,
   type ValidationExecutionReportDataV1,
   type ValidationInfrastructureFailureV1,
 } from '@daoyuan/validation/domain';
@@ -39,6 +40,7 @@ import type {
   WorkshopReplacementOriginals,
   WorkshopValidationRuleInput,
 } from '@daoyuan/rules/submission';
+import { retainSubmissionResourceAnalysis } from '@daoyuan/rules/submission/resource-analysis';
 import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
@@ -55,7 +57,8 @@ import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resourc
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
@@ -206,8 +209,8 @@ function sortRuleFindings(findings: ValidationRuleFindingV1[]): ValidationRuleFi
   if (findings.length < 2) return findings;
   return findings.map(finding => ({
     finding,
-    locator: requireCanonicalJson(finding.locator),
-    related: requireCanonicalJson(finding.relatedLocators),
+    locator: canonicalizeJson(finding.locator),
+    related: canonicalizeJson(finding.relatedLocators),
   })).sort((left, right) => compareBinaryText(left.locator, right.locator)
     || compareBinaryText(left.finding.code, right.finding.code)
     || compareBinaryText(left.finding.message, right.finding.message)
@@ -220,20 +223,8 @@ type ReportSnapshotIdentity = Pick<
   'draftId' | 'revision' | 'sourceDraftHash' | 'catalogHash'
 >;
 
-function reportBase(
-  input: RunValidationRulesetInput,
-  snapshot: ReportSnapshotIdentity,
-) {
-  return {
-    validationRunId: input.validationRunId,
-    snapshotId: input.snapshotId,
-    draftId: snapshot.draftId,
-    revision: snapshot.revision,
-    sourceDraftHash: snapshot.sourceDraftHash,
-    snapshotHash: input.snapshotHash,
-    catalogHash: snapshot.catalogHash,
-    rulesetVersion: input.registry.rulesetVersion,
-  } as const;
+function reportBase(input: RunValidationRulesetInput, snapshot: ReportSnapshotIdentity) {
+  return validationReportLineage({ ...input, rulesetVersion: input.registry.rulesetVersion }, input.snapshotHash, snapshot);
 }
 
 function failedReport(
@@ -305,6 +296,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   execution: RulesetExecution,
 ) {
   const { deadline, onFailure, runner } = execution;
+  const ruleInput = replacementOriginals === undefined ? snapshot : Object.freeze({ ...snapshot, replacementOriginals });
   let findingCount = 0;
   let completedRuleCount = 0;
   const executionStartedAt = yield* Clock.monotonicTimeNanos;
@@ -340,7 +332,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
       yield* observeFailure(new ValidationRuleTimeoutError(), 'rule_execution_timed_out');
       return failedReport(input, snapshot, {
         code: 'rule_execution_timed_out',
-        message: 'The validation execution deadline was exceeded',
+        message: VALIDATION_DEADLINE_EXCEEDED_MESSAGE,
         retryable: true,
       });
     }
@@ -353,16 +345,18 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
         locator: finding.locator, relatedLocators: finding.relatedLocators,
       }));
     });
-    return completedRunnerReport.parse({
+    const report = completedRunnerReport.parse({
       ...reportBase(input, snapshot),
       status: 'completed',
       findings,
       summary: result.summary,
     });
+    if (report.summary.gate === 'passed') retainSubmissionResourceAnalysis(input.snapshot, ruleInput);
+    return report;
   });
 
   return yield* Effect.tryPromise({
-    try: () => runRuleset(input.registry, replacementOriginals === undefined ? snapshot : Object.freeze({ ...snapshot, replacementOriginals }), {
+    try: () => runRuleset(input.registry, ruleInput, {
       evaluate: (operation, rule) => runPromise(evaluateRule(operation, rule.ruleId, deadline), { runner }),
       normalizeFindings(findings) {
         const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
@@ -370,8 +364,6 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
           throw new ValidationReportFindingLimitError();
         }
         findingCount += normalized.length;
-        // The persisted report has a stricter message contract than the rules.
-        for (const finding of normalized) validationFindingSchemaV1.shape.message.parse(finding.message);
         return normalized;
       },
       onRuleComplete: () => {
@@ -402,16 +394,18 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   // Rules read complete entries. A missing object may reappear on a retry;
   // bytes that fail their identity or contract will not.
   const read = yield* Effect.result(Effect.gen(function* () {
-    if (input.legacySnapshot && !(yield* awaitPort(verifyLegacyEntryContentRecord(
-      input.legacySnapshot.envelope,
-      input.legacySnapshot,
+    const { legacySnapshot } = input;
+    const verified = legacySnapshot ? yield* portStep(() => verifyLegacyEntryContentRecord(
+      legacySnapshot.envelope,
+      legacySnapshot,
       input.entryContent,
       canonicalJsonIdentity,
-    )))) {
+    )) : input.entryContent;
+    if (!verified) {
       return yield* Effect.fail(new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity'));
     }
-    return yield* awaitPort(materializeValidationSnapshot(input.snapshot, input.entryContent));
-  }).pipe(Effect.catchDefect(Effect.fail)));
+    return yield* portStep(() => materializeValidationSnapshot(input.snapshot, verified));
+  }));
   if (Result.isFailure(read)) {
     const error = read.failure;
     const retryable = error instanceof EntryContentUnavailableError;
@@ -433,18 +427,15 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   const ruleTimeoutMs = process.env.NODE_ENV === 'test'
     ? (options.ruleTimeoutMs ?? VALIDATION_RULE_TIMEOUT_MS)
     : VALIDATION_RULE_TIMEOUT_MS;
-  if (!Number.isSafeInteger(ruleTimeoutMs) || ruleTimeoutMs <= 0) {
-    return failedReport(input, snapshot, {
-      code: 'runner_input_invalid',
-      message: 'The validation runner configuration is invalid',
-      retryable: false,
-    });
-  }
   const aggregateDeadlineAt = options.aggregateDeadlineAt;
-  if (
-    aggregateDeadlineAt !== undefined
-    && Number.isNaN(aggregateDeadlineAt.getTime())
-  ) {
+  const invalidOption = !Number.isSafeInteger(ruleTimeoutMs) || ruleTimeoutMs <= 0
+    ? 'ruleTimeoutMs'
+    : aggregateDeadlineAt !== undefined && Number.isNaN(aggregateDeadlineAt.getTime())
+      ? 'aggregateDeadlineAt'
+      : null;
+  if (invalidOption) {
+    const error = new TypeError(`The validation runner option ${invalidOption} is invalid`);
+    reportRunnerFailure(input, options.onFailure, error, 'runner_input_invalid', VALIDATION_RULE_TIMEOUT_MS);
     return failedReport(input, snapshot, {
       code: 'runner_input_invalid',
       message: 'The validation runner configuration is invalid',
@@ -463,7 +454,7 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
         Effect.map((original) => [request, deepFreeze(original)] as const),
       ),
       { concurrency: REPLACEMENT_ORIGINAL_READ_CONCURRENCY },
-    ).pipe(Effect.catchDefect(Effect.fail)));
+    ));
     if (Result.isFailure(originals)) {
       reportRunnerFailure(input, options.onFailure, originals.failure, 'runner_input_invalid', ruleTimeoutMs);
       return failedReport(input, snapshot, {

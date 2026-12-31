@@ -1,7 +1,8 @@
+import { tavernText } from '../messages';
 import { IDBFactory } from 'fake-indexeddb';
 import { runInNewContext } from 'node:vm';
 import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -65,6 +66,10 @@ function settle(operation: unknown): Promise<unknown> {
 }
 
 const MUTATION_CONFLICT = { code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT' };
+/** A refusal under the public target-changed class that names the guard and checkpoint that produced it. */
+const refusedBy = (conflictOrigin: string, conflictCheckpoint: string) => ({
+  ...MUTATION_CONFLICT, conflict: 'target-changed', conflictOrigin, conflictCheckpoint,
+});
 const NOT_SUBMITTED = { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' };
 
 /** A host page with additional bindings that SillyTavern has already saved. */
@@ -323,13 +328,18 @@ describe('native whole-file settings saves', () => {
     return tab;
   }
 
-  it.each(['A', 'B'])('preserves links another tab saves for %s during the native list refresh', async name => {
+  it.each([
+    // The other tab saved this card's links: the saved row differs.
+    ['A', refusedBy('persisted-target-changed', 'binding-settings-read')],
+    // It saved another card's links, which this page's whole-file save would drop.
+    ['B', refusedBy('working-copy-diverged', 'binding-pre-setter')],
+  ])('preserves links another tab saves for %s during the native list refresh', async (name, refusal) => {
     const disk = file();
     const other = settingsTab(disk, name);
     other.live.charLore = [{ name, extraBooks: ['Private notes'] }];
     const tab = unlistedBook(disk, () => other.save());
 
-    await expect(tab.bind(tab.writers('apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(tab.bind(tab.writers('apply'))).rejects.toMatchObject(refusal);
     expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
     expect(await tab.saved()).toEqual([{ name, extraBooks: ['Private notes'] }]);
   });
@@ -368,7 +378,7 @@ describe('native whole-file settings saves', () => {
     const b = settingsTab(disk, 'B');
     await b.bind(b.writers());
 
-    await expect(a.bind(a.writers(path))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(a.bind(a.writers(path))).rejects.toMatchObject(refusedBy('working-copy-diverged', 'binding-pre-setter'));
     expect(a.setRows).not.toHaveBeenCalled();
     expect(a.host.requestPaths()).not.toContain('/api/settings/save');
     const rows = await a.saved();
@@ -380,23 +390,29 @@ describe('native whole-file settings saves', () => {
     const disk = file();
     const a = settingsTab(disk, 'A');
     const b = settingsTab(disk, 'B');
-    const captured = gate();
-    const release = gate();
-    const respond = a.host.hooks.respond!;
-    a.host.hooks.respond = async request => {
-      const snapshot = await respond(request);
-      if (request.pathname === '/api/settings/get') { captured.open(); await release.promise; }
-      return snapshot!;
-    };
-    const first = settle(a.bind(a.writers()));
-    await captured.promise;
-    const second = settle(b.bind(b.writers('apply')));
-    release.open();
-    const outcomes = await Promise.all([first, second]);
+    // Neither tab claims the write before both have prepared it and read the file.
+    const bothRead = gate();
     const tabs = [a, b];
+    const read = new Set<typeof a>();
+    for (const tab of tabs) {
+      const respond = tab.host.hooks.respond!;
+      tab.host.hooks.respond = async request => {
+        const snapshot = await respond(request);
+        if (request.pathname === '/api/settings/get') {
+          read.add(tab);
+          if (read.size === tabs.length) bothRead.open();
+          await bothRead.promise;
+        }
+        return snapshot!;
+      };
+    }
+    const first = settle(a.bind(a.writers()));
+    const second = settle(b.bind(b.writers('apply')));
+    const outcomes = await Promise.all([first, second]);
     const winnerIndex = outcomes.findIndex(result => Object.hasOwn(result as object, 'value'));
     const loserIndex = 1 - winnerIndex;
-    expect(outcomes[loserIndex]).toMatchObject({ error: MUTATION_CONFLICT });
+    // Both read the same saved links, so the write claim decides, not a changed target.
+    expect(outcomes[loserIndex]).toMatchObject({ error: refusedBy('write-claim-superseded', 'binding-claim') });
     const loser = tabs[loserIndex]!;
     expect(loser.setRows).not.toHaveBeenCalled();
     expect(loser.host.requestPaths()).not.toContain('/api/settings/save');
@@ -410,11 +426,11 @@ describe('native whole-file settings saves', () => {
   });
 
   it.each([
-    { revisionAware: true, conditional: true, admitted: true },
-    { revisionAware: true, conditional: false, admitted: false },
-    { revisionAware: false, conditional: true, admitted: false },
+    { revisionAware: true, conditional: true, admitted: true, checkpoint: null },
+    { revisionAware: true, conditional: false, admitted: false, checkpoint: 'settings-admission' },
+    { revisionAware: false, conditional: true, admitted: false, checkpoint: 'settings-pre-setter' },
   ])('admits a queued binding with revision-aware host=$revisionAware and conditional predecessor=$conditional',
-    async ({ revisionAware, conditional, admitted }) => {
+    async ({ revisionAware, conditional, admitted, checkpoint }) => {
       const disk = file();
       const tab = settingsTab(disk, 'A');
       const respond = tab.host.hooks.respond!;
@@ -434,7 +450,7 @@ describe('native whole-file settings saves', () => {
       try {
         if (admitted) await queued.promise;
         else {
-          expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+          expect(await binding).toMatchObject({ error: refusedBy('settings-save-pending', checkpoint!) });
           expect(tab.setRows).not.toHaveBeenCalled();
         }
       } finally { hold.open(); await previous; }
@@ -451,7 +467,7 @@ describe('native whole-file settings saves', () => {
     tab.holdDelivery(delivery.promise);
     const old = tab.save();
     const writers = tab.writers('apply');
-    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(tab.bind(writers)).rejects.toMatchObject(refusedBy('settings-save-pending', 'settings-admission'));
     expect(tab.setRows).not.toHaveBeenCalled();
 
     delivery.open();
@@ -484,7 +500,7 @@ describe('native whole-file settings saves', () => {
     delivery.open();
     await old;
     if (changed) {
-      expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+      expect(await binding).toMatchObject({ error: refusedBy('persisted-target-changed', 'binding-settings-refresh') });
       expect(tab.setRows).not.toHaveBeenCalled();
       expect(await tab.saved()).toEqual([{ name: 'B', extraBooks: ['Private notes'] }]);
     } else {
@@ -501,7 +517,7 @@ describe('native whole-file settings saves', () => {
       if (request.pathname === '/api/settings/get') await tab.save();
       return response!;
     };
-    await expect(tab.bind(tab.writers())).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(tab.bind(tab.writers())).rejects.toMatchObject(refusedBy('settings-changed', 'settings-pre-setter'));
     expect(tab.setRows).not.toHaveBeenCalled();
   });
 
@@ -518,6 +534,15 @@ describe('native whole-file settings saves', () => {
     expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
   });
 
+  it('refuses a stock host binding when the page offers no storage to claim the write', async () => {
+    const tab = settingsTab({ ...file(), indexedDB: undefined as unknown as IDBFactory }, 'A');
+    await expect(tab.bind(tab.writers())).rejects.toMatchObject(
+      refusedBy('exclusive-write-unavailable', 'binding-settings-read'),
+    );
+    expect(tab.setRows).not.toHaveBeenCalled();
+    expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
+  });
+
   it('keeps a lost settings response indeterminate on a later binding attempt', async () => {
     const tab = settingsTab(file(), 'A');
     const writers = tab.writers();
@@ -527,7 +552,8 @@ describe('native whole-file settings saves', () => {
       return respond(request);
     };
     await expect(tab.save()).rejects.toThrow(TypeError);
-    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+    // Unlike a save still in flight, only a Tavern reload ends this one.
+    await expect(tab.bind(writers)).rejects.toMatchObject(refusedBy('settings-save-indeterminate', 'settings-admission'));
     expect(tab.setRows).not.toHaveBeenCalled();
   });
 
@@ -557,7 +583,7 @@ describe('native whole-file settings saves', () => {
     const hold = gate();
     const old = tab.save(hold.promise);
     try {
-      await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+      await expect(tab.bind(writers)).rejects.toMatchObject(refusedBy('settings-save-compressing', 'settings-pre-setter'));
       expect(tab.setRows).not.toHaveBeenCalled();
       expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
     } finally { hold.open(); await old; }
@@ -604,7 +630,7 @@ describe('native whole-file settings saves', () => {
     const fresh = settingsTab(disk, 'B');
     const attempt = fresh.bind(fresh.writers('apply'));
     if (outcome === 'lost') {
-      await expect(attempt).rejects.toMatchObject(MUTATION_CONFLICT);
+      await expect(attempt).rejects.toMatchObject(refusedBy('write-claim-unconfirmed', 'binding-claim'));
       expect(fresh.setRows).not.toHaveBeenCalled();
       // A later read proves that the original POST reached the settings file.
       disk.json = JSON.stringify({ world_info_settings: { world_info: {
@@ -636,7 +662,7 @@ describe('native whole-file settings saves', () => {
       await scheduled.promise;
       clock.advance(HOST_READ_TIMEOUT_MS);
       expect(await first).toMatchObject({ error: { reason: 'readback-mismatch' } });
-      await expect(b.bind(b.writers('apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+      await expect(b.bind(b.writers('apply'))).rejects.toMatchObject(refusedBy('write-claim-unconfirmed', 'binding-claim'));
       expect(b.setRows).not.toHaveBeenCalled();
       expect(b.host.requestPaths()).not.toContain('/api/settings/save');
     } finally { hold.open(); await native; }
@@ -656,9 +682,9 @@ describe('Workshop apply Worldbook submissions', () => {
   it.each([
     ['invalid JSON', '{', 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED'],
     ['invalid book shape', '[]', 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
-    ['missing UID', requireCanonicalJson({ entries: {} }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
-    ['duplicate UID', requireCanonicalJson({ entries: { a: { uid: 7 }, b: { uid: 7 } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
-    ['stale switch', requireCanonicalJson({ entries: { a: { uid: 7, disable: true } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
+    ['missing UID', canonicalizeJson({ entries: {} }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
+    ['duplicate UID', canonicalizeJson({ entries: { a: { uid: 7 }, b: { uid: 7 } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
+    ['stale switch', canonicalizeJson({ entries: { a: { uid: 7, disable: true } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
   ])('rejects primary preflight raw with %s before submission', async (_label, raw, code) => {
     const host = ownerHost();
     const writers = writersOf(host, 'apply');
@@ -888,7 +914,7 @@ describe('Workshop apply Worldbook submissions', () => {
     host.page.listedWorldbooks = [];
     const writer = writersOf(host, 'apply');
     await expect(writer.createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, requireCanonicalJson(before),
+      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, canonicalizeJson(before),
     )).resolves.toBe(false);
     expect(host.requestPaths()).toEqual(['/api/worldinfo/edit']);
     const saved = host.server.worldbooks.get('Managed');
@@ -928,7 +954,7 @@ describe('Workshop apply Worldbook submissions', () => {
     view(shown.entries[1]!);
 
     await expect(settle(writersOf(host, 'apply').createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, requireCanonicalJson(before),
+      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, canonicalizeJson(before),
     ))).resolves.toMatchObject(settled);
     expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: persisted } } });
     expect(host.worldInfoCache.get('Managed')).toMatchObject({ entries: { 1: { content: cached } } });
@@ -938,7 +964,7 @@ describe('Workshop apply Worldbook submissions', () => {
     const before = { entries: { 1: persistedWorldbookEntry({ content: 'old', triggers: ['swipe', 'normal'] }) } };
     const host = worldbookHost('Managed', before);
     const writers = writersOf(host, 'apply');
-    const fingerprint = requireCanonicalJson(before);
+    const fingerprint = canonicalizeJson(before);
 
     // Cold cache passes without writing.
     await expect(writers.checkWorldbookCache!('Managed', fingerprint)).resolves.toBeUndefined();
@@ -976,7 +1002,7 @@ describe('Workshop apply Worldbook submissions', () => {
       ...await host.loadWorldInfoModule(), flushWorldInfoSaves,
     }));
     const writers = operations(bridge.applyWorldbookWrites);
-    const raw = requireCanonicalJson(before);
+    const raw = canonicalizeJson(before);
     const target = await operations(bridge).getWorldbook!('Managed');
     host.worldInfoCache.set('Managed', queued);
     const conflict = {
@@ -1078,7 +1104,7 @@ describe('Workshop apply Worldbook submissions', () => {
     await writers.createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry()], {}, JSON.stringify(before));
     host.worldInfoCache.set('Managed', before);
 
-    const fingerprint = requireCanonicalJson(host.server.worldbooks.get('Managed'));
+    const fingerprint = canonicalizeJson(host.server.worldbooks.get('Managed'));
     expect(await settle(writers.checkWorldbookCache!('Managed', JSON.stringify(fingerprint)))).toMatchObject({
       error: { conflict: 'cache-diverged', cacheConflict: { differences: [{ scope: 'book', change: 'shape-mismatch' }] } },
     });
@@ -1088,7 +1114,7 @@ describe('Workshop apply Worldbook submissions', () => {
     const before = { entries: { 1: { uid: 1, disable: false } } };
     const host = worldbookHost('Primary', before);
     const writers = writersOf(host, 'apply');
-    const replaced = requireCanonicalJson(before);
+    const replaced = canonicalizeJson(before);
     await writers.setWorkshopWorldbookEntriesEnabled!('Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], replaced);
     const written = host.server.worldbooks.get('Primary') as typeof before;
     // Canonicalizing a host object with an undefined member would parse its persisted JSON.
@@ -1224,13 +1250,13 @@ describe('Workshop apply Worldbook submissions', () => {
     const writers = writersOf(host, 'apply');
     await writers.createOrReplaceWorldbook!('Managed',
       Array.from({ length: added + 1 }, (_, index) => projectedWorldbookEntry({ uid: index + 1 })),
-      {}, requireCanonicalJson(before));
+      {}, canonicalizeJson(before));
     const written = host.server.worldbooks.get('Managed');
     const shown = await finishRead();
     for (let i = 0; i < edits; i++) shown.entries[1]![`local${i}`] = true;
 
     const result = await settle(writers.createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry()], {}, requireCanonicalJson(written),
+      'Managed', [projectedWorldbookEntry()], {}, canonicalizeJson(written),
     ));
     expect(result).toMatchObject({ error: {
       ...MUTATION_CONFLICT,
@@ -1376,7 +1402,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       await host.events.emit('chat_id_changed', page.chatId);
       expect(changes).toEqual(['chat-1']);
       expect(toasts).toEqual([{
-        message: expect.stringContaining('Click here to refresh'),
+        message: expect.stringContaining(tavernText('Changes saved, but the chat was not refreshed. Click here to refresh it so earlier messages use the new Regex rules.')),
         options: expect.objectContaining({ timeOut: 0, onclick: expect.any(Function) }),
       }]);
 
@@ -1439,20 +1465,30 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
 
     it('offers a reload when a save in flight does not land', async () => {
-      const { page, script, bridge, toasts } = chatHost();
+      const { host, page, script, bridge, toasts } = chatHost();
       script.isChatSaving = true;
 
-      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      const refused = expect(bridge.reloadWorkshopChat!('character.png')).rejects.toMatchObject({ reason: 'host-operation-timeout' });
       for (let waited = 0; waited < 60_000; waited += 100) {
         await clock.armed(100);
         clock.advance(100);
       }
-      await refreshed;
+      await refused;
       expect(page.reloads).toEqual([]);
       expect(toasts).toHaveLength(1);
 
+      // The manual refresh fails for its own reason and offers the notice again.
       script.isChatSaving = false;
+      const reload = host.context.reloadCurrentChat as () => Promise<void>;
+      const failure = new Error('reload failed');
+      host.context.reloadCurrentChat = async () => { throw failure; };
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       toasts[0]!.options.onclick!();
+      await vi.waitFor(() => expect(consoleError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('manual chat reload'), failure));
+      expect(toasts).toHaveLength(2);
+
+      host.context.reloadCurrentChat = reload;
+      toasts[1]!.options.onclick!();
       await vi.waitFor(() => expect(page.reloads).toEqual(['chat-1']));
     });
   });
@@ -1568,7 +1604,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     host.setPersistedAdditional(['Other link']);
     finishReload!();
 
-    await expect(binding).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(binding).rejects.toMatchObject(refusedBy('persisted-target-changed', 'binding-settings-read'));
     expect(host.writesOf('setCurrentCharLorebooks')).toEqual([]);
     expect(host.persistedAdditional()).toEqual(['Other link']);
   });
@@ -1588,16 +1624,23 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
   });
 
-  it.each(['draft', 'unlisted', 'deleted'])('refuses a %s binding target before the native setter can save it', async state => {
+  it.each([
+    ['draft', refusedBy('new-character-editor', 'binding-native-setter')],
+    ['unlisted', refusedBy('target-unlisted', 'binding-native-setter')],
+    ['deleted', refusedBy('target-unlisted', 'binding-native-setter')],
+    // SillyTavern selected another card after admission, while its saved links were read.
+    ['reselected', refusedBy('character-changed', 'binding-pre-setter')],
+  ])('refuses a %s binding target before the native setter can save it', async (state, refusal) => {
     const { host, set } = nativeBindingsHost();
     host.hooks.respond = () => {
       if (state === 'draft') host.context.menuType = 'create';
       if (state === 'unlisted') host.page.listedWorldbooks = ['Existing'];
       if (state === 'deleted') host.server.worldNames = ['Existing'];
+      if (state === 'reselected') host.page.characterId = 'other.png';
       return undefined;
     };
 
-    await expect(rebind(writersOf(host, 'apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(rebind(writersOf(host, 'apply'))).rejects.toMatchObject(refusal);
     expect(set).not.toHaveBeenCalled();
     expect(host.writes).toEqual([]);
   });
@@ -1649,6 +1692,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const unsaved = await outcome;
     // A decodable readback that lacks the target is not a settings structure error.
     expect(diagnoseTavernHostFailure(unsaved)).toEqual({ reason: 'readback-mismatch' });
+    expect(unsaved).toMatchObject({ unconfirmed: 'save-not-announced' });
+  });
+
+  it.each([
+    ['the target', [], undefined],
+    ['the target beside a changed card', [{ name: 'other', extraBooks: ['Theirs'] }], { unconfirmed: 'other-bindings-changed' }],
+  ])('trusts the last read over a missed save notification that stored %s', async (_stored, others, failure) => {
+    const host = bindingsHost();
+    host.hooks.settingsSave = 'drop';
+    const outcome = rebind(ownerBridge(host)).then(() => undefined, (error: unknown) => error);
+    await vi.waitFor(() => expect(host.writesOf('saveSettingsDebounced')).toHaveLength(1));
+    host.server.charLore = [{ name: 'character', extraBooks: targetBindings.additional }, ...others];
+    clock.advance(HOST_READ_TIMEOUT_MS);
+    if (failure === undefined) expect(await outcome).toBeUndefined();
+    else expect(await outcome).toMatchObject(failure);
   });
 
   it.each([
@@ -1677,18 +1735,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
   it.each([
     ['saved bindings changed in another client', (host: OwnerHost) => {
       host.setPersistedAdditional(['Changed in another client']);
-    }],
+    }, refusedBy('persisted-target-changed', 'binding-settings-read')],
     ['locally changed bindings', (host: OwnerHost) => {
       host.page.bindings = { primary: 'Locally changed', additional: ['Existing'] };
-    }],
+    }, refusedBy('working-copy-diverged', 'binding-admission')],
     ['another current character', (host: OwnerHost) => {
       host.page.characterId = 'other.png';
-    }],
-  ])('rejects %s as a conflict without submitting', async (_label, change) => {
+    }, refusedBy('character-changed', 'binding-admission')],
+  ])('rejects %s as a conflict without submitting', async (_label, change, refusal) => {
     const host = bindingsHost();
     change(host);
 
-    await expect(rebind(ownerBridge(host))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(rebind(ownerBridge(host))).rejects.toMatchObject(refusal);
     expect(host.writes).toEqual([]);
   });
 
@@ -1744,7 +1802,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(state).toBe('settled');
     // The first read precedes the write; the read that starts at the deadline is the last.
     expect(clock.port.now()).toBeLessThanOrEqual(readMs + HOST_READ_TIMEOUT_MS + readMs);
-    expect(diagnoseTavernHostFailure(await outcome)).toEqual({ reason: 'readback-mismatch' });
+    const failure = await outcome;
+    expect(diagnoseTavernHostFailure(failure)).toEqual({ reason: 'readback-mismatch' });
+    expect(failure).toMatchObject({ unconfirmed: 'persisted-mismatch' });
     expect(host.events.count('settings_updated')).toBe(0);
   });
 
@@ -2680,7 +2740,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(await outcome).toMatchObject({
       submission: 'not-submitted',
       diagnostic: { stage: 'apply-write', field: 'worldbook-entry', reason: 'host-operation-timeout' },
-      cause: { cause: { hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: HOST_READ_TIMEOUT_MS } },
+      cause: { cause: {
+        hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: HOST_READ_TIMEOUT_MS,
+        reads: { requests: [{ endpoint: 'settings', phase: 'awaiting-response', elapsedMs: HOST_READ_TIMEOUT_MS }], omittedCount: 0 },
+      } },
     });
     expect(host.requests[0]?.signal?.aborted).toBe(true);
     answerSettings();
@@ -2996,9 +3059,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const native = regexes.regexes[2]!;
     const bindings = { primary: null, additional: [] };
     const plan = {
-      characterId: 'character.png', bindings, targetBindings: bindings, regexRemovals: [{ expected: regexes.regexes[1]! }], scriptRemovals: [], deletes: [],
-      ...reset ? { coreWorldbooks: [], coreScriptUpdates: [],
-        coreRegexUpdates: [{ expected: native, regex: { ...native, replaceString: 'restored' } }] } : { detaches: [] },
+      characterId: 'character.png', bindings, targetBindings: bindings, regexRemovals: [{ expected: regexes.regexes[1]! }], scriptRemovals: [], detaches: [], deletes: [],
+      ...reset && { coreWorldbooks: [], coreScriptUpdates: [],
+        coreRegexUpdates: [{ expected: native, regex: { ...native, replaceString: 'restored' } }] },
     };
     await runPromise(persistMaintenancePlan({
       adapter, plan, preflight: { regexes, books: new Map() },
@@ -3658,6 +3721,32 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
   });
 
+  it('identifies a stalled character read after a script removal without submitting the removal again', async () => {
+    const { host, adapter } = scriptBridge();
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+    let confirming: AbortSignal | null | undefined;
+    host.server.afterMerge = () => {
+      vi.spyOn(host.window, 'fetch').mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+        confirming = init?.signal;
+        confirming?.addEventListener('abort', () => reject(confirming?.reason), { once: true });
+      }));
+    };
+    const result = runPromise(adapter.mutateCharacterScripts({
+      target: capture.target, expectedRawTrees: capture.rawTrees, removals: [scriptId], updates: [],
+    })).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(confirming).toBeTruthy());
+    clock.advance(HOST_READ_TIMEOUT_MS);
+
+    const failure = await result;
+    expect(failure).toMatchObject({ submission: 'unknown', diagnostic: { reason: 'host-operation-timeout' } });
+    expect(readHostFailureEvidence(failure)).toMatchObject({
+      hostOperation: 'readPersistedCharacter',
+      reads: [{ endpoint: 'character', phase: 'awaiting-response', elapsedMs: HOST_READ_TIMEOUT_MS }],
+    });
+    expect(confirming?.aborted).toBe(true);
+    expect(host.merges).toHaveLength(1);
+  });
+
   /** Stores a disabled script, then lets the write deadline refuse Helper activation. */
   async function storedButNotActivated() {
     const { host, adapter } = scriptBridge();
@@ -3982,6 +4071,37 @@ describe('Workshop character-pool generation bridge', () => {
     start.stop();
     end.stop();
     activation.stop();
+    expect(host.events.subscribed()).toEqual([]);
+  });
+
+  it('reads the generating mark from the Tavern page, not from the script frame it runs in', async () => {
+    const host = ownerHost();
+    host.globals.indexedDB ??= new IDBFactory();
+    const frame = { ...(host.window as unknown as Record<string, unknown>),
+      document: document.implementation.createHTMLDocument(), parent: host.window };
+    const bridge = operations(createWorkshopTavernOwnerBridge(
+      frame as unknown as Window, undefined, host.loadWorldInfoModule, { timers: clock.port },
+    ));
+    const seen: unknown[] = [];
+    const start = bridge.onGenerationStart!((_type: string, _dryRun: boolean, generating: boolean) => { seen.push(generating); }) as { stop(): void };
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, true);
+    document.body.dataset.generating = 'true';
+    try { await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, true); }
+    finally { delete document.body.dataset.generating; }
+    expect(seen).toEqual([false, true]);
+    start.stop();
+  });
+
+  it('leaves no listener behind when one of its generation events cannot be registered', () => {
+    const host = ownerHost();
+    const page = host.window as unknown as { eventOn: (event: string, listener: unknown) => unknown };
+    const { eventOn } = page;
+    page.eventOn = (event, listener) => {
+      if (event === 'generation_stopped') throw new Error('Event is unavailable');
+      return eventOn(event, listener);
+    };
+    const bridge = ownerBridge(host);
+    expect(() => bridge.onGenerationEnd!(() => undefined)).toThrow('Event is unavailable');
     expect(host.events.subscribed()).toEqual([]);
   });
 

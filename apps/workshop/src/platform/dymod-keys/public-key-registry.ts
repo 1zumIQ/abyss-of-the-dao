@@ -1,8 +1,6 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 import {
   dymodPublicKeyRegistryCodec,
@@ -52,14 +50,12 @@ export function readDymodPublicKeyRegistryDocument(
   environment: Readonly<Record<string, string | undefined>>,
 ): DymodPublicKeyRegistryDocument {
   const envelope = readDymodPublicKeyRegistry(environment);
-  const canonicalJson = requireCanonicalJson(envelope);
-  const bytes = new TextEncoder().encode(canonicalJson);
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const { canonicalJson, sha256 } = canonicalJsonIdentity(envelope);
 
   return Object.freeze({
     envelope,
     canonicalJson,
-    bytes,
+    bytes: new TextEncoder().encode(canonicalJson),
     sha256,
     etag: `"${sha256}"`,
   });

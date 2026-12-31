@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   AgentBudgetExhaustedError,
@@ -127,6 +127,7 @@ describe('gated Agent conversation policy', () => {
           const gatePrevious: (string | undefined)[] = [];
           let budgetReads = 0;
           const step: AgentConversationStep = {
+            turn: (stepName) => ({ executionId: 'test', stepName }),
             do: async (name, callback) => {
               events.push(name);
               return callback();

@@ -8,6 +8,8 @@ import { localPreviewResolutionDiagnosticCodes } from '@daoyuan/previewer/domain
 
 // The copied report lists more IDs than the overlay.
 export const LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS = 4;
+/** Directory names listed in one detail line before the rest is only counted. */
+export const LOCAL_PREVIEW_DIRECTORY_ROW_LIMIT = 12;
 export const LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 = 16;
 
 /**

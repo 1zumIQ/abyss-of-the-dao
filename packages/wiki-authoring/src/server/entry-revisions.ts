@@ -1,13 +1,12 @@
 import 'server-only';
 
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { ZodError } from 'zod';
 
 import type { ManagedImage } from '@daoyuan/content/images';
-import {
-  normalizeWikiCharacterFacets,
-  type WikiCharacterFacetField,
-} from '@daoyuan/content/wiki-dataset/character-facets';
+import { normalizeWikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
+import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
   wikiEntryDocumentCodec,
   type WikiEntryCitation,
@@ -26,6 +25,7 @@ import {
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
@@ -52,43 +52,11 @@ import {
  * and "Revisions, editing and provenance".
  */
 
-type WikiEntryText = Readonly<{
-  title: string;
-  aliases: readonly string[];
-  keywords: readonly string[];
-  summary: string;
-  /** Markdown in the authored language. */
-  body: string;
-}>;
-
-/**
- * What an editor writes. Identity, images and sources are attached by the
- * operation, which also stores facets in their normalized form.
- */
-export type WikiEntryContent = WikiEntryText & (
-  | Readonly<{
-    kind: 'character';
-    /** Facet values as written; an empty or "unknown" value leaves the facet out. */
-    facets: Readonly<Partial<Record<WikiCharacterFacetField, string>>>;
-    /** Properties the facets do not cover. */
-    extras?: Readonly<Record<string, string>>;
-  }>
-  | Readonly<{ kind: 'lore'; category: string }>
-);
-
-export type WikiEntryRevision = Readonly<{
-  revisionId: string;
-  entryId: string;
-  parentRevisionId: string | null;
-  sourceReleaseId: string;
-  contentAuthor: 'agent' | 'human';
-  contentAuthorProfileId: string | null;
-  contentModel: string | null;
-  contentWritingRuleRevision: string | null;
-  actorProfileId: string | null;
-  visibility: 'listed' | 'hidden';
-  createdAt: Date;
-}>;
+/** A revision without its document. */
+export type WikiEntryRevision = Readonly<Pick<
+  typeof wikiEntryRevisions.$inferSelect,
+  keyof typeof wikiEntryRevisionColumns
+>>;
 
 export type WikiRevisionRejection =
   /** The operation ID already names a revision of another entry. */
@@ -151,19 +119,20 @@ export type WikiEntryInitialSource = Readonly<{
 }>;
 
 type HeadRow = WikiEntryRevision & Readonly<{ document: unknown; sourceMaterialHash: string | null }>;
-type NewRevision = Readonly<{
-  sourceReleaseId: string;
-  document: unknown;
-  contentAuthor: 'agent' | 'human';
-  contentAuthorProfileId: string | null;
-  contentModel: string | null;
-  contentWritingRuleRevision: string | null;
-  /** What the Agent read of the entry, for Agent content; human content records none. */
-  sourceMaterialHash?: string | null;
-  visibility: 'listed' | 'hidden';
-  /** Why an editor hid the entry; only a hide records one. */
-  visibilityReason?: string | null;
-}>;
+/** What an operation decides of its revision; it names the source and author whatever they are. */
+type NewRevision = Readonly<
+  Pick<
+    typeof wikiEntryRevisions.$inferSelect,
+    | 'sourceReleaseId' | 'document' | 'visibility'
+    | 'contentAuthor' | 'contentAuthorProfileId' | 'contentModel' | 'contentWritingRuleRevision'
+  > & Partial<Pick<
+    typeof wikiEntryRevisions.$inferSelect,
+    /** What the Agent read of the entry, for Agent content; human content records none. */
+    | 'sourceMaterialHash'
+    /** Why an editor hid the entry; only a hide records one. */
+    | 'visibilityReason'
+  >>
+>;
 type Unselected = Exclude<WikiRevisionOutcome | WikiImageRefreshOutcome, { status: 'selected' }>;
 type BuildRevision = (head: HeadRow | null, transaction: WorkshopDatabaseTransaction) => Effect.Effect<NewRevision, unknown>;
 
@@ -206,13 +175,13 @@ function decodeDocument(revisionId: string, document: unknown): WikiEntryDocumen
  * every writer's content becomes a document, so the same value is stored the
  * same way whoever wrote it; empty extras are left out.
  */
-function documentText(content: WikiEntryContent) {
+function documentText(content: ReadonlyData<WikiEntryContent>) {
   if (content.kind === 'lore') return content;
   const { extras, ...text } = content;
   return {
     ...text,
     facets: normalizeWikiCharacterFacets(content.facets),
-    ...(extras === undefined || Object.keys(extras).length === 0 ? {} : { extras }),
+    ...(Object.keys(extras).length === 0 ? {} : { extras }),
   };
 }
 
@@ -346,7 +315,7 @@ const initialSource = Effect.fn('wiki-authoring.initial-source')(function* (
 export function saveWikiEntryRevision(
   database: WorkshopDatabase,
   input: WikiRevisionOperation & Readonly<{
-    content: WikiEntryContent;
+    content: ReadonlyData<WikiEntryContent>;
     initial?: WikiEntryInitialSource;
   }>,
 ): Promise<WikiRevisionOutcome> {
@@ -426,7 +395,7 @@ export function restoreWikiEntryRevision(
 export function setWikiEntryVisibility(
   database: WorkshopDatabase,
   input: WikiRevisionOperation & Readonly<{
-    visibility: 'listed' | 'hidden';
+    visibility: typeof wikiEntryRevisions.$inferSelect.visibility;
     /** Why the editor hides the entry, kept on the hiding revision. */
     reason?: string;
   }>,
@@ -451,7 +420,7 @@ export function setWikiEntryVisibility(
 type GeneratedWikiDocumentInput = Readonly<{
   entryId: string;
   releaseId: string;
-  content: WikiEntryContent;
+  content: ReadonlyData<WikiEntryContent>;
   images: readonly ManagedImage[];
   related: readonly WikiEntryCitation[];
 }>;
@@ -646,14 +615,11 @@ export function selectGeneratedWikiEntryRevision(
   })));
 }
 
-export type WikiImageRefreshInput = Readonly<{
-  runId: string;
-  entryId: string;
-  releaseId: string;
-  /** `wikiSourceMaterialHash` of the entry in this release. */
-  sourceMaterialHash: string;
-  /** The release's prepared images of the entry. */
-  images: readonly ManagedImage[];
+type ImageRefreshRun = Pick<WikiGeneratedRevisionInput, 'runId' | 'releaseId'>;
+type ImageRefreshEntry = Pick<WikiGeneratedRevisionInput, 'entryId' | 'sourceMaterialHash' | 'images'>;
+
+export type WikiImageRefreshBatch = ImageRefreshRun & Readonly<{
+  entries: readonly ImageRefreshEntry[];
 }>;
 
 /**
@@ -661,7 +627,52 @@ export type WikiImageRefreshInput = Readonly<{
  * not Agent content written from the same material, so the entry needs a
  * conversation; otherwise what selecting a generated document comes to.
  */
-export type WikiImageRefreshOutcome = WikiGeneratedRevisionOutcome | Readonly<{ status: 'unwritten' }>;
+type WikiImageRefreshOutcome = WikiGeneratedRevisionOutcome | Readonly<{ status: 'unwritten' }>;
+
+/**
+ * Screen the batch in one query. A new or changed entry needs a conversation
+ * and opens no transaction. A matching head still has to pass the locked
+ * selection below. A previous attempt's committed revision must also pass
+ * through the replay check, even when an editor has since replaced its head.
+ * Only entries settled by the refresh appear in the result.
+ */
+export function refreshGeneratedWikiImages(
+  database: WorkshopDatabase,
+  { runId, releaseId, entries }: WikiImageRefreshBatch,
+): Promise<ReadonlyMap<string, WikiGeneratedRevisionOutcome>> {
+  return runPromise(Effect.gen(function* () {
+    const outcomes = new Map<string, WikiGeneratedRevisionOutcome>();
+    if (entries.length === 0) return outcomes;
+    const operations = entries.map((entry) => ({ ...entry, operationId: wikiGenerationOperationId(runId, entry.entryId) }));
+    const pairs = operations.map(({ entryId, operationId }) => sql`(${entryId}::uuid, ${operationId}::uuid)`);
+    const committed = alias(wikiEntryRevisions, 'committed');
+    const rows = yield* portStep(() => database
+      .select({
+        entryId: workshopPackageEntryIdentities.entryId,
+        sourceMaterialHash: wikiEntryRevisions.sourceMaterialHash,
+        committedId: committed.revisionId,
+      })
+      .from(workshopPackageEntryIdentities)
+      .innerJoin(sql`(values ${sql.join(pairs, sql`, `)}) as requested(entry_id, operation_id)`,
+        eq(workshopPackageEntryIdentities.entryId, sql`requested.entry_id`))
+      .leftJoin(wikiEntries, eq(wikiEntries.entryId, workshopPackageEntryIdentities.entryId))
+      .leftJoin(wikiEntryRevisions, eq(wikiEntryRevisions.revisionId, wikiEntries.headRevisionId))
+      // Join by operation alone so selectRevision also detects an ID reused by a different entry.
+      .leftJoin(committed, eq(committed.revisionId, sql`requested.operation_id`)));
+    const heads = new Map(rows.map((row) => [row.entryId, row]));
+    for (const entry of operations) {
+      const head = heads.get(entry.entryId);
+      if (head === undefined) {
+        outcomes.set(entry.entryId, { status: 'not_found' });
+        continue;
+      }
+      if (head.sourceMaterialHash !== entry.sourceMaterialHash && head.committedId === null) continue;
+      const outcome = yield* refreshGeneratedWikiEntryImages(database, { ...entry, runId, releaseId });
+      if (outcome.status !== 'unwritten') outcomes.set(entry.entryId, outcome);
+    }
+    return outcomes;
+  }));
+}
 
 /**
  * Carries an Agent head to a release whose entry the Agent would read the
@@ -671,14 +682,13 @@ export type WikiImageRefreshOutcome = WikiGeneratedRevisionOutcome | Readonly<{ 
  * finds the revision it committed and a later conversation for the entry is
  * not written twice.
  */
-export function refreshGeneratedWikiEntryImages(
+function refreshGeneratedWikiEntryImages(
   database: WorkshopDatabase,
-  input: WikiImageRefreshInput,
-): Promise<WikiImageRefreshOutcome> {
-  const operationId = wikiGenerationOperationId(input.runId, input.entryId);
-  return runPromise(selectRevision<WikiImageRefreshOutcome>(
+  input: ImageRefreshRun & ImageRefreshEntry & Pick<Selection, 'operationId'>,
+): Effect.Effect<WikiImageRefreshOutcome, unknown> {
+  return selectRevision<WikiImageRefreshOutcome>(
     database,
-    { ...input, operationId, base: ANY_HEAD, actorProfileId: null },
+    { ...input, base: ANY_HEAD, actorProfileId: null },
     (head, transaction) => Effect.gen(function* () {
       if (head === null || head.contentAuthor !== 'agent' || head.contentModel === null
         || head.contentWritingRuleRevision === null || head.sourceMaterialHash !== input.sourceMaterialHash) {
@@ -705,5 +715,5 @@ export function refreshGeneratedWikiEntryImages(
         }),
       };
     }),
-  ));
+  );
 }

@@ -17,8 +17,9 @@ import {
 import {
   CardManifestSourceCoverageError,
   CardManifestSourceMappingError,
-  buildCardManifestFromSource,
-  buildCardManifestV2FromSource,
+  buildCardManifestFromParsedSource,
+  buildCardManifestV2FromParsedSource,
+  cardSourceJsonSchema,
   type CardManifestSourcePlan,
   type CardManifestSourcePlanV2,
 } from './source-builder';
@@ -170,6 +171,13 @@ const fullSourcePlan: CardManifestSourcePlan = {
   ],
 };
 
+const buildV1 = (source: unknown, plan: unknown) => (
+  buildCardManifestFromParsedSource(cardSourceJsonSchema.parse(source), plan)
+);
+const buildV2 = (source: unknown, plan: unknown) => (
+  buildCardManifestV2FromParsedSource(cardSourceJsonSchema.parse(source), plan)
+);
+
 describe('CardManifest source builder', () => {
   it('requires a reviewed identity for an unnamed Worldbook with content', () => {
     const source = structuredClone(fullSourceFixture);
@@ -179,12 +187,12 @@ describe('CardManifest source builder', () => {
       constant: false,
     }));
 
-    expect(() => buildCardManifestFromSource(source, fullSourcePlan))
+    expect(() => buildV1(source, fullSourcePlan))
       .toThrow(CardManifestSourceCoverageError);
   });
 
   it('derives exact bindings and default states only with full source coverage', () => {
-    const built = buildCardManifestFromSource(fullSourceFixture, fullSourcePlan);
+    const built = buildV1(fullSourceFixture, fullSourcePlan);
 
     expect(built.data.source).toEqual({
       catalogVersion: 'v52',
@@ -218,7 +226,7 @@ describe('CardManifest source builder', () => {
   });
 
   it('projects only reviewed aliases in deterministic binary order', () => {
-    const built = buildCardManifestFromSource(fullSourceFixture, {
+    const built = buildV1(fullSourceFixture, {
       ...fullSourcePlan,
       source: {
         ...fullSourcePlan.source,
@@ -232,7 +240,7 @@ describe('CardManifest source builder', () => {
       '\u{10000}',
       '\uE000',
     ]);
-    expect(() => buildCardManifestFromSource(fullSourceFixture, {
+    expect(() => buildV1(fullSourceFixture, {
       ...fullSourcePlan,
       source: {
         ...fullSourcePlan.source,
@@ -254,14 +262,14 @@ describe('CardManifest source builder', () => {
       )),
     };
 
-    expect(() => buildCardManifestFromSource(
+    expect(() => buildV1(
       fullSourceFixture,
       planWithExternalDependency,
     )).toThrow('Unknown dependency target dlc:daoyuan.bridge');
   });
 
   it('hashes the full loose source record with JCS rather than a known-field projection', () => {
-    const baseline = buildCardManifestFromSource(fullSourceFixture, fullSourcePlan);
+    const baseline = buildV1(fullSourceFixture, fullSourcePlan);
     const baselineEntries = baseline.data.entries.filter(
       (entry) => entry.provenance === 'source-backed',
     );
@@ -281,15 +289,15 @@ describe('CardManifest source builder', () => {
     const originalObservableHash =
       baselineEntries[0]!.sourceBinding.tavernObservableHash;
     const originalSourceHash = baseline.data.source.contentHash;
-    const changedObservable = buildCardManifestFromSource(
+    const changedObservable = buildV1(
       changedObservableField,
       fullSourcePlan,
     );
-    const changedUnobservable = buildCardManifestFromSource(
+    const changedUnobservable = buildV1(
       changedUnobservableField,
       fullSourcePlan,
     );
-    const reordered = buildCardManifestFromSource(
+    const reordered = buildV1(
       reorderedFields,
       fullSourcePlan,
     );
@@ -322,7 +330,7 @@ describe('CardManifest source builder', () => {
       legacyNote: 'bad\uD800',
     });
 
-    expect(() => buildCardManifestFromSource(
+    expect(() => buildV1(
       malformedSource,
       fullSourcePlan,
     )).toThrow(CardManifestSourceMappingError);
@@ -362,7 +370,7 @@ describe('CardManifest source builder', () => {
       // Deliberately reverse the authoring plan. Emission follows source order.
       entries: [secondMapping, ...fullSourcePlan.entries],
     } satisfies CardManifestSourcePlan;
-    const built = buildCardManifestFromSource(source, orderedPlan);
+    const built = buildV1(source, orderedPlan);
     const reversedMembership = {
       ...orderedPlan,
       components: orderedPlan.components.map((component) => (
@@ -383,7 +391,7 @@ describe('CardManifest source builder', () => {
       'daoyuan.worldbook.second',
       'daoyuan.regex.mvu_statusbar',
     ]);
-    expect(() => buildCardManifestFromSource(source, reversedMembership)).toThrow(
+    expect(() => buildV1(source, reversedMembership)).toThrow(
       'member order does not follow source worldbook order',
     );
   });
@@ -393,7 +401,7 @@ describe('CardManifest source builder', () => {
       catalogDataPath('data/cards/5.2.0/source.json'),
       'utf8',
     )) as unknown;
-    expect(() => buildCardManifestFromSource(
+    expect(() => buildV1(
       source,
       V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE,
     )).toThrow(expect.objectContaining({
@@ -434,7 +442,7 @@ describe('CardManifest source builder', () => {
         extensions: { regex_scripts: selectedRegex },
       },
     };
-    const built = buildCardManifestFromSource(
+    const built = buildV1(
       selectedSource,
       V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE,
     );
@@ -492,11 +500,11 @@ describe('CardManifest source builder', () => {
     const wrongCoreSource = structuredClone(fullSourceFixture);
     wrongCoreSource.data.name = '《道渊》v5.1';
 
-    expect(() => buildCardManifestFromSource(
+    expect(() => buildV1(
       renamedSource,
       fullSourcePlan,
     )).toThrow(CardManifestSourceMappingError);
-    expect(() => buildCardManifestFromSource(
+    expect(() => buildV1(
       wrongCoreSource,
       fullSourcePlan,
     )).toThrow(
@@ -600,8 +608,8 @@ const fullSourcePlanV2: CardManifestSourcePlanV2 = {
 
 describe('single-core CardManifest source builder', () => {
   it('builds the v1 entries as core-owned entries with Entry Groups and no components', async () => {
-    const v1 = buildCardManifestFromSource(v51SourceFixture, v51SourcePlan);
-    const v2 = buildCardManifestV2FromSource(v51SourceFixture, fullSourcePlanV2);
+    const v1 = buildV1(v51SourceFixture, v51SourcePlan);
+    const v2 = buildV2(v51SourceFixture, fullSourcePlanV2);
 
     expect(cardManifestEnvelopeSchemaV2.parse(v2)).toEqual(v2);
     expect(v2).toEqual({
@@ -628,10 +636,10 @@ describe('single-core CardManifest source builder', () => {
       id: '6b1f3a0e-5d2c-4b7a-9e8f-0a1b2c3d4e5f',
       scriptName: 'Unreviewed',
     }));
-    expect(() => buildCardManifestV2FromSource(uncovered, fullSourcePlanV2))
+    expect(() => buildV2(uncovered, fullSourcePlanV2))
       .toThrow(CardManifestSourceCoverageError);
 
-    expect(() => buildCardManifestV2FromSource(v51SourceFixture, {
+    expect(() => buildV2(v51SourceFixture, {
       ...fullSourcePlanV2,
       entries: [
         ...fullSourcePlanV2.entries,
@@ -640,7 +648,7 @@ describe('single-core CardManifest source builder', () => {
           kind: 'regex',
           provenance: 'build-generated',
           derivedFromEntryId: 'daoyuan.regex.mvu_statusbar',
-          tavernRegex: buildCardManifestFromSource(v51SourceFixture, v51SourcePlan).data.entries
+          tavernRegex: buildV1(v51SourceFixture, v51SourcePlan).data.entries
             .flatMap((entry) => (entry.kind === 'regex' && entry.provenance === 'source-backed' && entry.tavernRegex
               ? [entry.tavernRegex]
               : []))[0],
@@ -651,7 +659,7 @@ describe('single-core CardManifest source builder', () => {
 
   it('rejects Entry Groups that name unknown entries, the core, or members out of source order', () => {
     const withGroups = (entryGroups: CardManifestSourcePlanV2['entryGroups']) => () => (
-      buildCardManifestV2FromSource(v51SourceFixture, { ...fullSourcePlanV2, entryGroups })
+      buildV2(v51SourceFixture, { ...fullSourcePlanV2, entryGroups })
     );
     const [first] = fullSourcePlanV2.entryGroups;
 
@@ -659,7 +667,7 @@ describe('single-core CardManifest source builder', () => {
     expect(withGroups([{ ...first!, id: 'daoyuan.core' }])).toThrow();
     const twoWorldbooks = structuredClone(v51SourceFixture);
     twoWorldbooks.data.character_book.entries.push(worldbookSource({ id: 228, comment: 'second' }));
-    expect(() => buildCardManifestV2FromSource(twoWorldbooks, {
+    expect(() => buildV2(twoWorldbooks, {
       ...fullSourcePlanV2,
       entries: [
         ...fullSourcePlanV2.entries,

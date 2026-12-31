@@ -203,7 +203,10 @@
   background: var(--panel-soft);
   font-size: var(--text-sm);
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
 }
 
 .c-dropzone:hover,
@@ -235,6 +238,16 @@
   border-radius: var(--radius-full);
   color: var(--gold);
   background: var(--gold-softer);
+  transition: transform var(--motion-release);
+}
+
+/* The glyph lifts while a file is held over the target and gives when the target is pressed. */
+:is(.c-dropzone.is-active, .is-active > .c-dropzone) .c-dropzone__icon {
+  transform: translateY(-0.1875rem) scale(1.08);
+}
+
+.c-dropzone:active:not([aria-disabled="true"], :disabled, .is-active) .c-dropzone__icon {
+  transform: scale(var(--press-scale-icon));
 }
 
 .c-dropzone__icon svg {
@@ -523,7 +536,15 @@
 
 button.c-stat {
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--motion-release);
+}
+
+button.c-stat:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--motion-press);
 }
 
 button.c-stat:hover {
@@ -581,7 +602,7 @@ button.c-stat:hover {
   height: 100%;
   border-radius: inherit;
   background: var(--gold);
-  transition: width 240ms ease;
+  transition: transform var(--duration-slow) var(--ease-out);
 }
 
 .c-meter[data-state="warning"] .c-meter__fill { background: var(--warning); }
@@ -694,15 +715,6 @@ button.c-stat:hover {
   overflow-wrap: anywhere;
 }
 
-.c-rowlist__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
 .c-rowlist__actions {
   display: flex;
   flex: 0 0 auto;
@@ -711,48 +723,16 @@ button.c-stat:hover {
   margin-inline-start: auto;
 }
 
-.c-rowlist__row--interactive {
-  transition: background 120ms ease;
-}
+@media (prefers-reduced-motion: reduce) {
 
-.c-rowlist__row--interactive:hover {
-  background: color-mix(in srgb, var(--panel-raised) 60%, transparent);
-}
+  .c-dropzone .c-dropzone__icon,
+  .c-meter__fill {
+    transition: none;
+  }
 
-/* Details-based overflow menus. */
-.c-menu {
-  position: relative;
-  display: inline-flex;
-}
-
-.c-menu > summary {
-  list-style: none;
-}
-
-.c-menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.c-menu[open] > summary::before {
-  position: fixed;
-  z-index: 29;
-  content: "";
-  inset: 0;
-  cursor: default;
-}
-
-.c-menu__panel {
-  position: absolute;
-  z-index: 30;
-  inset-inline-end: 0;
-  top: calc(100% + var(--space-1));
-  display: grid;
-  min-width: 13rem;
-  padding: var(--space-1);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--popover);
-  box-shadow: var(--shadow-md);
+  :is(.c-dropzone.is-active, .is-active > .c-dropzone) .c-dropzone__icon {
+    transform: none;
+  }
 }
 
 .c-menu__item {
@@ -884,10 +864,6 @@ button.c-stat:hover {
   border-color: var(--ring);
   outline: none;
   box-shadow: 0 0 0 0.1875rem var(--gold-softer);
-}
-
-.c-muted {
-  color: var(--text-muted);
 }
 
 .c-faint {

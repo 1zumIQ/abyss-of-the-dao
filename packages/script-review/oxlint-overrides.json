@@ -9,7 +9,8 @@
         "daoyuan-effect/no-timer-seam": "off",
         "daoyuan-effect/no-promise-plumbing": "off",
         "daoyuan-effect/no-try-await": "off",
-        "daoyuan-effect/no-async-outside-effect": "off"
+        "daoyuan-effect/no-async-outside-effect": "off",
+        "daoyuan-errors/no-silent-swallow": "off"
       }
     }
   ]

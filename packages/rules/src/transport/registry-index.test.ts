@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import * as z from 'zod';
 import { WorkshopDymodVerificationError } from './errors';
 import { decodeRegistryIndex, releaseKey, selectRegistryMemberships } from './support';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -34,7 +34,7 @@ function registryIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
 const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
   expect.objectContaining({ path, code, ...fields });
 
-const bytes = (value: unknown) => new TextEncoder().encode(requireCanonicalJson(value));
+const bytes = (value: unknown) => new TextEncoder().encode(canonicalizeJson(value));
 const base = { cardManifests: [], packages: [] };
 const openingDirectory = { pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`, sha256: 'a'.repeat(64), byteLength: 128 };
 

@@ -6,6 +6,7 @@ import {
 } from './scan-rules';
 import {
   classifyElementBoundary,
+  isStreamTextSegment,
   strongerBoundary,
   type SnapshotBoundaryKind,
 } from './text-snapshot-policy';
@@ -36,7 +37,6 @@ export type NormalizedTextSnapshot = {
   aggregateText: string;
   segments: NormalizedTextSegment[];
   matchableRuns: MatchableTextRun[];
-  versionToken: string;
 };
 
 export type HighlightSafetyBudget = {
@@ -71,15 +71,8 @@ type ExtractSnapshotOptions = {
   widgetId?: string;
 };
 
-type MutableSegment = {
-  text: string;
-  boundaryBefore: SnapshotBoundaryKind;
-  boundaryAfter: SnapshotBoundaryKind;
-  locator?: TextNodeLocator;
-};
-
 type SnapshotWalkState = {
-  segments: MutableSegment[];
+  segments: NormalizedTextSegment[];
   characterCount: number;
 };
 
@@ -137,32 +130,9 @@ export function extractNormalizedTextSnapshot(
     return walkResult;
   }
 
-  const segments: NormalizedTextSegment[] = [];
-  let offset = 0;
-  for (const segment of walkState.segments) {
-    const start = offset;
-    const end = start + segment.text.length;
-    segments.push({
-      text: segment.text,
-      start,
-      end,
-      boundaryBefore: segment.boundaryBefore,
-      boundaryAfter: segment.boundaryAfter,
-      locator: segment.locator,
-    });
-    offset = end;
-  }
-
-  if (offset > budget.maxCharactersPerSnapshot) {
-    return { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' };
-  }
-  if (segments.length > budget.maxSegmentsPerSnapshot) {
-    return { status: 'budget-exceeded', reason: 'max-segments-per-snapshot' };
-  }
-
+  const { segments } = walkState;
   const aggregateText = segments.map((segment) => segment.text).join('');
-  const matchableRuns = buildMatchableRuns(segments);
-  const versionToken = buildVersionToken(aggregateText, segments, matchableRuns);
+  const matchableRuns = buildMatchableRuns(segments, aggregateText);
 
   return {
     status: 'ok',
@@ -170,7 +140,6 @@ export function extractNormalizedTextSnapshot(
       aggregateText,
       segments,
       matchableRuns,
-      versionToken,
     },
   };
 }
@@ -183,10 +152,6 @@ function walkForSegments(
 ): 'ok' | SnapshotExtractionResult {
   const { root, budget, widgetId } = context;
   const { segments } = walkState;
-  if (segments.length > budget.maxSegmentsPerSnapshot) {
-    return { status: 'budget-exceeded', reason: 'max-segments-per-snapshot' };
-  }
-
   if (node.nodeType === Node.TEXT_NODE) {
     const textNode = node as Text;
     return textNode.parentElement
@@ -278,8 +243,7 @@ function resolveStreamTextSegmentLeaf(
   enabled: boolean,
 ): StreamTextSegmentLeaf | undefined {
   if (!enabled
-    || element.tagName !== 'SPAN'
-    || !element.classList.contains('text_segment')
+    || !isStreamTextSegment(element)
     || element.childNodes.length !== 1
     || element.firstChild?.nodeType !== Node.TEXT_NODE) {
     return undefined;
@@ -308,23 +272,24 @@ function appendTextNodeSegment(
     return 'ok';
   }
 
-  if (walkState.characterCount >= budget.maxCharactersPerSnapshot) {
+  const start = walkState.characterCount;
+  const end = start + value.length;
+  if (end > budget.maxCharactersPerSnapshot) {
     return { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' };
   }
-
-  const remaining = budget.maxCharactersPerSnapshot - walkState.characterCount;
-  const text = value.length > remaining ? value.slice(0, remaining) : value;
+  if (segments.length >= budget.maxSegmentsPerSnapshot) {
+    return { status: 'budget-exceeded', reason: 'max-segments-per-snapshot' };
+  }
   segments.push({
-    text,
+    text: value,
+    start,
+    end,
     boundaryBefore: entryBoundary,
     boundaryAfter: 'transparent',
     locator: { kind: 'text-node', node: textNode },
   });
-  walkState.characterCount += text.length;
-
-  return value.length > remaining
-    ? { status: 'budget-exceeded', reason: 'max-characters-per-snapshot' }
-    : 'ok';
+  walkState.characterCount = end;
+  return 'ok';
 }
 
 function walkChildren(
@@ -367,75 +332,25 @@ function walkChildren(
   return 'ok';
 }
 
-function buildMatchableRuns(segments: readonly NormalizedTextSegment[]): MatchableTextRun[] {
+function buildMatchableRuns(segments: readonly NormalizedTextSegment[], aggregateText: string): MatchableTextRun[] {
   const runs: MatchableTextRun[] = [];
   let currentIndexes: number[] = [];
-  let currentTexts: string[] = [];
-
-  const flush = (): void => {
-    if (currentIndexes.length === 0) {
-      return;
-    }
-    const first = segments[currentIndexes[0]];
-    const last = segments[currentIndexes[currentIndexes.length - 1]];
+  for (let index = 0; index < segments.length; index += 1) {
+    currentIndexes.push(index);
+    const last = segments[index];
+    const next = segments[index + 1];
+    if (next && strongerBoundary(last.boundaryAfter, next.boundaryBefore) === 'transparent') continue;
+    const start = segments[currentIndexes[0]].start;
     runs.push({
       id: `run-${runs.length}`,
-      text: currentTexts.join(''),
-      start: first.start,
+      text: aggregateText.slice(start, last.end),
+      start,
       end: last.end,
       segmentIndexes: currentIndexes,
     });
     currentIndexes = [];
-    currentTexts = [];
-  };
-
-  for (let index = 0; index < segments.length; index += 1) {
-    const segment = segments[index];
-    if (currentIndexes.length === 0) {
-      currentIndexes = [index];
-      currentTexts = [segment.text];
-      continue;
-    }
-
-    const previous = segments[index - 1];
-    const joinBoundary = strongerBoundary(previous.boundaryAfter, segment.boundaryBefore);
-    if (joinBoundary === 'transparent') {
-      currentIndexes.push(index);
-      currentTexts.push(segment.text);
-      continue;
-    }
-
-    flush();
-    currentIndexes = [index];
-    currentTexts = [segment.text];
   }
-
-  flush();
   return runs;
-}
-
-function buildVersionToken(
-  aggregateText: string,
-  _segments: readonly NormalizedTextSegment[],
-  matchableRuns: readonly MatchableTextRun[],
-): string {
-  // Token must be stable across transparent host splits (own dao-term, text_segment)
-  // so snapshot-first re-extract after apply matches the pre-apply token (Issue 5).
-  // Matchable runs already encode forced/semantic boundaries; segment micro-structure
-  // is intentionally excluded so bare / with-terms / after-unwrap agree.
-  const runShape = matchableRuns
-    .map((run) => `${run.start}:${run.end}:${run.text}`)
-    .join('|');
-  return `${aggregateText.length}:${hashString(`${aggregateText}\n${runShape}`)}`;
-}
-
-function hashString(value: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
 }
 
 function isOwnWidgetTerm(element: Element, widgetId?: string): boolean {

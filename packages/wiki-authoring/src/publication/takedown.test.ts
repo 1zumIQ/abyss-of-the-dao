@@ -12,7 +12,7 @@ import {
   readCurrentWikiCatalog,
   takeDownWikiEntry,
   WikiTakedownRefusedError,
-  wikiEntryDocumentRevision,
+  readWikiEntryRevisionDocument,
   type WikiSelectedEntry,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
@@ -147,7 +147,7 @@ describe('takeDownWikiEntry', () => {
     const store = createMemoryWikiDatasetStore();
     const listing = await publish(store, [taken, kept]);
     await publish(store, [kept]);
-    const document = wikiDatasetKeys.entry(wikiEntryDocumentRevision(taken.document)!);
+    const document = wikiDatasetKeys.entry(readWikiEntryRevisionDocument(taken.document)!.revision);
     expect(store.values.has(document)).toBe(true);
     let failNextDocument = true;
     const failing: MemoryWikiDatasetStore = {
@@ -189,7 +189,7 @@ describe('takeDownWikiEntry', () => {
     await store.put(unreadable, '{}', { metadata: { writtenAt: new Date(0).toISOString() } });
     const keys = [...store.values.keys()].sort();
 
-    await expect(runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).rejects.toThrow(`Wiki takedown cannot read ${unreadable}`);
+    await expect(runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).rejects.toMatchObject({ reason: 'undecodable' });
 
     expect([...store.values.keys()].sort()).toEqual(keys);
   });

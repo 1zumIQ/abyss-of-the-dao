@@ -40,8 +40,7 @@ type DomainMigrationBannerMessage =
   };
 
 function getWindowReturnPath(): string {
-  if (typeof window === 'undefined') return '/';
-  return sanitizeReturnToPath(`${window.location.pathname}${window.location.search}`);
+  return typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`;
 }
 
 function getMigrationStarted(): boolean {
@@ -57,6 +56,7 @@ function getMigrationStarted(): boolean {
     if (raw !== normalized) window.localStorage.setItem(MIGRATION_STARTED_STORAGE_KEY, normalized);
     return true;
   } catch {
+    // Refused storage keeps no marker, so the migration reads as not started.
     return false;
   }
 }
@@ -91,6 +91,7 @@ function readSessionDismissed(): boolean {
     if (raw !== normalized) window.sessionStorage.setItem(MIGRATION_DISMISS_SESSION_KEY, normalized);
     return dismissed;
   } catch {
+    // Refused storage keeps no dismissal, so the banner shows.
     return false;
   }
 }
@@ -197,16 +198,13 @@ export function DomainMigrationBannerContent({
 
   function goToCanonicalSite() {
     const safeReturnPath = getSafeReturnPath();
-    const destination = buildMigrationImportUrl(canonicalOrigin ?? '', '').ok
-      ? `${new URL(canonicalOrigin ?? '').origin}${safeReturnPath}`
-      : undefined;
-
-    if (!destination) {
+    const canonicalSite = normalizeOrigin(canonicalOrigin);
+    if (!canonicalSite) {
       setMessage({ text: t('migrationDomainMissing') });
       return;
     }
 
-    navigate(destination);
+    navigate(`${canonicalSite}${safeReturnPath}`);
   }
 
   function buildCodeForCurrentPreferences(): string | undefined {
@@ -247,7 +245,7 @@ export function DomainMigrationBannerContent({
       if (!code) return;
 
       yield* portStep(() => writeClipboard(code)).pipe(
-                Effect.match({
+        Effect.match({
           onSuccess: () => {
             setManualCode(null);
             setMessage(buildManualImportMessage(
@@ -257,6 +255,7 @@ export function DomainMigrationBannerContent({
               t('migrationCodeCopied'),
             ));
           },
+          // A browser may refuse the clipboard; the code is then shown to copy by hand.
           onFailure: () => {
             setManualCode(code);
             setMessage(buildManualImportMessage(

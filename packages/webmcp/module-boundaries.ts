@@ -2,9 +2,8 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   allowedEdges: {
-    'webmcp.registration': ['effect-kit.ports', 'effect-kit.run'],
+    'webmcp.registration': ['effect-kit.ports', 'effect-kit.run', 'webmcp.model-context'],
   },
   packageEntries: { runtimeKind: 'browser-safe', grouping: 'file' },
-  srcTopLevelRoots: ['packages/webmcp/src'],
   strictSourceRoots: ['packages/webmcp/src'],
 } satisfies WorkspaceBoundaries;

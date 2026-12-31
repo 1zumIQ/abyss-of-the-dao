@@ -14,7 +14,7 @@ import {
   WorkshopTavernAdapterError,
   WorkshopTavernMutationConflictError,
 } from '../adapters/silly-tavern';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import { installWorkshopTavernHost } from '../runtime/host';
 import { WORKSHOP_TAVERN_BRIDGE_KEY } from '../runtime/contracts';
 import { WorkshopTavernController } from '../controller/controller';
@@ -338,12 +338,19 @@ function captureController(tavern: ReturnType<typeof createTavern>, installation
 
 describe('Workshop Tavern capture read scope', () => {
   it.each([
-    ['managed update', false, false],
-    ['primary switch', true, false],
-    ['acknowledged but unsaved', false, true],
-  ] as const)('reads each Worldbook and settings once before and once after an apply: %s', async (_label, switchPrimary, ignoreWrite) => {
+    { label: 'managed update' },
+    { label: 'null stream with lazy settings readers', lazySettings: true },
+    { label: 'primary switch', switchPrimary: true },
+    { label: 'acknowledged but unsaved', ignoreWrite: true },
+  ])('reads each Worldbook and settings once before and once after an apply: $label', async ({
+    switchPrimary = false, ignoreWrite = false, lazySettings = false,
+  }) => {
     const errors = captureConsoleErrors();
-    const tavern = createTavern();
+    const tavern = createTavern({
+      respond: (pathname, text) => lazySettings && pathname === '/api/settings/get'
+        ? Object.assign(new Response(null), { json: async () => JSON.parse(text) as unknown, text: async () => text })
+        : undefined,
+    });
     const channelId = 'io_count_channel_012345';
     const sessionNonce = 'io_count_session_012345';
     const controller = new WorkshopTavernController({
@@ -1020,6 +1027,17 @@ describe('Workshop Tavern capture read scope', () => {
     await expect(runPromise(tavern.adapter.scanOwnership())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
 
+  it('reads names and bindings from one damaged settings response, and fails only the bindings', async () => {
+    const tavern = createTavern({ settings: 'not valid JSON' });
+    const scope = (tavern.bridge.createWorkshopReadScope as () => Readonly<{
+      getWorldbookNames(): Promise<unknown>;
+      getCharWorldbookNames(character: 'current'): Promise<unknown>;
+    }>)();
+    await expect(scope.getCharWorldbookNames('current')).rejects.toMatchObject({ reason: 'settings-json-invalid' });
+    await expect(scope.getWorldbookNames()).resolves.toEqual(['First', 'Second']);
+    expect(tavern.count('settings')).toBe(1);
+  });
+
   it.each([
     [{ name: 'character', extraBooks: null }],
     [{ name: 'character', extraBooks: ['First'] }, { name: 'character', extraBooks: ['Second'] }],
@@ -1264,6 +1282,7 @@ describe('Workshop Tavern capture read scope', () => {
   });
 
   it.each([true, false])('captures fresh content with preset API available: %s', async (presetApiAvailable) => {
+    if (!presetApiAvailable) vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const tavern = createTavern({
       presetApiAvailable,
       beforeResponse: async (pathname, body) => {

@@ -1,13 +1,12 @@
 import 'server-only';
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   isWorkshopReplacementEntry,
   isWorkshopScriptEntry,
   workshopScriptEntryIds,
-  workshopScriptEntrySources,
 } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
@@ -22,6 +21,7 @@ import {
   workshopSubmissions,
 } from '@daoyuan/database/workshop/schema';
 import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { scriptReviewScriptLabelSchema, type ScriptReviewScriptLabel } from '@daoyuan/script-review/domain/analysis-view';
 import {
   scriptReviewAttemptSettled,
   scriptReviewBypassedStagesSchema,
@@ -44,7 +44,6 @@ import type {
   ScriptReviewPersistenceFailureCode,
   ScriptReviewPersistenceResult,
   ScriptReviewReplacementOriginalReader,
-  ScriptReviewScriptSource,
   ScriptReviewSubject,
   SettleScriptReviewAttemptRecord,
 } from './persistence';
@@ -207,20 +206,36 @@ const readSubmissionScriptEntryIds = Effect.fn('script-review.read-submission-sc
 
 type EntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver;
 
-const readSubmissionScriptNames = Effect.fn('script-review.read-submission-script-names')(function* (
+/**
+ * The script entries' IDs and names. One path into the envelope, held as one
+ * value by `offset 0`, so PostgreSQL detoasts it once. An entry whose body
+ * moved to a resource before references existed keeps its name in the marker
+ * at `content`; a replacement stores no name.
+ */
+const submittedScriptLabels = sql<unknown>`(
+  select case when jsonb_typeof(submitted.entries) = 'object' then (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'entryId', entry.key,
+      'name', coalesce(entry.value -> 'name', entry.value #> '{content,name}')
+    )), '[]'::jsonb)
+    from jsonb_each(submitted.entries) as entry
+    where entry.value ->> 'type' = 'script'
+  ) end
+  from (select ${workshopSubmissionLineage.contentEnvelope} #> '{data,entries}' as entries offset 0) as submitted
+)`;
+
+const readSubmissionScriptLabels = Effect.fn('script-review.read-submission-script-labels')(function* (
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
-): Result<Readonly<Record<string, string>>> {
-  const read = yield* readVerifiedContent(transaction, snapshot);
-  if (!read.ok) return read;
-  const { entries } = read.value.content;
-  // A replacement's name is its target's, which only its original holds; the report labels it by entry ID.
-  return decode(() => Object.freeze(Object.fromEntries(workshopScriptEntryIds(entries).flatMap((entryId) => {
-    const entry = entries[entryId]!;
-    if (isWorkshopReplacementEntry(entry)) return [];
-    if (!isWorkshopScriptEntry(entry)) throw new Error('Expected a submitted script');
-    return [[entryId, entry.name]];
-  }))));
+): Result<readonly ScriptReviewScriptLabel[]> {
+  const [lineage] = yield* portStep(() => transaction.select({
+    snapshotHash: workshopSubmissionLineage.snapshotHash,
+    scripts: submittedScriptLabels,
+  }).from(workshopSubmissionLineage)
+    .where(eq(workshopSubmissionLineage.submissionId, snapshot.submissionId)));
+  if (!lineage) return failure('not_found');
+  if (lineage.snapshotHash !== snapshot.expectedSnapshotHash) return failure('snapshot_mismatch');
+  return decode(() => scriptReviewScriptLabelSchema.array().parse(lineage.scripts));
 });
 
 type SubmittedScriptEntries = Readonly<{
@@ -267,43 +282,23 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
   const { entryContent } = readers;
   if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
   const materialized = yield* Effect.gen(function* () {
-    const resolver = entryContent(packageRecordId);
-    if (!(yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)))) {
-      throw new Error('Frozen submission content does not match its recorded identity');
+    const resolver = yield* portStep(() => entryContent(packageRecordId));
+    const verified = yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity));
+    if (!verified) {
+      return yield* Effect.fail(new Error('Frozen submission content does not match its recorded identity'));
     }
-    return yield* materializeSubmittedEntries(scriptEntries, content.contentVersion, resolver);
-  }).pipe(Effect.catchDefect(Effect.fail), Effect.result);
+    return yield* materializeSubmittedEntries(scriptEntries, content.contentVersion, verified);
+  }).pipe(Effect.result);
   if (materialized._tag === 'Failure') return failure('data_integrity', materialized.failure);
   const entries = materialized.success;
   for (const [id, entry] of Object.entries(entries)) {
     if (isWorkshopScriptEntry(entry) && !isWorkshopReplacementEntry(entry)) scripts[id] = entry;
   }
-  const patched = yield* readScriptReviewReplacementBodies(submissionId, { entries }, readers.replacementOriginals?.()).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch((cause) => Effect.succeed(failure<Readonly<Record<string, ScriptReviewScriptBody>>>('data_integrity', cause))),
-  );
+  const patched = yield* readScriptReviewReplacementBodies(submissionId, { entries }, readers.replacementOriginals?.());
   if (!patched.ok) return patched;
   for (const [entryId, body] of Object.entries(patched.value)) scripts[entryId] = { type: 'script', content: body };
   return Object.freeze({ ok: true, value: { content, scripts } });
 });
-
-function readSubmissionScripts(readers: ScriptSourceReaders) {
-  return Effect.fn('script-review.read-submission-scripts')(function* (
-    transaction: WorkshopDatabaseTransaction,
-    snapshot: SubmissionSnapshot,
-  ): Result<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>> {
-    const opened = yield* openSubmittedScriptEntries(transaction, snapshot, readers);
-    if (!opened.ok) return opened;
-    return Object.freeze({
-      ok: true,
-      value: promiseFunction(Effect.fn('script-review.read-submission-script-sources')(function* (): Result<readonly ScriptReviewScriptSource[]> {
-        const read = yield* portStep(() => opened.value());
-        if (!read.ok) return read;
-        return decode(() => workshopScriptEntrySources(read.value.scripts));
-      })),
-    });
-  });
-}
 
 function readSubmissionReviewSubject(readers: ScriptSourceReaders) {
   return Effect.fn('script-review.read-submission-review-subject')(function* (
@@ -508,7 +503,7 @@ const listSubmissionAttempts = Effect.fn('script-review.list-submission-attempts
 /**
  * `entryContent` resolves a package's private Regex/script resources and
  * `replacementOriginals` the published originals that script replacements
- * patch. Only the source and subject reads use them; paths that read script
+ * patch. Only the review subject read uses them; paths that read script
  * entry IDs or names do not need them. Without `replacementOriginals` a
  * submission with a script replacement fails its source reads closed.
  */
@@ -522,8 +517,7 @@ export function createDrizzleScriptReviewAttemptPersistence(options: Readonly<{
   };
   return Object.freeze({
     readSubmissionScriptEntryIds: promiseFunction(readSubmissionScriptEntryIds),
-    readSubmissionScriptNames: promiseFunction(readSubmissionScriptNames),
-    readSubmissionScripts: promiseFunction(readSubmissionScripts(readers)),
+    readSubmissionScriptLabels: promiseFunction(readSubmissionScriptLabels),
     readSubmissionReviewSubject: promiseFunction(readSubmissionReviewSubject(readers)),
     admitInitialAttempt: promiseFunction(admitInitialAttempt),
     admitRetryAttempt: promiseFunction(admitRetryAttempt),

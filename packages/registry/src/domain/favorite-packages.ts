@@ -1,6 +1,6 @@
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * The browser's favorited Workshop packages. Wiki and Workshop share an origin

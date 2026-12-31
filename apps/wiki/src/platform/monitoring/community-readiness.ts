@@ -1,4 +1,5 @@
 import 'server-only';
+import { readInterruption } from '@daoyuan/monitoring/failure-facts';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import { readApplauseRuntimeConfig } from '@/platform/applause';
@@ -43,19 +44,10 @@ export function probeWikiCommunityReadiness(
       catch: (error) => new WikiReadinessError({ stage: 'config', reason: 'invalid-config' }, { cause: error }),
     });
 
-    yield* portStep(() => probeWikiRedisReadiness(redisConfig, {
-      operationDeadlineMs: REDIS_READINESS_DEADLINE_MS,
-      retry: { retries: 0 },
-      enableAutoPipelining: false,
-      enableTelemetry: false,
-    })).pipe(Effect.mapError((error) => {
-      // The Redis client's functional AbortSignal preserves native abort errors;
-      // classification uses the error name and the original error stays the cause.
-      const name = error instanceof Error || error instanceof DOMException ? error.name : null;
+    yield* portStep(() => probeWikiRedisReadiness(redisConfig, REDIS_READINESS_DEADLINE_MS)).pipe(Effect.mapError((error) => {
       const mapped = new WikiReadinessError({
         stage: 'redis-probe',
-        reason: name === 'TimeoutError' ? 'timeout'
-          : name === 'AbortError' ? 'aborted' : 'provider-unavailable',
+        reason: readInterruption(error) ?? 'provider-unavailable',
       }, { cause: error });
       transferFailurePhase(error, mapped);
       return mapped;

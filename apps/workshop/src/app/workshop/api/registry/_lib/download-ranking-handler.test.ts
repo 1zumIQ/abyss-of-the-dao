@@ -18,7 +18,7 @@ import { createRedisArtifactDownloadCounts } from '@daoyuan/registry/server/arti
 import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
 import type { AuthenticatedRegistryCurrent } from '@daoyuan/registry/server/materialized/registry-reader';
 import { sanitizedWorkshopFailureSchema } from '@daoyuan/workshop-observability/failure/contract';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import {
   configureWorkshopServerObservability,
   reportWorkshopServerFailure,
@@ -299,12 +299,12 @@ describe('download count failure tracing', () => {
 
     expect(evaluate).toHaveBeenCalledTimes(2);
     expect(logs).toHaveLength(2);
-    const ids = responses.map((response) => readWorkshopFailureId(response.headers));
+    const ids = responses.map((response) => readFailureIdHeader(response.headers));
     expect(new Set(ids).size).toBe(2);
     for (const response of responses) {
       expect(response.status).toBe(503);
       expect(response.headers.get('cache-control')).toContain('no-store');
-      const failure = logs.find(({ failureId }) => failureId === readWorkshopFailureId(response.headers));
+      const failure = logs.find(({ failureId }) => failureId === readFailureIdHeader(response.headers));
       expect(failure).toMatchObject({
         boundary: 'http',
         subsystem: 'registry',
@@ -352,7 +352,7 @@ describe('download count failure tracing', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(failures()).toEqual([expect.objectContaining({
-      failureId: readWorkshopFailureId(response.headers),
+      failureId: readFailureIdHeader(response.headers),
       operation: 'get_package_counts',
       error: expect.objectContaining({
         phase: 'registry_read',

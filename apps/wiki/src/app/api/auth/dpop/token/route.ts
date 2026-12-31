@@ -1,5 +1,6 @@
 import {
   AUTH_FAILURE_ID_HEADER,
+  DPOP_TOKEN_EXCHANGE_ERROR_STATUS,
   encodeDpopTokenExchangeError,
   encodeDpopTokenExchangeSuccess,
   type DpopTokenExchangeError,
@@ -22,16 +23,6 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const ERROR_STATUS: Readonly<Record<DpopTokenExchangeError, number>> =
-  Object.freeze({
-    'invalid-request': 400,
-    'invalid-dpop-proof': 400,
-    'reauth-required': 401,
-    'consumer-not-authorized': 403,
-    'rate-limited': 429,
-    'service-unavailable': 503,
-  });
-
 function errorJson(
   error: DpopTokenExchangeError,
   retryAfterSeconds?: number,
@@ -39,7 +30,7 @@ function errorJson(
 ): Response {
   const body = encodeDpopTokenExchangeError({ error });
   return Response.json(body, {
-    status: ERROR_STATUS[error],
+    status: DPOP_TOKEN_EXCHANGE_ERROR_STATUS[error],
     headers: {
       ...(failureId === undefined ? {} : { [AUTH_FAILURE_ID_HEADER]: failureId }),
       ...(error === 'rate-limited' && retryAfterSeconds

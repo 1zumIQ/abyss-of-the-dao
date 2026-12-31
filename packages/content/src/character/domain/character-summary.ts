@@ -22,7 +22,7 @@ function isSectionHeading(value: string): boolean {
   return /^(角色信息|角色外观|人物设定|功法\/能力|能力与手段|性格与心理|身份地位\/事迹|宗门地位\/事迹|地位事迹)$/.test(value);
 }
 
-function summaryFromRawText(rawText: string, affiliation: string): string {
+function summaryFromRawText(rawText: string, affiliation: string): string | null {
   const fallbackLines: string[] = [];
 
   for (const rawLine of rawText.split(/\n+/)) {
@@ -43,14 +43,19 @@ function summaryFromRawText(rawText: string, affiliation: string): string {
     fallbackLines.push(value);
   }
 
-  return fallbackLines.find((line) => isUsefulSummary(line, affiliation)) ?? 'No description available';
+  return fallbackLines.find((line) => isUsefulSummary(line, affiliation)) ?? null;
 }
 
-export function characterCardSummary(character: CharacterRecord): string {
+/** What a character is in one passage of its own text; null for a record that says nothing. */
+export function characterSummary(character: CharacterRecord): string | null {
   for (const field of summaryFieldOrder) {
     const value = cleanSummaryText(character[field]);
     if (isUsefulSummary(value, character.affiliation)) return value;
   }
 
   return summaryFromRawText(character.rawText, character.affiliation);
+}
+
+export function characterCardSummary(character: CharacterRecord): string {
+  return characterSummary(character) ?? 'No description available';
 }

@@ -1,5 +1,5 @@
 import { switchFlag } from '@daoyuan/cli/operation';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inProvision } from '../../kernel/operation';
 import { acceptanceIdSchema } from '../acceptance/store';

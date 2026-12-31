@@ -1,5 +1,5 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const EMBED_COOKIE_PROBE_SCHEMA_VERSION = 1 as const;
 
@@ -48,12 +48,5 @@ export function decodeEmbedCookieProbeRequest(
 
 export function encodeEmbedCookieProbeResponse(value: EmbedCookieProbeResponse) {
   return embedCookieProbeResponseCodec.encode(value);
-}
-
-export function decodeEmbedCookieProbeResponse(
-  value: unknown,
-): EmbedCookieProbeResponse | null {
-  const decoded = embedCookieProbeResponseCodec.safeDecode(value);
-  return decoded.success ? decoded.data.data : null;
 }
 

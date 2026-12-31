@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import * as Effect from 'effect/Effect';
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -84,10 +85,7 @@ const admission: NormalizeImageAdmission = Object.freeze({
 const request = new Request('https://workshop.example/workshop/api/assets/normalize', {
   method: 'POST',
 });
-const normalizeCommand = Object.freeze({
-  schemaVersion: 1 as const,
-  data: { uploadIntentId: claim.uploadIntentId },
-});
+const normalizeCommand = Object.freeze({ uploadIntentId: claim.uploadIntentId });
 const normalizedBytes = Buffer.from([2]);
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
 const normalizedMetadata: NormalizedPrivateImageMetadataV1 = Object.freeze({
@@ -132,8 +130,6 @@ function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },
@@ -327,7 +323,7 @@ function memoryUploadIntent(options: Readonly<{
     rejectNormalization: (tx, record) => settle(
       'rejectNormalization', record, ['authorized'], 'rejected',
       respond.rejectNormalization && (() => respond.rejectNormalization!(tx, record)),
-      () => ({ gcOutboxId }),
+      () => null,
     ),
     claimNormalization: (tx, record) => settle(
       'claimNormalization', record, ['authorized'], 'claimed',
@@ -378,7 +374,6 @@ function normalizationHarness(options: Readonly<{
 }> = {}) {
   const stages: string[] = [];
   const deferred: string[] = [];
-  const superseded: Array<Readonly<{ primary: unknown; stage: string; request: Request }>> = [];
   const intent = memoryUploadIntent(options.intent);
   const blobs = memoryBlobStore({ put: options.put });
   const operations = createWorkshopImageNormalizationOperations({
@@ -394,12 +389,9 @@ function normalizationHarness(options: Readonly<{
       stages.push(stage);
       return operation;
     })),
-    reportSupersededFailure: (primary, stage, request) => {
-      superseded.push({ primary, stage, request });
-    },
     ...(options.runner === undefined ? {} : { runner: options.runner }),
   });
-  return { operations, intent, blobs, stages, deferred, superseded };
+  return { operations, intent, blobs, stages, deferred };
 }
 
 /** A caller's source body that records whether it was opened and read. */
@@ -478,11 +470,9 @@ describe('Workshop image normalization diagnostics', () => {
       request, normalizeCommand, sourceOf(Uint8Array.of(1)),
     )).rejects.toBe(settlementError);
 
-    expect(harness.superseded).toEqual([{
-      primary: expect.objectContaining({ code: 'NORMALIZATION_FAILED', cause: providerError }),
-      stage: 'image_failure_settlement',
-      request,
-    }]);
+    expect(readRelatedFailures(settlementError)).toEqual([
+      expect.objectContaining({ code: 'NORMALIZATION_FAILED', cause: providerError }),
+    ]);
     expect(harness.stages.slice(-1)).toEqual(['image_failure_settlement']);
   });
 
@@ -496,11 +486,8 @@ describe('Workshop image normalization diagnostics', () => {
       request, normalizeCommand, sourceOf(Uint8Array.of(1), 'image/jpeg'),
     )).rejects.toBe(settlementError);
 
-    expect(harness.superseded).toEqual([{
-      primary: expect.objectContaining({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' }),
-      stage: 'image_intent_rejection',
-      request,
-    }]);
+    expect(readRelatedFailures(settlementError)).toEqual([expect.objectContaining({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' })]);
+    expect(harness.stages.at(-1)).toBe('image_intent_rejection');
     expect(harness.intent.writes()).not.toContain('claimNormalization');
   });
 
@@ -519,7 +506,7 @@ describe('Workshop image normalization diagnostics', () => {
     expect(cleanupFailures).toMatchObject([{ code: 'DRAFT_NOT_EDITABLE' }]);
   });
 
-  it('does not report a superseded failure when settlement succeeds', async () => {
+  it('fails as the normalization did once its intent is settled', async () => {
     const harness = normalizationHarness({
       normalizeImage: async () => { throw new Error('provider transform failed'); },
     });
@@ -528,7 +515,6 @@ describe('Workshop image normalization diagnostics', () => {
       request, normalizeCommand, sourceOf(Uint8Array.of(1)),
     )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
     expect(harness.intent.state()).toBe('failed');
-    expect(harness.superseded).toEqual([]);
   });
 });
 
@@ -766,10 +752,9 @@ describe('Workshop image normalization admission', () => {
     }
   });
 
-  it('durably rejects an unacceptable source and defers only committed GC work', async () => {
-    const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
+  it('durably rejects an unacceptable source and keeps its own failure', async () => {
     const framingFailure = new Error('transport framing rejected');
-    const harness = normalizationHarness({ intent: { gcOutboxId } });
+    const harness = normalizationHarness();
 
     await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => {
       throw framingFailure;
@@ -782,7 +767,7 @@ describe('Workshop image normalization admission', () => {
       rejectedAt: startedAt,
       gcOutboxId: generatedId,
     });
-    expect(harness.deferred).toEqual([gcOutboxId]);
+    expect(harness.deferred).toEqual([]);
   });
 
   it.each([
@@ -1098,10 +1083,7 @@ describe('Workshop image preview streaming', () => {
     });
     harness.privateBlobs.seed(privatePathname, bytes, 'image/webp', 'etag');
 
-    const preview = await harness.operations.getPrivatePreview(request, {
-      schemaVersion: 1,
-      data: { privateObjectId: claim.privateObjectId },
-    });
+    const preview = await harness.operations.getPrivatePreview(request, { privateObjectId: claim.privateObjectId });
     await expect(readAll(preview.stream)).resolves.toEqual(bytes);
   });
 
@@ -1114,10 +1096,7 @@ describe('Workshop image preview streaming', () => {
     harness.publicBlobs.seed(publicPathname, bytes, 'image/webp', 'public-etag');
     harness.privateBlobs.seed(publicPathname, Uint8Array.from([9, 9, 9]), 'image/webp', 'public-etag');
 
-    const preview = await harness.operations.getDraftAssetPreview(request, {
-      schemaVersion: 1,
-      data: { draftId: claim.draftId, assetId: draftAssetId, contentVersion: descriptor.sha256 },
-    });
+    const preview = await harness.operations.getDraftAssetPreview(request, { draftId: claim.draftId, assetId: draftAssetId, contentVersion: descriptor.sha256 });
     await expect(readAll(preview.stream)).resolves.toEqual(bytes);
     expect(harness.privateBlobs.methods()).toEqual([]);
   });
@@ -1131,10 +1110,7 @@ describe('Workshop image preview streaming', () => {
     });
     harness.publicBlobs.seed(publicPathname, bytes, 'image/webp', 'public-etag');
 
-    await expect(harness.operations.getDraftAssetPreview(request, {
-      schemaVersion: 1,
-      data: { draftId: claim.draftId, assetId: draftAssetId, contentVersion: '0'.repeat(64) },
-    })).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+    await expect(harness.operations.getDraftAssetPreview(request, { draftId: claim.draftId, assetId: draftAssetId, contentVersion: '0'.repeat(64) })).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
     expect(harness.publicBlobs.methods()).toEqual([]);
     expect(harness.privateBlobs.methods()).toEqual([]);
   });
@@ -1151,10 +1127,7 @@ describe('Workshop image preview streaming', () => {
     });
     harness.privateBlobs.seed(privatePathname, Uint8Array.from([3, 2, 1]), 'image/webp', 'etag');
 
-    await expect(harness.operations.getPrivatePreview(request, {
-      schemaVersion: 1,
-      data: { privateObjectId: claim.privateObjectId },
-    })).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
+    await expect(harness.operations.getPrivatePreview(request, { privateObjectId: claim.privateObjectId })).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
   });
 });
 

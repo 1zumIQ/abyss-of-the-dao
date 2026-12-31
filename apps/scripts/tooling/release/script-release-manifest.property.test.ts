@@ -9,6 +9,7 @@ import {
   createScriptReleaseManifest,
   decodeScriptReleaseManifestJson,
   serializeScriptReleaseManifest,
+  type ScriptReleaseManifest,
 } from './script-release-manifest';
 
 const tokenArb = fc.stringMatching(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,40}$/u);
@@ -30,12 +31,19 @@ describe('Scripts release manifest', () => {
         for (const includeApplause of [false, true]) {
           for (const includeWorkshop of [false, true]) {
             for (const includeWorkshopSentry of [false, true]) {
-              const create = () => createScriptReleaseManifest({ ...release, includeApplause, includeWorkshop, includeWorkshopSentry });
+              const complete = createScriptReleaseManifest(release);
+              const manifest = {
+                ...complete,
+                files: Object.fromEntries(Object.entries(complete.files).filter(([name]) => (
+                  name === 'workshopSentry' ? includeWorkshopSentry
+                    : name.startsWith('applause') ? includeApplause
+                      : name.startsWith('workshop') ? includeWorkshop : true
+                ))) as ScriptReleaseManifest['files'],
+              };
               if (includeWorkshopSentry && !includeWorkshop) {
-                expect(create).toThrow();
+                expect(() => serializeScriptReleaseManifest(manifest)).toThrow();
                 continue;
               }
-              const manifest = create();
               const decoded = decodeScriptReleaseManifestJson(serializeScriptReleaseManifest(manifest));
               expect(decoded).toEqual({ schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION, data: manifest });
               expect(manifest.files.applause !== undefined).toBe(includeApplause);

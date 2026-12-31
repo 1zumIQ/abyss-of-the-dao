@@ -97,18 +97,15 @@ export function getApplauseRuntimeServices(
               return { unavailable: true, stage: authentication.stage, reason: authentication.reason, cause: authentication.cause };
           }
         }
-        return yield* Effect.gen(function* () {
-          const principal = yield* portStep(() => readAuthPrincipal(request));
-          return principal
-            ? { identifier: derivePseudonymousConsumerSubject(principal.subject, config) }
-            : null;
-        }).pipe(
-          Effect.catchDefect(Effect.fail),
+        const principal = yield* portStep(() => readAuthPrincipal(request)).pipe(
+          Effect.map((read) => ({ read })),
           Effect.catchIf(
             (error) => error instanceof AuthConfigError,
-            (error): Effect.Effect<Authentication> => Effect.succeed({ unavailable: true, stage: 'config', reason: 'invalid-config', cause: error }),
+            (cause) => Effect.succeed({ unavailable: true, stage: 'config', reason: 'invalid-config', cause } as const),
           ),
         );
+        if ('unavailable' in principal) return principal;
+        return principal.read && { identifier: derivePseudonymousConsumerSubject(principal.read.subject, config) };
       }));
     },
   };

@@ -3,11 +3,10 @@ import 'server-only';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
-
 import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { RequestBodyReadFailed } from '@daoyuan/http/request-body';
 
 import {
   AUTH_NO_STORE_HEADERS,
@@ -38,6 +37,11 @@ type AuthRouteDefinition<RouteRequest extends Request> = Readonly<{
 /** A browser write from another origin: answered before any work, and not a failure to report. */
 class AuthWriteNotAttested extends Data.TaggedError('AuthWriteNotAttested') {}
 
+/** The client closed the connection while the route read its body, so nobody receives the answer. */
+function isClientDisconnect(error: unknown): boolean {
+  return error instanceof RequestBodyReadFailed && error.reason === 'client-disconnected';
+}
+
 /** Auth responses are private and uncached unless a route sets its own Cache-Control. */
 function withNoStore(response: Response): Response {
   if (!response.headers.has('Cache-Control')) {
@@ -52,8 +56,9 @@ function withNoStore(response: Response): Response {
  * failure with a correlated 503. Its core is an Effect named
  * `wiki.auth.<operation>`: an unattested write is its one declared failure,
  * answered without a report; a service failure the route names through `fail`
- * is reported at its step; anything else the route throws is a defect,
- * reported once at the step it reached. Routes keep only their own flow.
+ * is reported at its step; a client that disconnected before its body was read
+ * is answered as an unacceptable request, without a report; anything else the
+ * route throws is a defect, reported once at the step it reached. Routes keep only their own flow.
  */
 export function defineAuthRoute<RouteRequest extends Request = Request>(
   definition: AuthRouteDefinition<RouteRequest>,
@@ -72,7 +77,7 @@ export function defineAuthRoute<RouteRequest extends Request = Request>(
   return (request) => runPromise(Effect.gen(function* () {
     let stage = 'config';
     const fail = (error: unknown): Response => {
-      const failureId = logAuthRequestFailure(definition.operation, stage, error);
+      const failureId = logAuthRequestFailure(definition.operation, stage, request, error);
       return definition.unavailable?.(failureId, request) ?? authServiceUnavailable(failureId);
     };
     const core = respond(request, { stage: (name) => { stage = name; }, fail }).pipe(
@@ -81,9 +86,11 @@ export function defineAuthRoute<RouteRequest extends Request = Request>(
       ))),
     );
     // A defect the server boundary recorded answers with the route's unavailable response.
-    return yield* portStep(() => runServerEffect(core)).pipe(
+    return yield* portStep(() => runPromise(core)).pipe(
       Effect.map(withNoStore),
-      Effect.catch((defect) => Effect.sync(() => withNoStore(fail(defect)))),
+      Effect.catch((defect) => Effect.sync(() => withNoStore(
+        isClientDisconnect(defect) ? authError('INVALID_REQUEST', 400) : fail(defect),
+      ))),
     );
   }));
 }

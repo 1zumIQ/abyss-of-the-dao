@@ -2,6 +2,7 @@ import 'server-only';
 
 import { notFound } from 'next/navigation';
 import {
+  wikiDatasetEntryReleases,
   wikiDatasetKeys,
   wikiEntryCitations,
   type WikiDatasetEntrySummary,
@@ -9,6 +10,7 @@ import {
   type WikiEntryDocument,
   type WikiWorkshopCharacterIndex,
   type WikiWorkshopLoreIndex,
+  type WikiWorkshopPresentation,
 } from '@daoyuan/content/wiki-dataset';
 import { workshopWikiDatasetId, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { parseWorkshopEntrySegment } from '@daoyuan/content/wiki-dataset/routes';
@@ -24,12 +26,13 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { notFoundOutsideRouteDomain } from './response-cache';
 
-/** A Workshop package as an entry page names it: the presentation of the entry's Dataset. */
-type WorkshopPackage = Readonly<{ packageId: string; title: string }>;
-
-export type WorkshopEntry<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{
-  workshopPackage: WorkshopPackage;
+export type WorkshopEntrySubject<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{
+  /** The presentation of the entry's Dataset. */
+  workshopPackage: WikiWorkshopPresentation;
   document: Extract<WikiEntryDocument, { kind: Kind }>;
+}>;
+
+export type WorkshopEntry<Kind extends WikiEntryKind = WikiEntryKind> = WorkshopEntrySubject<Kind> & Readonly<{
   /** Every entry of the package, in its Dataset manifest's order. */
   packageEntries: readonly WikiDatasetEntrySummary[];
   /**
@@ -80,24 +83,27 @@ export type WorkshopDatasets = Readonly<{
     kind: Kind,
     version: string,
   ): Promise<WorkshopEntry<Kind>>;
-  /** The same read for metadata: null wherever `requireEntry` answers 404. */
+  /** A share landing shows the complete entry, or nothing where `requireEntry` answers 404. */
   findEntry<Kind extends WikiEntryKind>(rawSegment: string, kind: Kind): Promise<WorkshopEntry<Kind> | null>;
+  /** Metadata and shared images need the subject without its navigation or citations. */
+  findSubject<Kind extends WikiEntryKind>(
+    rawSegment: string,
+    kind: Kind,
+  ): Promise<WorkshopEntrySubject<Kind> | null>;
   /**
-   * The index a list route shows: null when the catalog publishes no entry of
+   * The index a list route and the sitemaps show: null when the catalog publishes no entry of
    * this kind.
    */
-  requireIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null>;
-  /** The same read for sitemaps. */
   findIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null>;
 }>;
 
-function packageOf(dataset: PinnedWikiDataset): WorkshopPackage {
+function packageOf(dataset: PinnedWikiDataset): WikiWorkshopPresentation {
   const { presentation } = dataset;
   if (presentation.kind !== 'workshop' || workshopWikiDatasetId(presentation.packageId) !== dataset.datasetId) {
     const key = wikiDatasetKeys.dataset(dataset.manifestRevision);
-    throw new WikiDatasetUnavailableError(`${key} is not the Workshop Dataset ${dataset.datasetId}`, { key });
+    throw new WikiDatasetUnavailableError(`${key} is not the Workshop Dataset ${dataset.datasetId}`, { key, reason: 'mismatched' });
   }
-  return Object.freeze({ packageId: presentation.packageId, title: presentation.title });
+  return presentation;
 }
 
 function indexOf<Kind extends WikiEntryKind>(catalog: PinnedWikiCatalog, kind: Kind): Promise<WorkshopIndex<Kind> | null> {
@@ -120,11 +126,15 @@ function optional<Value>(found: Found<Value>): Value | null {
 
 /** Workshop content over the request's pinned catalog. */
 export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'>): WorkshopDatasets {
-  function readEntry<Kind extends WikiEntryKind>(
+  function readSource<Kind extends WikiEntryKind>(
     rawSegment: string,
     kind: Kind,
     editionVersion?: string,
-  ): Effect.Effect<Found<WorkshopEntry<Kind>>, unknown> {
+  ): Effect.Effect<Found<{
+    catalog: PinnedWikiCatalog;
+    dataset: PinnedWikiDataset;
+    subject: WorkshopEntrySubject<Kind>;
+  }>, unknown> {
     return Effect.gen(function* () {
       const entryId = parseWorkshopEntrySegment(rawSegment);
       if (entryId === null) return OUTSIDE_DOMAIN;
@@ -132,24 +142,35 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
       const dataset = yield* portStep(() => catalog.workshopEntryDataset(entryId));
       if (dataset === null) return null;
       const workshopPackage = packageOf(dataset);
-      const summary = dataset.entries.find((entry) => entry.id === entryId && entry.kind === kind);
-      if (summary === undefined) return null;
+      // Both reads check the manifest's membership by ID and kind.
       const document = editionVersion === undefined
         ? yield* portStep(() => dataset.entry(entryId, kind))
         : yield* portStep(() => dataset.entryEdition(entryId, kind, editionVersion));
-      if (document === null) return null;
-      const citedEntries: WorkshopCitedEntry[] = [];
-      for (const citation of wikiEntryCitations(document)) {
+      return document === null ? null : { catalog, dataset, subject: { workshopPackage, document } };
+    }).pipe(Effect.withSpan('wiki.workshop-datasets.read-source'));
+  }
+
+  function readEntry<Kind extends WikiEntryKind>(
+    rawSegment: string,
+    kind: Kind,
+    editionVersion?: string,
+  ): Effect.Effect<Found<WorkshopEntry<Kind>>, unknown> {
+    return Effect.gen(function* () {
+      const source = yield* readSource(rawSegment, kind, editionVersion);
+      if (source === null || source === OUTSIDE_DOMAIN) return source;
+      const { catalog, dataset, subject } = source;
+      const { document } = subject;
+      const summary = dataset.entries.find((entry) => entry.id === document.id && entry.kind === kind)!;
+      const citedEntries = yield* Effect.forEach(wikiEntryCitations(document), (citation) => Effect.gen(function* () {
         const cited = citation.datasetId === dataset.datasetId ? dataset : yield* portStep(() => catalog.dataset(citation.datasetId));
         const citedSummary = cited?.entries.find((entry) => entry.id === citation.id && entry.kind === citation.entryKind);
-        if (cited && citedSummary) citedEntries.push({ presentation: cited.presentation, summary: citedSummary });
-      }
+        return cited && citedSummary ? [{ presentation: cited.presentation, summary: citedSummary }] : [];
+      }), { concurrency: 'unbounded' });
       return {
-        workshopPackage,
-        document,
+        ...subject,
         packageEntries: dataset.entries,
-        citedEntries,
-        releases: [summary.source.version, ...(summary.editions ?? []).map(({ source }) => source.version)],
+        citedEntries: citedEntries.flat(),
+        releases: wikiDatasetEntryReleases(summary),
       };
     }).pipe(Effect.withSpan('wiki.workshop-datasets.read-entry'));
   }
@@ -168,7 +189,9 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
     findEntry: <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
       runPromise(Effect.map(readEntry(rawSegment, kind), optional))
     ),
-    requireIndex: readIndex,
+    findSubject: <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
+      runPromise(Effect.map(readSource(rawSegment, kind), (source) => optional(source)?.subject ?? null))
+    ),
     findIndex: readIndex,
   });
 }

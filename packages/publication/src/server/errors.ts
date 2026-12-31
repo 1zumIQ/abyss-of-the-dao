@@ -14,9 +14,12 @@ import {
   WorkshopBlobRateLimitedError,
 } from '@daoyuan/blob/workshop/server/errors';
 import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
+import { isUpstreamWorkshopFailure } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import {
   PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS,
+  type ClassifiedPublicationWorkflowFailure,
 } from '@daoyuan/publication/domain';
 import {
   publicationFailureDataSchemaV1,
@@ -35,27 +38,18 @@ import {
 } from './publication-error';
 
 export type PublicationExecutionPhase =
-  | 'workflow_start'
   | 'claim'
   | 'asset_copy'
   | 'artifact_build'
-  | 'artifact_write'
   | 'finalization'
   | 'cleanup';
-
-export type ClassifiedPublicationFailure = Readonly<{
-  failure: PublicationFailureV1;
-  retryAfterMs?: number;
-}>;
 
 function classificationForPhase(
   phase: PublicationExecutionPhase,
 ): PublicationFailureV1['classification'] {
   switch (phase) {
-    case 'workflow_start': return 'workflow_start';
     case 'asset_copy': return 'object_write';
     case 'artifact_build': return 'artifact_build';
-    case 'artifact_write': return 'object_write';
     case 'finalization': return 'finalization';
     case 'cleanup': return 'cleanup';
     case 'claim': return 'infrastructure';
@@ -127,7 +121,7 @@ function imageProviderFailure(error: PublicationImageProviderError): Publication
 export function classifyPublicationFailure(
   phase: PublicationExecutionPhase,
   error: unknown,
-): ClassifiedPublicationFailure {
+): ClassifiedPublicationWorkflowFailure {
   if (error instanceof WorkshopPublicationError) {
     return Object.freeze({
       failure: publicationFailureDataSchemaV1.parse(error.failure),
@@ -248,16 +242,28 @@ export function classifyPublicationFailure(
     });
   }
 
+  // A defect no classifier recognized is a fault in the step itself: running
+  // the step again repeats its work and fails the same way. A known upstream
+  // outage keeps its retry however it was raised, and so does any other
+  // undeclared failure, since a storage binding's transient error carries no
+  // flag that tells it apart.
+  if (readFailureKind(error) === 'defect' && !isUpstreamWorkshopFailure(error)) {
+    return Object.freeze({
+      failure: safeFailure(
+        'PUBLICATION_FAILURE_CLASSIFICATION_FAILED',
+        classificationForPhase(phase),
+        false,
+        'Publication stopped on an unclassified internal failure',
+      ),
+    });
+  }
+
   return Object.freeze({
     failure: safeFailure(
-      phase === 'workflow_start'
-        ? 'PUBLICATION_WORKFLOW_START_FAILED'
-        : 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      'PUBLICATION_INFRASTRUCTURE_FAILED',
       classificationForPhase(phase),
       true,
-      phase === 'workflow_start'
-        ? 'The publication workflow could not be started'
-        : 'Publication infrastructure is temporarily unavailable',
+      'Publication infrastructure is temporarily unavailable',
     ),
   });
 }

@@ -1,4 +1,4 @@
-import { hasFullBuiltinDlcs, injectionForCard } from '@daoyuan/content/workshop-identity';
+import { declaresInjection, hasFullBuiltinDlcs, injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { cardBundles, directoryChanged, directoryUids } from '@daoyuan/card-data/bundles';
 import {
@@ -6,20 +6,24 @@ import {
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
+import { capturedDirectoryInjection } from '@daoyuan/previewer/domain/directory-injection';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
-  createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionReader,
-  createLocalPreviewProjectionV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
+import {
+  createLocalPreviewEffectiveProposalStateV1,
+  createLocalPreviewProjectionV1,
+} from '@daoyuan/previewer/view-model/projection';
 
 import {
-  createWorkshopPreviewWorkerViewState,
-  type WorkshopPreviewPackageIntentDirection,
+  workshopPreviewWorkerViewStateHeaderSchema,
   type WorkshopPreviewWorkerViewState,
+  type WorkshopPreviewWorkerViewStateHeader,
 } from './protocol';
+import type { ProposalOutcome } from './runtime-proposal';
 import { preflightTavernApplyPlan, type WorkshopTavernApplyState } from './runtime-tavern-apply';
 import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 
@@ -48,7 +52,6 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
     closure: state.evidenceClosure,
     packageContent,
     packageIntents: state.packageIntents,
-    sessionRevision: Math.max(0, state.latestRevision),
     checking: false,
     readOnly: state.readOnly,
     replacements: state.replacements,
@@ -73,7 +76,6 @@ function projectionSource(state: WorkshopPreviewProjectionState): readonly unkno
     state.snapshot,
     state.proposalState,
     state.evidenceClosure,
-    state.latestRevision,
     state.readOnly,
     state.replacements,
     state.recognition,
@@ -157,6 +159,7 @@ export class WorkshopPreviewProjectionMemo {
       packageContent: input.packageContent,
       closure: input.closure,
       registryIndex: input.registryIndex,
+      originals: input.replacements,
       readOnly: state.readOnly,
     });
     return this.#readNode(kind, ownerId);
@@ -195,21 +198,48 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
   };
 }
 
-/**
- * Projects the view state the Worker reports. A checking state reuses the
- * last stable projection; the runtime keeps every other one as the next.
- */
-export function createWorkshopPreviewViewState(
-  state: WorkshopPreviewProjectionState & Readonly<{
-    registryAttempted: boolean;
-    baseline: number;
-    undoDepth: number;
-    lastStableProjection: LocalPreviewProjectionV1;
-  }>,
-  projections: WorkshopPreviewProjectionMemo,
-  checking: boolean,
-  packageIntentDirection: WorkshopPreviewPackageIntentDirection | null,
-): WorkshopPreviewWorkerViewState {
+type WorkerInjection = NonNullable<NonNullable<WorkshopPreviewWorkerViewState['card']>['injection']>;
+
+/** What chat does with the captured books now, beside what saving the current plan changes about them. */
+function injectionState(
+  { binding, snapshot, proposalState, replacements }: WorkshopPreviewProjectionState,
+  savable: boolean,
+): WorkerInjection | undefined {
+  const live = capturedDirectoryInjection(binding, snapshot);
+  const resets = [...replacements?.resets ?? []];
+  const pending: WorkerInjection['pending'] = [];
+  if (savable && binding?.status === 'exact' && proposalState?.core?.installedBuiltinDlcs?.includes(injectionId)) {
+    const recorded = snapshot?.tavern?.installation?.replacements.find(({ declarations }) => declaresInjection(declarations));
+    if (recorded && recorded.ownerVersion !== binding.coreVersion) {
+      pending.push({ kind: 'sync', from: recorded.ownerVersion, to: binding.coreVersion });
+    } else if (live?.recovery === 'record') pending.push({ kind: 'record' });
+    const entries = resets.filter(([key]) => replacements!.restores.has(key)).length;
+    if (entries) pending.push({ kind: 'restore', entries });
+  }
+  if (!live && !pending.length && !resets.length) return undefined;
+  const titles = new Map(binding?.status === 'exact'
+    ? binding.manifest.entries.map(({ entryId, sourceBinding }) => [entryId, sourceBinding.sourceName] as const) : []);
+  return {
+    live, pending,
+    resets: resets.flatMap(([key, target]) => replacements!.restores.has(key) ? []
+      : [{ target, title: titles.get(target.entryId) ?? target.entryId }]),
+  };
+}
+
+type WorkshopPreviewViewSource = WorkshopPreviewProjectionState & Readonly<{
+  registryAttempted: boolean;
+  baseline: number;
+  undoDepth: number;
+  originalsUnavailable: NonNullable<WorkshopPreviewWorkerViewState['card']>['originalsUnavailable'];
+}>;
+type WorkshopPreviewViewOutcome = Pick<ProposalOutcome, 'packageIntentDirection' | 'skippedIntents'> | null;
+
+/** Everything a view state says around its projection. A check that has not finished has none yet. */
+export function createWorkshopPreviewViewStateHeader(
+  state: WorkshopPreviewViewSource,
+  projection: LocalPreviewProjectionV1 | null = null,
+  outcome: WorkshopPreviewViewOutcome = null,
+): WorkshopPreviewWorkerViewStateHeader {
   const card: WorkshopPreviewWorkerViewState['card'] = state.snapshot === null
     ? null
     : state.binding === null
@@ -220,20 +250,18 @@ export function createWorkshopPreviewViewState(
       : {
         status: state.binding.status,
         coreVersion: state.binding.coreVersion,
+        injection: injectionState(state, projection?.capabilities.tavernApply?.mode === 'source-target'),
         bundleControls: bundleControls(state),
+        originalsUnavailable: state.originalsUnavailable,
       };
 
-  const projection = checking
-    ? state.lastStableProjection
-    : projections.projection(state);
-  const projectionVerdict = projection.graph.verdict;
   const analysis = state.readOnly
     ? {
         status: 'no-verdict' as const,
         verdict: null,
         reason: 'snapshot-expired' as const,
       }
-    : checking
+    : projection === null
       ? { status: 'checking' as const, verdict: null, reason: 'checking' as const }
     : state.registry === null
       ? {
@@ -243,16 +271,26 @@ export function createWorkshopPreviewViewState(
             ? 'check-incomplete' as const
             : 'initializing' as const,
         }
-      : projectionVerdict;
-  // Both projections come out of the projection schema (the runtime keeps a
-  // schema-built empty projection as the first stable one).
-  return createWorkshopPreviewWorkerViewState({
+      : projection.graph.verdict;
+  return workshopPreviewWorkerViewStateHeaderSchema.parse({
     analysis,
     readOnly: state.readOnly,
     card,
     baseline: state.baseline,
     undoDepth: state.undoDepth,
     poolPlan: state.proposalState?.poolPlan,
-    packageIntentDirection,
-  }, projection);
+    poolFallback: state.proposalState?.poolFallback,
+    packageIntentDirection: outcome?.packageIntentDirection ?? null,
+    skippedIntents: outcome?.skippedIntents,
+  });
+}
+
+/** Projects the view state the Worker reports. */
+export function createWorkshopPreviewViewState(
+  state: WorkshopPreviewViewSource,
+  projections: WorkshopPreviewProjectionMemo,
+  outcome: WorkshopPreviewViewOutcome,
+): WorkshopPreviewWorkerViewState {
+  const projection = projections.projection(state);
+  return { ...createWorkshopPreviewViewStateHeader(state, projection, outcome), projection };
 }

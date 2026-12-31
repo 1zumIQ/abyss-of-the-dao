@@ -5,19 +5,15 @@ import {
 import {
   importWindowModule,
 } from '@daoyuan/embed/host/window-module';
-import {
-  normalizeHttpOrigin,
-} from '@daoyuan/auth/external-auth-host';
 import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   configureDaoyuanApplauseVersionPolicy,
   DAOYUAN_APPLAUSE_TAG,
-  findApplauseScriptAppOrigin,
   registerDaoyuanApplauseElement,
+  resolveApplauseAppOrigin,
   type ApplauseWidgetVersionPolicy,
 } from '../element';
 import {
-  DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
   installApplauseSurfaceRuntime,
 } from '../runtime';
@@ -57,9 +53,7 @@ export function findApplauseSurfaceOwnerWindow(
 }
 
 async function boot(signal: AbortSignal, timers: TimerPort): Promise<void> {
-  const appOrigin = normalizeHttpOrigin(
-    findApplauseScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
-  ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
+  const appOrigin = resolveApplauseAppOrigin();
   const isSurfaceRuntime = new URL(import.meta.url).searchParams.has(
     'daoyuan-applause-surface',
   );

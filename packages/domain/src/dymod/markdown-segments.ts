@@ -1,4 +1,6 @@
-import type { Root } from 'mdast';
+import type { Nodes, Root } from 'mdast';
+import { definitions } from 'mdast-util-definitions';
+import { visit } from 'unist-util-visit';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
@@ -15,6 +17,25 @@ export const workshopMarkdownParser = unified()
   .use(unwrapRemarkPlugin(remarkParse))
   .use(unwrapRemarkPlugin(remarkGfm))
   .freeze();
+
+/** Resolve literal and reference destinations on the tree the caller actually parsed. */
+export function visitMarkdownResources(
+  tree: Root,
+  reference: (node: Nodes, kind: 'link' | 'image', destination: string) => void,
+  html?: (node: Nodes) => void,
+): void {
+  let resolve: ReturnType<typeof definitions> | undefined;
+  visit(tree, (node: Nodes) => {
+    if (node.type === 'link' || node.type === 'image') {
+      reference(node, node.type, node.url);
+    } else if (node.type === 'linkReference' || node.type === 'imageReference') {
+      const definition = (resolve ??= definitions(tree))(node.identifier);
+      if (definition) reference(node, node.type === 'linkReference' ? 'link' : 'image', definition.url);
+    } else if (node.type === 'html') {
+      html?.(node);
+    }
+  });
+}
 
 /**
  * micromark keeps every parse event of a document alive until the whole AST is

@@ -79,6 +79,36 @@ function conditionsOf(value: { conditions?: readonly string[] } | true | undefin
   return value && value !== true ? value.conditions ?? [] : [];
 }
 
+type WithoutKind<Placement> = Placement extends unknown ? Omit<Placement, 'kind'> : never;
+type FacetPlacement = WithoutKind<Extract<OperationContract['runsIn'], { kind: 'each' }>>;
+
+/** Every declared Worker or ruleset a placement can run in; `unavailable` says why `target` leaves one out. */
+function facetCandidates(placement: FacetPlacement, declarations: readonly LoadedDeclaration[], target?: unknown) {
+  return placement.facet === 'worker'
+    ? declarations.flatMap(({ workspace, declaration }) => {
+      const worker = declaration.worker;
+      if (!worker || (placement.requires && !worker[placement.requires])) return [];
+      const environment = typeof target === 'string' ? target as keyof typeof worker.workers : undefined;
+      return [{
+        name: worker.name,
+        workspace,
+        conditions: conditionsOf(placement.requires ? worker[placement.requires] : undefined),
+        subject: { kind: 'worker', workspace, name: worker.name } as const,
+        unavailable: environment && !worker.workers[environment] ? `${worker.name} has no ${environment} Worker` : undefined,
+      }];
+    })
+    : declarations.flatMap(({ workspace, declaration }) => Object.entries(declaration.waf?.rulesets ?? {}).flatMap(([name, ruleset]) => {
+      if (placement.requires && !ruleset.emergency) return [];
+      return [{
+        name,
+        workspace,
+        conditions: conditionsOf(placement.requires ? ruleset.emergency : ruleset),
+        subject: { kind: 'ruleset', workspace, name } as const,
+        unavailable: undefined as string | undefined,
+      }];
+    }));
+}
+
 /** The targets one run acts on, from the contract's placement, the parsed input and the declarations. */
 export function resolveTargets(
   contract: OperationContract,
@@ -110,29 +140,7 @@ export function resolveTargets(
     };
   }
 
-  const candidates = placement.facet === 'worker'
-    ? declarations.flatMap(({ workspace, declaration }) => {
-      const worker = declaration.worker;
-      if (!worker || (placement.requires && !worker[placement.requires])) return [];
-      const environment = typeof input.target === 'string' ? input.target as 'preview' | 'production' : undefined;
-      return [{
-        name: worker.name,
-        workspace,
-        conditions: conditionsOf(placement.requires ? worker[placement.requires] : undefined),
-        subject: { kind: 'worker', workspace, name: worker.name } as const,
-        unavailable: environment && !worker.workers[environment] ? `${worker.name} has no ${environment} Worker` : undefined,
-      }];
-    })
-    : declarations.flatMap(({ workspace, declaration }) => Object.entries(declaration.waf?.rulesets ?? {}).flatMap(([name, ruleset]) => {
-      if (placement.requires && !ruleset.emergency) return [];
-      return [{
-        name,
-        workspace,
-        conditions: conditionsOf(placement.requires ? ruleset.emergency : ruleset),
-        subject: { kind: 'ruleset', workspace, name } as const,
-        unavailable: undefined as string | undefined,
-      }];
-    }));
+  const candidates = facetCandidates(placement, declarations, input.target);
 
   // The contract's enum makes the narrowing flag a string.
   const requested = input[placement.facet] as string | undefined;
@@ -152,14 +160,6 @@ export function resolveTargets(
 }
 
 /** The declared names an `each` placement accepts, for checking its flag's enum. */
-export function declaredNames(
-  declarations: readonly LoadedDeclaration[],
-  placement: Readonly<{ facet: 'worker' | 'ruleset'; requires?: string }>,
-): readonly string[] {
-  return placement.facet === 'worker'
-    ? declarations.flatMap(({ declaration: { worker } }) => (
-      worker && (!placement.requires || worker[placement.requires as keyof typeof worker]) ? [worker.name] : []
-    ))
-    : declarations.flatMap(({ declaration }) => Object.entries(declaration.waf?.rulesets ?? {})
-      .flatMap(([name, ruleset]) => (!placement.requires || ruleset.emergency ? [name] : [])));
+export function declaredNames(declarations: readonly LoadedDeclaration[], placement: FacetPlacement): readonly string[] {
+  return facetCandidates(placement, declarations).map(({ name }) => name);
 }

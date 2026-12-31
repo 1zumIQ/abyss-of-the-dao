@@ -11,9 +11,11 @@ import {
   catalogChangelogCodec,
   datasetCharacterCodec,
   datasetFortuneIndexCodec,
+  datasetGalleryCodec,
   datasetIndexCodec,
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
+  projectDatasetGalleryCharacter,
   type CatalogChangelogArtifactEntry,
   type DatasetCharacterFile,
   type DatasetFortuneIndex,
@@ -87,6 +89,27 @@ const datasetCharacterData: DatasetCharacterFile = {
   character,
 };
 
+it('reads a published builtin gallery v1 with no optional portraits', () => {
+  const frozen = '{"schemaVersion":1,"data":{"sourceVersion":"v52","characters":[{"id":2,"name":"林若悠","aliases":[],"affiliation":"玉灵宫","gender":"女","world":"仙界","realm":"玄仙初期","realmTier":"玄仙境","cardSummary":"玉灵宫圣女"}]}}';
+  expect(datasetGalleryCodec.decodeJson(frozen).data.characters).toMatchObject([{ id: 2, cardSummary: '玉灵宫圣女' }]);
+});
+
+it('accepts only ordered gallery cards, dropping unknown fields, in the supported envelope', () => {
+  const card = projectDatasetGalleryCharacter(character);
+  const gallery = { sourceVersion: 'v52' as const, characters: [card] };
+  const wire = datasetGalleryCodec.encode(gallery);
+  expect(datasetGalleryCodec.decode(wire).data).toEqual(gallery);
+  expect(datasetGalleryCodec.safeDecode({ ...wire, schemaVersion: 2 }).success).toBe(false);
+  for (const invalid of [[card, card], [{ ...card, portrait: { url: 'bad' } }]]) {
+    expect(datasetGalleryCodec.safeDecode({ ...wire, data: { ...gallery, characters: invalid } }).success).toBe(false);
+  }
+  const portrait = { url: 'https://images.example/2.webp', width: 1, height: 1, added: true };
+  const later = [{ ...card, rawText: 'extra', femalePortrait: portrait }];
+  const { added: _added, ...known } = portrait;
+  expect(datasetGalleryCodec.decode({ ...wire, data: { ...gallery, characters: later } }).data.characters)
+    .toEqual([{ ...card, femalePortrait: known }]);
+});
+
 describe('Dataset index ordering and realm validation', () => {
   const twoCharacters: DatasetIndex = {
     ...datasetIndexData,
@@ -136,7 +159,6 @@ const datasetLoreIndexData: DatasetLoreIndex = {
     category: '境界体系',
     title: '境界',
     keys: [],
-    searchText: '境界',
   }],
 };
 const datasetLoreFileData: DatasetLoreFile = {
@@ -154,6 +176,18 @@ const datasetLoreFileData: DatasetLoreFile = {
 };
 
 describe('Lore managed image artifact contract', () => {
+  it('reads retained v2 indexes and discards their redundant search text', () => {
+    const v2 = {
+      schemaVersion: 2,
+      data: {
+        ...datasetLoreIndexData,
+        entries: [{ id: 0, category: '境界体系', title: '境界', keys: [], searchText: '境界资料' }],
+      },
+    };
+    expect(datasetLoreIndexCodec.decode(v2)).toEqual({ schemaVersion: 3, data: datasetLoreIndexData });
+    expect(datasetLoreIndexCodec.safeDecode({ schemaVersion: 2, data: datasetLoreIndexData }).success).toBe(false);
+  });
+
   it('round-trips complete managed image metadata in Lore detail only', () => {
     const loreWithManagedImage = {
       ...datasetLoreFileData,

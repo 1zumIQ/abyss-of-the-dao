@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { getOrCreateDocumentShuffleSeed } from '@daoyuan/ui/stable-random';
 
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
-import { orderDirectoryItems } from '@daoyuan/registry/domain/directory-sort';
+import { orderDirectoryItems, type PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 
 import { useDirectorySortedItems } from './use-directory-sort';
 
@@ -31,12 +31,21 @@ describe('directory sorted items', () => {
     expect(ids(view.result.current)).toEqual(expected);
   });
 
+  it('preserves the masonry order reference as counts arrive under random sorting', () => {
+    const view = renderSorted('random', null);
+    const order = view.result.current;
+
+    view.rerender({ sort: 'random', counts: new Map([['dlc:daoyuan.alpha', 5]]) });
+
+    expect(view.result.current).toBe(order);
+  });
+
   /** Renders the hook under props the case can change, without remounting. */
-  function renderSorted(sort: 'latest' | 'downloads', counts: ReadonlyMap<string, number> | null) {
+  function renderSorted(sort: PublicDirectorySort, counts: ReadonlyMap<string, number> | null) {
+    const initialProps = { sort, counts };
     return renderHook(
-      (props: { sort: 'latest' | 'downloads'; counts: ReadonlyMap<string, number> | null }) =>
-        useDirectorySortedItems(items, props.sort, props.counts),
-      { initialProps: { sort, counts } },
+      (props: typeof initialProps) => useDirectorySortedItems(items, props.sort, props.counts),
+      { initialProps },
     );
   }
 

@@ -1,0 +1,74 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "daoyuan-og",
+  "compatibility_date": "2026-10-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  "minify": true,
+  "main": "src/cloudflare-worker.ts",
+  "keep_vars": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  // Writes `.renderer`, the @vercel/og build a Worker can bundle.
+  "build": { "command": "./node_modules/.bin/tsx tooling/build/prepare-renderer.ts" },
+  // A path route runs ahead of Wiki's Custom Domain on the same hostname.
+  "routes": [
+    { "pattern": "daoyuan.mayuworld.com/api/og*", "zone_name": "mayuworld.com" }
+  ],
+  "alias": {
+    // The marker throws outside a React server build.
+    "server-only": "./src/server-only-marker.ts",
+    "@vercel/og": "./.renderer/index.js"
+  },
+  "rules": [{ "type": "Data", "globs": ["**/*.woff", "**/*.png"], "fallthrough": true }],
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "images": { "binding": "IMAGES" },
+  // Each environment keeps the namespace that Wiki's /api/og route counts in, so both share one limit.
+  "ratelimits": [
+    { "name": "SHARE_IMAGE_RATE_LIMITER", "namespace_id": "11004", "simple": { "limit": 60, "period": 10 } }
+  ],
+  "services": [
+    { "binding": "WORKSHOP", "service": "daoyuan-workshop" },
+    { "binding": "WIKI", "service": "daoyuan-wiki", "entrypoint": "WikiSubjectBinding" }
+  ],
+  "vars": {
+    "DAOYUAN_ENVIRONMENT": "production",
+    "DAOYUAN_FONT_ORIGIN": "https://cdn.daoyuan.mayuworld.com"
+  },
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 },
+    "issues": { "enabled": true }
+  },
+  "env": {
+    // Preview builds replace the example host with the configured origin.
+    "preview": {
+      "name": "daoyuan-og-preview",
+      "routes": [
+        { "pattern": "preview.example.com/api/og*", "zone_name": "mayuworld.com" }
+      ],
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "images": { "binding": "IMAGES" },
+      "ratelimits": [
+        { "name": "SHARE_IMAGE_RATE_LIMITER", "namespace_id": "12004", "simple": { "limit": 60, "period": 10 } }
+      ],
+      "services": [
+        { "binding": "WORKSHOP", "service": "daoyuan-workshop-preview" },
+        { "binding": "WIKI", "service": "daoyuan-wiki-preview", "entrypoint": "WikiSubjectBinding" }
+      ],
+      "vars": {
+        "DAOYUAN_ENVIRONMENT": "preview",
+        "DAOYUAN_FONT_ORIGIN": "https://cdn.daoyuan.mayuworld.com"
+      },
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+        "traces": { "enabled": true, "head_sampling_rate": 1 },
+        "issues": { "enabled": true }
+      }
+    }
+  }
+}

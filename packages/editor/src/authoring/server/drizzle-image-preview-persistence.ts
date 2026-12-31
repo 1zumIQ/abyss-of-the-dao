@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
+import { workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readAuthoringDraftProjections } from '@daoyuan/editor/drafts/draft-read-projection';
@@ -27,10 +28,9 @@ import {
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import {
-  asServerOwnedPathname,
   failure,
   rejection,
-  projectPrivateAssetPreview,
+  projectAssetPreview,
   success,
 } from '@daoyuan/assets/server/drizzle-persistence-primitives';
 import type {
@@ -49,7 +49,7 @@ const readReleaseAssetPreviewDescriptor = Effect.fn('editor.read-release-asset-p
     releaseId: string;
     assetRecordId: string;
     blobId: string;
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
   }>,
 ): Effect.fn.Return<DraftAssetPreviewDescriptor | null, unknown> {
   const [releaseAsset] = yield* awaitPort(transaction.select({
@@ -61,7 +61,7 @@ const readReleaseAssetPreviewDescriptor = Effect.fn('editor.read-release-asset-p
     width: workshopPackageReleaseAssetLineage.width,
     height: workshopPackageReleaseAssetLineage.height,
     byteLength: workshopPackageReleaseAssetLineage.byteLength,
-    blurDataURL: workshopPackageReleaseAssetLineage.blurDataUrl,
+    blurDataUrl: workshopPackageReleaseAssetLineage.blurDataUrl,
     etag: workshopPackageReleaseAssetLineage.etag,
     environment: workshopPackageReleases.environment,
   }).from(workshopPackageReleaseAssetLineage).innerJoin(
@@ -87,28 +87,7 @@ const readReleaseAssetPreviewDescriptor = Effect.fn('editor.read-release-asset-p
     || releaseAsset.blobId !== input.blobId
     || !releaseAsset.etag
   ) return null;
-  const image = normalizedPrivateImageMetadataSchemaV1.safeParse({
-    normalizerVersion: releaseAsset.normalizerVersion,
-    blobId: releaseAsset.blobId,
-    sha256: releaseAsset.sha256,
-    mimeType: releaseAsset.mimeType,
-    width: releaseAsset.width,
-    height: releaseAsset.height,
-    byteLength: releaseAsset.byteLength,
-    blurDataURL: releaseAsset.blurDataURL,
-  });
-  if (!image.success) return null;
-  return Object.freeze({
-    store: 'public' as const,
-    pathname: asServerOwnedPathname(releaseAsset.pathname),
-    blobId: image.data.blobId,
-    sha256: image.data.sha256,
-    mimeType: image.data.mimeType,
-    width: image.data.width,
-    height: image.data.height,
-    byteLength: image.data.byteLength,
-    etag: releaseAsset.etag,
-  } satisfies DraftAssetPreviewDescriptor);
+  return projectAssetPreview('public', releaseAsset);
 });
 
 export function createDrizzleWorkshopImagePreviewPersistence():
@@ -170,7 +149,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
         ) {
           return failure('PRIVATE_IMAGE_NOT_FOUND');
         }
-        const image = projectPrivateAssetPreview(visible.object);
+        const image = projectAssetPreview('private', visible.object);
         if (image === null) return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
         return success(Object.freeze({
           privateObjectId: visible.object.privateObjectId,
@@ -236,7 +215,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
           throw new TypeError('Workshop Draft asset projection does not match its Draft');
         }
         const draftAsset = projection.assets[record.assetId];
-        const assetRecordId = record.assetId.slice('asset_'.length);
+        const assetRecordId = workshopAssetUuid(record.assetId);
         if (!draftAsset) return rejection('ASSET_NOT_FOUND');
 
         if (draftRow.frozenAt !== null) {
@@ -360,7 +339,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
             eq(workshopPrivateImageObjects.state, 'active'),
           )).limit(1));
           const descriptor = submittedAsset
-            ? projectPrivateAssetPreview(submittedAsset.object)
+            ? projectAssetPreview('private', submittedAsset.object)
             : null;
           if (
             descriptor
@@ -422,7 +401,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
           if (!visible || visible.object.blobId !== draftAsset.blobId) {
             return failure('ASSET_NOT_FOUND');
           }
-          const descriptor = projectPrivateAssetPreview(visible.object);
+          const descriptor = projectAssetPreview('private', visible.object);
           return descriptor ? success(descriptor) : failure('ASSET_NOT_FOUND');
         }
 

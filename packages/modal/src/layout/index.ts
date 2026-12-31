@@ -1,5 +1,24 @@
 import type { CSSProperties } from 'react';
 
+/** Where the detail modal takes its phone layout. */
+export const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
+const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
+
+export function getMobileModalMediaQueryList(): MediaQueryList | undefined {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return undefined;
+  }
+  return window.matchMedia(MOBILE_MODAL_QUERY);
+}
+
+/** Whether the viewport shows the modal's phone layout. */
+export function isMobileModalViewport(): boolean {
+  const mediaQueryList = getMobileModalMediaQueryList();
+  if (mediaQueryList) return mediaQueryList.matches;
+  return typeof window !== 'undefined'
+    && window.innerWidth <= MOBILE_MODAL_FALLBACK_MAX_WIDTH;
+}
+
 /** Intrinsic dimensions at the image-renderer boundary; missing sizes use the Wiki baseline. */
 type ModalImageSize = Readonly<{ width?: number; height?: number }>;
 
@@ -31,6 +50,24 @@ export function getModalMediaStyle(size: ModalImageSize | undefined): ModalMedia
     '--modal-image-aspect': format(aspect),
     '--modal-image-height-ratio': format(1 / aspect),
   };
+}
+
+/**
+ * Calls `measure` before the next paint and, unless `once`, on each resize.
+ * The first call comes from the observer, once the browser has laid the commit
+ * out, so a mounting modal never forces that layout itself.
+ */
+export function observeModalLayout(element: HTMLElement, measure: () => void, { once = false } = {}): () => void {
+  if (typeof ResizeObserver === 'undefined') {
+    measure();
+    return () => {};
+  }
+  const observer = new ResizeObserver(() => {
+    if (once) observer.disconnect();
+    measure();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
 }
 
 /** Publish intrinsic summary height; CSS owns the padding and viewport budget. */

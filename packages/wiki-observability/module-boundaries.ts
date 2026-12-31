@@ -14,20 +14,21 @@ export default {
   allowedEdges: {
     'wiki-observability.client': [
       'monitoring.browser-failure-channel',
+      'monitoring.browser-failure-reports',
+      'monitoring.failure-facts',
       'monitoring.failure-reference',
       'monitoring.failure-report',
       'ui.route-error',
       'effect-kit.ports',
       'effect-kit.run',
     ],
-    'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.sentry'],
+    'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.recorded-failures', 'monitoring.sentry-event'],
     'wiki-observability.server': [
-      'monitoring.failure-phase',
+      'monitoring.failure-grouping',
       'monitoring.failure-record',
       'monitoring.failure-reference',
       'monitoring.response-lifecycle',
     ],
   },
-  srcTopLevelRoots: ['packages/wiki-observability/src'],
   strictSourceRoots: ['packages/wiki-observability/src'],
 } satisfies WorkspaceBoundaries;

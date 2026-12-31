@@ -1,7 +1,5 @@
 import { DEFAULT_LOCALE, localeFromLanguageTag, type Locale } from '@daoyuan/i18n/core';
 
-import { pathnameLocale, type LocaleBasePath } from '@daoyuan/i18n/routing';
-
 import { readLocaleCookie, serializeLocaleCookie } from './cookie';
 
 const LOCALE_CHANGE_EVENT = 'daoyuan:locale-change';
@@ -25,24 +23,10 @@ export function getHostLocale(
   return localeFromLanguageTag(hostDocument?.documentElement.lang) ?? getClientLocale();
 }
 
-/**
- * Request-rendered pages reuse their server choice instead of detecting it again.
- * A page whose address carries its locale (`addressBasePath` given) reads an
- * explicit `/zh/...` prefix before the saved preference, as the server did.
- */
-export function getClientLocale(initialLocale?: Locale, addressBasePath?: LocaleBasePath): Locale {
-  if (typeof window === 'undefined') return initialLocale ?? DEFAULT_LOCALE;
-  if (pageLocale) return pageLocale;
-  const addressLocale = addressBasePath === undefined
-    ? null
-    : pathnameLocale(window.location.pathname, addressBasePath);
-  if (addressLocale) return addressLocale;
-  try {
-    const cookieLocale = readLocaleCookie(document.cookie);
-    if (cookieLocale) return cookieLocale;
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Standalone embeds may not have access to cookies; the page then falls back to its initial or browser locale.
-  } catch {}
-  return initialLocale ?? getBrowserLocale();
+/** The visitor's language on a page no request rendered: this page's choice, the saved preference, then the browser's. */
+export function getClientLocale(): Locale {
+  if (typeof window === 'undefined') return DEFAULT_LOCALE;
+  return pageLocale ?? getSavedClientLocale() ?? getBrowserLocale();
 }
 
 /** Save an explicit choice; blocked cookies leave it available for this page. */
@@ -66,6 +50,7 @@ export function getSavedClientLocale(): Locale | null {
   try {
     return readLocaleCookie(document.cookie);
   } catch {
+    // A context without cookie access has no saved preference.
     return null;
   }
 }

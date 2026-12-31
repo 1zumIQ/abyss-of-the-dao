@@ -1,8 +1,10 @@
+import type { ScopedModalRouteTarget } from './route-types';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const ROUTE_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
 
@@ -59,13 +61,48 @@ export function cleanModalRoutePath(path: string): string {
   return `${pathname}${hash}`;
 }
 
+/** A locale prefix and a view query select how to show a route. Keep the original path for navigation. */
+export function modalRouteKey(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  const { pathname, hash } = parseModalRoutePath(path);
+  return `${publicPathname(pathname)}${hash}`;
+}
+
+/**
+ * Whether two paths name the same modal route. A stored display path keeps its
+ * query (`?portrait=`), which selects a view of the route and never another route.
+ */
+export function isSameModalRoute(left: string | null | undefined, right: string | null | undefined): boolean {
+  const route = modalRouteKey(left);
+  return route !== undefined && route === modalRouteKey(right);
+}
+
+export function buildActiveModalRoutePathSet(...paths: Array<string | null | undefined>): Set<string> {
+  const keys = new Set<string>();
+  for (const path of paths) {
+    const key = modalRouteKey(path);
+    if (key) keys.add(key);
+  }
+  return keys;
+}
+
+export function modalRoutePathSetHas(paths: ReadonlySet<string>, path: string | null | undefined): boolean {
+  const key = modalRouteKey(path);
+  return Boolean(key && paths.has(key));
+}
+
+/** The address bar's route with its fragment; empty on the server. */
+export function currentModalAddress(): string {
+  if (typeof window === 'undefined') return '';
+  return `${window.location.pathname}${window.location.hash}`;
+}
+
+export const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
+
 function buildModalRoutePushPath(path: string): import('next').Route {
   return cleanModalRoutePath(path) as import('next').Route;
 }
 
-export function resolveModalRoute(path: string): {
-  href: import('next').Route;
-  displayPath?: import('next').Route;
-} {
+export function resolveModalRoute(path: string): ScopedModalRouteTarget {
   return { href: buildModalRoutePushPath(path) };
 }

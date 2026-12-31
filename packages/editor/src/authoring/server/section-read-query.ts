@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import {
   isWorkshopEntryResourceReference,
@@ -33,11 +34,8 @@ import {
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
 } from '@daoyuan/editor/domain/section-size';
-import {
-  draftStylePathSchemaV1,
-  type AuthoringDraftData,
-} from '@daoyuan/domain/mod-content/draft';
-import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import type {
   AuthoringDraftReadProjection,
@@ -286,7 +284,7 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
   const privateObjectIds = assets.flatMap(([, asset]) => (
     asset.source.kind === 'draft_private' ? [asset.source.privateObjectId] : []
   ));
-  const assetUuids = assets.map(([assetId]) => assetId.slice('asset_'.length));
+  const assetUuids = assets.map(([assetId]) => workshopAssetUuid(assetId));
   const releaseIds = new Set<string>();
   if (row.workItemReleaseId) releaseIds.add(row.workItemReleaseId);
   // A rejected version's private images leave once its revision publishes them unchanged.
@@ -360,7 +358,24 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
   ]));
 
   return assets.map(([assetId, asset]) => {
-    const assetUuid = assetId.slice('asset_'.length);
+    const assetUuid = workshopAssetUuid(assetId);
+    const descriptor = (
+      source: WorkshopAuthoringAssetDescriptorV1['source'],
+      image: Pick<WorkshopAuthoringAssetDescriptorV1, 'width' | 'height' | 'byteLength'>,
+    ): WorkshopAuthoringAssetDescriptorV1 => ({
+      assetId,
+      label: asset.label,
+      path: asset.path,
+      source,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      ...image,
+      previewTarget: {
+        kind: 'draft_asset',
+        draftId: row.draftId,
+        assetId,
+        contentVersion: workshopDraftAssetContentVersion(asset.blobId),
+      },
+    });
     const published = row.workItemReleaseId
       ? releaseByAddress.get(`${row.workItemReleaseId}:${assetUuid}`)
       : undefined;
@@ -379,22 +394,7 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
           'Published Workshop asset does not match its Draft identity',
         );
       }
-      return {
-        assetId,
-        label: asset.label,
-        path: asset.path,
-        source: 'published_release' as const,
-        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        width: published.width,
-        height: published.height,
-        byteLength: published.byteLength,
-        previewTarget: {
-          kind: 'draft_asset' as const,
-          draftId: row.draftId,
-          assetId,
-          contentVersion: workshopDraftAssetContentVersion(asset.blobId),
-        },
-      };
+      return descriptor('published_release', { width: published.width, height: published.height, byteLength: published.byteLength });
     }
 
     if (asset.source.kind === 'inherited_release') {
@@ -412,22 +412,7 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
           'Inherited Workshop asset does not match its release source',
         );
       }
-      return {
-        assetId,
-        label: asset.label,
-        path: asset.path,
-        source: 'inherited_release' as const,
-        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        width: inherited.width,
-        height: inherited.height,
-        byteLength: inherited.byteLength,
-        previewTarget: {
-          kind: 'draft_asset' as const,
-          draftId: row.draftId,
-          assetId,
-          contentVersion: workshopDraftAssetContentVersion(asset.blobId),
-        },
-      };
+      return descriptor('inherited_release', { width: inherited.width, height: inherited.height, byteLength: inherited.byteLength });
     }
 
     const privateObject = privateById.get(asset.source.privateObjectId);
@@ -448,22 +433,7 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
           'Revised Workshop asset does not match its rejected Draft identity',
         );
       }
-      return {
-        assetId,
-        label: asset.label,
-        path: asset.path,
-        source: 'draft_private' as const,
-        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        width: revised.width,
-        height: revised.height,
-        byteLength: revised.byteLength,
-        previewTarget: {
-          kind: 'draft_asset' as const,
-          draftId: row.draftId,
-          assetId,
-          contentVersion: workshopDraftAssetContentVersion(asset.blobId),
-        },
-      };
+      return descriptor('draft_private', { width: revised.width, height: revised.height, byteLength: revised.byteLength });
     }
     if (
       !privateObject
@@ -482,22 +452,7 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
         'Private Workshop asset does not match its persisted reference',
       );
     }
-    return {
-      assetId,
-      label: asset.label,
-      path: asset.path,
-      source: 'draft_private' as const,
-      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      width: privateObject.width,
-      height: privateObject.height,
-      byteLength: privateObject.byteLength,
-      previewTarget: {
-        kind: 'draft_asset' as const,
-        draftId: row.draftId,
-        assetId,
-        contentVersion: workshopDraftAssetContentVersion(asset.blobId),
-      },
-    };
+    return descriptor('draft_private', { width: privateObject.width, height: privateObject.height, byteLength: privateObject.byteLength });
   }).sort((left, right) => left.path.localeCompare(right.path));
 });
 
@@ -596,7 +551,7 @@ export function readAuthoringStyle(
       transaction,
       actor,
       address.draftId,
-      { stylePath: draftStylePathSchemaV1.parse(address.path) },
+      { stylePath: stylePathSchemaV1.parse(address.path) },
       (context, content) => projectAuthoringStyle(context, requireProjection(content.style)),
     );
   }));

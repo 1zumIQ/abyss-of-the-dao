@@ -1,8 +1,12 @@
-import { replacementWrite } from '@daoyuan/domain/tavern/installation';
+import {
+  formatWorkshopTavernWorldbookEntryName,
+  replacementWrite,
+  retainedWorldbookMvuScope,
+} from '@daoyuan/domain/tavern/installation';
 import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { observableHash, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal, type CoreReplacementRecord } from './core';
+import { observableHash, originalUnavailable, publishedOriginal, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal, type CoreReplacementRecord } from './core';
 import {
   observableWorkshopTavernWorldbookSecondaryKeys,
   projectWorkshopTavernObservableV2ToV1,
@@ -16,7 +20,6 @@ import { resolveWorkshopTavernMarkerSourceEntryV1 } from '@daoyuan/rules/tavern-
 
 import {
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
-  formatWorkshopTavernWorldbookEntryName,
   workshopTavernEntryIdentityCodec,
 } from '../../domain';
 import {
@@ -47,7 +50,7 @@ function primaryWorldbookEntry(
  */
 const entityCoreOriginal: CoreKindOriginal<BuiltinOf<WorkshopEntityEntryKind>> = Effect.fn(
   'tavern.controller.core-entity-original',
-)(function* ({ definition, capture, target, published }) {
+)(function* ({ definition, capture, target, originals }) {
   const binding = definition.sourceBinding;
   const located = primaryWorldbookEntry(capture, binding);
   if (located === null) {
@@ -58,6 +61,7 @@ const entityCoreOriginal: CoreKindOriginal<BuiltinOf<WorkshopEntityEntryKind>> =
     );
   }
   const record = { kind: 'worldbook', worldbookName: located.worldbookName, entry: located.entry } as const;
+  const published = publishedOriginal(originals, definition.entryId);
   if (published !== undefined) {
     return { original: published, record };
   }
@@ -68,11 +72,7 @@ const entityCoreOriginal: CoreKindOriginal<BuiltinOf<WorkshopEntityEntryKind>> =
     || binding.tavernObservableHash === undefined
     || (yield* observableHash(projectWorkshopTavernObservableV2ToV1(observable))) !== binding.tavernObservableHash
   ) {
-    return replacementFailure(
-      'replacement-original-unavailable',
-      'The captured built-in entry is not its published original',
-      target,
-    );
+    return originalUnavailable(target, originals, 'The captured built-in entry is not its published original');
   }
   return {
     original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({
@@ -110,9 +110,8 @@ export function controlledEntityEntry(entry: Parameters<typeof projectWorkshopTa
 /**
  * The target reuses Ledger metadata only when Workshop omitted signed
  * evidence, so this can check presence but not the signed values. Local
- * Preview omits that evidence only after installedReleaseMetadataIsReusable
- * (Workshop local-preview/worker/tavern-apply-plan.ts) proves the Ledger
- * metadata equals the signed ReleaseDocument; the two differ on purpose.
+ * Preview's proposal checks the metadata against the signed ReleaseDocument.
+ * Removal can also retain the complete inventory of an unchanged release.
  */
 function exactReusableEntityMetadata(
   entry: LedgerInventoryEntry,
@@ -223,11 +222,9 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         ...identity,
         kind: entry.kind,
       });
-      const name = formatWorkshopTavernWorldbookEntryName(
-        entryIdentity.data,
-        packageDisplayName,
-        displayName,
-      );
+      const scope = signed ? signed.content.mvuScope
+        : retainedWorldbookMvuScope(identity, packageDisplayName, displayName, current?.name);
+      const name = formatWorkshopTavernWorldbookEntryName(identity, packageDisplayName, displayName, scope);
       // The expected content of a replaced entry, in place: its UID, name and
       // planned switch; the host metadata of the entry it rewrites stays.
       const replacedRecord = (content: EntityContent) => ({

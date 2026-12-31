@@ -1,7 +1,8 @@
 import 'server-only';
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import type { DymodPublicKeyRegistryDataV1 } from '@daoyuan/domain/dymod/key-registry';
@@ -31,6 +32,7 @@ import {
 import {
   isCanonicalWorkshopPrivateObjectUrl,
 } from '@daoyuan/domain/assets/object-url';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type {
   WorkshopRegistryReadinessDatabasePort,
@@ -39,17 +41,16 @@ import type {
 
 const REGISTRY_READINESS_DEADLINE_MILLISECONDS = 12_000;
 
-type RegistryReadinessEnvironment = 'preview' | 'production';
 
 /** The deployment's resolved Registry trust boundary and provider ports. */
 export type WorkshopRegistryReadinessConfiguration = Readonly<{
   publication: Readonly<{
-    environment: RegistryReadinessEnvironment;
-    trustDomain: RegistryReadinessEnvironment;
+    environment: PackageReleaseEnvironment;
+    trustDomain: PackageReleaseEnvironment;
     publicOrigin: string;
   }>;
   /** The environment of the Blob provider configuration the port was built from. */
-  blobEnvironment: RegistryReadinessEnvironment;
+  blobEnvironment: PackageReleaseEnvironment;
   blob: WorkshopRegistryReadinessBlobPort;
   database: WorkshopRegistryReadinessDatabasePort;
   publicKeys: DymodPublicKeyRegistryDataV1;
@@ -78,8 +79,13 @@ function readinessStep<Value>(operation: () => PromiseLike<Value>): Effect.Effec
     try: operation,
     catch: (error) => error instanceof Error
       ? error
-      : readinessError('Workshop Registry readiness operation failed'),
+      : readinessError('Workshop Registry readiness operation failed', { cause: error }),
   });
+}
+
+/** One synchronous check, whose throw is the refusal it states. */
+function readinessCheck<Value>(check: () => Value): Effect.Effect<Value, unknown> {
+  return Effect.try({ try: check, catch: (cause) => cause });
 }
 
 function rejectRegistryBlob(
@@ -96,14 +102,6 @@ function rejectRegistryBlob(
   );
 }
 
-function decodeTrustedPublicKey(value: string): Uint8Array {
-  const bytes = decodeCanonicalBase64Url(value);
-  if (bytes?.byteLength !== 32) {
-    throw readinessError('Workshop Registry readiness trust root is invalid');
-  }
-  return bytes;
-}
-
 function downloadUrlMatchesExpectedObject(
   objectUrl: string,
   downloadUrl: string,
@@ -111,6 +109,7 @@ function downloadUrlMatchesExpectedObject(
   try {
     return publicationDownloadUrlMatchesObjectUrl(objectUrl, downloadUrl);
   } catch {
+    // A URL that does not parse is not the expected one.
     return false;
   }
 }
@@ -130,7 +129,7 @@ const readCurrentRegistryDescriptor = Effect.fn('registry.readiness.read-current
     signal,
   }));
   if (current === null) {
-    throw readinessError('Workshop Registry current pointer is unavailable');
+    return yield* Effect.fail(readinessError('Workshop Registry current pointer is unavailable'));
   }
   if (
     current.metadata.pathname !== buildRegistryCurrentBlobPathname()
@@ -167,7 +166,7 @@ const readAuthenticatedRegistryIndex = Effect.fn('registry.readiness.read-index'
     signal,
   }));
   if (index === null) {
-    throw readinessError('Workshop Registry Index is unavailable');
+    return yield* Effect.fail(readinessError('Workshop Registry Index is unavailable'));
   }
   const expectedUrl = publicationObjectUrlSchema.parse(
     `${publicOrigin}/${descriptor.indexPath}`,
@@ -200,7 +199,7 @@ const readDurableRegistryState = Effect.fn('registry.readiness.read-durable-stat
     () => database.readState({ signal, ...(generation === undefined ? {} : { generation }) }),
   );
   if (durable === null) {
-    throw readinessError('Workshop Registry durable snapshot is unavailable');
+    return yield* Effect.fail(readinessError('Workshop Registry durable snapshot is unavailable'));
   }
   return durable;
 });
@@ -219,8 +218,8 @@ function registryDescriptorDiagnostics(
 function assertDurableRegistryStateMatchesPointer(
   durable: WorkshopRegistryReadinessDurableState,
   pointer: VerifiedCurrentRegistryPointer,
-  environment: 'preview' | 'production',
-  trustDomain: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
+  trustDomain: PackageReleaseEnvironment,
   expectedIndexUrl: string,
 ): void {
   const { descriptor } = pointer;
@@ -280,14 +279,14 @@ const probeRegistryReadiness = Effect.fn('registry.readiness.probe')(function* (
     blob: blobPort,
     database: databasePort,
     publicKeys,
-  } = resolveConfiguration();
+  } = yield* readinessCheck(resolveConfiguration);
   if (
     blobEnvironment !== publication.environment
     || blobPort.environment !== publication.environment
     || databasePort.environment !== publication.environment
     || publicKeys.trustDomain !== publication.trustDomain
   ) {
-    throw readinessError('Workshop Registry readiness environment is invalid');
+    return yield* Effect.fail(readinessError('Workshop Registry readiness environment is invalid'));
   }
 
   // Sample the durable lower bound before reading the mutable pointer. If a
@@ -304,20 +303,21 @@ const probeRegistryReadiness = Effect.fn('registry.readiness.probe')(function* (
     || descriptor.contentBaseUrl !== expectedContentBaseUrl
     || trustedKey === undefined
   ) {
-    throw readinessError('Workshop Registry readiness trust boundary is invalid');
+    return yield* Effect.fail(readinessError('Workshop Registry readiness trust boundary is invalid'));
   }
   yield* readinessStep(() => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
     descriptor,
     {
       trustDomain: publication.trustDomain,
       keyId: descriptor.signature.keyId,
-      rawPublicKey: decodeTrustedPublicKey(trustedKey.value),
+      // The key registry schema admits only canonical 32-byte keys.
+      rawPublicKey: decodeCanonicalBase64Url(trustedKey.value)!,
     },
   ));
-  assertRegistrySnapshotDescriptorFreshAtV1(
+  yield* readinessCheck(() => assertRegistrySnapshotDescriptorFreshAtV1(
     descriptor,
     observedAtEpochMilliseconds,
-  );
+  ));
 
   if (BigInt(descriptor.generation) > BigInt(durable.snapshot.generation)) {
     durable = yield* readDurableRegistryState(databasePort, signal, descriptor.generation);
@@ -326,13 +326,13 @@ const probeRegistryReadiness = Effect.fn('registry.readiness.probe')(function* (
   const expectedIndexUrl = publicationObjectUrlSchema.parse(
     `${publication.publicOrigin}/${descriptor.indexPath}`,
   );
-  assertDurableRegistryStateMatchesPointer(
+  yield* readinessCheck(() => assertDurableRegistryStateMatchesPointer(
     durable,
     pointer,
     publication.environment,
     publication.trustDomain,
     expectedIndexUrl,
-  );
+  ));
 
   const indexBytes = yield* readAuthenticatedRegistryIndex(
     blobPort,
@@ -370,10 +370,10 @@ export function probeWorkshopRegistryReadiness(
       Effect.ensuring(Effect.sync(() => controller.abort())),
     );
   }).pipe(
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.mapError((error) => error instanceof WorkshopRegistryReadinessError
       ? error
       : readinessError('Workshop Registry readiness verification failed', { cause: error })),
   );
-  return runServerEffect(probe, runner === undefined ? {} : { runner });
+  return runPromise(probe, runner === undefined ? {} : { runner });
 }

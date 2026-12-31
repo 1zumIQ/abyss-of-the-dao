@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { workshopPublisherReferenceSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
 

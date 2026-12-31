@@ -4,149 +4,38 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import { selectAuthPlan } from './policy';
-import type { AuthCapabilities, AuthPlanInput, AuthSurface } from './types';
+import { acceptsDpopConsumer, selectAuthNavigation } from './policy';
 
-const AVAILABLE: AuthCapabilities = {
-  embedCookieRoundTrip: 'available',
-  dpopKey: 'unavailable',
-  storageAccess: 'unknown',
-  externalBrowser: 'unavailable',
-};
+const TOP_LEVEL_SURFACES = ['wiki-top-level', 'workshop-top-level'] as const;
+const EMBEDDED_SURFACES = ['wiki-iframe', 'workshop-tavern-iframe'] as const;
+const CONSUMERS = [WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID] as const;
+const BOOLEANS = [true, false];
 
-function input(
-  surface: AuthSurface,
-  capabilities: AuthCapabilities = AVAILABLE,
-): AuthPlanInput {
-  return {
-    surface,
-    accessClass: 'full-session',
-    capabilities,
-    consumerPolicyId: null,
-    preferredTopLevelNavigation: 'popup',
-  };
-}
-
-describe('AuthPlanPolicy', () => {
-  it.each([
-    ['wiki-iframe', 'embed-cookie', 'popup'],
-    ['workshop-tavern-iframe', 'embed-cookie', 'popup'],
-  ] as const)('selects the stable Cookie plan for %s', (surface, session, navigation) => {
-    expect(selectAuthPlan(input(surface))).toEqual({
-      kind: 'selected',
-      plan: { kind: 'cookie-session', navigation, session },
-    });
+describe('sign-in navigation', () => {
+  it.each(TOP_LEVEL_SURFACES)('replaces %s unless its document must stay', (surface) => {
+    for (const externalBrowser of BOOLEANS) {
+      expect(selectAuthNavigation({ surface, externalBrowser, preserveDocument: false })).toBe('redirect');
+      expect(selectAuthNavigation({ surface, externalBrowser, preserveDocument: true })).toBe('new-tab');
+    }
   });
 
-  it.each([
-    'wiki-iframe',
-    'workshop-tavern-iframe',
-  ] as const)('keeps the verified external navigation choice pure for %s', (surface) => {
-    expect(selectAuthPlan(input(surface, {
-      ...AVAILABLE,
-      externalBrowser: 'available',
-    }))).toMatchObject({ plan: { navigation: 'external-browser', session: 'embed-cookie' } });
+  it.each(EMBEDDED_SURFACES)('never replaces %s and opens the system browser only when the host offers one', (surface) => {
+    for (const preserveDocument of BOOLEANS) {
+      expect(selectAuthNavigation({ surface, externalBrowser: true, preserveDocument })).toBe('external-browser');
+      expect(selectAuthNavigation({ surface, externalBrowser: false, preserveDocument })).toBe('new-tab');
+    }
   });
+});
 
-  it('distinguishes unknown from unavailable Cookies for verified external hosts', () => {
-    expect(selectAuthPlan(input('workshop-tavern-iframe', {
-      ...AVAILABLE,
-      externalBrowser: 'available',
-      embedCookieRoundTrip: 'unknown',
-    }))).toEqual({ kind: 'indeterminate', reason: 'capability-unknown' });
-    expect(selectAuthPlan(input('workshop-tavern-iframe', {
-      ...AVAILABLE,
-      externalBrowser: 'available',
-      embedCookieRoundTrip: 'unavailable',
-      dpopKey: 'available',
-    }))).toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
-  });
-
-  it.each(['unknown', 'unavailable'] as const)('allows browser Cookie authorization with %s initial storage', (capability) => {
-    expect(selectAuthPlan(input('wiki-iframe', {
-      ...AVAILABLE, embedCookieRoundTrip: capability,
-    }))).toMatchObject({ kind: 'selected', plan: { kind: 'cookie-session', session: 'embed-cookie' } });
-  });
-
-  it.each([
-    ['tauri-wiki-iframe', WIKI_APPLAUSE_CONSUMER_POLICY_ID],
-    ['tauri-wiki-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
-    ['workshop-tavern-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
-  ] as const)('selects and resolves key capability for %s %s', (surface, consumerPolicyId) => {
-    const request: AuthPlanInput = {
-      ...input(surface, {
-        ...AVAILABLE,
-        embedCookieRoundTrip: 'unavailable',
-        dpopKey: 'available',
-        externalBrowser: 'available',
-      }),
-      accessClass: 'consumer',
-      consumerPolicyId,
-    };
-    expect(selectAuthPlan(request)).toEqual({
-      kind: 'selected',
-      plan: {
-        kind: 'dpop-consumer',
-        navigation: 'external-browser',
-        session: 'dpop',
-        consumerPolicyId,
-      },
-    });
-    expect(selectAuthPlan({
-      ...request,
-      capabilities: { ...request.capabilities, dpopKey: 'unknown' },
-    })).toEqual({ kind: 'indeterminate', reason: 'capability-unknown' });
-    expect(selectAuthPlan({
-      ...request,
-      capabilities: { ...request.capabilities, dpopKey: 'unavailable' },
-    })).toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
-    expect(selectAuthPlan({
-      ...request,
-      capabilities: { ...request.capabilities, embedCookieRoundTrip: 'available' },
-    })).toEqual({
-      kind: 'selected',
-      plan: { kind: 'cookie-session', navigation: 'external-browser', session: 'embed-cookie' },
-    });
-    expect(selectAuthPlan({ ...request, accessClass: 'full-session' }))
-      .toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
-    expect(selectAuthPlan({ ...request, consumerPolicyId: null }))
-      .toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
-  });
-
-  it.each([
-    ['wiki-iframe', WIKI_APPLAUSE_CONSUMER_POLICY_ID, 'popup'],
-    ['workshop-tavern-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, 'popup'],
-  ] as const)('selects registered %s consumer %s without a native host', (surface, consumerPolicyId, navigation) => {
-    const request: AuthPlanInput = {
-      ...input(surface, { ...AVAILABLE, embedCookieRoundTrip: 'unavailable', dpopKey: 'available' }),
-      accessClass: 'consumer',
-      consumerPolicyId,
-    };
-    expect(selectAuthPlan(request)).toEqual({
-      kind: 'selected',
-      plan: { kind: 'dpop-consumer', navigation, session: 'dpop', consumerPolicyId },
-    });
-    expect(selectAuthPlan({
-      ...request, capabilities: { ...request.capabilities, embedCookieRoundTrip: 'unknown' },
-    })).toEqual({ kind: 'indeterminate', reason: 'capability-unknown' });
-    expect(selectAuthPlan({
-      ...request, capabilities: { ...request.capabilities, embedCookieRoundTrip: 'available' },
-    })).toMatchObject({ plan: { kind: 'cookie-session' } });
-  });
-
-  it.each([
-    ['workshop-tavern-iframe', 'full-session'],
-    ['workshop-tavern-iframe', 'consumer'],
-  ] as const)('does not grant DPoP to %s %s access', (surface, accessClass) => {
-    expect(selectAuthPlan({
-      ...input(surface, {
-        ...AVAILABLE,
-        externalBrowser: 'available',
-        embedCookieRoundTrip: 'unavailable',
-        dpopKey: 'available',
-      }),
-      accessClass,
-      consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-    })).toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
+describe('DPoP consumers', () => {
+  it('accepts exactly the registered surface and consumer pairs', () => {
+    const accepted = [...TOP_LEVEL_SURFACES, ...EMBEDDED_SURFACES].flatMap((surface) => CONSUMERS
+      .filter((consumer) => acceptsDpopConsumer(surface, consumer))
+      .map((consumer) => `${surface} ${consumer}`));
+    expect(accepted).toEqual([
+      'wiki-iframe wiki.applause.v1',
+      'wiki-iframe workshop.artifact-download.v1',
+      'workshop-tavern-iframe workshop.artifact-download.v1',
+    ]);
   });
 });

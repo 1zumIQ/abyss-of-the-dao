@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { encodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
-import { reviewDecisionsCursorSchemaV1, reviewQueueCursorSchemaV1 } from '@daoyuan/review/domain';
+import { encodeCanonicalCursor } from '@daoyuan/schema/canonical-cursor';
 
 import { parseWorkshopReviewDecisionsQuery, parseWorkshopReviewQueueQuery } from './query';
 
@@ -22,7 +21,7 @@ describe('Workshop review queue query', () => {
       data: { packageType: 'all', lane: 'all', cursor: null, limit: 30 },
     });
 
-    const encodedCursor = encodeCanonicalCursor(cursor, reviewQueueCursorSchemaV1);
+    const encodedCursor = encodeCanonicalCursor(cursor);
     expect(parseWorkshopReviewQueueQuery(queueRequest(
       `?schemaVersion=1&packageType=mod&lane=overdue&limit=100&cursor=${encodedCursor}`,
     ))).toEqual({
@@ -63,6 +62,15 @@ describe('Workshop review queue query', () => {
   });
 });
 
+describe('Workshop review query from page parameters', () => {
+  it('reads what the API reads and rejects a repeated or unknown key', () => {
+    expect(parseWorkshopReviewQueueQuery({ packageType: 'mod', lane: undefined }))
+      .toEqual(parseWorkshopReviewQueueQuery(queueRequest('?packageType=mod')));
+    expect(parseWorkshopReviewQueueQuery({ packageType: ['mod', 'dlc'] })).toBeNull();
+    expect(parseWorkshopReviewQueueQuery({ status: 'pending' })).toBeNull();
+  });
+});
+
 describe('Workshop review decisions query', () => {
   function decisionsRequest(query = ''): Request {
     return new Request(`https://daoyuan.example/workshop/api/review/decisions${query}`);
@@ -70,7 +78,7 @@ describe('Workshop review decisions query', () => {
 
   it('projects a type filter, cursor and page size into the V1 query envelope', () => {
     const decisionsCursor = { decidedAt: '2026-07-19T00:00:00.000Z', decisionId: submissionId };
-    const encodedCursor = encodeCanonicalCursor(decisionsCursor, reviewDecisionsCursorSchemaV1);
+    const encodedCursor = encodeCanonicalCursor(decisionsCursor);
     expect(parseWorkshopReviewDecisionsQuery(decisionsRequest(
       `?packageType=dlc&limit=10&cursor=${encodedCursor}`,
     ))).toEqual({

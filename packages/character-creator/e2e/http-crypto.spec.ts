@@ -96,10 +96,10 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
       getRandomValues: 'function',
     });
     if (!loopback) await page.setViewportSize({ width: 360, height: 800 });
-    const name = page.getByRole('textbox', { name: 'Name', exact: true });
+    const name = page.getByRole('textbox', { name: ccText('Name'), exact: true });
     await name.fill('青禾');
-    await page.getByRole('button', { name: 'Save and import', exact: true }).first().click();
-    await page.getByRole('button', { name: 'Save local draft', exact: true }).click();
+    await page.getByRole('button', { name: ccText('Save and import'), exact: true }).first().click();
+    await page.getByRole('button', { name: ccText('Save local draft'), exact: true }).click();
     await page.reload();
     await expect(name).toHaveValue('青禾');
     const width = await page.evaluate(() => ({
@@ -115,10 +115,10 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
 
 test('undo restores the saved name after an oversized paste and survives reload', async ({ page }) => {
   await page.goto(`http://127.0.0.1:${port}/`);
-  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const name = page.getByRole('textbox', { name: ccText('Name'), exact: true });
   const saveAndReload = async () => {
-    await page.getByRole('button', { name: 'Save and import', exact: true }).first().click();
-    await page.getByRole('button', { name: 'Save local draft', exact: true }).click();
+    await page.getByRole('button', { name: ccText('Save and import'), exact: true }).first().click();
+    await page.getByRole('button', { name: ccText('Save local draft'), exact: true }).click();
     await page.reload();
     await expect(name).toHaveValue('青禾');
   };
@@ -147,7 +147,7 @@ test('undo restores the saved name after an oversized paste and survives reload'
 test('undo restores a clipped IME selection through Creator autosave', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Native IME composition requires the Chromium DevTools Protocol.');
   await page.goto(`http://127.0.0.1:${port}/`);
-  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const name = page.getByRole('textbox', { name: ccText('Name'), exact: true });
   const original = '青'.repeat(OPENING_NAME_MAX_LENGTH - 2) + '山中';
   await name.fill(original);
   await expect(page.getByTitle(ccText('Draft saved locally'))).toBeVisible();
@@ -216,18 +216,18 @@ for (const layout of ['sibling', 'nested']) {
     const container = layout === 'nested' ? page.frameLocator('iframe[title="Creator container"]') : page;
     const first = container.frameLocator('iframe[title="First creator"]');
     const second = container.frameLocator('iframe[title="Second creator"]');
-    const firstName = first.getByRole('textbox', { name: 'Name', exact: true });
-    const secondName = second.getByRole('textbox', { name: 'Name', exact: true });
-    const firstReload = first.getByRole('button', { name: 'Reload draft', exact: true });
-    const secondReload = second.getByRole('button', { name: 'Reload draft', exact: true });
+    const firstName = first.getByRole('textbox', { name: ccText('Name'), exact: true });
+    const secondName = second.getByRole('textbox', { name: ccText('Name'), exact: true });
+    const firstReload = first.getByRole('button', { name: ccText('Reload draft'), exact: true });
+    const secondReload = second.getByRole('button', { name: ccText('Reload draft'), exact: true });
     await expect(secondName).toBeEditable();
 
     const fullName = '𠮷'.repeat(OPENING_NAME_MAX_LENGTH);
     await firstName.fill(fullName + '余');
     await expect(firstName).toHaveValue(fullName);
-    await first.getByRole('button', { name: 'Save and import', exact: true }).first().click();
-    await first.getByRole('button', { name: 'Save local draft', exact: true }).click();
-    await first.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await first.getByRole('button', { name: ccText('Save and import'), exact: true }).first().click();
+    await first.getByRole('button', { name: ccText('Save local draft'), exact: true }).click();
+    await first.getByRole('dialog').getByRole('button', { name: ccText('Close'), exact: true }).click();
     await expect(secondReload).toBeVisible();
     await expect(secondName).toHaveValue('');
     await expect(firstReload).toHaveCount(0);
@@ -236,9 +236,9 @@ for (const layout of ['sibling', 'nested']) {
     await expect(secondReload).toHaveCount(0);
 
     await secondName.fill('Second saved name');
-    await second.getByRole('button', { name: 'Save and import', exact: true }).first().click();
-    await second.getByRole('button', { name: 'Save local draft', exact: true }).click();
-    await second.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await second.getByRole('button', { name: ccText('Save and import'), exact: true }).first().click();
+    await second.getByRole('button', { name: ccText('Save local draft'), exact: true }).click();
+    await second.getByRole('dialog').getByRole('button', { name: ccText('Close'), exact: true }).click();
     await expect(firstReload).toBeVisible();
     await expect(firstName).toHaveValue(fullName);
     await expect(secondReload).toHaveCount(0);

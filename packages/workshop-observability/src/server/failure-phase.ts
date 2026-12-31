@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ZodError } from 'zod';
 
+import { ownValue, readInterruption } from '@daoyuan/monitoring/failure-facts';
 import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type {
   SanitizedWorkshopError,
@@ -46,6 +47,9 @@ type SafeFailureClassification = Readonly<{
 
 type WorkshopFailurePhaseMetadata = SafeFailureClassification & Partial<FailurePhase>;
 
+/** A connect attempt names itself; a more specific cause, such as a refused login, still decides. */
+const DATABASE_CONNECT_FAILED = 'WORKSHOP_DATABASE_CONNECT_FAILED';
+
 // Only fixed driver/configuration discriminators are eligible for projection.
 // Messages, names, SQL, constraints and provider-specific details are never read.
 const CODE_CLASSIFICATIONS: Readonly<Record<string, WorkshopFailureClassification>> = {
@@ -76,6 +80,7 @@ const CODE_CLASSIFICATIONS: Readonly<Record<string, WorkshopFailureClassificatio
   '28P01': 'database_configuration',
   '3D000': 'database_configuration',
   '3F000': 'database_configuration',
+  [DATABASE_CONNECT_FAILED]: 'database_connection',
   WORKSHOP_DATABASE_CONFIGURATION_INVALID: 'database_configuration',
   '42P01': 'database_schema',
   '42703': 'database_schema',
@@ -113,8 +118,13 @@ const CODE_CLASSIFICATIONS: Readonly<Record<string, WorkshopFailureClassificatio
 };
 
 function classifyFailure(chain: readonly object[]): SafeFailureClassification {
+  let connectFailed = false;
   for (const error of chain) {
-    const code: unknown = Object.getOwnPropertyDescriptor(error, 'code')?.value;
+    const code: unknown = ownValue(error, 'code');
+    if (code === DATABASE_CONNECT_FAILED) {
+      connectFailed = true;
+      continue;
+    }
     if (typeof code === 'string' && Object.hasOwn(CODE_CLASSIFICATIONS, code)) {
       return Object.freeze({ classification: CODE_CLASSIFICATIONS[code], code });
     }
@@ -125,11 +135,16 @@ function classifyFailure(chain: readonly object[]): SafeFailureClassification {
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A hostile getter or proxy makes instanceof throw for this cause; it is skipped and the rest of the chain still classifies the failure (unknown when nothing matches), while reporting the proxy would recurse into this classifier.
     } catch {}
   }
+  // Socket closes and driver timeouts during a connect carry no code of their own.
+  if (connectFailed) {
+    return Object.freeze({ classification: 'database_connection', code: DATABASE_CONNECT_FAILED, retryable: true });
+  }
   // Documented runtime flags classify failures that carry no allowlisted code.
   const facts = readRuntimeFailureFlags(chain);
   const retryable = facts.retryable === undefined ? {} : { retryable: facts.retryable };
   if (facts.errorType === 'AbortError') return Object.freeze({ classification: 'cancelled' });
-  if (facts.errorType === 'TimeoutError') return Object.freeze({ classification: 'network_timeout' });
+  // A deadline stays a timeout when its error wraps what the ended work raised.
+  if (chain.some((error) => readInterruption(error) === 'timeout')) return Object.freeze({ classification: 'network_timeout' });
   if (facts.overloaded === true) return Object.freeze({ classification: 'provider_capacity', ...retryable });
   if (facts.retryable === true) return Object.freeze({ classification: 'provider_transient', ...retryable });
   return Object.freeze({ classification: 'unknown', ...retryable });
@@ -145,6 +160,29 @@ export function readWorkshopFailurePhase(error: unknown): WorkshopFailurePhaseMe
   } catch {
     return { classification: 'unknown' };
   }
+}
+
+/**
+ * The upstream outages and timeouts: a database, network or provider that
+ * failed for now, where the same work can succeed later. A route declares
+ * them as failures behind its 503, and a durable step retries them.
+ */
+const UPSTREAM_CLASSIFICATIONS: ReadonlySet<WorkshopFailureClassification> = new Set([
+  'database_connection',
+  'database_capacity',
+  'database_lock_unavailable',
+  'database_serialization',
+  'database_deadlock',
+  'network_connection',
+  'network_timeout',
+  'provider_capacity',
+  'provider_transient',
+  'provider_response',
+]);
+
+/** Whether a failure, or a cause in its chain, is an upstream outage or timeout. */
+export function isUpstreamWorkshopFailure(error: unknown): boolean {
+  return UPSTREAM_CLASSIFICATIONS.has(readWorkshopFailurePhase(error).classification);
 }
 
 /**
@@ -191,6 +229,7 @@ export function enrichWorkshopFailureContext(
       },
     };
   } catch {
+    // An error that cannot be inspected adds no diagnostics; it is reported with the owner's own context.
     return original;
   }
 }

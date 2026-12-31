@@ -60,7 +60,7 @@ export function readWorkshopBlobWithinLimit(
   blob: WorkshopBlobRead,
   maximumSizeInBytes: number,
 ): Promise<Buffer> {
-  return runPromise(readWithinLimit(blob, maximumSizeInBytes).pipe(Effect.catchDefect(Effect.fail)));
+  return runPromise(readWithinLimit(blob, maximumSizeInBytes));
 }
 
 const readWithinLimit = Effect.fn('blob.read-within-limit')(function* (

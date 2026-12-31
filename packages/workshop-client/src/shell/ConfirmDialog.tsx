@@ -4,7 +4,7 @@ import { messages } from './messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import {
   WorkshopModalContent,
@@ -25,8 +25,12 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  /** What the user must be able to check before confirming, such as the affected names; it scrolls when long. */
+  children?: ReactNode;
   /** Failure of the confirmed action, shown inside the dialog so it can be read before retrying or cancelling. */
   error?: string | null;
+  /** The failure's copyable report, shown under `error`. */
+  errorDetails?: ReactNode;
   onConfirm: () => void;
   onCloseAutoFocus?: ComponentProps<
     typeof WorkshopModalContent
@@ -46,7 +50,9 @@ export function ConfirmDialog({
   cancelLabel,
   destructive = false,
   busy = false,
+  children = null,
   error = null,
+  errorDetails = null,
   onConfirm,
   onCloseAutoFocus,
 }: ConfirmDialogProps) {
@@ -60,9 +66,11 @@ export function ConfirmDialog({
           <WorkshopModalTitle>{title}</WorkshopModalTitle>
           <WorkshopModalDescription>{description}</WorkshopModalDescription>
         </WorkshopOverlayHeader>
-        {error ? (
+        {children || error ? (
           <WorkshopOverlayBody>
-            <p className="m-0 text-sm text-destructive break-words [overflow-wrap:anywhere]" role="alert">{error}</p>
+            {children}
+            {error ? <p className="m-0 text-sm text-destructive break-words [overflow-wrap:anywhere]" role="alert">{error}</p> : null}
+            {error ? errorDetails : null}
           </WorkshopOverlayBody>
         ) : null}
         <WorkshopOverlayFooter>

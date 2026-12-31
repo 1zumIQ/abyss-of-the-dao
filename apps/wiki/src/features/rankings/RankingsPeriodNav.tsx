@@ -2,25 +2,18 @@
 
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
+import { rankingsBoardPath } from '@/features/rankings/rankings-presentation';
 import type { Route } from 'next';
-import Link from 'next/link';
+import { PageLink } from '@daoyuan/ui/page-link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 
-import type {
-  ApplauseBoardLatestPeriods,
-  ApplauseBoardPeriodArchive,
-  ApplauseBoardPeriodKind,
-} from '@daoyuan/applause/application';
+import type { ApplauseBoardPeriodArchive, ApplauseBoardPeriodKind } from '@/features/rankings/rankings-presentation';
 
 import { RankingsPeriodPicker } from "./RankingsPeriodPicker";
 
-/** Latest closed period id per kind; `yearly` may be the open (in-progress) year. */
-export type RankingsPeriodLatest = ApplauseBoardLatestPeriods;
-
 export type RankingsPeriodNavProps = {
   active: ApplauseBoardPeriodKind;
-  latest: RankingsPeriodLatest;
   /** Full ascending period history per kind, fed to the archive picker. */
   periods: ApplauseBoardPeriodArchive;
   /** Period id of the current page (period pages only). */
@@ -35,16 +28,6 @@ const KINDS: readonly { kind: ApplauseBoardPeriodKind; label: keyof typeof messa
   { kind: 'yearly', label: 'yearlyBoard' },
 ];
 
-function kindHref(
-  kind: ApplauseBoardPeriodKind,
-  latest: RankingsPeriodLatest,
-): Route | undefined {
-  const periodId = latest[kind];
-  return periodId
-    ? `/applause/rankings/${kind}/${periodId}` as Route
-    : undefined;
-}
-
 /**
  * Board toolbar: a sliding segmented switch selects the board kind (each
  * opens its latest period), and one stepper pairs the previous/next arrows
@@ -52,7 +35,6 @@ function kindHref(
  */
 export function RankingsPeriodNav({
   active,
-  latest,
   periods,
   currentPeriodId,
   previousHref,
@@ -69,8 +51,8 @@ export function RankingsPeriodNav({
         style={{ '--rankings-kind-index': activeIndex } as CSSProperties}
       >
         {KINDS.map(({ kind, label }) => {
-          const href = kindHref(kind, latest);
-          if (!href) {
+          const latestPeriodId = periods[kind].at(-1);
+          if (!latestPeriodId) {
             return (
               <span key={kind} className="c-rankings-board__kind" aria-disabled="true">
                 {t(label)}
@@ -78,15 +60,15 @@ export function RankingsPeriodNav({
             );
           }
           return (
-            <Link
+            <PageLink
               key={kind}
-              href={href}
+              href={rankingsBoardPath(kind, latestPeriodId)}
               prefetch={false}
               aria-current={kind === active ? 'page' : undefined}
               className="c-rankings-board__kind"
             >
               {t(label)}
-            </Link>
+            </PageLink>
           );
         })}
       </div>
@@ -100,7 +82,6 @@ export function RankingsPeriodNav({
         <RankingsPeriodPicker
           kind={active}
           periods={periods}
-          latestPeriodId={latest[active]}
           currentPeriodId={currentPeriodId}
         />
         <PeriodStep
@@ -130,7 +111,7 @@ function PeriodStep({
     return <span className="c-rankings-board__step" aria-hidden="true">{icon}</span>;
   }
   return (
-    <Link
+    <PageLink
       href={href}
       prefetch={false}
       className="c-rankings-board__step"
@@ -139,6 +120,6 @@ function PeriodStep({
       title={label}
     >
       {icon}
-    </Link>
+    </PageLink>
   );
 }

@@ -11,20 +11,14 @@ import {
   type RegistryConsumerCacheRefreshTarget,
 } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
-import {
-  workshopMaintenanceExecutionEnvironmentSchema,
-  workshopMaintenanceSecretSchema,
-} from '@/platform/maintenance';
-import {
-  sanitizedWorkshopErrorSchema,
-  type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure/contract';
+import { readWorkshopMaintenanceSecret, WORKSHOP_CONSUMER_CACHE_REFRESH_PATH } from '@/platform/maintenance';
+import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
-const CONSUMER_CACHE_PATH = (
-  '/workshop/api/internal/maintenance/consumer-cache'
-) as const;
 
 type WorkshopMaintenanceRequestDispatch = (
   request: Request,
@@ -44,114 +38,72 @@ type MaintenanceRequestFailureReason =
   | 'response_read_failed'
   | 'response_rejected';
 
-const unknownFailure = Object.freeze({
-  kind: 'UnknownFailure',
-} satisfies SanitizedWorkshopError);
-const errorIdentities = new WeakSet<object>();
-const errorProjections = new WeakMap<object, SanitizedWorkshopError>();
-
 class WorkshopCloudflareMaintenanceRequestError extends Error {
+  readonly _tag = 'WorkshopCloudflareMaintenanceRequestError';
   readonly code = 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED';
-  readonly reason: MaintenanceRequestFailureReason;
-  readonly providerStatus: number | undefined;
 
   constructor(
-    reason: MaintenanceRequestFailureReason,
-    providerStatus?: number,
+    readonly reason: MaintenanceRequestFailureReason,
+    readonly providerStatus?: number,
     options?: ErrorOptions,
   ) {
     super('Workshop Cloudflare maintenance request failed', options);
     this.name = 'WorkshopCloudflareMaintenanceRequestError';
-    this.reason = reason;
-    this.providerStatus = providerStatus;
-    const projection = sanitizedWorkshopErrorSchema.safeParse({
-      kind: 'WorkshopCloudflareMaintenanceRequestError',
-      code: this.code,
-      reason,
-      ...(providerStatus === undefined ? {} : { providerStatus }),
-    });
-    errorIdentities.add(this);
-    errorProjections.set(
-      this,
-      projection.success ? Object.freeze(projection.data) : unknownFailure,
-    );
   }
 }
 
 export function projectWorkshopCloudflareMaintenanceRequestFailure(
   error: unknown,
 ): SanitizedWorkshopError {
-  try {
-    if (
-      typeof error !== 'object'
-      || error === null
-      || !errorIdentities.has(error)
-    ) {
-      return unknownFailure;
-    }
-    return errorProjections.get(error) ?? unknownFailure;
-  } catch {
-    return unknownFailure;
-  }
-}
-
-function fail(
-  reason: MaintenanceRequestFailureReason,
-  providerStatus?: number,
-): never {
-  throw new WorkshopCloudflareMaintenanceRequestError(reason, providerStatus);
-}
-
-function createRequest(
-  environment: WorkshopCloudflareMaintenanceRequestEnvironment,
-  target?: RegistryConsumerCacheRefreshTarget,
-): Request {
-  const parsedEnvironment = workshopMaintenanceExecutionEnvironmentSchema.safeParse(
-    environment.DAOYUAN_ENVIRONMENT,
-  );
-  if (
-    environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-    || !parsedEnvironment.success
-    || parsedEnvironment.data === 'development'
-  ) {
-    return fail('configuration_invalid');
-  }
-  const secret = workshopMaintenanceSecretSchema.safeParse(
-    parsedEnvironment.data === 'preview'
-      ? environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET
-      : environment.CRON_SECRET,
-  );
-  if (!secret.success) return fail('configuration_invalid');
-
-  try {
-    return new Request(`${INTERNAL_MAINTENANCE_ORIGIN}${CONSUMER_CACHE_PATH}`, {
-      method: 'GET',
-      headers: {
-        Accept: '*/*',
-        Authorization: `Bearer ${secret.data}`,
-        ...(target === undefined ? {} : {
-          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: encodeRegistryConsumerCacheRefreshHeader(target),
-        }),
-      },
-      redirect: 'manual',
-    });
-  } catch {
-    return fail('request_creation_failed');
-  }
+  const providerStatus = error instanceof WorkshopCloudflareMaintenanceRequestError ? error.providerStatus : undefined;
+  return { ...projectWorkshopError(error), ...(providerStatus === undefined ? {} : { providerStatus }) };
 }
 
 function failure(
   reason: MaintenanceRequestFailureReason,
   providerStatus?: number,
+  options?: ErrorOptions,
 ): WorkshopCloudflareMaintenanceRequestError {
-  return new WorkshopCloudflareMaintenanceRequestError(reason, providerStatus);
+  return new WorkshopCloudflareMaintenanceRequestError(reason, providerStatus, options);
+}
+
+function createRequest(
+  environment: WorkshopCloudflareMaintenanceRequestEnvironment,
+  target?: RegistryConsumerCacheRefreshTarget,
+): Effect.Effect<Request, WorkshopCloudflareMaintenanceRequestError> {
+  const parsedEnvironment = runtimeEnvironmentSchema.safeParse(environment.DAOYUAN_ENVIRONMENT);
+  if (
+    !isWorkshopZoneEnabled(environment)
+    || !parsedEnvironment.success
+    || parsedEnvironment.data === 'development'
+  ) {
+    return Effect.fail(failure('configuration_invalid'));
+  }
+  const secret = readWorkshopMaintenanceSecret(environment, parsedEnvironment.data);
+  if (secret === null) return Effect.fail(failure('configuration_invalid'));
+
+  return Effect.try({
+    try: () => new Request(`${INTERNAL_MAINTENANCE_ORIGIN}${WORKSHOP_CONSUMER_CACHE_REFRESH_PATH}`, {
+      method: 'GET',
+      headers: {
+        Accept: '*/*',
+        Authorization: `Bearer ${secret}`,
+        ...(target === undefined ? {} : {
+          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: encodeRegistryConsumerCacheRefreshHeader(target),
+        }),
+      },
+      redirect: 'manual',
+    }),
+    // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- The runtime's error for an invalid header value quotes it, and one of them is the secret.
+    catch: () => failure('request_creation_failed'),
+  });
 }
 
 function rejectResponse(response: Response): Effect.Effect<never, WorkshopCloudflareMaintenanceRequestError> {
   return Effect.gen(function* () {
     const { providerStatus, body } = yield* Effect.try({
       try: () => ({ providerStatus: response.status, body: response.body }),
-      catch: () => failure('response_read_failed'),
+      catch: (cause) => failure('response_read_failed', undefined, { cause }),
     });
     if (body !== null) {
       yield* portStep(() => body.cancel()).pipe(
@@ -168,13 +120,13 @@ const performConsumerCacheRefresh = Effect.fn('workshop.maintenance-request.refr
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
   target?: RegistryConsumerCacheRefreshTarget,
 ) {
-  const request = createRequest(environment, target);
+  const request = yield* createRequest(environment, target);
   const response = yield* portStep(() => dispatch(request)).pipe(
-    Effect.mapError(() => failure('dispatch_failed')),
+    Effect.mapError((cause) => failure('dispatch_failed', undefined, { cause })),
   );
   const accepted = yield* Effect.try({
     try: () => response.status === 204 && !response.redirected,
-    catch: () => failure('response_read_failed'),
+    catch: (cause) => failure('response_read_failed', undefined, { cause }),
   });
   if (!accepted) {
     yield* rejectResponse(response);
@@ -199,8 +151,6 @@ export function refreshWorkshopConsumerPages(
   target?: RegistryConsumerCacheRefreshTarget,
 ): Promise<void> {
   return runPromise(performConsumerCacheRefresh(dispatch, environment, target).pipe(
-    // The request's own checks throw their failure; it is the refresh's failure.
-    Effect.catchDefect(Effect.fail),
     Effect.catch((error) => {
       if (target === undefined || !isUndecodableScope(error)) return Effect.fail(error);
       // Report the recovered failure so a broken scoped path cannot silently

@@ -1,11 +1,9 @@
 import {
+  createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverCancelledError,
   LocalPreviewSolverFailureError,
   type LocalPreviewSolverKernelV1,
 } from '@daoyuan/previewer/domain/resolver/kernel';
-import type {
-  LocalPreviewSolverInputV1,
-} from '@daoyuan/previewer/domain/resolver/wire';
 
 import {
   decodeWorkshopResolverWorkerResponse,
@@ -50,7 +48,7 @@ export class WorkshopResolverSolveCancelledError
 
 type PendingSolve = Readonly<{
   requestId: number;
-  resolve(output: unknown): void;
+  resolve(output: string): void;
   reject(reason: Error): void;
 }>;
 
@@ -61,7 +59,6 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
   let pending: PendingSolve | null = null;
   let disposed = false;
   let nextRequestId = 0;
-  let memoryByteLength: number | null = null;
 
   const detachAndTerminateWorker = (): void => {
     if (!worker) return;
@@ -110,7 +107,6 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
       detachAndTerminateWorker();
       return;
     }
-    memoryByteLength = response.memoryByteLength;
     active.resolve(response.output);
   };
 
@@ -130,44 +126,45 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
     detachAndTerminateWorker();
   };
 
-  return Object.freeze({
-    solve(input: LocalPreviewSolverInputV1): Promise<unknown> {
-      if (disposed) {
-        return Promise.reject(
-          new LocalPreviewSolverFailureError('worker-communication'),
-        );
-      }
-      cancelCurrent();
-      let activeWorker: WorkshopResolverWorkerLike;
+  const solveJson = (input: string): Promise<string> => {
+    if (disposed) {
+      return Promise.reject(
+        new LocalPreviewSolverFailureError('worker-communication'),
+      );
+    }
+    cancelCurrent();
+    let activeWorker: WorkshopResolverWorkerLike;
+    try {
+      activeWorker = ensureWorker();
+    } catch (error) {
+      return Promise.reject(new LocalPreviewSolverFailureError(
+        'worker-construction',
+        { cause: error },
+      ));
+    }
+    nextRequestId = nextRequestId === Number.MAX_SAFE_INTEGER
+      ? 1
+      : nextRequestId + 1;
+    return new Promise((resolve, reject) => {
+      pending = Object.freeze({ requestId: nextRequestId, resolve, reject });
       try {
-        activeWorker = ensureWorker();
+        activeWorker.postMessage(encodeWorkshopResolverWorkerRequest({
+          kind: 'solve',
+          requestId: nextRequestId,
+          input,
+        }));
       } catch (error) {
-        return Promise.reject(new LocalPreviewSolverFailureError(
-          'worker-construction',
+        rejectPending(new LocalPreviewSolverFailureError(
+          'worker-communication',
           { cause: error },
         ));
+        detachAndTerminateWorker();
       }
-      nextRequestId = nextRequestId === Number.MAX_SAFE_INTEGER
-        ? 1
-        : nextRequestId + 1;
-      return new Promise((resolve, reject) => {
-        pending = Object.freeze({ requestId: nextRequestId, resolve, reject });
-        try {
-          activeWorker.postMessage(encodeWorkshopResolverWorkerRequest({
-            kind: 'solve',
-            requestId: nextRequestId,
-            input,
-          }));
-        } catch (error) {
-          rejectPending(new LocalPreviewSolverFailureError(
-            'worker-communication',
-            { cause: error },
-          ));
-          detachAndTerminateWorker();
-        }
-      });
-    },
-    memoryByteLength: () => memoryByteLength,
+    });
+  };
+
+  return Object.freeze({
+    ...createJsonLocalPreviewSolverKernelV1({ solveJson }),
     cancelCurrent,
     dispose(): void {
       if (disposed) return;

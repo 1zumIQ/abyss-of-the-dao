@@ -3,6 +3,7 @@ import 'server-only';
 import type {
   DeletedDraftAsset,
   RenamedDraftAsset,
+  RewrittenDraftAssetReferences,
 } from '@daoyuan/editor/domain/asset-mutations';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
@@ -47,14 +48,19 @@ const failureMessages: Partial<Record<WorkshopAuthoringErrorCode, string>> = {
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage record does not exist',
 };
 
+/** The Authoring error a persistence refusal stands for. */
+export function authoringPersistenceError({ cause, check, code }: Omit<PersistenceFailure, 'ok'>): WorkshopAuthoringError {
+  return new WorkshopAuthoringError(code, failureMessages[code] ?? workshopAuthoringErrorPresentation[code].message, {
+    cause,
+    ...(check === undefined ? {} : { check }),
+  });
+}
+
 export function unwrapWorkshopAuthoringPersistenceResult<Value>(
   result: PersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  throw new WorkshopAuthoringError(result.code, failureMessages[result.code] ?? workshopAuthoringErrorPresentation[result.code].message, {
-    cause: result.cause,
-    ...(result.check === undefined ? {} : { check: result.check }),
-  });
+  throw authoringPersistenceError(result);
 }
 
 export type CreatePackageDraftRecord = Readonly<{
@@ -68,7 +74,7 @@ export type CreatePackageDraftRecord = Readonly<{
   draftId: string;
   authoringMode?: WorkshopAuthoringMode;
   /** Lazy initialization runs only after the creation replay lock misses. */
-  encodedDraft: EncodedAuthoringDraft | (() => Promise<EncodedAuthoringDraft>);
+  encodedDraft: EncodedAuthoringDraft | (() => EncodedAuthoringDraft);
 }>;
 
 export type CreateNextVersionDraftRecord = Readonly<{
@@ -136,19 +142,12 @@ export type PersistedDeletedUnpublishedPackageMutation = Readonly<{
   gcHandoffs: readonly PrivateImageGcHandoff[];
 }>;
 
-export type PreparedDraftAssetReferenceRewrite = Readonly<{
-  sourcePath: string;
-  entryContents: Readonly<Record<string, string>>;
-  readme: string | null;
-  styles: Readonly<Record<string, string>>;
-}>;
-
 export type MutateDraftAssetRecord = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   assetId: string;
   expectedRevision: number;
-  references: PreparedDraftAssetReferenceRewrite;
+  references: RewrittenDraftAssetReferences;
   operation:
     | Readonly<{ kind: 'rename'; path: string }>
     | Readonly<{ kind: 'delete' }>

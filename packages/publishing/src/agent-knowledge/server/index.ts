@@ -10,6 +10,7 @@ export {
 export {
   getAgentKnowledgeSearchPageResponse,
   getAgentKnowledgeSearchResponse,
+  type AgentKnowledgeFailureReporter,
   type AgentKnowledgeSearchHttpOptions,
   type AgentKnowledgeSearchPageHttpOptions,
 } from './http';

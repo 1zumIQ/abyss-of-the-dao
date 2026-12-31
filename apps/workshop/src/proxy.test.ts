@@ -11,6 +11,7 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
+import { WORKSHOP_DATABASE_COLUMNS_PATH } from '@daoyuan/content/workshop-identity';
 import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_OPERATOR_ROOT_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
@@ -289,7 +290,7 @@ describe('Workshop hidden locale routing', () => {
     expect(gate.readAccess).not.toHaveBeenCalled();
   });
 
-  it.each(['/workshop/api/auth/session', '/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop-static/registry/v1/current.json'])('keeps %s at its nonlocalized path', async (pathname) => {
+  it.each(['/workshop/api/auth/session', '/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop/sitemap.xml', '/workshop-static/registry/v1/current.json'])('keeps %s at its nonlocalized path', async (pathname) => {
     const gate = localizedProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(pathname, { headers: { 'Accept-Language': 'zh' } }));
 
@@ -313,6 +314,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/create', true],
     ['/workshop/authoring-guide.md', true],
     ['/workshop/mvu-fields.md', true],
+    ['/workshop/sitemap.xml', true],
     ['/workshop/api/registry/packages', false],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
@@ -332,7 +334,8 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop', 'GET', 'user'],
     ['/workshop/authoring-guide.md', 'GET', 'public-reference-read'],
     ['/workshop/mvu-fields.md', 'GET', 'public-reference-read'],
-    ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'consumer-preview-shell'],
+    ['/workshop/sitemap.xml', 'GET', 'public-reference-read'],
+    ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'consumer-preview-document'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD', 'registry-artifact-consumer'],
@@ -341,6 +344,7 @@ describe('Workshop access Proxy coverage', () => {
     [REGISTRY_DISCOVERY_PATH_V1, 'HEAD', 'registry-public-read'],
     [REGISTRY_DISCOVERY_PATH_V1, 'POST', 'user'],
     [WORKSHOP_HEALTHZ_PATH, 'GET', 'monitoring-machine'],
+    [WORKSHOP_DATABASE_COLUMNS_PATH, 'GET', 'monitoring-machine'],
     [`${WORKSHOP_HEALTHZ_PATH}/extra`, 'GET', 'user'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST', 'maintenance-machine'],
@@ -387,6 +391,7 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
+    [WORKSHOP_DATABASE_COLUMNS_PATH, 'GET'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
     [`${WORKSHOP_OPERATOR_ROOT_PATH}/whoami`, 'GET'],
@@ -765,7 +770,7 @@ describe('registered artifact consumer ingress', () => {
     return { env, readAccess, proxy: createWorkshopAccessProxy({ readAccess, environment: env }) };
   }
   const databasePaths = [artifact, '/workshop/api/readyz/authoring',
-    '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry'];
+    '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry', WORKSHOP_DATABASE_COLUMNS_PATH];
 
   it.each(databasePaths)('routes the PostgreSQL consumer %s through Proxy', (pathname) => {
     expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(true);
@@ -824,8 +829,8 @@ describe('registered artifact consumer ingress', () => {
   });
 });
 
-describe('public authoring references', () => {
-  for (const pathname of ['/workshop/authoring-guide.md', '/workshop/mvu-fields.md']) {
+describe('public reference documents', () => {
+  for (const pathname of ['/workshop/authoring-guide.md', '/workshop/mvu-fields.md', '/workshop/sitemap.xml']) {
     it.each(['GET', 'HEAD'])(`admits anonymous %s ${pathname} without Auth or flag I/O`, async (method) => {
       const proxy = createWorkshopAccessProxy({
         environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
@@ -851,6 +856,7 @@ describe('public authoring references', () => {
   it.each([
     ['/workshop/authoring-guide.md', 'POST'],
     ['/workshop/mvu-fields.md', 'POST'],
+    ['/workshop/sitemap.xml', 'POST'],
     ['/workshop/private.md', 'GET'],
     ['/workshop/mvu-fields.md/private', 'GET'],
     ['/workshop/authoring-guide.md.bak', 'GET'],
@@ -901,13 +907,43 @@ describe('public configuration document', () => {
   });
 });
 
+describe('public share landing', () => {
+  it.each(['GET', 'HEAD'])('admits anonymous %s of a share link', async (method) => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop/share/abc_123', { method }));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/workshop/share/abc_123', 'POST'],
+    ['/workshop/share', 'GET'],
+    ['/workshop/share/abc_123/edit', 'GET'],
+    ['/workshop/shares/abc_123', 'GET'],
+    ['/workshop/api/shares', 'POST'],
+  ])('keeps %s %s protected', async (pathname, method) => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(pathname, { method }));
+    expect(response.headers.get('x-middleware-next')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('answers 404 for a share link when the zone is disabled', async () => {
+    const proxy = createWorkshopAccessProxy({
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' },
+      readAccess: async () => { throw new Error('Disabled zone must not read access'); },
+    });
+    expect((await proxy(workshopRequest('/workshop/share/abc_123'))).status).toBe(404);
+  });
+});
+
 describe('anonymous published Registry reads', () => {
   const packagePath = '/workshop/api/registry/packages/dlc%3Adaoyuan.winter';
   const releasePath = `${packagePath}/releases/1.2.0`;
   const publisherPath = `/workshop/api/registry/publishers/pub_v1_${'a'.repeat(32)}`;
   const publicPaths = [
     WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, packagePath, `${packagePath}/releases`, releasePath,
-    ...['readme', 'readme/raw', 'entries', 'assets', 'relations'].map((part) => `${releasePath}/${part}`),
+    ...['readme', 'readme/raw', 'entries', 'assets', 'relations', 'browse'].map((part) => `${releasePath}/${part}`),
     publisherPath, `${publisherPath}/packages`, '/workshop/api/registry/targets',
     '/workshop/api/registry/downloads/rankings', '/workshop/api/registry/downloads/counts', `${packagePath}/downloads`,
     `${packagePath}/wiki`,
@@ -920,7 +956,7 @@ describe('anonymous published Registry reads', () => {
     expect(matchesMiddleware(pathname, [...PROXY_CONFIG.matcher])).toBe(false);
   });
   it.each([
-    `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
+    `${releasePath}/browse/private`, `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
     `${packagePath}/wiki/private`,
     `${publisherPath}/packages/private`, '/workshop/api/registry/targets/private',
     '/workshop/api/registry/opening-directory/private', '/workshop/api/registry/dymod-keys',
@@ -937,7 +973,7 @@ describe('anonymous published Registry reads', () => {
 describe('authenticated preview ingress', () => {
   const preview = '/workshop/api/registry/packages/dlc%3Adaoyuan.example/releases/1.0.0/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc/preview';
   const consumerPaths = [preview, '/workshop/api/registry/opening-directory'];
-  const embedShells = ['/workshop/embed/opening-presets', '/workshop/embed/packages/example/releases/1.0.0/entries/example'];
+  const embedDocuments = ['/workshop/embed/opening-presets', '/workshop/embed/packages/example/releases/1.0.0/entries/example'];
 
   it.each(consumerPaths.flatMap((path) => ['GET', 'HEAD'].map((method) => [path, method] as const)))(
     'delegates %s %s to consumer authorization',
@@ -962,7 +998,7 @@ describe('authenticated preview ingress', () => {
     expect(classifyWorkshopAccessRequest(`${path}/private`, 'GET')).toBe('user');
   });
 
-  it.each(embedShells)('serves a public identity-only shell at %s', async path => {
+  it.each(embedDocuments)('admits anonymous requests for the embed document at %s', async path => {
     const gate = accessProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(path));
     expect(response.headers.get('x-middleware-next')).toBe('1');
@@ -971,7 +1007,7 @@ describe('authenticated preview ingress', () => {
     expect(gate.readAccess).not.toHaveBeenCalled();
   });
 
-  it.each(embedShells)('keeps the identity-only shell at %s closed when the zone is disabled', async path => {
+  it.each(embedDocuments)('keeps the embed document at %s closed when the zone is disabled', async path => {
     const readAccess = vi.fn(async (): Promise<WorkshopAccessResult> => ({ kind: 'unauthenticated' }));
     const disabled = createWorkshopAccessProxy({ readAccess, environment: {} });
     expect((await disabled(workshopRequest(path))).status).toBe(404);

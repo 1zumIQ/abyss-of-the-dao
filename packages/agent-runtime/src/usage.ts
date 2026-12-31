@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { LanguageModelUsage } from 'ai';
 
@@ -48,6 +48,9 @@ export const NO_AGENT_MODEL_USAGE: AgentModelUsage = Object.freeze({
   modelSteps: 0,
   models: Object.freeze([]),
 });
+
+/** The attempt totals a submission needs to subtract, excluding upstream model names. */
+export const agentTurnTotalsSchema = agentModelUsageSchema.pick({ inputTokens: true, outputTokens: true, modelSteps: true });
 
 /**
  * Decodes a stored or replayed usage record of any shape this runtime wrote.

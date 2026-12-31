@@ -1,5 +1,6 @@
 'use client';
 
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { defineMessages } from '@daoyuan/i18n/core';
 import type { ChangeEvent } from 'react';
@@ -31,9 +32,9 @@ export type LegalDocumentLinkProps = Readonly<{
 function DocumentAnchor({ document }: Pick<LegalDocumentLinkProps, 'document'>) {
   const { locale } = useLocale();
   return (
-    <a href={document.href} target="_blank" rel="noopener noreferrer">
+    <DocumentLink href={document.href} target="_blank" rel="noopener noreferrer">
       {locale === 'zh' ? `《${document.title}》` : document.title}
-    </a>
+    </DocumentLink>
   );
 }
 

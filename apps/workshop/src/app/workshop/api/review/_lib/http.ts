@@ -12,6 +12,7 @@ import { ReviewDecisionAnalysisRejectedError } from '@daoyuan/review/server/deci
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
+  WORKSHOP_PRIVATE_SOURCE_HEADERS,
   workshopApiErrorMapping,
   workshopApiIdentityErrorCode,
   workshopApiTransportErrorCodeSchema,
@@ -19,7 +20,7 @@ import {
   type WorkshopApiErrorMapping,
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
@@ -93,11 +94,6 @@ const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, WorkshopApiErrorMap
   });
 
 const WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES = 64 * 1024;
-const WORKSHOP_REVIEW_RAW_JSON_SECURITY_HEADERS = Object.freeze({
-  ...WORKSHOP_API_NO_STORE_HEADERS,
-  'Content-Security-Policy': "default-src 'none'; sandbox",
-  'Cross-Origin-Resource-Policy': 'same-origin',
-} satisfies Readonly<Record<string, string>>);
 
 function createWorkshopReviewRawJsonStream(
   bytes: Uint8Array,
@@ -134,9 +130,7 @@ export function workshopReviewRawJsonResponse(
 
   const bytes = new TextEncoder().encode(json);
   const headers = new Headers(init.headers);
-  for (const [name, value] of Object.entries(
-    WORKSHOP_REVIEW_RAW_JSON_SECURITY_HEADERS,
-  )) {
+  for (const [name, value] of Object.entries(WORKSHOP_PRIVATE_SOURCE_HEADERS)) {
     headers.set(name, value);
   }
   headers.set('Content-Type', 'application/json; charset=utf-8');
@@ -148,21 +142,8 @@ export function workshopReviewRawJsonResponse(
   });
 }
 
-export function workshopReviewHeadResponse(
-  request: Request,
-  response: Response,
-): Response {
-  if (request.method !== 'HEAD') return response;
-  return new Response(null, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
-}
-
 export function workshopReviewHttpError(
   code: WorkshopReviewHttpErrorCode,
-  status?: number,
   outcomeUnknown = false,
 ): Response {
   const mapping = workshopApiErrorMapping(code, reviewErrors, transportErrors);
@@ -174,7 +155,7 @@ export function workshopReviewHttpError(
       outcomeUnknown,
     },
   }, {
-    status: status ?? mapping.status,
+    status: mapping.status,
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }
@@ -193,8 +174,10 @@ export function projectWorkshopReviewHttpError(
   else if (error instanceof WorkshopIdentityError) {
     code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
-  const response = workshopReviewHttpError(code, undefined, outcomeUnknown);
-  return Object.freeze({ response, code, status: response.status });
+  const response = workshopReviewHttpError(code, outcomeUnknown);
+  return Object.freeze({
+    response, code, status: response.status, ...(outcomeUnknown ? { outcome: 'unknown' as const } : {}),
+  });
 }
 
 /** Why a Review request without a usable actor is rejected. */

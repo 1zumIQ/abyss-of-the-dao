@@ -1,4 +1,5 @@
 export * from './index-card-manifest';
+export * from './release-availability';
 export * from './snapshot-budgets';
 export * from './snapshot-codec';
 export * from './snapshot-common';

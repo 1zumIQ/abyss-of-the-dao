@@ -1,0 +1,34 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!tooling/**"
+      ]
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!tooling/**"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!tooling/**"
+      ]
+    },
+    "test:unit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!testing/stage/preview/**",
+        "!testing/stage/{index.html,legend.ts,page.ts,safari.swift,safari.ts,stage.ts}",
+        "!tooling/**/*.{html,json,lock,md,py,sh,svg,toml,wgsl}"
+      ]
+    }
+  }
+}

@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { WORKSHOP_TAVERN_BINDING_ENTRY_NAME, WORKSHOP_TAVERN_LEDGER_ENTRY_NAME } from '../domain';
 import {
@@ -129,7 +129,7 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     });
     await expect(runPromise(adapter.readWorldbook(`${prefix}b`))).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
     await expect(runPromise(adapter.readWorldbook(`${prefix}b`, { fingerprintOnly: true }))).resolves.toEqual({
-      name: `${prefix}b`, entries: [], rawFingerprint: requireCanonicalJson(raw), unusableItems: [],
+      name: `${prefix}b`, entries: [], rawFingerprint: canonicalizeJson(raw), unusableItems: [],
     });
   });
 

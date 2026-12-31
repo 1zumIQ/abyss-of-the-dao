@@ -68,19 +68,44 @@ export function markedParts(text: string, other: string, side: 'del' | 'ins'): L
   return parts.length > 0 ? parts : [{ text, marked: false }];
 }
 
-/** The line diff of two texts, with the changed lines grouped into blocks. */
-export function diffTextLines(before: string, after: string): LineDiff {
-  const lines: LineDiffLine[] = [];
+/** The changed runs of two texts, without the character marks of their lines. */
+export function diffTextBlocks(before: string, after: string): LineDiffBlock[] {
   const blocks: LineDiffBlock[] = [];
-  const changes = diffArrays(splitLines(before), splitLines(after));
   let newLine = 0;
   let removed: string[] = [];
   let added: string[] = [];
   const close = () => {
     if (removed.length === 0 && added.length === 0) return;
-    const index = blocks.length;
-    const at = newLine - added.length;
-    blocks.push({ index, at, removed, added });
+    blocks.push({ index: blocks.length, at: newLine - added.length, removed, added });
+    removed = [];
+    added = [];
+  };
+  for (const change of diffArrays(splitLines(before), splitLines(after))) {
+    if (change.removed) {
+      removed.push(...change.value);
+      continue;
+    }
+    if (change.added) added.push(...change.value);
+    else close();
+    newLine += change.value.length;
+  }
+  close();
+  return blocks;
+}
+
+/** The line diff of two texts, with the changed lines grouped into blocks. */
+export function diffTextLines(before: string, after: string): LineDiff {
+  const blocks = diffTextBlocks(before, after);
+  const newLines = splitLines(after);
+  const lines: LineDiffLine[] = [];
+  let next = 0;
+  const pushSame = (end: number) => {
+    for (; next < end; next += 1) {
+      lines.push({ kind: 'same', number: next + 1, parts: [{ text: newLines[next]!, marked: false }], block: null, first: false });
+    }
+  };
+  for (const { index, at, removed, added } of blocks) {
+    pushSame(at);
     removed.forEach((text, k) => {
       const pair = added[k];
       lines.push({ kind: 'del', number: null, parts: pair === undefined ? [{ text, marked: false }] : markedParts(text, pair, 'del'), block: index, first: k === 0 });
@@ -95,24 +120,9 @@ export function diffTextLines(before: string, after: string): LineDiff {
         first: removed.length === 0 && k === 0,
       });
     });
-    removed = [];
-    added = [];
-  };
-  for (const change of changes) {
-    if (change.removed) {
-      removed.push(...change.value);
-    } else if (change.added) {
-      added.push(...change.value);
-      newLine += change.value.length;
-    } else {
-      close();
-      for (const text of change.value) {
-        newLine += 1;
-        lines.push({ kind: 'same', number: newLine, parts: [{ text, marked: false }], block: null, first: false });
-      }
-    }
+    next = at + added.length;
   }
-  close();
+  pushSame(newLines.length);
   return { lines, blocks };
 }
 

@@ -1,3 +1,4 @@
+import { tavernSnapshotMessages } from '@daoyuan/previewer/workshop/panel/tavern-snapshot-messages';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
@@ -10,7 +11,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { renderWithNotificationOwner as render } from '../../../../../../../tooling/testing/notification-provider';
+import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
@@ -18,21 +19,16 @@ import {
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
-import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+import { createPreviewContextFixture, previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
 import {
   presentWorkshopPreviewUiMessage,
   type WorkshopPreviewUiMessage,
 } from '@daoyuan/previewer/workshop/session/failure-messages';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
-import {
-  createEmptyLocalPreviewProjectionV1,
-  createLocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
-import {
-  workshopPreviewWorkerViewStateSchema,
-  type WorkshopPreviewWorkerViewState,
-} from '@daoyuan/previewer/worker/protocol';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
+import type { WorkshopPreviewWorkerViewState } from '@daoyuan/previewer/worker/protocol';
 
 import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { WorkshopMobileShell } from '@daoyuan/workshop-client/shell/WorkshopMobileShell';
@@ -80,11 +76,11 @@ const selectJsonFile = workspace('select_json_file');
 const noFileSelected = workspace('no_file_selected');
 const configurationMap = workbench('map.label');
 
-/** The Worker verdict's own copy, as the command bar and Checks tab word it. */
+/** The session analysis's own copy, as the command bar and Checks tab word it. */
 function cardVerdict(state: WorkshopPreviewWorkerViewState) {
   return getLocalPreviewDiagnosticOverlayCopy(
     state.projection.overlay,
-    state.projection.graph.verdict,
+    state.analysis,
     (key, params) => translate(localPreviewGraphMessages, 'en', key, params),
   );
 }
@@ -121,7 +117,7 @@ async function selectedDetailSettles(): Promise<void> {
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
 
-const INITIAL_STATE = workshopPreviewWorkerViewStateSchema.parse({
+const INITIAL_STATE = previewViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -191,13 +187,12 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
       operation: 'pin',
       version: selectedVersion,
     }]]),
-    sessionRevision: 3,
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
     missingActualReason: 'pending-card-context',
   });
-  return workshopPreviewWorkerViewStateSchema.parse({
+  return previewViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -228,13 +223,10 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
 
 let cardState: WorkshopPreviewWorkerViewState;
 
-function createPreview(
-  state = INITIAL_STATE,
-  source: 'current' | 'last-known-good' = 'current',
-) {
+function createPreview(state = INITIAL_STATE) {
   const value = createPreviewContextFixture(state, {
     presentMessage: (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentWorkshopRegistryFailure),
-    registry: { status: 'available', source, error: null },
+    registry: { status: 'available', error: null },
   });
   return { actions: value.actions, value };
 }
@@ -317,7 +309,6 @@ describe('LocalPreviewWorkspace', () => {
       ...preview.value,
       registry: {
         status: 'unavailable' as const,
-        source: null,
         error: {
           code: 'registry-unavailable' as const,
           category: 'registry' as const,
@@ -418,7 +409,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('undoes through the shared session', async () => {
-    const preview = createPreview(cardState, 'last-known-good');
+    const preview = createPreview(cardState);
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     await screen.findByRole('group', { name: configurationMap });
@@ -430,7 +421,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('disables file replacement and undo when the session becomes read-only', async () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchema.parse({
+    const preview = createPreview(previewViewStateSchema.parse({
       ...cardState,
       analysis: {
         status: 'no-verdict',
@@ -567,7 +558,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('updates the mobile action button label and disabled state with session transitions', async () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchema.parse({
+    const preview = createPreview(previewViewStateSchema.parse({
       ...cardState,
       readOnly: true,
     }));
@@ -628,8 +619,7 @@ describe('LocalPreviewWorkspace', () => {
       const undo = screen.getByRole('button', {
         name: panel('undo_adjustment_value_undo_steps_available', { value1: cardState.undoDepth }),
       });
-      // TavernSnapshotPicker's catalog is not exported by @daoyuan/previewer.
-      const readAgain = screen.getByRole('button', { name: 'Read again' });
+      const readAgain = screen.getByRole('button', { name: tavernSnapshotMessages.en.read_again });
       expect(undo.compareDocumentPosition(readAgain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -720,9 +710,8 @@ describe('LocalPreviewWorkspace', () => {
           snapshotAvailable: false,
         },
       });
-      // TavernSnapshotPicker's catalog is not exported by @daoyuan/previewer.
       expect(screen.getByRole('toolbar', { name: ui('pageActions') })).toContainElement(
-        screen.getByRole('button', { name: 'Read character' }),
+        screen.getByRole('button', { name: tavernSnapshotMessages.en.read_current_character }),
       );
       expect(screen.getByRole('heading', { name: workbench('map.emptyTavern.title') })).toBeInTheDocument();
     });

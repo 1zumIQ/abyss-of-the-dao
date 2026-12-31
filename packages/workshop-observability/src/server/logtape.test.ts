@@ -1,4 +1,4 @@
-import type { LogRecord } from '@logtape/logtape';
+import { getLogger, type LogRecord } from '@logtape/logtape';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
@@ -210,12 +210,37 @@ describe('Workshop LogTape console sink', () => {
     },
   );
 
-  it('keeps reporting best effort when the installed reporter fails', () => {
-    installWorkshopFailureReporter(() => { throw new Error('reporter unavailable'); });
+  it('names what broke when the console cannot take a record', () => {
+    const failure = createSanitizedWorkshopFailure(new Error('Owner failure'), 'cloudflare-worker', {
+      boundary: 'http', subsystem: 'assets', operation: 'generate_upload_token',
+    });
+    const output = { error: vi.fn(), warn: vi.fn() };
+    output.error.mockImplementationOnce(() => { throw new Error('console unavailable'); });
 
-    expect(reportWorkshopFailure(new Error('private provider endpoint'), {
-      boundary: 'next-request', subsystem: 'authoring', operation: 'uncaught_request',
-    })).toBeUndefined();
+    createWorkshopConsoleSink(output)(record({ failure, exception: new Error('Owner failure') }));
+
+    expect(JSON.parse(String(output.error.mock.calls[1]?.[0]))).toMatchObject({
+      event: 'workshop.observability.internal_failure',
+      operation: 'generate_upload_token',
+      exception: { message: 'Owner failure' },
+      reportingError: { message: 'console unavailable' },
+    });
+  });
+
+  it('writes the internal record when the server reporter itself breaks', () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(getLogger(['daoyuan', 'workshop', 'failure', 'validation']), 'error')
+      .mockImplementation(() => { throw new Error('logger unavailable'); });
+
+    expect(reportWorkshopServerFailure(new Error('Snapshot read failed'), 'cloudflare-worker', {
+      boundary: 'http', subsystem: 'validation', operation: 'validate_draft',
+    })).toBeNull();
+    expect(written(output)).toEqual([expect.objectContaining({
+      event: 'workshop.observability.internal_failure',
+      operation: 'validate_draft',
+      exception: expect.objectContaining({ message: 'Snapshot read failed' }),
+      reportingError: expect.objectContaining({ message: 'logger unavailable' }),
+    })]);
   });
 
   it('keeps the original exception when an owner projection is invalid', () => {

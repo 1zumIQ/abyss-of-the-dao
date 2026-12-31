@@ -2,21 +2,18 @@ export {
   createBrowserAuthFacade,
   type BrowserAuthFacade,
   type BrowserAuthFacadeOptions,
-  type BrowserAuthLoginOptions,
 } from './facade';
-export { isBrowserAuthLoginPending } from './types';
+export type { BrowserAuthLoginOptions } from './login';
+export { authFailureReason, isBrowserAuthLoginPending } from './types';
 export type {
-  AuthAccessClass,
   AuthAdapterFailure,
-  AuthCapabilities,
-  AuthCapabilityState,
-  AuthenticatedContext,
   AuthenticatedSession,
+  AuthFailureDiagnostics,
+  AuthFailureStage,
   AuthFlowPhase,
+  AuthKnownSession,
   AuthNavigation,
-  AuthPlan,
   AuthRecoveryAction,
-  AuthSessionTransport,
   AuthSurface,
   AuthTerminalPresentation,
   BrowserAuthLoginIntent,

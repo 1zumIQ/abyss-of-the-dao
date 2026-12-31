@@ -1,7 +1,8 @@
 // @vitest-environment node
 
 import { webcrypto } from 'node:crypto';
-import { loadDatasetIndex, loadFortuneIndex, loadLoreIndex } from '@daoyuan/data/server';
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import {
   afterEach,
   beforeAll,
@@ -12,6 +13,7 @@ import {
   vi,
 } from 'vitest';
 
+import { setWikiClientRemoteReporter, type WikiClientFailure } from '@daoyuan/wiki-observability/client';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
 import { createRevisionSearchResourceLocator } from '@/shared/testing/revision-search-locator';
@@ -32,7 +34,7 @@ let identity: CatalogSearchIdentity;
 let expectedKeys: string[];
 
 beforeAll(async () => {
-  const index = await loadDatasetIndex('v53');
+  const index = await generatedCatalogSource.loadDatasetIndex('v53');
   identity = {
     sourceVersion: 'v53',
     scope: 'characters',
@@ -40,7 +42,15 @@ beforeAll(async () => {
   expectedKeys = index.characters.map(({ id }) => `character:${id}`);
 });
 
+/** What the consented reporter would send. */
+const sent: WikiClientFailure[] = [];
+setWikiClientRemoteReporter((failure) => {
+  sent.push(failure);
+  return Promise.resolve('accepted');
+});
+
 beforeEach(() => {
+  sent.length = 0;
   vi.stubGlobal('crypto', webcrypto);
 });
 
@@ -70,7 +80,7 @@ describe('Wiki Catalog browser search provider', () => {
   });
 
   it('accepts an immutable cached manifest after a timestamp-only data rebuild', async () => {
-    const pageData = await loadDatasetIndex('v53');
+    const pageData = await generatedCatalogSource.loadDatasetIndex('v53');
     const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');
     const cachedManifest = {
       ...manifest,
@@ -100,8 +110,8 @@ describe('Wiki Catalog browser search provider', () => {
     ['fortunes', '命之子机', 'fortune:1'],
   ] as const)('supplements complete content fragments in %s', async (scope, query, key) => {
     const dataset = scope === 'lore'
-      ? await loadLoreIndex('v53')
-      : await loadFortuneIndex('v53');
+      ? await generatedCatalogSource.loadLoreIndex('v53')
+      : await generatedCatalogSource.loadFortuneIndex('v53');
     const keys = 'entries' in dataset
       ? dataset.entries.map(({ id }) => `lore:${id}`)
       : dataset.fortunes.map(({ id }) => `fortune:${id}`);
@@ -174,6 +184,83 @@ describe('Wiki Catalog browser search provider', () => {
     ))).toBe(false);
   });
 
+  it('shares the verified manifest across concurrent scopes while loading each index separately', async () => {
+    const lore = { ...identity, scope: 'lore' } as const;
+    const { entries } = await generatedCatalogSource.loadLoreIndex('v53');
+    const fetchMock = vi.fn(routeResponse);
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const signal = new AbortController().signal;
+      const results = await Promise.all([
+        getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', signal),
+        getWikiCatalogSearchProvider(lore, session, entries.map(({ id }) => `lore:${id}`)).search('态生成机', signal),
+      ]);
+      expect(results.map((result) => result.status === 'success' && result.provider)).toEqual(['orama', 'orama']);
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/manifest.'))).toHaveLength(1);
+    } finally {
+      resetWikiCatalogSearchProvider(lore, session);
+    }
+  });
+
+  it('keeps the replacement Dataset provider when its predecessor resets the same search revision', async () => {
+    const expired = { ...session, token: 'f'.repeat(64) };
+    const fetchMock = vi.fn(routeResponse);
+    vi.stubGlobal('fetch', fetchMock);
+    const signal = new AbortController().signal;
+    const search = () => getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', signal);
+    getWikiCatalogSearchProvider(identity, expired, expectedKeys);
+    await expect(search()).resolves.toMatchObject({ status: 'success' });
+    fetchMock.mockClear();
+    resetWikiCatalogSearchProvider(identity, expired);
+    await expect(search()).resolves.toMatchObject({ status: 'success' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['loading', 'revisited'])('evicts an older index while keeping the %s one', async (state) => {
+    const versions = ['v53', 'v54', 'v55', 'v56'] as const;
+    const catalogs = await Promise.all(versions.map(async (sourceVersion) => {
+      const searchRevision = catalogSearchRevisions[sourceVersion];
+      const current = { searchRevision, token: searchRevision.slice('sha256:'.length) };
+      const scope = { ...identity, sourceVersion };
+      const { characters } = await generatedCatalogSource.loadDatasetIndex(sourceVersion);
+      const keys = characters.map(({ id }) => `character:${id}`);
+      return {
+        search: () => getWikiCatalogSearchProvider(scope, current, keys).search('林若悠', new AbortController().signal),
+        reset: () => resetWikiCatalogSearchProvider(scope, current),
+      };
+    }));
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      if (state === 'loading' && String(url).includes('/v53/search/characters.orama.')) {
+        started.resolve();
+        await release.promise;
+      }
+      return routeResponse(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const [first, second, third, fourth] = catalogs;
+      const loading = first!.search();
+      await (state === 'loading' ? started.promise : loading);
+      await second!.search();
+      await third!.search();
+      if (state === 'revisited') await first!.search();
+      await fourth!.search();
+      const joined = first!.search();
+      release.resolve();
+      await expect(joined).resolves.toMatchObject({ status: 'success', provider: 'orama' });
+      await loading;
+      await second!.search();
+      const indexes = fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('characters.orama.'));
+      expect(indexes.filter((url) => url.includes('/v53/'))).toHaveLength(1);
+      expect(indexes.filter((url) => url.includes('/v54/'))).toHaveLength(2);
+    } finally {
+      release.resolve();
+      for (const catalog of catalogs) catalog.reset();
+    }
+  });
+
   it('finds exact and substring compound-surname character titles', async () => {
     vi.stubGlobal('fetch', vi.fn(routeResponse));
     const provider = getWikiCatalogSearchProvider(identity, session, expectedKeys);
@@ -215,6 +302,29 @@ describe('Wiki Catalog browser search provider', () => {
     expect(fetchMock.mock.calls.filter(([url]) => (
       String(url).includes('characters.orama.')
     ))).toHaveLength(1);
+    // Two answers without the index are one failure.
+    expect(sent).toEqual([expect.objectContaining({
+      operation: 'catalog_data_read', details: expect.objectContaining({ degraded: true, scope: 'characters' }),
+    })]);
+  });
+
+  it('answers with the server failure of the documents and keeps the index failure beside it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
+      /characters\.(?:orama|legacy)\./u.test(String(input))
+        ? new Response(null, { status: 503, headers: { 'X-DaoYuan-Failure-Id': '0198c0de-0000-4000-8000-000000000001' } })
+        : routeResponse(input)
+    )));
+
+    const outcome = await getWikiCatalogSearchProvider(identity, session, expectedKeys)
+      .search('林若悠', new AbortController().signal);
+
+    expect(outcome).toMatchObject({
+      status: 'unavailable',
+      error: { reason: 'http-status', status: 503, failureId: '0198c0de-0000-4000-8000-000000000001' },
+    });
+    expect(readRelatedFailures((outcome as { error: unknown }).error)).toEqual([expect.objectContaining({ reason: 'http-status' })]);
+    // The surface that shows the outcome reports it.
+    expect(sent).toEqual([]);
   });
 
   it('does not request fallback for stale resources or zero hits', async () => {
@@ -224,7 +334,7 @@ describe('Wiki Catalog browser search provider', () => {
     await expect(staleProvider.search(
       '林若悠',
       new AbortController().signal,
-    )).resolves.toEqual({
+    )).resolves.toMatchObject({
       status: 'unavailable',
       reason: 'stale-resource',
     });
@@ -256,7 +366,7 @@ describe('Wiki Catalog browser search provider', () => {
     }
     const wrongKeys = ['character:999999', ...expectedKeys.slice(1)];
     const provider = getWikiCatalogSearchProvider(identity, session, wrongKeys);
-    await expect(provider.search('林若悠', new AbortController().signal)).resolves.toEqual({ status: 'unavailable', reason: 'provider-failed' });
+    await expect(provider.search('林若悠', new AbortController().signal)).resolves.toMatchObject({ status: 'unavailable', reason: 'provider-failed' });
   });
 
 });

@@ -1,7 +1,7 @@
 import { createWorkshopCardOriginalsReader } from '@daoyuan/card-data/card-originals';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 
+import { recordWorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/failure-reporter';
 import {
   attachWorkshopPreviewWorker,
   type WorkshopPreviewCoreOriginalsReader,
@@ -23,7 +23,7 @@ function workshopCoreOriginalsReader(): WorkshopPreviewCoreOriginalsReader {
     fetch: (url, init) => globalThis.fetch(url, init),
     digestSha256Hex,
   });
-  return (card) => reader.load(card);
+  return reader.load;
 }
 
 /** Testable entry seam; production uses the build-root-only Registry acceptor. */
@@ -39,7 +39,7 @@ export function startWorkshopPreviewWorker(
       resolverKernel: createTerminableLocalPreviewSolverKernelV1({
         workerFactory: resolverWorkerFactory,
       }),
-      reportFailure: reportCaughtWorkshopBrowserFailure,
+      reportFailure: recordWorkshopPreviewWorkerFailure,
       readCoreOriginals,
     },
   );

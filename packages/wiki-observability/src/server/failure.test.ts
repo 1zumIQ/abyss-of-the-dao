@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 import { logWikiServerFailure, reportWikiRequestFailure } from './failure';
 
-afterEach(() => vi.restoreAllMocks());
+const sentry = vi.hoisted(() => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
+vi.mock('@sentry/core', async (importOriginal) => ({ ...await importOriginal<typeof import('@sentry/core')>(), ...sentry }));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
 
 const REQUEST = {
   path: '/v54/characters/%E6%85%95?code=secret',
@@ -202,5 +208,48 @@ describe('Wiki server failure records', () => {
       stage: 'restore_alarm',
       exception: expect.objectContaining({ name: 'Error', message: 'alarm restore failed' }),
     })]);
+  });
+
+  it('sends a failure nothing threw as a message named after its event', () => {
+    const { errors } = captureOutput();
+
+    const failureId = logWikiServerFailure({ event: 'wiki_image_failure', operation: 'optimize_image', providerStatus: 502 });
+
+    expect(records(errors)).toEqual([expect.objectContaining({ event: 'wiki_image_failure', failureId })]);
+    expect(sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('wiki_image_failure', 'error');
+    expect(sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('sends a thrown failure once, as the original exception', () => {
+    const { errors } = captureOutput();
+    const error = new Error('transform failed');
+
+    const first = logWikiServerFailure({ event: 'wiki_image_failure' }, error);
+    const second = logWikiServerFailure({ event: 'wiki_request_failure' }, error);
+
+    expect(second).toBe(first);
+    expect(records(errors)).toHaveLength(1);
+    expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(error);
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it('counts a warning in the logs only, and still sends the error it turns out to be', () => {
+    const { errors, warnings } = captureOutput();
+    const error = new Error('catalog read failed');
+
+    logWikiServerFailure({ event: 'wiki_dataset_unavailable' }, undefined, 'warning');
+    logWikiServerFailure({ event: 'wiki_page_refresh_fallback' }, error, 'warning');
+
+    expect(records(warnings)).toEqual([
+      expect.objectContaining({ event: 'wiki_dataset_unavailable' }),
+      expect.objectContaining({ event: 'wiki_page_refresh_fallback', exception: expect.objectContaining({ message: 'catalog read failed' }) }),
+    ]);
+    expect(errors).not.toHaveBeenCalled();
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
+    expect(sentry.captureException).not.toHaveBeenCalled();
+
+    logWikiServerFailure({ event: 'wiki_page_refresh_failure' }, error);
+
+    expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(error);
   });
 });

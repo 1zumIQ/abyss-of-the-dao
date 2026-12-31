@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { ReactNode } from 'react';
 import { GalleryClient } from '@/features/gallery/GalleryClient';
 import { loadWorkshopGalleryData } from '@/features/gallery/gallery-data';
 import { loadWorkshopListSearchSession } from '@/platform/catalog';
@@ -13,7 +14,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
  * over the catalog's character index and its Workshop search, which a
  * catalog may publish without.
  */
-export function WorkshopGallery() {
+export function WorkshopGallery({ children }: { children?: ReactNode }) {
   return runPromise(Effect.gen(function* () {
     const [data, searchSession] = yield* Effect.all([
       portStep(() => loadWorkshopGalleryData()),
@@ -22,7 +23,7 @@ export function WorkshopGallery() {
 
     return (
       <CatalogSearchSessionProvider session={searchSession}>
-        <GalleryClient initialData={data} />
+        <GalleryClient initialData={data}>{children}</GalleryClient>
       </CatalogSearchSessionProvider>
     );
   }));

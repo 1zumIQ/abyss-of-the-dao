@@ -1,20 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEmbedGrant, redeemEmbedGrant } from '@daoyuan/auth/wiki/embed-session';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { RedisOperationTimedOut } from '@daoyuan/redis/server';
-import { createRuntimeEmbedGrantRepository } from './repositories';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { createRuntimeExternalEmbedAttemptRepository } from './repositories';
 
 const REDIS_ENV = {
   KV_REST_API_URL: 'https://redis.example.com',
   KV_REST_API_TOKEN: 'test-token',
 };
 
-type Repository = ReturnType<typeof createRuntimeEmbedGrantRepository>;
+type Repository = ReturnType<typeof createRuntimeExternalEmbedAttemptRepository>;
 
 const operations = [
-  { operation: 'create', run: (repository: Repository) => runPromise(createEmbedGrant('session-token', repository)) },
-  { operation: 'redeem', run: (repository: Repository) => redeemEmbedGrant('a'.repeat(32), repository) },
+  { operation: 'read', run: (repository: Repository) => repository.read('a'.repeat(32)) },
+  { operation: 'consume', run: (repository: Repository) => repository.consume('a'.repeat(32)) },
 ];
 
 /** A Redis endpoint that never answers and fails a request once its signal aborts. */
@@ -29,18 +27,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('runtime Auth embed grant Redis transport', () => {
+describe('runtime Auth external attempt Redis transport', () => {
   it.each(operations)('sends one request for $operation and keeps its network failure', async ({ run }) => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('network down'));
 
-    await expect(run(createRuntimeEmbedGrantRepository('development', REDIS_ENV))).rejects.toThrow('network down');
+    await expect(run(createRuntimeExternalEmbedAttemptRepository('development', REDIS_ENV))).rejects.toThrow('network down');
     expect(fetchSpy).toHaveBeenCalledOnce();
   });
 
   it.each(operations)('fails $operation after two seconds without a reply and aborts the request', async ({ run }) => {
     const test = makeTestRunner();
     const fetchSpy = unansweredRedis();
-    const outcome = run(createRuntimeEmbedGrantRepository('development', REDIS_ENV, { runner: test.runner }))
+    const outcome = run(createRuntimeExternalEmbedAttemptRepository('development', REDIS_ENV, { runner: test.runner }))
       .catch((error: unknown) => error);
     const signal = (await vi.waitFor(() => fetchSpy.mock.calls[0]![1]!.signal!));
 

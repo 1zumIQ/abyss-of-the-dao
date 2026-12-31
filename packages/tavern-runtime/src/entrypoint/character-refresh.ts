@@ -1,6 +1,6 @@
 import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
-import { connectTavernFrame } from '../host-operations/tavern-frame';
+import { connectTavernFrame, findSillyTavernScriptUrl } from '../host-operations/tavern-frame';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import { v4 as uuidv4 } from 'uuid';
@@ -25,13 +25,8 @@ export async function resolveWorkshopTavernCharacterRefresh(
   }
   if (nativeRefresh.status === 'present') return nativeRefresh.refresh;
 
-  // 1.13 exports this function from script.js but not from getContext(). Use
-  // the exact loaded URL (including its query), so import reuses host state.
-  const scriptUrl = Array.from(target.document.scripts).find((script) => (
-    script.type === 'module' && script.src !== ''
-    && new URL(script.src).pathname === new URL('script.js', target.document.baseURI).pathname
-    && new URL(script.src).origin === target.location.origin
-  ))?.src;
+  // 1.13 exports this function from script.js but not from getContext().
+  const scriptUrl = findSillyTavernScriptUrl(target);
   if (!scriptUrl) throw new WorkshopBootstrapError('character-refresh-unavailable', 'SillyTavern native script module is unavailable');
 
   const key = `__daoyuanCharacterRefresh_${uuidv4()}`;
@@ -40,8 +35,12 @@ export async function resolveWorkshopTavernCharacterRefresh(
     return await new Promise<WorkshopTavernCharacterRefresh>((resolve, reject) => {
       Object.defineProperty(target, key, {
         configurable: true,
-        value: (value: unknown) => {
-          if (typeof value !== 'function') {
+        value: (value: unknown, loadFailure?: unknown) => {
+          if (loadFailure !== undefined) {
+            reject(new WorkshopBootstrapError(
+              'character-refresh-load-failed', 'SillyTavern native script module could not be loaded', undefined, { cause: loadFailure },
+            ));
+          } else if (typeof value !== 'function') {
             reject(new WorkshopBootstrapError('character-refresh-unavailable', 'SillyTavern capability is missing: getOneCharacter'));
           } else {
             resolve(value as WorkshopTavernCharacterRefresh);
@@ -55,7 +54,7 @@ export async function resolveWorkshopTavernCharacterRefresh(
       // reports both its result and its failure through the temporary callback,
       // which is removed on all exits; a refused insertion throws here.
       injectWindowModule(target,
-        `import(${JSON.stringify(scriptUrl)}).then(m => window[${JSON.stringify(key)}]?.(m.getOneCharacter), () => window[${JSON.stringify(key)}]?.(undefined));`,
+        `import(${JSON.stringify(scriptUrl)}).then(m => window[${JSON.stringify(key)}]?.(m.getOneCharacter), e => window[${JSON.stringify(key)}]?.(undefined, e ?? 'import failed'));`,
       );
     });
   } finally {

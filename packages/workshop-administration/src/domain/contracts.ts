@@ -13,7 +13,7 @@ import {
   sourceBindingSchemaV1,
 } from '@daoyuan/domain/card-manifest';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const WorkshopCardManifestAdministrationSchemaVersion = 2 as const;
 

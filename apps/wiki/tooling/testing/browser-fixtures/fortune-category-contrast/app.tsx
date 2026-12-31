@@ -25,7 +25,7 @@ const categories = FORTUNE_CATEGORIES.map(({ id, label }) => ({
   count: fortunes.filter((fortune) => fortune.category === id).length,
 }));
 const data: FortuneSummaryData = {
-  sourceVersion: 'v53', generatedAt: '2026-08-01T00:00:00.000Z', descriptionsRevision: 'contrast-fixture',
+  descriptionsRevision: 'contrast-fixture',
   stats: {
     fortuneCount: fortunes.length,
     byCategory: Object.fromEntries(categories.map(({ id, count }) => [id, count])) as FortuneSummaryData['stats']['byCategory'],

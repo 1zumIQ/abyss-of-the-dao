@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
 import { setPreviewRouteHost } from '@daoyuan/workers-builds/wrangler-source';
-import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import { SENTRY_SOURCE_MAPS_ENV, vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
+import { assertCloudflarePlatform } from '@daoyuan/schema/platform-provider';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
 import { defineConfig, type Alias, type Plugin } from 'vite';
 import vinext from 'vinext';
@@ -17,14 +17,14 @@ import { cloudWorkerProxy } from './tooling/environment/cloud-worker-proxy';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
-import { findStaticClosureModule } from '@daoyuan/build-analysis/static-chunk-closure';
+import { findStaticClosureModule, isBundledPackage } from '@daoyuan/build-analysis/static-chunk-closure';
 import { workshopCloudflareClientBoundaries } from './tooling/build/cloudflare-build-boundaries';
 import {
   WORKSHOP_DEVELOPMENT_ASSET_BASE,
   workshopDevelopmentBase,
 } from './tooling/environment/cloudflare-development-base';
 
-resolvePlatformProvider(
+assertCloudflarePlatform(
   process.env,
   'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
 );
@@ -149,11 +149,6 @@ const cloudflareProviderAliases = Object.entries(workshopPackage.imports)
     }];
   })
   .sort((left, right) => Number(left.find instanceof RegExp) - Number(right.find instanceof RegExp));
-const cloudflareSharedRuntimeEnvironment = fileURLToPath(new URL(
-  './src/platform/providers/cloudflare/shared-runtime-environment.ts',
-  import.meta.url,
-));
-
 /**
  * The Agents SDK imports its optional `just-bash` peer only to run skill
  * scripts, which Script Review does not enable, so the Worker bundles a module
@@ -178,6 +173,13 @@ function enforceCloudflareBundleBoundaries(): Plugin {
     generateBundle(_options, bundle) {
       const developmentPrefix = `${cloudflareDevelopmentProviderRoot}/`;
       const publishedManifestPrefix = `${publishedCardManifestPayloadRoot}/`;
+      const findStaticModule = (
+        entry: Parameters<typeof findStaticClosureModule>[0][number],
+        isForbidden: (moduleId: string) => boolean,
+      ) => findStaticClosureModule([entry], (fileName) => {
+        const importedOutput = bundle[fileName];
+        return importedOutput?.type === 'chunk' ? importedOutput : undefined;
+      }, isForbidden);
       for (const output of Object.values(bundle)) {
         if (output.type !== 'chunk') continue;
         const cleanModuleIds = Object.keys(output.modules).map(
@@ -205,32 +207,14 @@ function enforceCloudflareBundleBoundaries(): Plugin {
           moduleId => moduleId.includes('virtual:vinext-app-browser-entry'),
         );
         if (appBrowserEntry) {
-          const optionalObservabilityModule = findStaticClosureModule(
-            [output],
-            (fileName) => {
-              const importedOutput = bundle[fileName];
-              return importedOutput?.type === 'chunk'
-                ? importedOutput
-                : undefined;
-            },
-            isOptionalBrowserObservabilityModule,
-          );
+          const optionalObservabilityModule = findStaticModule(output, isOptionalBrowserObservabilityModule);
           if (optionalObservabilityModule !== undefined) {
             throw new Error([
               `Vinext browser entry ${output.fileName} contains optional observability code`,
               `Optional module: ${optionalObservabilityModule}`,
             ].join('\n'));
           }
-          const previewDockDependency = findStaticClosureModule(
-            [output],
-            (fileName) => {
-              const importedOutput = bundle[fileName];
-              return importedOutput?.type === 'chunk'
-                ? importedOutput
-                : undefined;
-            },
-            isDeferredPreviewDockModule,
-          );
+          const previewDockDependency = findStaticModule(output, isDeferredPreviewDockModule);
           if (previewDockDependency !== undefined) {
             throw new Error([
               `Vinext browser entry ${output.fileName} contains the deferred Preview dock workbench`,
@@ -252,13 +236,27 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             `Published payload: ${publishedManifestModule}`,
           ].join('\n'));
         }
+        // The resolver Worker decodes one solve request; its schemas are leaves.
+        const tavernProtocolModule = workerEntry.endsWith('/resolver.worker.ts')
+          ? findStaticModule(output, (moduleId) => moduleId.includes('/domain/src/tavern/contracts.'))
+          : undefined;
+        if (tavernProtocolModule !== undefined) {
+          throw new Error(`Resolver Worker ${output.fileName} contains the Tavern host protocol: ${tavernProtocolModule}`);
+        }
+        const ed25519Fallback = findStaticModule(output, (moduleId) => isBundledPackage(moduleId, '@noble/curves'));
+        if (ed25519Fallback !== undefined) {
+          throw new Error([
+            `Local Preview Worker ${output.fileName} starts with the Ed25519 fallback, which loads on demand`,
+            `Fallback module: ${ed25519Fallback}`,
+          ].join('\n'));
+        }
       }
     },
   };
 }
 
 export default defineConfig(({ command }) => ({
-  build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
+  build: { sourcemap: process.env[SENTRY_SOURCE_MAPS_ENV] === 'true' ? 'hidden' : false },
   // Development modules and HMR must stay inside the Workshop zone too.
   // assetPrefix only names built assets; Vite's source URLs use base instead.
   base: command === 'serve' ? WORKSHOP_DEVELOPMENT_ASSET_BASE : '/',
@@ -269,6 +267,8 @@ export default defineConfig(({ command }) => ({
     },
   },
   worker: {
+    // The default format cannot split code, so it inlines what a Worker imports on demand.
+    format: 'es',
     plugins: () => [enforceCloudflareBundleBoundaries()],
   },
   resolve: {
@@ -276,7 +276,6 @@ export default defineConfig(({ command }) => ({
     // environment without leaking Worker package conditions into the browser.
     alias: [
       ...cloudflareProviderAliases,
-      { find: '@daoyuan/schema/runtime-environment', replacement: cloudflareSharedRuntimeEnvironment },
     ],
   },
   environments: {

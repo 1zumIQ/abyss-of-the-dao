@@ -16,6 +16,12 @@ import {
 } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import {
+  projectVisiblePublicationState,
+  type VisiblePublicationStateFacts,
+} from '@daoyuan/publication/domain/visible-state';
+
+import { decodeOptionalPersistedPublicationFailure } from './canonical';
 
 /**
  * Read-only relations other capabilities join to show a release publication
@@ -41,11 +47,12 @@ export function releasePublicationEvidenceSubquery(
 
 /**
  * Attempts ranked newest first per publication; join on `selectionRank = 1`.
- * `packageRecordIds` scopes the ranking to those packages' publications.
+ * `packageRecordIds` scopes the ranking to those packages' publications, because
+ * PostgreSQL ranks every attempt before an outer join can discard one.
  */
 export function latestPublicationAttemptSubquery(
   transaction: WorkshopDatabaseTransaction,
-  packageRecordIds?: SQLWrapper,
+  packageRecordIds: SQLWrapper,
 ) {
   return transaction.select({
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
@@ -59,28 +66,45 @@ export function latestPublicationAttemptSubquery(
       order by ${workshopPublicationAttempts.createdAt} desc,
         ${workshopPublicationAttempts.attemptId} desc
     )`.as('attempt_selection_rank'),
-  }).from(workshopPublicationAttempts).where(packageRecordIds === undefined
-    ? undefined
-    : inArray(
-        workshopPublicationAttempts.releasePublicationId,
-        transaction.select({
-          releasePublicationId: workshopReleasePublications.releasePublicationId,
-        }).from(workshopReleasePublications).where(inArray(
-          workshopReleasePublications.packageRecordId,
-          packageRecordIds,
-        )),
-      )).as('latest_publication_attempts');
+  }).from(workshopPublicationAttempts).where(inArray(
+    workshopPublicationAttempts.releasePublicationId,
+    transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+    }).from(workshopReleasePublications).where(inArray(
+      workshopReleasePublications.packageRecordId,
+      packageRecordIds,
+    )),
+  )).as('latest_publication_attempts');
+}
+
+/** The state a reader sees from the aggregate and its latest attempt, with that attempt's failure. */
+export function projectLatestAttemptOutcome(
+  facts: Omit<VisiblePublicationStateFacts, 'latestAttemptFailureRetryable'>,
+  persisted: Readonly<{ failureEnvelope: unknown; failureHash: string | null }>,
+) {
+  const failure = decodeOptionalPersistedPublicationFailure(
+    persisted.failureEnvelope,
+    persisted.failureHash,
+  )?.data ?? null;
+  // The projection refuses a failure on an attempt that has not failed.
+  return Object.freeze({
+    ...projectVisiblePublicationState({
+      ...facts,
+      latestAttemptFailureRetryable: failure?.retryable ?? null,
+    }),
+    failure,
+  });
 }
 
 export type PublicationEvidenceRow = Readonly<{
   releasePublicationId: string | null;
   publicationVersion: string | null;
-  publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
+  publicationStatus: typeof workshopReleasePublications.$inferSelect.status | null;
   publicationActiveAttemptId: string | null;
   publicationCreatedAt: Date | null;
   publicationActivityUpdatedAt: Date | null;
   attemptId: string | null;
-  attemptStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
+  attemptStatus: typeof workshopPublicationAttempts.$inferSelect.status | null;
   attemptFailureEnvelope: unknown;
   attemptFailureHash: string | null;
 }>;

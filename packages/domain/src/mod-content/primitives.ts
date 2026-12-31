@@ -1,6 +1,6 @@
 import { workshopNormalizedLabelSchema as labelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_DLC_PACKAGE_ID_PATTERN,
@@ -8,7 +8,9 @@ import {
   WORKSHOP_MOD_PACKAGE_ID_PATTERN,
   WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
   WORKSHOP_PACKAGE_ID_PATTERN,
+  WORKSHOP_PACKAGE_TYPES,
   WORKSHOP_PUBLISHER_ID_PATTERN,
+  WORKSHOP_ASSET_ID_PATTERN,
   WORKSHOP_RELEASE_ENTRY_ID_PATTERN,
 } from '@daoyuan/content/workshop-identity';
 import {
@@ -50,15 +52,10 @@ export const packageSummaryInputSchema = normalizedTextSchema
 export const packageSummarySchema = labelSchema
   .max(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH);
 
-export const descriptionTextSchema = normalizedTextSchema
-  .max(WORKSHOP_DESCRIPTION_MAX_LENGTH);
-
 export const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 export const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 
-export const assetIdSchema = z.string().regex(
-  /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-);
+export const assetIdSchema = z.string().regex(WORKSHOP_ASSET_ID_PATTERN);
 
 /** The virtual path of a package image. */
 export const assetPathSchemaV1 = z.string()
@@ -68,6 +65,8 @@ export const assetPathSchemaV1 = z.string()
 export const stylePathSchemaV1 = z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/u);
 
 export const entryIdSchema = z.string().regex(WORKSHOP_RELEASE_ENTRY_ID_PATTERN);
+
+export const packageTypeSchemaV1 = z.enum(WORKSHOP_PACKAGE_TYPES);
 
 export const dlcPackageIdSchemaV1 = z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PATTERN);
 
@@ -103,3 +102,7 @@ export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
 
 export type BlobId = z.infer<typeof blobIdSchema>;
 export type AssetId = z.infer<typeof assetIdSchema>;
+
+/** The two relation maps of a manifest, as findings, diffs and locators name a relation. */
+export const workshopRelationKindSchema = z.enum(['dependency', 'conflict']);
+export type WorkshopRelationKind = z.infer<typeof workshopRelationKindSchema>;

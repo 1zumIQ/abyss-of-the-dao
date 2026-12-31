@@ -18,7 +18,6 @@
     "./server/entry-content-operations": "./src/server/entry-content-operations.ts",
     "./server/entry-content-read-operations": "./src/server/entry-content-read-operations.ts",
     "./server/image-normalization-policy": "./src/server/image-normalization-policy.ts",
-    "./server/image-normalizer": "./src/server/image-normalizer.ts",
     "./server/image-normalizer-contract": "./src/server/image-normalizer-contract.ts",
     "./server/maintenance-operations": "./src/server/maintenance-operations.ts",
     "./server/normalization-operations": "./src/server/normalization-operations.ts",
@@ -29,18 +28,17 @@
     "./server/release-image-og": "./src/server/release-image-og.ts",
     "./server/upload-operations": "./src/server/upload-operations.ts",
     "./testing/entry-content-objects": "./testing/entry-content-objects.ts",
+    "./testing/image-normalizer": "./testing/image-normalizer.ts",
     "./testing/memory-blob-platform": "./testing/memory-blob-platform.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts",
-    "verify:image-normalizer-resources": "node --conditions=react-server --expose-gc --import tsx src/server/image-normalizer-resource-harness.ts"
+    "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@daoyuan/blob": "workspace:*",
     "@daoyuan/content": "workspace:*",
-    "@daoyuan/data": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/effect-kit": "workspace:*",
@@ -50,17 +48,16 @@
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "server-only": "catalog:",
-    "sharp": "catalog:",
-    "uuid": "catalog:",
-    "zod": "catalog:"
+    "uuid": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/data": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "sharp": "catalog:",
     "tsrs": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "fast-check": "catalog:"

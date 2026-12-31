@@ -6,6 +6,6 @@ export default {
     'packages/content/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
     'packages/content/src/workshop-search/index.ts': 'Workshop search manifest v1 + partitioned v2',
     'packages/content/src/wiki-dataset/index.ts':
-      'Wiki Dataset pointer, catalog, manifest, entry document and Workshop catalog indexes v1; catalog pointer advance and result v1',
+      'Wiki Dataset pointer, catalog, manifest, editorial document and Workshop catalog indexes v1, builtin entry document v1–v2, catalog pointer advance and result v1',
   },
 } satisfies WorkspaceFrozenFixtures;

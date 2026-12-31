@@ -16,14 +16,14 @@ import * as Effect from 'effect/Effect';
 
 import {
   type WorkshopConsumerRegistryClient,
-  type WorkshopConsumerRegistryPinnedBytesV1,
   type WorkshopConsumerRegistrySessionPort,
   type WorkshopConsumerRegistrySessionSnapshot,
-  type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
 import {
   createBrowserWorkshopConsumerRegistrySession,
+  INITIAL_CONSUMER_REGISTRY_SNAPSHOT,
 } from '@daoyuan/registry/client/consumer-session';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { useToast } from '@daoyuan/ui/toast';
 import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
@@ -43,11 +43,7 @@ type DeferredWorkshopConsumerRegistrySessionSnapshot =
   }>;
 
 const INITIAL_SESSION_SNAPSHOT = Object.freeze({
-  status: 'loading',
-  failureReason: null,
-  failureId: null,
-  registrySnapshotSource: null,
-  readOnly: true,
+  ...INITIAL_CONSUMER_REGISTRY_SNAPSHOT,
   sessionRevision: 0,
 }) satisfies DeferredWorkshopConsumerRegistrySessionSnapshot;
 
@@ -61,7 +57,7 @@ type WorkshopConsumerRegistrySessionFactory =
 const WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS = 30_000;
 
 class DeferredWorkshopConsumerRegistrySession
-implements WorkshopConsumerRegistrySessionPort {
+implements Omit<WorkshopConsumerRegistrySessionPort, 'cardManifest'> {
   readonly #createSession: WorkshopConsumerRegistrySessionFactory;
   readonly #listeners = new Set<() => void>();
   #session: WorkshopConsumerRegistrySessionPort | null = null;
@@ -77,15 +73,12 @@ implements WorkshopConsumerRegistrySessionPort {
   #snapshot: DeferredWorkshopConsumerRegistrySessionSnapshot = (
     INITIAL_SESSION_SNAPSHOT
   );
+  /** The session's own snapshot behind `#snapshot`; a session replaces it only when it changes. */
+  #published: WorkshopConsumerRegistrySessionSnapshot = INITIAL_CONSUMER_REGISTRY_SNAPSHOT;
   #consumerRegistry = this.#createConsumerRegistryClient();
-  #releaseContent = this.#createReleaseContentClient();
 
   get consumerRegistry(): WorkshopConsumerRegistryClient {
     return this.#consumerRegistry;
-  }
-
-  get releaseContent(): WorkshopConsumerReleaseContentClient {
-    return this.#releaseContent;
   }
 
   constructor(
@@ -167,8 +160,11 @@ implements WorkshopConsumerRegistrySessionPort {
 
   readonly retry = (): Promise<boolean> => this.#ensureSession().retry();
 
-  readonly copyPinnedBytesForPreview = ():
-    Promise<WorkshopConsumerRegistryPinnedBytesV1> => {
+  /**
+   * Leases the session for the read: a child's effect can ask for the bytes
+   * before the boundary's own effect connects.
+   */
+  readonly copyPinnedBytesForPreview = () => {
     const release = this.connect();
     return runPromise(Effect.tryPromise({
       try: () => this.#ensureSession().copyPinnedBytesForPreview(),
@@ -182,7 +178,6 @@ implements WorkshopConsumerRegistrySessionPort {
     if (this.#hasCreatedSession) {
       this.#sessionRevision += 1;
       this.#consumerRegistry = this.#createConsumerRegistryClient();
-      this.#releaseContent = this.#createReleaseContentClient();
     }
     this.#hasCreatedSession = true;
     this.#session = session;
@@ -198,36 +193,19 @@ implements WorkshopConsumerRegistrySessionPort {
   #createConsumerRegistryClient(): WorkshopConsumerRegistryClient {
     return Object.freeze({
       query: (query) => this.#ensureSession().consumerRegistry.query(query),
-    });
-  }
-
-  #createReleaseContentClient(): WorkshopConsumerReleaseContentClient {
-    return Object.freeze({
-      matchesEntries: (packageId, version, text, signal) => this.#ensureSession().releaseContent.matchesEntries(packageId, version, text, signal),
-      open: (packageId, version, options) => (
-        this.#ensureSession().releaseContent.open(packageId, version, options)
-      ),
-      query: (packageId, version, view, options) => (
-        this.#ensureSession().releaseContent.query(
-          packageId,
-          version,
-          view,
-          options,
-        )
-      ),
+      collection: (scope) => this.#ensureSession().consumerRegistry.collection(scope),
+      packageCover: (packageId) => this.#ensureSession().consumerRegistry.packageCover(packageId),
+      packageName: (packageId) => this.#ensureSession().consumerRegistry.packageName(packageId),
+      releaseIdentity: (packageId, version) => this.#ensureSession().consumerRegistry.releaseIdentity(packageId, version),
     });
   }
 
   #publishSnapshot(snapshot: WorkshopConsumerRegistrySessionSnapshot): void {
     if (
-      this.#snapshot.status === snapshot.status
-      && this.#snapshot.failureReason === snapshot.failureReason
-      && this.#snapshot.failureId === snapshot.failureId
-      && this.#snapshot.registrySnapshotSource
-        === snapshot.registrySnapshotSource
-      && this.#snapshot.readOnly === snapshot.readOnly
+      this.#published === snapshot
       && this.#snapshot.sessionRevision === this.#sessionRevision
     ) return;
+    this.#published = snapshot;
     this.#snapshot = Object.freeze({
       ...snapshot,
       sessionRevision: this.#sessionRevision,
@@ -253,17 +231,16 @@ export function WorkshopConsumerRegistrySessionBoundary({
   children,
   createSession,
   retainMilliseconds = 0,
-  autoConnect = true,
   scopeKey = null,
+  privatePreview,
 }: Readonly<{
   children: ReactNode;
   createSession: WorkshopConsumerRegistrySessionFactory;
   /** Keeps the session connected this long after its last boundary unmounts. */
   retainMilliseconds?: number;
-  /** Loads the Registry when the boundary mounts. Action-only boundaries connect on demand. */
-  autoConnect?: boolean;
   /** Identity the session is scoped to; a retained session never crosses it. */
   scopeKey?: string | null;
+  privatePreview?: boolean;
 }>) {
   const t = useTranslations(registryMessages);
   const { showToast, closeToast } = useToast();
@@ -291,7 +268,6 @@ export function WorkshopConsumerRegistrySessionBoundary({
     scopeKeyRef.current = scopeKey;
   }, [scopeKey]);
   useEffect(() => {
-    if (!autoConnect) return;
     if (retainMilliseconds <= 0) return session.connect();
     const previous = retainedSessions.get(createSession);
     if (previous && previous.session !== session) {
@@ -308,9 +284,10 @@ export function WorkshopConsumerRegistrySessionBoundary({
       entry.scopeKey = scopeKeyRef.current;
       release();
     };
-  }, [autoConnect, createSession, retainMilliseconds, session]);
+  }, [createSession, retainMilliseconds, session]);
 
   const stale = snapshot.registrySnapshotSource === 'last-known-good';
+  const refreshFailure = snapshot.refreshFailure ?? null;
   const [staleDismissed, setStaleDismissed] = useState(false);
   if (!stale && staleDismissed) setStaleDismissed(false);
   useEffect(() => {
@@ -319,6 +296,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
         id: 'workshop-registry-stale',
         message: t("using_the_last_successfully_loaded_content"),
         description: t("directory_updates_cannot_be_checked_right_now_the_last_successfully_lo"),
+        actions: refreshFailure === null ? undefined : <FailureDetails {...refreshFailure} compact />,
         tone: 'warning',
         persistent: true,
         onDismiss: () => setStaleDismissed(true),
@@ -326,22 +304,21 @@ export function WorkshopConsumerRegistrySessionBoundary({
     } else {
       closeToast('workshop-registry-stale');
     }
-  }, [stale, staleDismissed, t, showToast, closeToast]);
+  }, [stale, staleDismissed, refreshFailure, t, showToast, closeToast]);
   useEffect(() => () => closeToast('workshop-registry-stale'), [closeToast]);
 
   const value = useMemo<WorkshopConsumerRegistryContextValue>(
-    () => Object.freeze({
-      status: snapshot.status,
-      failureReason: snapshot.failureReason,
-      failureId: snapshot.failureId,
-      registrySnapshotSource: snapshot.registrySnapshotSource,
-      readOnly: snapshot.readOnly,
-      consumerRegistry: session.consumerRegistry,
-      releaseContent: session.releaseContent,
-      retry: session.retry,
-      copyPinnedBytesForPreview: session.copyPinnedBytesForPreview,
-    }),
-    [session, snapshot],
+    () => {
+      const { sessionRevision: _revision, ...published } = snapshot;
+      return Object.freeze({
+        ...published,
+        consumerRegistry: session.consumerRegistry,
+        privatePreview,
+        retry: session.retry,
+        copyPinnedBytesForPreview: session.copyPinnedBytesForPreview,
+      });
+    },
+    [session, snapshot, privatePreview],
   );
 
   return (
@@ -355,15 +332,15 @@ export function WorkshopConsumerRegistrySessionBoundary({
 
 export function WorkshopConsumerRegistryProvider({
   children,
-  autoConnect = true,
-}: Readonly<{ children: ReactNode; autoConnect?: boolean }>) {
+  publicPreview,
+}: Readonly<{ children: ReactNode; publicPreview: boolean }>) {
   const { snapshot } = useWorkshopBrowserAuth();
   return (
     <WorkshopConsumerRegistrySessionBoundary
       createSession={createBrowserWorkshopConsumerRegistrySession}
       retainMilliseconds={WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS}
-      autoConnect={autoConnect}
       scopeKey={snapshot.session?.sessionKey ?? null}
+      privatePreview={!publicPreview}
     >
       {children}
     </WorkshopConsumerRegistrySessionBoundary>

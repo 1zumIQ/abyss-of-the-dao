@@ -125,7 +125,7 @@ export function createAgentModel(
 /**
  * Builds the configured provider's model. Provider SDKs load only when a
  * turn needs them; AI Gateway calls go through the Worker's AI binding and
- * the environment's gateway, which hold the provider credentials.
+ * the environment's gateway, which selects credentials and billing.
  */
 const createProviderModel = Effect.fn('agent-runtime.create-provider-model')(function* (
   env: AgentModelEnv,
@@ -150,8 +150,11 @@ const createProviderModel = Effect.fn('agent-runtime.create-provider-model')(fun
         // Every turn reads its own material; a cached answer is not this attempt's.
         skipCache: true,
       });
-      // Third-party requests with no applicable credentials must fail at the gateway.
-      const headers = { 'cf-aig-no-wholesale': 'true' };
+      const openAI = provider.access === 'ai-gateway-openai'
+        || (provider.access === 'ai-gateway' && model.startsWith('openai/'));
+      const headers: Record<string, string> = openAI && access.allowOpenAIUnifiedBilling
+        ? {}
+        : { 'cf-aig-no-wholesale': 'true' };
       if (provider.access === 'ai-gateway-anthropic') {
         // The native SDK owns model capabilities; Gateway supplies the key.
         const { createAnthropic } = yield* awaitPort(import('@ai-sdk/anthropic'));

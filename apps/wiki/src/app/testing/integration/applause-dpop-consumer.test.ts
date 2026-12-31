@@ -28,7 +28,7 @@ import {
   resetApplauseRuntimeForTests,
   createWikiApplauseHandlers as createApplauseHandlers,
 } from '@/platform/applause';
-import type { ApplauseFailureLog } from '@daoyuan/applause/server/http';
+import { createServerFailureRecord, type ServerFailureRecord } from '@daoyuan/monitoring/failure-record';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
@@ -146,7 +146,6 @@ describe('DPoP protected applause resource verifier', () => {
     expect(result).toEqual({
       kind: 'authenticated',
       subject: SUBJECT,
-      policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
     });
     expect(repository.claimProof).toHaveBeenCalledWith({
       policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -171,18 +170,17 @@ describe('DPoP protected applause resource verifier', () => {
     expect(result).toEqual({
       kind: 'authenticated',
       subject: SUBJECT,
-      policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
     });
   });
 
   it.each([
-    ['method', { method: 'POST' }, { htm: 'GET' }],
-    ['path', { path: '/api/v1/characters/applause' }, {}],
-    ['htu', {}, { htu: 'https://wiki.example/api/v1/characters/applause' }],
-    ['ath', {}, { ath: 'x'.repeat(43) }],
-    ['future iat', {}, { iat: NOW.getTime() / 1_000 + 10 }],
-    ['stale iat', {}, { iat: NOW.getTime() / 1_000 - 70 }],
-  ] as const)('rejects a %s mismatch', async (_name, requestInput, proofOverrides) => {
+    ['method', { method: 'POST' }, { htm: 'GET' }, 'request-not-allowed'],
+    ['path', { path: '/api/v1/characters/applause' }, {}, 'request-not-allowed'],
+    ['htu', {}, { htu: 'https://wiki.example/api/v1/characters/applause' }, 'proof-url'],
+    ['ath', {}, { ath: 'x'.repeat(43) }, 'proof-token-hash'],
+    ['future iat', {}, { iat: NOW.getTime() / 1_000 + 10 }, 'proof-stale'],
+    ['stale iat', {}, { iat: NOW.getTime() / 1_000 - 70 }, 'proof-stale'],
+  ] as const)('rejects a %s mismatch', async (_name, requestInput, proofOverrides, reason) => {
     const value = await credential();
     const repository = replayPort();
     await expect(authenticateDpopConsumerRequest(
@@ -190,7 +188,7 @@ describe('DPoP protected applause resource verifier', () => {
       CONFIG,
       repository,
       NOW,
-    )).resolves.toEqual({ kind: 'unauthorized' });
+    )).resolves.toEqual({ kind: 'unauthorized', reason });
     expect(repository.claimProof).not.toHaveBeenCalled();
   });
 
@@ -206,7 +204,7 @@ describe('DPoP protected applause resource verifier', () => {
       CONFIG,
       repository,
       NOW,
-    )).resolves.toEqual({ kind: 'unauthorized' });
+    )).resolves.toEqual({ kind: 'unauthorized', reason: 'proof-key-mismatch' });
 
     vi.mocked(repository.claimProof).mockResolvedValueOnce(false);
     await expect(authenticateDpopConsumerRequest(
@@ -214,7 +212,7 @@ describe('DPoP protected applause resource verifier', () => {
       CONFIG,
       repository,
       NOW,
-    )).resolves.toEqual({ kind: 'unauthorized' });
+    )).resolves.toEqual({ kind: 'unauthorized', reason: 'proof-replayed' });
   });
 
 });
@@ -224,7 +222,7 @@ describe('Applause authentication diagnostics through runtime composition', () =
   const runtimeServices = () => getApplauseRuntimeServices({ now: () => NOW });
 
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'development');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'development');
     vi.stubEnv('DAOYUAN_DEPLOYMENT_ENV', 'development');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', CONFIG.sessionSecret.toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', CONFIG.authOrigin);
@@ -293,21 +291,25 @@ describe('Applause authentication diagnostics through runtime composition', () =
     fail.mockRejectedValue(failure);
     const runtime = runtimeServices();
     const readQuota = vi.spyOn(runtime.repository, 'readQuota');
-    const logs: ApplauseFailureLog[] = [];
+    const logs: ServerFailureRecord[] = [];
     const handler = createApplauseHandlers({
       getRuntimeServices: () => runtime,
       now: () => NOW,
-      logFailure: (record) => logs.push(record),
+      logFailure: (record, error) => logs.push(createServerFailureRecord('wiki', record, error)),
     });
     const value = await credential();
     const response = await handler.quotaGet(request(value, await proof(value), {
       path: '/api/v1/characters/applause/quota',
     }));
     expect(response.status).toBe(503);
+    const raised = expect.objectContaining({
+      message: 'Security store timed out', stack: failure.stack, properties: { token: '[Redacted]' },
+    });
     expect(logs).toEqual([expect.objectContaining({
-      stage, reason: 'timeout', exception: expect.objectContaining({
-        message: 'Security store timed out', stack: failure.stack, properties: { token: '[Redacted]' },
-      }),
+      operation: 'read_applause_quota', stage, reason: 'timeout',
+      exception: stage === 'auth-replay-store'
+        ? expect.objectContaining({ name: 'DpopServiceUnavailable', cause: raised })
+        : raised,
     })]);
     expect(JSON.stringify(logs)).not.toContain(privateToken);
     expect(JSON.stringify(logs)).not.toContain(value.accessToken);

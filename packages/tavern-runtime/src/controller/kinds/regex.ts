@@ -1,15 +1,15 @@
 import { replacementWrite } from '@daoyuan/domain/tavern/installation';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { observableHash, replacementFailure, restoredOriginal, type BuiltinOf, type CoreKindOriginal } from './core';
+import { observableHash, originalUnavailable, publishedOriginal, replacementFailure, restoredOriginal, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
-  formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   projectVerifiedTavernRegex,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import { projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import {
+  formatWorkshopTavernSignedEntryMarkerV1,
   preservesWorkshopTavernLedgerRegexV1,
   resolveWorkshopTavernMarkerSourceEntryV1,
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
@@ -27,7 +27,7 @@ import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 type RegexContent = Parameters<typeof projectWorkshopDymodRegexToTavernV2>[0];
 
 const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('tavern.controller.core-regex-original')(function* ({
-  definition, capture, target, published,
+  definition, capture, target, originals,
 }) {
   const binding = definition.sourceBinding;
   const regex = capture.regexes.get(binding.sourceId)?.regex;
@@ -35,6 +35,7 @@ const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('taver
     return replacementFailure('replacement-target-unavailable', 'The built-in Regex is not uniquely present', target);
   }
   const record = { kind: 'regex', regex } as const;
+  const published = publishedOriginal(originals, definition.entryId);
   if (published !== undefined) {
     return { original: published, record };
   }
@@ -46,11 +47,7 @@ const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('taver
     binding.tavernObservableHash === undefined
     || (yield* observableHash(projectWorkshopTavernRegexObservableV1(regex))) !== binding.tavernObservableHash
   )) {
-    return replacementFailure(
-      'replacement-original-unavailable',
-      'The captured built-in Regex is not its published original',
-      target,
-    );
+    return originalUnavailable(target, originals, 'The captured built-in Regex is not its published original');
   }
   const tavernRegex = stated ?? { ...regex, enabled: definition.defaultEnabled };
   return {
@@ -185,14 +182,7 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
     } = context;
     const marker = material === undefined
       ? null
-      : formatWorkshopManagedEntryMarkerV1({
-          title: material.package.displayName,
-          packageType: material.package.type,
-          packageId: pkg.release.packageId,
-          version: pkg.release.version,
-          artifactSha256Prefix: pkg.release.artifactSha256.slice(0, 16),
-          entryId: entry.entryId,
-        });
+      : formatWorkshopTavernSignedEntryMarkerV1(pkg.release, material.package, entry.entryId);
     const current = sourceRegexes.get(sourceKey)?.regex ?? null;
     const recorded = capture.inventory?.entries.get(sourceKey);
     const recordedRegexId = recorded?.kind === 'regex'

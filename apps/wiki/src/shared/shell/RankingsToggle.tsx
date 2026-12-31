@@ -2,6 +2,7 @@
 
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import { Trophy } from 'lucide-react';
 import type { Route } from 'next';
 
@@ -9,7 +10,7 @@ import { WikiMainNavigationLink } from './WikiMainNavigationLink';
 
 const messages = defineMessages({
   en: { rankings: 'Rankings', viewRankings: 'View rankings', returnToCharacters: 'Back to characters' },
-  zh: { rankings: '排行榜', viewRankings: '查看排行榜', returnToCharacters: '返回人物小全' },
+  zh: { rankings: '排行榜', viewRankings: '查看排行榜', returnToCharacters: '返回人物图鉴' },
 });
 
 /**
@@ -27,6 +28,7 @@ export function RankingsToggle<RouteType extends string = string>({
   return (
     <WikiMainNavigationLink<RouteType>
       href={href}
+      onClick={current ? returnToEarlierEntry : undefined}
       className="c-topbar__icon c-rankings-toggle"
       aria-label={t('rankings')}
       aria-current={current ? 'page' : undefined}

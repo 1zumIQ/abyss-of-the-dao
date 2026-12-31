@@ -5,7 +5,7 @@
  */
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,

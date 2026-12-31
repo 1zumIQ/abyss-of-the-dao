@@ -1,28 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-} from '@daoyuan/domain/normalized-image';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
+import { IMAGE_BLUR_DATA_URL_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 
 import {
-  attachNormalizedImageCommandSchemaV1,
+  attachNormalizedImageBodySchemaV1,
   attachedNormalizedImageSchemaV1,
   beginImageUploadCommandCodec,
-  beginImageUploadCommandSchemaV1,
   begunImageUploadSchemaV1,
-  cancelImageUploadCommandSchemaV1,
   cancelledImageUploadSchemaV1,
-  getDraftAssetPreviewCommandSchemaV1,
-  getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandSchemaV1,
+  draftAssetPreviewParametersSchema,
   normalizedImageUploadSchemaV1,
   normalizedPrivateImageMetadataSchemaV1,
-  privateImagePreviewMetadataSchemaV1,
-  WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
+  readNormalizedImageRow,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  workshopImageErrorSchemaV1,
 } from './contracts';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 
@@ -49,7 +41,7 @@ describe('Workshop image protocol', () => {
       schemaVersion: 1,
       data,
     });
-    expect(beginImageUploadCommandSchemaV1.safeParse({
+    expect(beginImageUploadCommandCodec.currentSchema.safeParse({
       schemaVersion: 2,
       data: { ...data, purpose: 'cover' },
     }).success).toBe(false);
@@ -71,7 +63,7 @@ describe('Workshop image protocol', () => {
     };
 
     expect(beginImageUploadCommandCodec.decode(current)).toEqual(current);
-    expect(beginImageUploadCommandSchemaV1.parse(current)).toEqual(current);
+    expect(beginImageUploadCommandCodec.currentSchema.parse(current)).toEqual(current);
 
     const begun = {
       schemaVersion: 1 as const,
@@ -90,14 +82,7 @@ describe('Workshop image protocol', () => {
     }).success).toBe(false);
   });
 
-  it('validates the owner cancellation command and release horizon response', () => {
-    expect(cancelImageUploadCommandSchemaV1.parse({
-      schemaVersion: 1,
-      data: { uploadIntentId, ignored: true },
-    })).toEqual({
-      schemaVersion: 1,
-      data: { uploadIntentId },
-    });
+  it('validates the release horizon response of a cancellation', () => {
     expect(cancelledImageUploadSchemaV1.safeParse({
       schemaVersion: 1,
       data: {
@@ -114,24 +99,18 @@ describe('Workshop image protocol', () => {
 
   it('bounds the declared upload size', () => {
     const largest = upload(WORKSHOP_RAW_IMAGE_MAX_BYTES);
-    expect(beginImageUploadCommandSchemaV1.parse(largest)).toEqual(largest);
-    expect(beginImageUploadCommandSchemaV1.safeParse(upload(WORKSHOP_RAW_IMAGE_MAX_BYTES + 1)).success).toBe(false);
+    expect(beginImageUploadCommandCodec.currentSchema.parse(largest)).toEqual(largest);
+    expect(beginImageUploadCommandCodec.currentSchema.safeParse(upload(WORKSHOP_RAW_IMAGE_MAX_BYTES + 1)).success).toBe(false);
   });
 
   it('strips caller-supplied storage details from upload commands', () => {
     const begin = upload(42);
-    expect(beginImageUploadCommandSchemaV1.parse({
+    expect(beginImageUploadCommandCodec.currentSchema.parse({
       ...begin, envelopeExtension: true, data: { ...begin.data, pathname: 'caller/chosen' },
     })).toEqual(begin);
-    const normalize = { schemaVersion: 1, data: { uploadIntentId } };
-    expect(normalizeImageUploadCommandSchemaV1.safeParse(normalize).success).toBe(true);
-    expect(normalizeImageUploadCommandSchemaV1.parse({
-      ...normalize, data: { uploadIntentId, store: 'caller-selected', blobId: `sha256:${'a'.repeat(64)}` },
-    })).toEqual(normalize);
-    expect(normalizeImageUploadCommandSchemaV1.safeParse({ ...normalize, schemaVersion: 2 }).success).toBe(false);
   });
 
-  const attachment = { draftId, uploadIntentId, expectedRevision: 2 };
+  const attachment = { draftId, expectedRevision: 2 };
   const create = { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' };
   const replace = { kind: 'replace', assetId };
 
@@ -142,14 +121,14 @@ describe('Workshop image protocol', () => {
     ['label at the storage limit', { ...create, label: '图'.repeat(WORKSHOP_ASSET_LABEL_MAX_LENGTH) }, true],
     ['overlong label', { ...create, label: '图'.repeat(WORKSHOP_ASSET_LABEL_MAX_LENGTH + 1) }, false],
   ] as const)('validates the attachment operation (%s)', (_name, operation, accepted) => {
-    expect(attachNormalizedImageCommandSchemaV1.safeParse({
+    expect(attachNormalizedImageBodySchemaV1.safeParse({
       schemaVersion: 1, data: { ...attachment, operation },
     }).success).toBe(accepted);
   });
 
   it('strips caller-supplied private object IDs from attachment commands', () => {
     const command = { schemaVersion: 1, data: { ...attachment, operation: replace } };
-    expect(attachNormalizedImageCommandSchemaV1.parse({
+    expect(attachNormalizedImageBodySchemaV1.parse({
       ...command, data: { ...command.data, privateObjectId },
     })).toEqual(command);
   });
@@ -224,36 +203,10 @@ describe('Workshop image protocol', () => {
       schemaVersion: 2,
       data: { draftId, assetId, revision: 3, status: 'attached' },
     }).success).toBe(false);
-    expect(getPrivateImagePreviewCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { privateObjectId },
-    }).success).toBe(true);
-    expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { draftId, assetId, contentVersion: 'a'.repeat(64) },
-    }).success).toBe(true);
-    expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
-      schemaVersion: 2,
-      data: { draftId, assetId, contentVersion: 'a'.repeat(64) },
-    }).success).toBe(false);
-    expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { draftId, assetId },
-    }).success).toBe(false);
-    expect(getDraftAssetPreviewCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { draftId, assetId, contentVersion: 'A'.repeat(64) },
-    }).success).toBe(false);
-    expect(privateImagePreviewMetadataSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        status: 'ready',
-        mimeType: 'image/webp',
-        width: 800,
-        height: 600,
-        byteLength: 100_000,
-      },
-    }).success).toBe(true);
+    const parameters = { draftId, assetId, contentVersion: 'a'.repeat(64) };
+    expect(draftAssetPreviewParametersSchema.safeParse(parameters).success).toBe(true);
+    expect(draftAssetPreviewParametersSchema.safeParse({ draftId, assetId }).success).toBe(false);
+    expect(draftAssetPreviewParametersSchema.safeParse({ ...parameters, contentVersion: 'A'.repeat(64) }).success).toBe(false);
   });
 
   const sha256 = 'a'.repeat(64);
@@ -268,9 +221,9 @@ describe('Workshop image protocol', () => {
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
 
-  it.each(WORKSHOP_IMAGE_NORMALIZER_VERSIONS)('accepts maximal normalized bytes from %s', (normalizerVersion) => {
+  it('accepts maximal normalized bytes of the current normalizer', () => {
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
-      ...privateImage, normalizerVersion, byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      ...privateImage, byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     }).success).toBe(true);
   });
 
@@ -286,6 +239,15 @@ describe('Workshop image protocol', () => {
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
       ...privateImage, blobId: `sha256:${'b'.repeat(64)}`,
     }).success).toBe(false);
+  });
+
+  it('reads the image columns of a stored row and refuses one that is not an image', () => {
+    const row = { ...privateImage, privateObjectId: uploadIntentId, etag: null };
+
+    expect(readNormalizedImageRow(row).data).toEqual(privateImage);
+    expect(normalizedPrivateImageMetadataSchemaV1.safeParse(row).success).toBe(false);
+    expect(readNormalizedImageRow({ ...row, width: null }).success).toBe(false);
+    expect(readNormalizedImageRow({ ...row, blobId: `sha256:${'b'.repeat(64)}` }).success).toBe(false);
   });
 
   it('requires bounded WebP blur metadata on every current normalized image', () => {
@@ -318,40 +280,8 @@ describe('Workshop image protocol', () => {
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
       ...metadata,
       blurDataURL: `data:image/webp;base64,${
-        'A'.repeat(WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH)
+        'A'.repeat(IMAGE_BLUR_DATA_URL_MAX_LENGTH)
       }`,
-    }).success).toBe(false);
-  });
-
-  it('uses a versioned public error contract with additive stripping', () => {
-    expect(workshopImageErrorSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        code: 'SOURCE_ANIMATION_NOT_ALLOWED',
-        message: 'Animated images are not supported',
-      },
-    }).success).toBe(true);
-    expect(workshopImageErrorSchemaV1.parse({
-      schemaVersion: 1,
-      envelopeExtension: true,
-      data: {
-        code: 'SOURCE_ANIMATION_NOT_ALLOWED',
-        message: 'Animated images are not supported',
-        internalPathname: 'private/source',
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'SOURCE_ANIMATION_NOT_ALLOWED',
-        message: 'Animated images are not supported',
-      },
-    });
-    expect(workshopImageErrorSchemaV1.safeParse({
-      schemaVersion: 2,
-      data: {
-        code: 'SOURCE_ANIMATION_NOT_ALLOWED',
-        message: 'Animated images are not supported',
-      },
     }).success).toBe(false);
   });
 });

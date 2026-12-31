@@ -4,30 +4,26 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASES,
 } from './snapshot-common';
 
-type RegistryClientProfileBudgetName =
-  | 'previewReleases'
-  | 'previewReleaseDocumentBytes'
-  | 'previewEntries';
+/** What one client check measures of its hydrated release closure. */
+export type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
+  releases: number;
+  releaseDocumentBytes: number;
+  entries: number;
+}>;
 
 export class RegistryClientProfileLimitExceededError extends RangeError {
   readonly code = 'CLIENT_PROFILE_LIMIT_EXCEEDED' as const;
 
   constructor(
-    readonly budget: RegistryClientProfileBudgetName,
+    readonly budget: keyof RegistryPreviewClosureBudgetUsageV1,
     readonly actual: number,
     readonly limit: number,
     options?: ErrorOptions,
   ) {
-    super(`Registry client ${budget} limit exceeded: ${actual} > ${limit}`, options);
+    super(`Registry client preview ${budget} limit exceeded: ${actual} > ${limit}`, options);
     this.name = 'RegistryClientProfileLimitExceededError';
   }
 }
-
-type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
-  releases: number;
-  releaseDocumentBytes: number;
-  entries: number;
-}>;
 
 export function registryDocumentBudgetViolation(releases: number, releaseDocumentBytes: number) {
   if (releases > REGISTRY_PREVIEW_MAX_RELEASES) {
@@ -47,11 +43,9 @@ export function assertRegistryPreviewClosureBudgetUsageV1(
     if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('Registry usage must be a non-negative safe integer');
   }
   const violation = registryDocumentBudgetViolation(releases, releaseDocumentBytes);
-  if (violation) throw new RegistryClientProfileLimitExceededError(
-    violation.budget === 'releases' ? 'previewReleases' : 'previewReleaseDocumentBytes', violation.actual, violation.limit,
-  );
+  if (violation) throw new RegistryClientProfileLimitExceededError(violation.budget, violation.actual, violation.limit);
   if (entries > REGISTRY_PREVIEW_MAX_ENTRIES) {
-    throw new RegistryClientProfileLimitExceededError('previewEntries', entries, REGISTRY_PREVIEW_MAX_ENTRIES);
+    throw new RegistryClientProfileLimitExceededError('entries', entries, REGISTRY_PREVIEW_MAX_ENTRIES);
   }
   return Object.freeze({ ...usage });
 }

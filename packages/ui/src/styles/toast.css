@@ -52,8 +52,8 @@
     scale(var(--scale));
   user-select: none;
   transition:
-    transform 0.45s var(--ease-standard),
-    opacity 0.45s,
+    transform var(--duration-slow) var(--ease-standard),
+    opacity var(--duration-base) var(--ease-out),
     height 0.15s;
 }
 
@@ -62,16 +62,24 @@
   transform: translateX(var(--toast-swipe-movement-x)) translateY(var(--offset-y));
 }
 
+/* A toast rises a short way into its place and sinks back quicker, so it never crosses the tab bar or dock
+   below the stack. A swiped toast still leaves in the direction of the swipe. */
 .c-toaster__toast[data-starting-style],
 .c-toaster__toast[data-ending-style] {
-  transform: translateY(150%);
+  opacity: 0;
+  transform: translateY(1.25rem) scale(0.96);
+}
+
+.c-toaster__toast[data-expanded][data-ending-style] {
+  transform: translateY(calc(var(--offset-y) + 1.25rem)) scale(0.96);
+}
+
+.c-toaster__toast[data-ending-style]:not([data-swipe-direction]) {
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-in-out);
 }
 
 .c-toaster__toast[data-limited] {
-  opacity: 0;
-}
-
-.c-toaster__toast[data-ending-style] {
   opacity: 0;
 }
 
@@ -132,6 +140,24 @@
   height: 1rem;
   margin-block-start: 0.125rem;
   color: var(--info);
+  /* It lands just after its toast. A toast updated in place with another tone remounts the icon, so a finished or
+     failed action shows in the same toast. Failures shake once instead of springing. */
+  animation: c-toaster-icon-in 320ms var(--ease-spring) 80ms backwards;
+}
+
+.c-toaster__toast[data-type='error'] .c-toaster__icon {
+  animation: c-toaster-icon-shake 360ms var(--ease-in-out) 160ms;
+}
+
+@keyframes c-toaster-icon-in {
+  from { opacity: 0; transform: scale(0.5); }
+}
+
+@keyframes c-toaster-icon-shake {
+  20% { transform: translateX(-0.125rem); }
+  40% { transform: translateX(0.125rem); }
+  60% { transform: translateX(-0.0625rem); }
+  80% { transform: translateX(0.0625rem); }
 }
 
 .c-toaster__toast[data-type='success'] .c-toaster__icon {
@@ -250,5 +276,9 @@
   .c-toaster__action,
   .c-toaster__close {
     transition: none;
+  }
+
+  .c-toaster__toast[data-type] .c-toaster__icon {
+    animation: none;
   }
 }

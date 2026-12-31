@@ -1,5 +1,6 @@
 import { extraErrorDataIntegration, isError, type Integration } from '@sentry/core';
 
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { parameterizedQueryMessage } from '@daoyuan/monitoring/redaction';
 
@@ -40,11 +41,11 @@ export function linkedErrorDataIntegration(): Integration {
             enriched.contexts = { ...enriched.contexts, [`${path}_${name}`]: data };
           }
         }
-        const cause: unknown = Object.getOwnPropertyDescriptor(current, 'cause')?.value;
+        const cause: unknown = ownValue(current, 'cause');
         if (isError(cause) && !seen.has(cause)) {
           pending.push({ error: cause, depth: depth + 1, branch });
         }
-        const children: unknown = Object.getOwnPropertyDescriptor(current, 'errors')?.value;
+        const children: unknown = ownValue(current, 'errors');
         if (Array.isArray(children)) {
           for (let index = 0; index < Math.min(children.length, REPORTED_FAILURE_LIMITS.causes); index += 1) {
             if (pending.length + seen.size > REPORTED_FAILURE_LIMITS.causes) break;

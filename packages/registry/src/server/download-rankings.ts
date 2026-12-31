@@ -1,14 +1,17 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { LIVE_STATS_FRESHNESS_MS, liveStatsTtlSeconds } from '@daoyuan/cache/live-stats';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
+  DownloadRankingMaxPageSize,
   PackageDownloadCountsMaxItems,
   downloadRankingPageDataSchemaV1,
   downloadRankingSnapshotCodec,
@@ -19,6 +22,7 @@ import {
   type PackageDownloadCountDataV1,
   type PackageDownloadCountsDataV1,
 } from '@daoyuan/registry/domain';
+import { RegistryPackageNotFound } from '@daoyuan/registry/domain/errors';
 
 import { registryVisibleRelease } from '@daoyuan/domain/registry/snapshot';
 
@@ -30,6 +34,7 @@ import type {
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 type DownloadRankingBackgroundScheduler = Readonly<{
   schedule(task: () => Promise<void>): void;
@@ -63,7 +68,7 @@ export type DownloadRankingService = Readonly<{
 type DownloadRankingSnapshotEnvelope = ReturnType<typeof downloadRankingSnapshotCodec.encode>;
 
 function runtimeCacheKey(
-  environment: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
   registryIdentity: string,
 ): string {
   return [
@@ -77,7 +82,7 @@ function runtimeCacheKey(
 }
 
 function downloadRankingCacheTag(
-  environment: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
 ): string {
   return `workshop-artifact-download-rankings:v1:${environment}`;
 }
@@ -98,7 +103,7 @@ function projectSnapshot(
   }
   rankedPackageIds.sort((left, right) => (
     visiblePackageCounts[right]! - visiblePackageCounts[left]!
-    || (left < right ? -1 : left > right ? 1 : 0)
+    || compareUtf16CodeUnits(left, right)
   ));
   return downloadRankingSnapshotCodec.encode({
     asOf: counts.asOf,
@@ -145,7 +150,7 @@ function isNewerSnapshot(
 
 function cacheMetadata(
   snapshot: DownloadRankingSnapshotDataV2,
-  environment: 'preview' | 'production',
+  environment: PackageReleaseEnvironment,
   nowMs: number,
 ): DownloadRankingSnapshotRead {
   const authorityMs = Date.parse(snapshot.asOf);
@@ -169,7 +174,7 @@ function reportDownloadRankingCacheFailure(error: unknown, operation: string): v
 }
 
 export function createDownloadRankingService(options: Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   readCurrent: () => Promise<AuthenticatedRegistryCurrent>;
   counts: ArtifactDownloadCountAuthority;
   cache: RuntimeCache;
@@ -194,8 +199,10 @@ export function createDownloadRankingService(options: Readonly<{
     const counts = yield* portStep(() => options.counts.readSnapshot()).pipe(
       withFailurePhase('download_counts_snapshot'),
     );
-    const envelope = yield* Effect.sync(() => projectSnapshot(registry, counts)).pipe(
-      Effect.catchDefect(Effect.fail),
+    const envelope = yield* Effect.try({
+      try: () => projectSnapshot(registry, counts),
+      catch: (cause) => cause,
+    }).pipe(
       withFailurePhase('download_counts_projection'),
     );
     const nowMs = now();
@@ -213,7 +220,7 @@ export function createDownloadRankingService(options: Readonly<{
           ttl: metadata.sharedMaxAgeSeconds,
         }));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRecordedDefects,
         // A failed cache write never changes a successful authority read;
         // later reads miss the cache until one write succeeds.
         Effect.catch((error) => Effect.sync(
@@ -277,13 +284,13 @@ export function createDownloadRankingService(options: Readonly<{
   });
 
   return Object.freeze({
-    readPage: ({ pageNumber, pageSize }) => runServerEffect(Effect.gen(function* () {
+    readPage: ({ pageNumber, pageSize }) => runPromise(Effect.gen(function* () {
       if (
         !Number.isSafeInteger(pageNumber)
         || pageNumber < 1
         || !Number.isSafeInteger(pageSize)
         || pageSize < 1
-        || pageSize > 100
+        || pageSize > DownloadRankingMaxPageSize
         || (pageNumber - 1) > Math.floor(Number.MAX_SAFE_INTEGER / pageSize)
       ) {
         throw new TypeError('Download ranking page is invalid');
@@ -305,15 +312,11 @@ export function createDownloadRankingService(options: Readonly<{
       });
       return Object.freeze({ data, cache });
     })),
-    readPackage: (packageId) => runServerEffect(Effect.gen(function* () {
+    readPackage: (packageId) => runPromise(Effect.gen(function* () {
       const cache = yield* loadSnapshot();
       const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
       if (downloadCount === undefined) {
-        const error = new Error('Registry package is unavailable') as Error & {
-          code: 'PACKAGE_NOT_FOUND';
-        };
-        error.code = 'PACKAGE_NOT_FOUND';
-        throw error;
+        throw new RegistryPackageNotFound();
       }
       return Object.freeze({
         data: packageDownloadCountDataSchemaV1.parse({
@@ -324,7 +327,7 @@ export function createDownloadRankingService(options: Readonly<{
         cache,
       });
     })),
-    readPackages: (packageIds) => runServerEffect(Effect.gen(function* () {
+    readPackages: (packageIds) => runPromise(Effect.gen(function* () {
       if (
         packageIds.length < 1
         || packageIds.length > PackageDownloadCountsMaxItems

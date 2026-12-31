@@ -55,11 +55,11 @@ const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
     const decision = await mutation(actor, transaction);
     if (decision.status === 'rollback') throw decision.error;
     events.push('commit');
-    return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+    return { actor, result: decision.value };
   },
 };
-const deferCleanupOutbox = vi.fn((outboxId: string) => {
-  events.push(`defer:${outboxId}`);
+const deferCleanupOutbox = vi.fn((outboxIds: readonly string[]) => {
+  events.push(`defer:${outboxIds.join()}`);
 });
 const packageDeletionParticipant = vi.fn(async () => []);
 
@@ -180,7 +180,7 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: deleted });
     expect(events).toEqual(['commit', `defer:${outboxId}`]);
-    expect(deferCleanupOutbox).toHaveBeenCalledWith(outboxId, environment);
+    expect(deferCleanupOutbox).toHaveBeenCalledWith([outboxId], environment);
     // Script Review joins the deletion transaction to hand off its report objects.
     expect(operations.deleteWorkshopUnpublishedPackage).toHaveBeenCalledWith(
       actor,

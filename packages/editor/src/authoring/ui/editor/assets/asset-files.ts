@@ -4,7 +4,7 @@ import { messages } from '../messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
-import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { assetPathSchemaV1, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 /**
  * Shared by file-input accept, drag-and-drop, and paste. The extensions let
@@ -51,17 +51,36 @@ export function pickImageFile(files: ArrayLike<File> | null | undefined): File |
   return unlabelled;
 }
 
+/**
+ * The files of an author's selection to upload: those that may be images, or
+ * the first file when none may be, so the upload reads it and says why it is
+ * refused. Choosing nothing stays nothing.
+ */
+export function selectedImageFiles(files: ArrayLike<File> | null | undefined): File[] {
+  const selected = Array.from(files ?? []);
+  const images = selected.filter((file) => pickImageFile([file]) !== null);
+  return images.length > 0 ? images : selected.slice(0, 1);
+}
+
+/** {@link selectedImageFiles} for a surface that takes one image. */
+export function selectedImageFile(files: ArrayLike<File> | null | undefined): File | null {
+  return pickImageFile(files) ?? files?.[0] ?? null;
+}
+
 export function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KiB`;
   return `${(value / (1024 ** 2)).toFixed(1)} MiB`;
 }
 
-const STYLE_NAME_PATTERN = /^[a-z][a-z0-9_-]*$/;
+/** The canonical path of a new CSS file named without its directory or extension. */
+export function stylePathForName(name: string): string {
+  return `assets/${name}.css`;
+}
 
 /** Validate a new CSS file name without its directory or extension. */
 export function styleNameError(name: string, locale: Locale = DEFAULT_LOCALE): string | null {
-  if (!STYLE_NAME_PATTERN.test(name)) {
+  if (!stylePathSchemaV1.safeParse(stylePathForName(name)).success) {
     return translate(messages, locale, "stylenameerror.theNameMustStartWithALowercaseLetterAnd");
   }
   return null;

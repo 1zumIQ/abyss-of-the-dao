@@ -123,8 +123,6 @@ function requestIdentityWith(
       if (!existing) return null;
       return {
         actor: resolvedActor,
-        created: false,
-        lookupKeyRotated: false,
         result: await callback(resolvedActor, transaction),
       };
     },
@@ -133,8 +131,6 @@ function requestIdentityWith(
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor: resolvedActor,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     },
@@ -235,7 +231,7 @@ describe('Workshop Draft asset mutations', () => {
         events.push('read:enter');
         const result = await callback(actor, transaction);
         events.push('read:exit');
-        return { actor, created: false, lookupKeyRotated: false, result };
+        return { actor, result };
       },
       async withMutationActor(_request, mutation) {
         events.push('mutation:enter');
@@ -243,8 +239,6 @@ describe('Workshop Draft asset mutations', () => {
         if (decision.status === 'rollback') throw decision.error;
         return {
           actor,
-          created: false,
-          lookupKeyRotated: false,
           result: decision.value,
         };
       },

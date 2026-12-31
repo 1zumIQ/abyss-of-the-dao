@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, cleanup as cleanupRender, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
@@ -44,7 +45,7 @@ function startsWith(text: string): RegExp {
 const empty = createEmptyLocalPreviewProjectionV1();
 const adjustedDiff: ConfigurationWorkbenchProps['diff'] = {
   groups: [],
-  summary: { hasChanges: true, changedNodes: 4, changedEntries: 14, unchangedNodes: 308 },
+  summary: { hasChanges: true, changedNodes: 4, changedEntries: 14 },
 };
 
 /** The heavy fixture's names and counts. */
@@ -65,8 +66,17 @@ function itemCard(name: string, status?: string): RegExp | string {
     : t('node.label', { name, type: t('type.mod'), status });
 }
 
+const pendingRead = () => new Promise<never>(() => undefined);
+const entryContent: ConfigurationWorkbenchProps['entryContent'] = {
+  loadEntryContent: pendingRead,
+  reportFailure: () => null,
+  loadReplacementBody: pendingRead,
+  loadRestoreChanges: pendingRead,
+};
+
 function renderWorkbench(overrides: Partial<ConfigurationWorkbenchProps> = {}) {
   const props: ConfigurationWorkbenchProps = {
+    analysis: heavyConfigurationGraph().verdict,
     graph: heavyConfigurationGraph(),
     overlay: empty.overlay,
     diff: empty.diff,
@@ -75,7 +85,7 @@ function renderWorkbench(overrides: Partial<ConfigurationWorkbenchProps> = {}) {
     checking: false,
     applyPackageContentAction: vi.fn(async () => true),
     applySwitchAction: vi.fn(async () => true),
-    loadEntryContentDetail: vi.fn(() => new Promise<never>(() => undefined)),
+    entryContent,
     loadNodeDetail: vi.fn(() => new Promise<never>(() => undefined)),
     setPackageIntent: vi.fn(async () => true),
     restoreReplacementTargets: vi.fn(async () => true),
@@ -294,8 +304,8 @@ describe('ConfigurationWorkbench rail', () => {
 
   it('hands the rail to the top bar toggle inside the Workshop shell', () => {
     stubWideViewport(false);
-    const register = vi.fn<(control: ConfigurationRailToggle | null) => void>();
-    renderWorkbench({ useRailToggle: register });
+    const register = vi.fn((_control: ConfigurationRailToggle) => null);
+    renderWorkbench({ railToggle: register });
     const control = register.mock.lastCall?.[0];
     expect(control).toMatchObject({ expanded: false, controls: rail().id, label: t('rail.toggle') });
     act(() => control?.onToggle());
@@ -403,21 +413,42 @@ describe('ConfigurationWorkbench search', () => {
     expectFocusOn(QINGYUN);
   });
 
-  it('searches entry titles once an item’s details load', async () => {
+  function renderWithEntry() {
     const graph = heavyConfigurationGraph();
     const detail = configurationNodeDetailFixture(graph, { nodeKind: 'package', ownerId: ids.zongmen.slice('package:'.length) });
-    const loadNodeDetail = async () => ({
+    const loadNodeDetail = vi.fn(async () => ({
       ...detail,
       entries: [{ ...detail.entries[0]!, title: '宗门势力表' }],
-    });
-    await act(async () => {
-      renderWorkbench({ graph, loadNodeDetail, initialSelectedNodeId: ids.zongmen });
-    });
+    }));
+    return renderWorkbench({ graph, loadNodeDetail, initialSelectedNodeId: ids.zongmen, baseline: 1 });
+  }
+
+  it('keeps the selected detail when a check finishes without a projection change', async () => {
+    const { props, rerender } = renderWithEntry();
     search('势力');
-    const results = await screen.findByRole('listbox', { name: t('search.results') });
-    const entries = within(results).getByRole('group', { name: t('search.scope.entry') });
+    await screen.findByRole('group', { name: t('search.scope.entry') });
+    rerender(<ConfigurationWorkbench {...props} checking />);
+    rerender(<ConfigurationWorkbench {...props} />);
+    expect(props.loadNodeDetail).toHaveBeenCalledOnce();
+  });
+
+  it('keeps loaded titles searchable while the same card refreshes', async () => {
+    const { props, rerender } = renderWithEntry();
+    search('势力');
+    const entries = await screen.findByRole('group', { name: t('search.scope.entry') });
     expect(entries).toHaveTextContent('宗门势力表');
     expect(entries).toHaveTextContent(t('search.entryHit', { item: '宗门系统' }));
+    rerender(<ConfigurationWorkbench {...props} revision={2} loadNodeDetail={pendingRead} />);
+    expect(screen.getByRole('group', { name: t('search.scope.entry') })).toHaveTextContent('宗门势力表');
+  });
+
+  it('drops loaded titles when another card reuses the selected node ID', async () => {
+    const { props, rerender } = renderWithEntry();
+    search('势力');
+    expect(await screen.findByRole('group', { name: t('search.scope.entry') })).toHaveTextContent('宗门势力表');
+    rerender(<ConfigurationWorkbench {...props} baseline={2} revision={2} loadNodeDetail={pendingRead} />);
+    expect(screen.getByText(t('search.none', { query: '势力' }))).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: t('search.scope.entry') })).not.toBeInTheDocument();
   });
 
   it('says when nothing matches and closes on Escape', () => {
@@ -430,6 +461,17 @@ describe('ConfigurationWorkbench search', () => {
 });
 
 describe('ConfigurationWorkbench checks', () => {
+  it('says checking while a recheck keeps the last findings', () => {
+    const overlay = { ...empty.overlay, state: 'conflict' as const };
+    const { rerender, props } = renderWorkbench({ overlay });
+    fireEvent.click(screen.getByRole('tab', { name: startsWith(t('inspector.checks')) }));
+    const summary = () => within(screen.getByRole('tabpanel')).getAllByRole('status')[0];
+    expect(summary()).toHaveTextContent(graphT('overlay.conflict.title'));
+    rerender(<ConfigurationWorkbench {...props} analysis={{ status: 'checking', reason: 'checking' }} />);
+    expect(summary()).toHaveTextContent(graphT('overlay.checking.title'));
+    expect(summary()).not.toHaveTextContent(graphT('overlay.conflict.title'));
+  });
+
   it('names the impact on grouped dependents and runs the existing conflict action', async () => {
     const { props } = renderWorkbench();
     fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
@@ -495,9 +537,8 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
     const checks = within(screen.getByRole('tabpanel'));
     expect(checks.getByRole('heading', { name: graphT('unmanaged_entries_in_workshop_worldbook') })).toBeInTheDocument();
     expect(checks.getByText(graphT('unmanaged_entries_in_workshop_worldbook_detail'))).toBeInTheDocument();
-    for (const entry of entries) {
-      expect(checks.getByText(graphT('diagnostic.detail.thirdPartyEntry', entry))).toBeInTheDocument();
-    }
+    expect(checks.getAllByRole('listitem').map(({ textContent }) => textContent))
+      .toEqual(entries.map((entry) => graphT('diagnostic.detail.thirdPartyEntry', entry)));
     expect(checks.getByRole('status')).toHaveTextContent(t('checks.summaryWithoutNode'));
   });
 
@@ -517,6 +558,49 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
     expect(props.setPackageIntent).toHaveBeenCalledWith(ids.leijie.slice('package:'.length), { operation: 'clear' });
   });
 
+  it('opens each item a finding names by its display name', () => {
+    const { firstCard } = renderConflict();
+    const title = within(firstCard).getByRole('heading', { name: t('checks.conflictTitle', { first: QINGYUN, second: LEIJIE }) });
+    fireEvent.click(within(title).getByRole('button', { name: LEIJIE }));
+    expect(screen.getByRole('tab', { name: t('inspector.details') })).toHaveAttribute('aria-selected', 'true');
+    expectFocusOn(LEIJIE);
+  });
+
+  it('names a replacement’s packages as links under labelled facts', () => {
+    const contributor = { packageId: ids.qingyun.slice('package:'.length), version: '1.0.0', entryId: 'entry_patch' };
+    renderWorkbench({ overlay: { ...empty.overlay, state: 'blocked', items: [{
+      code: 'REPLACEMENT_CONFLICT', severity: 'blocked', nodeIds: [ids.core, ids.qingyun, ids.leijie], edgeIds: [], unresolvedRelationIds: [],
+      details: [{
+        kind: 'replacement', reason: 'conflict', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.heroine', ownerVersion: '5.7.0',
+        pointer: '/worldbook/content', contributors: [contributor], omittedContributorCount: 0,
+      }],
+      omittedDetailCount: 0, explanations: [],
+    }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+    const finding = screen.getAllByRole('article')
+      .find((article) => within(article).queryByRole('heading', { name: graphT('replacements_conflict') }))!;
+    const fact = (label: Parameters<typeof graphT>[0]) => within(finding).getByText(graphT(label)).nextElementSibling as HTMLElement;
+    expect(fact('diagnostic.fact.field')).toHaveTextContent('/worldbook/content');
+    // The item no line names is listed as affected.
+    expect(within(finding).getByText(t('checks.affects')).nextElementSibling).toHaveTextContent(LEIJIE);
+    fireEvent.click(within(fact('diagnostic.fact.contributors')).getByRole('button', { name: QINGYUN }));
+    expectFocusOn(QINGYUN);
+  });
+
+  it('folds long evidence behind its count', () => {
+    const entries = Array.from({ length: 7 }, (_, index) => ({ kind: 'third-party-entry' as const, name: `Rule ${index}`, uid: index }));
+    renderWorkbench({ overlay: { ...empty.overlay, state: 'warning', items: [{
+      code: 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED', severity: 'warning', nodeIds: [], edgeIds: [], unresolvedRelationIds: [],
+      details: entries, omittedDetailCount: 0, explanations: [],
+    }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+    const evidence = screen.getByRole('list', { name: t('checks.details') });
+    expect(within(evidence).getAllByRole('listitem')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: t('checks.showMore', { count: 3 }) }));
+    expect(within(evidence).getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.getByRole('button', { name: t('checks.showFewer') })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('lists warnings under Notice', () => {
     const { panel } = renderConflict();
     expect(within(panel).getByRole('region', { name: `${t('checks.notice')} · 1` })).toBeInTheDocument();
@@ -529,6 +613,11 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
   });
 
   describe('an item’s details', () => {
+    async function openItemActions() {
+      fireEvent.click(screen.getByRole('button', { name: t('inspector.actions') }));
+      return within(await screen.findByRole('dialog', { name: t('inspector.actions') }));
+    }
+
     async function renderItem() {
       const graph = heavyConfigurationGraph();
       const applySwitchAction = vi.fn(async () => true);
@@ -582,6 +671,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           editable: true,
           canResetSwitchDefault: false,
           content: { installedStatus: 'exact', nextStatus: 'exact', changedFromInstalled: false, detailAvailable: false, canRestoreOriginal: false },
+          originalRestore: null,
           replacement: null,
           ...fields,
         };
@@ -633,60 +723,184 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         };
       }
 
+      const coreContents = () => within(map()).getByRole('group', { name: t('core.contents', { name: CORE }) });
+
       async function renderCore(detail: Detail = coreDetail()) {
         const applySwitchAction = vi.fn(async () => true);
         const restoreReplacementTargets = vi.fn(async () => true);
-        await act(async () => {
-          renderWorkbench({
-            applySwitchAction,
-            restoreReplacementTargets,
-            loadNodeDetail: async () => detail,
-            initialSelectedNodeId: ids.core,
-          });
+        const { props, rerender } = renderWorkbench({
+          applySwitchAction,
+          restoreReplacementTargets,
+          loadNodeDetail: async () => detail,
+          initialSelectedNodeId: ids.core,
         });
         const panel = screen.getByRole('tabpanel');
         return {
           applySwitchAction,
           restoreReplacementTargets,
           panel,
-          groups: within(panel).getByRole('list', { name: t('entryGroup.heading', { count: detail.entryGroups.length }) }),
-          entries: within(panel).getByRole('list', { name: t('inspector.entries', { count: detail.entries.length }) }),
+          entries: await within(panel).findByRole('list', { name: t('inspector.entries', { count: detail.entries.length }) }),
+          refresh: (next: Detail) => rerender(<ConfigurationWorkbench {...props} revision={2} loadNodeDetail={async () => next} />),
         };
       }
 
-      it('lists an Entry Group with its enabled, total and unavailable counts, and no group switch of its own', async () => {
-        const { groups, panel } = await renderCore();
-        const row = within(groups).getByRole('listitem');
-        expect(row).toHaveTextContent('玄天');
-        expect(row).toHaveTextContent(`${t('entryGroup.enabled', { enabled: 1, total: 10 })} · ${t('entryGroup.unavailable', { count: 1 })}`);
-        expect(within(row).queryByRole('switch')).not.toBeInTheDocument();
-        // The core is the card itself: its runtime switch never toggles it whole.
+      function selectXuantian() {
+        fireEvent.click(within(coreContents()).getByRole('button', { name: /玄天/u }));
+      }
+
+      it.each([
+        [true, 'default_off'],
+        [false, 'default_on'],
+      ] as const)('distinguishes the original default from a saved switch set to %s', async (enabled, label) => {
+        const entry = detailEntry(CONTROLLER, '玄天总控', enabled, {
+          enabled: { installed: enabled, next: enabled, default: !enabled },
+          canResetSwitchDefault: true,
+        });
+        const { entries } = await renderCore(coreDetail({ entries: [entry], entryGroups: [] }));
+        expect(within(entries).getByRole('switch')).toHaveAttribute('aria-checked', String(enabled));
+        expect(within(entries).getByText(graphT(label))).toBeVisible();
+      });
+
+      it('keeps a content-only edit in Adjusted and marks it separately from a switch change', async () => {
+        const edited = detailEntry(CONTROLLER, '玄天总控', true);
+        const toggled = detailEntry(POOL, '角色池', false, {
+          enabled: { installed: true, next: false, default: true },
+        });
+        const { entries, panel } = await renderCore(coreDetail({
+          entries: [
+            { ...edited, content: { ...edited.content, installedStatus: 'modified', nextStatus: 'modified' } },
+            toggled,
+          ],
+          entryGroups: [],
+        }));
+        fireEvent.click(within(panel).getByRole('button', { name: t('inspector.entriesAdjusted', { count: 2 }) }));
+        const label = graphT('local_content_modified');
+        const hint = within(entries).getByRole('button', { name: new RegExp(literal(label), 'u') });
+        expect(hint.closest('li')).toHaveTextContent('玄天总控');
+        expect(entries).not.toHaveTextContent(label);
+      });
+
+      it('shows group counts on the map and reserves the batch actions for the selected group', async () => {
+        const { panel } = await renderCore();
+        const card = within(coreContents()).getByRole('button', { name: /玄天/u });
+        expect(card).toHaveTextContent(t('entryGroup.enabled', { enabled: 1, total: 10 }));
+        expect(within(panel).queryByRole('button', { name: t('entryGroup.enableAll') })).not.toBeInTheDocument();
         expect(within(panel).getByRole('switch', { name: graphT('value_toggle', { value1: graphT('node.core') }) })).toBeDisabled();
+        fireEvent.click(card);
+        expect(within(panel).getByText(new RegExp(literal(t('entryGroup.unavailable', { count: 1 })), 'u'))).toBeVisible();
+        expect(within(panel).queryByRole('switch', { name: graphT('value_toggle', { value1: graphT('node.core') }) })).not.toBeInTheDocument();
+      });
+
+      it('keeps built-ins usable and retries the groups in place after a failed core read', async () => {
+        let unavailable = true;
+        renderWorkbench({
+          bundles: [{ packageId: injectionId, displayName: null, installed: false, entries: [] }],
+          initialSelectedNodeId: ids.core,
+          loadNodeDetail: async () => {
+            if (unavailable) throw new Error('Fixture detail unavailable');
+            return coreDetail();
+          },
+        });
+        const frame = within(coreContents());
+        const retry = await frame.findByRole('button', { name: t('core.retryGroups') });
+        expect(frame.getByRole('button', { name: startsWith(graphT('injection.name')) })).toBeEnabled();
+        unavailable = false;
+        fireEvent.click(retry);
+        fireEvent.click(await frame.findByRole('button', { name: t('entryGroup.kindPlural') }));
+        expect(frame.getByRole('button', { name: /玄天/u })).toBeEnabled();
+      });
+
+      it('installs a built-in offer with no independent graph node directly from the core', async () => {
+        const { props } = renderWorkbench({
+          bundles: [{ packageId: injectionId, displayName: null, installed: false, entries: [] }],
+          loadNodeDetail: async () => coreDetail(),
+        });
+        const name = graphT('injection.name');
+        fireEvent.click(within(map()).getByRole('button', { name: startsWith(`${CORE},`) }));
+        const frame = await within(map()).findByRole('group', { name: t('core.contents', { name: CORE }) });
+        fireEvent.click(within(frame).getByRole('button', { name: new RegExp(literal(name), 'u') }));
+        const panel = within(screen.getByRole('tabpanel'));
+        await act(async () => {
+          fireEvent.click(panel.getByRole('switch', { name: t('bundle.install', { name }) }));
+        });
+        expect(props.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injectionId, { operation: 'add-unlocked' });
+      });
+
+      function searchBundle(value: string) {
+        const { props } = renderWorkbench({
+          initialSelectedNodeId: ids.core,
+          bundles: [
+            { packageId: 'dlc:daoyuan.jubaoqiankun', displayName: '聚宝乾坤', installed: true, entries: [
+              { entryId: CONTROLLER, name: '玄天总控', enabled: true, editable: true },
+              { entryId: POOL, name: 'MVU 状态栏', enabled: false, editable: true },
+            ] },
+            { packageId: 'dlc:daoyuan.taohuazhuozhuo', displayName: '桃花灼灼', installed: false, entries: [
+              { entryId: 'flower', name: '桃花宗', enabled: null, editable: false },
+              { entryId: 'garden', name: '桃源', enabled: null, editable: false },
+            ] },
+          ],
+        });
+        const frame = within(coreContents());
+        fireEvent.click(frame.getByRole('button', { name: startsWith('聚宝乾坤') }));
+        const panel = within(screen.getByRole('tabpanel'));
+        fireEvent.change(panel.getByRole('searchbox'), { target: { value } });
+        return { panel, frame, applySwitchAction: props.applySwitchAction };
+      }
+
+      it.each(['  ｍｖｕ ', POOL])('finds a built-in entry by %s and edits the matching core switch', async (query) => {
+        const { panel, applySwitchAction } = searchBundle(query);
+        expect(panel.getByRole('listitem').textContent).toBe(query === POOL ? `MVU 状态栏${POOL}` : 'MVU 状态栏');
+        await act(async () => {
+          fireEvent.click(panel.getByRole('switch', { name: graphT('value_toggle', { value1: 'MVU 状态栏' }) }));
+        });
+        expect(applySwitchAction).toHaveBeenCalledExactlyOnceWith({
+          kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' }, entryId: POOL, enabled: true,
+        });
+      });
+
+      it('clears an unmatched search to restore all built-in entries', () => {
+        const { panel } = searchBundle('missing');
+        expect(panel.getByText(t('list.empty'))).toBeVisible();
+        fireEvent.click(panel.getByRole('button', { name: t('bundle.clearSearch') }));
+        expect(panel.getByRole('searchbox')).toHaveValue('');
+        expect(panel.getAllByRole('listitem')).toHaveLength(2);
+      });
+
+      it('opens another built-in without carrying over the entry search', () => {
+        const { panel, frame } = searchBundle('玄天');
+        fireEvent.click(frame.getByRole('button', { name: startsWith('桃花灼灼') }));
+        expect(panel.getByRole('searchbox')).toHaveValue('');
+        expect(panel.getByText('桃花宗')).toBeVisible();
       });
 
       it.each([
         ['entryGroup.enableAll', 'enable-all'],
         ['entryGroup.disableAll', 'disable-all'],
       ] as const)('runs %s as one batch of ordinary switch edits', async (label, action) => {
-        const { applySwitchAction, groups } = await renderCore();
+        const { applySwitchAction, panel } = await renderCore();
+        selectXuantian();
         await act(async () => {
-          fireEvent.click(within(groups).getByRole('button', { name: t(label) }));
+          fireEvent.click(within(panel).getByRole('button', { name: t(label) }));
         });
         expect(applySwitchAction).toHaveBeenCalledWith({ kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action });
       });
 
-      it('restores group defaults only once a member differs from its effective default', async () => {
-        const { groups } = await renderCore();
-        expect(within(groups).getByRole('button', { name: t('entryGroup.restoreDefaults') })).toBeDisabled();
-        cleanupRender();
-        const changed = await renderCore(coreDetail({
-          entryGroups: [{ ...coreDetail().entryGroups[0]!, enabledCount: 10, canEnableAll: false, canRestoreDefaults: true }],
-        }));
-        expect(within(changed.groups).getByRole('button', { name: t('entryGroup.enableAll') })).toBeDisabled();
-        await act(async () => {
-          fireEvent.click(within(changed.groups).getByRole('button', { name: t('entryGroup.restoreDefaults') }));
+      it('keeps the selected group across a revision and refreshes its counts and available actions', async () => {
+        const initial = coreDetail();
+        const { panel, refresh, applySwitchAction } = await renderCore(initial);
+        selectXuantian();
+        expect(within(panel).getByRole('button', { name: t('entryGroup.restoreDefaults') })).toBeDisabled();
+        refresh({
+          ...initial,
+          entries: initial.entries.map(entry => entry.editable ? { ...entry, enabled: { ...entry.enabled, next: true } } : entry),
+          entryGroups: [{ ...initial.entryGroups[0]!, enabledCount: 9, canEnableAll: false, canRestoreDefaults: true }],
         });
-        expect(changed.applySwitchAction).toHaveBeenCalledWith({
+        expect(await within(coreContents()).findByText(t('entryGroup.enabled', { enabled: 9, total: 10 }))).toBeVisible();
+        expect(within(panel).getByRole('button', { name: t('entryGroup.enableAll') })).toBeDisabled();
+        await act(async () => {
+          fireEvent.click(within(panel).getByRole('button', { name: t('entryGroup.restoreDefaults') }));
+        });
+        expect(applySwitchAction).toHaveBeenCalledWith({
           kind: 'apply-entry-group',
           groupId: 'daoyuan.realm.xuantian',
           action: 'restore-defaults',
@@ -694,8 +908,9 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       });
 
       it('shows a group’s members with their own switches, one member edited at a time', async () => {
-        const { applySwitchAction, groups, entries, panel } = await renderCore();
-        fireEvent.click(within(groups).getByRole('button', { name: t('entryGroup.showMembers') }));
+        const { applySwitchAction, panel } = await renderCore();
+        selectXuantian();
+        const entries = within(panel).getByRole('list', { name: t('inspector.entries', { count: 10 }) });
         expect(within(panel).getByText(t('list.range', { start: 1, end: 6, total: 10 }))).toBeInTheDocument();
         expect(within(entries).queryByText('角色池 1')).not.toBeInTheDocument();
         await act(async () => {
@@ -707,8 +922,31 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           entryId: RESOURCES[0],
           enabled: true,
         });
-        fireEvent.click(within(groups).getByRole('button', { name: t('entryGroup.showAllEntries') }));
+        fireEvent.click(within(coreContents()).getByRole('button', { name: t('core.details', { name: CORE }) }));
         expect(within(panel).getByText(t('list.range', { start: 1, end: 6, total: 11 }))).toBeInTheDocument();
+      });
+
+      it('starts at the first member when switching to another group on the map', async () => {
+        const initial = coreDetail();
+        const group = initial.entryGroups[0]!;
+        const { panel } = await renderCore({
+          ...initial,
+          entryGroups: [group, {
+            ...group,
+            id: 'daoyuan.resources',
+            displayName: '资源',
+            memberEntryIds: RESOURCES,
+            enabledCount: 0,
+            totalCount: RESOURCES.length,
+            canDisableAll: false,
+          }],
+        });
+        selectXuantian();
+        fireEvent.click(within(panel).getByRole('button', { name: t('inspector.nextPage') }));
+        expect(within(panel).queryByText('玄天资源 1')).not.toBeInTheDocument();
+        fireEvent.click(within(coreContents()).getByRole('button', { name: /资源/u }));
+        expect(within(panel).getByText('玄天资源 1')).toBeVisible();
+        expect(within(panel).queryByText('玄天总控')).not.toBeInTheDocument();
       });
 
       it('opens a merged Worldbook body as a line diff against its published original, with templates as text', async () => {
@@ -731,9 +969,12 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         renderWorkbench({
           initialSelectedNodeId: ids.core,
           loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [], versions: { installed: '5.5.0', next: '5.5.0' } }),
-          loadEntryContentDetail: async request => {
-            if (!('target' in request) || request.target.entryId !== CONTROLLER) throw new Error('Unexpected selection');
-            return { target: request.target, original, body };
+          entryContent: {
+            ...entryContent,
+            loadReplacementBody: async ({ target }) => {
+              if (target.entryId !== CONTROLLER) throw new Error('Unexpected selection');
+              return { target, original, body };
+            },
           },
         });
         const row = (await screen.findByText('玄天总控')).closest('li')!;
@@ -763,24 +1004,126 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           kind: 'character', replacement: { ...coreDetail().entries[0]!.replacement!, target },
         });
         const restoreReplacementTargets = vi.fn(async () => true);
-        const loadEntryContentDetail = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
+        const loadReplacementBody = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
         renderWorkbench({
           initialSelectedNodeId: ids.core,
           loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
-          loadEntryContentDetail, restoreReplacementTargets,
+          entryContent: { ...entryContent, loadReplacementBody }, restoreReplacementTargets,
         });
         const row = (await screen.findByText('桃幽')).closest('li')!;
         fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') }));
         await screen.findByRole('group', { name: 'Line changes' });
-        expect(loadEntryContentDetail).toHaveBeenCalledWith({ target }, expect.anything());
-        for (const button of screen.getAllByRole('button', { name: t('replacement.restoreLocalEdits') })) {
-          await act(async () => { fireEvent.click(button); });
-        }
+        expect(loadReplacementBody).toHaveBeenCalledWith({ target }, expect.anything());
+        const restore = { name: t('replacement.restoreLocalEdits') };
+        await act(async () => { fireEvent.click(within(row).getByRole('button', restore)); });
+        const actions = await openItemActions();
+        await act(async () => { fireEvent.click(actions.getByRole('button', restore)); });
         expect(restoreReplacementTargets.mock.calls).toEqual([[[target]], [[target]]]);
       });
 
+      it('reads an interrupted diff again after a check that changes nothing', async () => {
+        const target = { packageId: 'dlc:daoyuan.taohuazhuozhuo', entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc' };
+        const entry = detailEntry('daoyuan.character.桃幽', '桃幽', true, {
+          kind: 'character', replacement: { ...coreDetail().entries[0]!.replacement!, target },
+        });
+        const loadReplacementBody = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
+        loadReplacementBody.mockRejectedValueOnce(new Error('superseded'));
+        const { props, rerender } = renderWorkbench({
+          initialSelectedNodeId: ids.core,
+          loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
+          entryContent: { ...entryContent, loadReplacementBody },
+        });
+        const row = (await screen.findByText('桃幽')).closest('li')!;
+        await act(async () => { fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') })); });
+        expect(screen.queryByRole('group', { name: 'Line changes' })).not.toBeInTheDocument();
+        rerender(<ConfigurationWorkbench {...props} checking />);
+        rerender(<ConfigurationWorkbench {...props} />);
+        await screen.findByRole('group', { name: 'Line changes' });
+        rerender(<ConfigurationWorkbench {...props} checking />);
+        rerender(<ConfigurationWorkbench {...props} />);
+        expect(loadReplacementBody).toHaveBeenCalledTimes(2);
+      });
+
+      it('restores an edited entry no patch touches, then shows what that changes', async () => {
+        const target = { packageId: 'daoyuan.core', entryId: CONTROLLER };
+        const restoreReplacementTargets = vi.fn(async () => true);
+        const loadRestoreChanges = vi.fn(async () => ({
+          target, changes: [{ fieldId: 'worldbook.content' as const, before: '玄天名录', after: '玄天名录\n孟婆' }],
+        }));
+        const detail = (pending: boolean) => async () => coreDetail({
+          entries: [detailEntry(CONTROLLER, '玄天总控', true, { originalRestore: { target, pending } })], entryGroups: [],
+        });
+        const view = { initialSelectedNodeId: ids.core, restoreReplacementTargets, entryContent: { ...entryContent, loadRestoreChanges } };
+        const { rerender, props } = renderWorkbench({ ...view, loadNodeDetail: detail(false) });
+        const row = async () => (await screen.findByText('玄天总控')).closest('li')!;
+        expect(within(await row()).queryByRole('button', { name: t('restore.showChanges') })).not.toBeInTheDocument();
+        await act(async () => {
+          fireEvent.click(within(await row()).getByRole('button', { name: graphT('restore_original') }));
+        });
+        expect(restoreReplacementTargets.mock.calls).toEqual([[[target]]]);
+        expect(screen.getByText(t('restore.planned'))).toBeInTheDocument();
+
+        rerender(<ConfigurationWorkbench {...props} loadNodeDetail={detail(true)} revision={2} />);
+        fireEvent.click(await screen.findByRole('button', { name: t('restore.showChanges') }));
+        const panel = await screen.findByRole('region', { name: t('restore.changesTitle', { name: '玄天总控' }) });
+        expect(await within(panel).findByRole('heading', { name: graphT('field_worldbook_content') })).toBeInTheDocument();
+        expect(within(panel).getByRole('group', { name: 'Line changes' })).toHaveTextContent('孟婆');
+        expect(loadRestoreChanges).toHaveBeenCalledWith({ target }, expect.anything());
+        expect(within(await row()).queryByRole('button', { name: graphT('restore_original') })).not.toBeInTheDocument();
+      });
+
+      const replacementCheck = (
+        code: 'REPLACEMENT_CONFLICT' | 'REPLACEMENT_TARGET_INVALID',
+        detail: Readonly<{ reason: 'conflict' | 'target-missing'; packageId: string; entryId: string }>,
+      ): Partial<ConfigurationWorkbenchProps> => ({
+        loadNodeDetail: async () => coreDetail(),
+        overlay: { ...empty.overlay, state: 'blocked', items: [{
+          code, severity: 'blocked', nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [],
+          details: [{ kind: 'replacement', ownerVersion: '5.7.0', pointer: null, contributors: [], omittedContributorCount: 0, ...detail }],
+          omittedDetailCount: 0, explanations: [],
+        }] },
+      });
+
+      it('opens a built-in DLC entry a check names in the core entry list', async () => {
+        const entryId = RESOURCES[7]!;
+        renderWorkbench({
+          ...replacementCheck('REPLACEMENT_CONFLICT', { reason: 'conflict', packageId: injectionId, entryId }),
+          bundles: [{ packageId: injectionId, displayName: null, installed: true, entries: [] }],
+        });
+        fireEvent.click(screen.getByRole('button', { name: entryId }));
+        expect((await screen.findByText('玄天资源 8')).closest('li')).toHaveFocus();
+      });
+
+      it('leaves an entry its owner lacks as text, with the owner still a link', () => {
+        renderWorkbench(replacementCheck('REPLACEMENT_TARGET_INVALID', {
+          reason: 'target-missing', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.gone',
+        }));
+        const evidence = within(screen.getByRole('list', { name: t('checks.details') }));
+        expect(evidence.getByText('daoyuan.worldbook.gone')).toBeInTheDocument();
+        expect(evidence.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([CORE]);
+        expect(screen.queryByRole('button', { name: t('checks.openEntry') })).not.toBeInTheDocument();
+      });
+
+      it('opens the entry a blocking check names, on its page of the list', async () => {
+        const entryId = RESOURCES[7]!;
+        renderWorkbench({
+          loadNodeDetail: async () => coreDetail(),
+          overlay: { ...empty.overlay, state: 'blocked', items: [{
+            code: 'WORLDBOOK_DIRECTORY_INVALID', severity: 'blocked', nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [],
+            details: [{
+              kind: 'replacement', reason: 'directory', packageId: 'daoyuan.core', entryId, ownerVersion: '5.7.0',
+              pointer: null, contributors: [], omittedContributorCount: 0,
+            }],
+            omittedDetailCount: 0, explanations: [],
+          }] },
+        });
+        fireEvent.click(screen.getByRole('button', { name: t('checks.openEntry') }));
+        expect((await screen.findByText('玄天资源 8')).closest('li')).toHaveFocus();
+        expect(screen.queryByText('玄天总控')).not.toBeInTheDocument();
+      });
+
       it('restores local edits to a patched built-in entry, by entry and for the core', async () => {
-        const { entries, panel, restoreReplacementTargets } = await renderCore();
+        const { entries, restoreReplacementTargets } = await renderCore();
         const pool = within(entries).getAllByRole('listitem')[0]!;
         expect(pool).toHaveTextContent(t('replacement.state.merged'));
         expect(pool).toHaveTextContent('工坊角色池v5.6.0角色美化v1.2.0');
@@ -790,7 +1133,8 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           fireEvent.click(within(pool).getByRole('button', { name: t('replacement.restoreLocalEdits') }));
         });
         expect(restoreReplacementTargets).toHaveBeenLastCalledWith([{ packageId: 'daoyuan.core', entryId: POOL }]);
-        const all = within(panel).getAllByRole('button', { name: t('replacement.restoreLocalEdits') })[0]!;
+        const actions = await openItemActions();
+        const all = actions.getByRole('button', { name: t('replacement.restoreLocalEdits') });
         await act(async () => {
           fireEvent.click(all);
         });
@@ -798,10 +1142,11 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       });
 
       it('disables restoring local edits when the content matches what the patches expect', async () => {
-        const { entries, panel } = await renderCore(coreDetail({}, { observation: 'expected', canRestore: false }));
+        const { entries } = await renderCore(coreDetail({}, { observation: 'expected', canRestore: false }));
         expect(within(within(entries).getAllByRole('listitem')[0]!).queryByRole('button', { name: t('replacement.restoreLocalEdits') }))
           .not.toBeInTheDocument();
-        expect(within(panel).getByRole('button', { name: t('replacement.restoreLocalEdits') })).toBeDisabled();
+        const actions = await openItemActions();
+        expect(actions.getByRole('button', { name: t('replacement.restoreLocalEdits') })).toBeDisabled();
       });
 
       it('marks an entry whose owner version changes as rewritten from the new original, with no restore', async () => {
@@ -963,6 +1308,17 @@ describe('ConfigurationWorkbench inspector', () => {
     expect(within(map()).getByRole('button', { name: startsWith(`灵兽图鉴, ${t('type.mod')}, ${t('status.requires', { name: 'mod:' })}`) })).toBeInTheDocument();
   });
 
+  it('names no requirement that only the installed version declared', () => {
+    const graph = heavyConfigurationGraph();
+    renderWorkbench({ graph: {
+      ...graph,
+      nodes: graph.nodes.map((node) => (node.nodeId === ids.lingshou ? { ...node, attention: 'blocked' as const } : node)),
+      unresolvedRelations: graph.unresolvedRelations.map((relation) => ({ ...relation, ranges: { actual: '>=0.3.0', proposed: null } })),
+    } });
+    const card = within(screen.getByRole('group', { name: t('map.label') })).getByRole('button', { name: startsWith('灵兽') });
+    expect(card).toHaveAccessibleName(`灵兽图鉴, ${t('type.mod')}, ${t('status.action')}`);
+  });
+
   it('words each conflict and missing requirement in Checks', () => {
     renderWorkbench({ overlay: conflictOverlay });
     const checks = screen.getByRole('tabpanel');
@@ -975,8 +1331,10 @@ describe('ConfigurationWorkbench inspector', () => {
     expect(checks).toHaveTextContent(t('checks.declaresConflict', { source: `${QINGYUN} 1.0.0`, target: LEIJIE, range: t('checks.anyVersion') }));
     expect(checks).toHaveTextContent(t('checks.youChose', { name: LEIJIE, version: '2.4.1' }));
     expect(within(checks).getByRole('heading', {
-      name: new RegExp(`^${literal(graphT('diagnostic.relation.missing', { source: '灵兽图鉴', target: 'TARGET', range: '≥0.3.0' })).replace('TARGET', 'mod:\\S+')}$`, 'u'),
+      name: graphT('diagnostic.relation.missing', { source: '灵兽图鉴', target: 'archive', range: '≥0.3.0' }),
     })).toBeInTheDocument();
+    // The unnamed requirement reads by its local name; its whole ID stays in the title.
+    expect(within(checks).getAllByText('archive')[0]).toHaveAttribute('title', expect.stringMatching(/^mod:\S+\.archive$/u));
   });
 
   it('offers to cancel the partner’s pending install from the item’s note', async () => {
@@ -1129,6 +1487,37 @@ describe('ConfigurationWorkbench on a phone', () => {
     expect(controls().fitView).toBeNull();
   });
 
+  it.each(['phone', 'desktop'] as const)('says how to fix a core entry without counting what builds on the core on %s', (layout) => {
+    const overlay: ConfigurationWorkbenchProps['overlay'] = {
+      ...empty.overlay,
+      state: 'blocked',
+      items: [{
+        code: 'WORLDBOOK_DIRECTORY_INVALID', severity: 'blocked', nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [],
+        details: [{
+          kind: 'replacement', reason: 'directory', packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.玄天界关键人物',
+          ownerVersion: '5.7.0', pointer: null, contributors: [], omittedContributorCount: 0,
+          rows: [{ name: '小D', lines: [], omittedLineCount: 0 }], omittedRowCount: 0,
+        }],
+        omittedDetailCount: 0, explanations: [],
+      }],
+    };
+    if (layout === 'phone') {
+      const { controls } = renderPhone({ overlay });
+      act(() => controls().openChecks());
+    } else {
+      renderWorkbench({ overlay });
+      fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+    }
+    const finding = screen.getAllByRole('article')
+      .find((article) => within(article).queryByRole('heading', { name: graphT('worldbook_directory_invalid') }))!;
+    expect(finding).toHaveTextContent('小D');
+    expect(finding).toHaveTextContent(graphT('worldbook_directory_invalid_detail'));
+    const count = heavyConfigurationGraph().edges.filter(({ targetNodeId }) => targetNodeId === ids.core).length;
+    expect(count).toBeGreaterThan(1);
+    expect(finding).not.toHaveTextContent(t('checks.impact', { count, name: CORE }));
+    expect(finding).not.toHaveTextContent(t('checks.impactShort', { what: '', name: CORE }).trim());
+  });
+
   it('carries Undo and Reset all in the Adjustments tab’s header instead of Auto-resolve', () => {
     const { controls } = renderPhone({ undoDepth: 2 });
     act(() => controls().openChecks());
@@ -1236,7 +1625,7 @@ describe('ConfigurationWorkbench item details', () => {
         reject: () => reject(new Error('Fixture detail unavailable')),
       });
     });
-    renderWorkbench({ loadNodeDetail });
+    renderWorkbench({ loadNodeDetail, entryContent: { ...entryContent, reportFailure: () => 'Failure ID: fixture' } });
     return loads;
   }
 
@@ -1258,10 +1647,11 @@ describe('ConfigurationWorkbench item details', () => {
     expect(detailTitle(LEIJIE)).toBeInTheDocument();
   });
 
-  it('says when a load fails', async () => {
+  it('says when a load fails and offers its report to copy', async () => {
     const loads = deferredDetails();
     select(QINGYUN);
     await act(async () => loads[0]!.reject());
     expect(screen.getByRole('alert')).toHaveTextContent(graphT('details_temporarily_unavailable'));
+    expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeInTheDocument();
   });
 });

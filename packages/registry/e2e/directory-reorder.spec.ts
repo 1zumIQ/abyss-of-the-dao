@@ -147,6 +147,30 @@ test('mobile icon segments use the shared control height', async ({ page }) => {
   expect(Math.abs(box!.height - await tokenLength(page, '--navigation-control-size-mobile'))).toBeLessThanOrEqual(0.5);
 });
 
+test('a blocked download ranking grows the sort capsule sideways around its recovery', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDirectory(page, '/?small&counts=fail');
+  const capsule = page.locator('.c-directory-sort--desktop');
+  const settled = (await capsule.boundingBox())!;
+  await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();
+  await page.evaluate(() => window.releaseDownloadCounts());
+
+  const retry = page.getByRole('button', { name: translate(registryMessages, 'en', 'retry_download_counts'), exact: true });
+  await expect(retry).toBeVisible();
+  await capsule.evaluate((element) => Promise.all(element.getAnimations({ subtree: true })
+    .filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished)));
+  const track = (await capsule.boundingBox())!;
+  const action = (await retry.boundingBox())!;
+  expect(Math.abs(track.height - settled.height)).toBeLessThanOrEqual(0.5);
+  expect(action.x).toBeGreaterThan(track.x);
+  expect(action.x + action.width).toBeLessThanOrEqual(track.x + track.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  await page.evaluate(() => window.restoreDownloadCounts());
+  await retry.click();
+  await expect.poll(async () => Math.abs((await capsule.boundingBox())!.width - settled.width)).toBeLessThanOrEqual(0.5);
+});
+
 test('filtering a download ranking reuses known counts without hiding the grid', async ({ page }) => {
   const region = await openDirectory(page);
   await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();

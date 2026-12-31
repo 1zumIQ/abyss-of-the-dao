@@ -1,5 +1,5 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const ScriptReviewFailureSchemaVersion = 1 as const;
 const ScriptReviewWorkflowInputSchemaVersion = 1 as const;
@@ -97,6 +97,14 @@ export const scriptReviewFailureCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ScriptReviewFailureSchemaVersion,
   dataSchema: scriptReviewFailureDataSchemaV1,
 });
+
+/** The code of a stage that kept failing, or whose result was unusable, which any stage can record. */
+export function scriptReviewStageFailureCode(
+  stage: ScriptReviewAnalysisStage,
+  kind: 'FAILED' | 'OUTPUT_INVALID',
+): string {
+  return `SCRIPT_REVIEW_${stage.toUpperCase()}_${kind}`;
+}
 
 /** A failure an analysis stage reports about itself; settlement records its stage. */
 export const scriptReviewStageFailureSchema = scriptReviewFailureDataSchemaV1.omit({ stage: true });

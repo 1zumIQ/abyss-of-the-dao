@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Each container invariant of a Workshop WebP, in the order it is checked. */
 export const workshopWebpProfileViolationSchema = z.enum([
@@ -152,6 +152,7 @@ export function stripWorkshopWebpMetadata(bytes: Uint8Array): Uint8Array {
   try {
     chunks = readWebpChunks(bytes);
   } catch {
+    // Not a well-formed container: the assertion that follows names its fault.
     return bytes;
   }
   const kept = chunks.filter((chunk) => !REMOVABLE_METADATA_CHUNKS.has(chunk.fourCC));

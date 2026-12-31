@@ -20,7 +20,7 @@ function request(authorized = true) {
 
 describe('Wiki community readiness diagnostics', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_DEPLOYMENT_ENV', 'production');
     vi.stubEnv(PRODUCTION_READINESS_SECRET_VARIABLE, secret);
     vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', hmacSecret);

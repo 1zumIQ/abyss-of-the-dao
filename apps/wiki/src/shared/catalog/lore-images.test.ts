@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 
 import { createCatalogReader } from './reader';
 

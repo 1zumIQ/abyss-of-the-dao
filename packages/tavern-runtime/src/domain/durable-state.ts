@@ -14,7 +14,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const utf8Encoder = new TextEncoder();
 const controlEntryUidSchema = z.number().int().nonnegative().safe();
@@ -25,6 +25,11 @@ export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
   'DaoYuan Workshop · Installation Ledger' as const;
 export const WORKSHOP_TAVERN_WORLD_BOOK_PREFIX =
   'DaoYuan Workshop · ' as const;
+
+/** Whether a Worldbook is in the Workshop namespace, the only books Workshop detaches or deletes. */
+export function isWorkshopWorldbookName(name: string): boolean {
+  return name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX);
+}
 export const WORKSHOP_TAVERN_EXTRA_KEY = 'daoyuanWorkshop' as const;
 /**
  * The Ledger entry key of the retired CardComponent selection sidecar. No
@@ -333,23 +338,15 @@ function fitsControlEntryBudget(value: unknown): boolean {
     return utf8Encoder.encode(JSON.stringify(value)).byteLength
       <= CONTROL_ENTRY_EXTRA_MAX_BYTES;
   } catch {
+    // A value that is not JSON has no size a control entry can hold.
     return false;
   }
-}
-
-function extraRecord(
-  entry: WorkshopTavernHostWorldbookEntry,
-): Readonly<Record<string, unknown>> | undefined {
-  const extra = entry.extra;
-  return typeof extra === 'object' && extra !== null && !Array.isArray(extra)
-    ? extra
-    : undefined;
 }
 
 function readWorkshopExtra(
   entry: WorkshopTavernHostWorldbookEntry,
 ): unknown {
-  const raw = extraRecord(entry)?.[WORKSHOP_TAVERN_EXTRA_KEY];
+  const raw = entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY];
   return fitsControlEntryBudget(raw) ? raw : undefined;
 }
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { authoringDraftSliceCodec } from '@daoyuan/domain/mod-content/draft-slices';
 import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -32,7 +32,7 @@ const baseDraft: AuthoringDraftData = {
 const basicAddress = { kind: 'basic', itemKey: '' } as const;
 
 function persistedIntegrity(value: unknown) {
-  const canonicalJson = requireCanonicalJson(value);
+  const canonicalJson = canonicalizeJson(value);
   return {
     contentHash: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
     payloadBytes: Buffer.byteLength(canonicalJson, 'utf8'),
@@ -346,7 +346,7 @@ describe('Draft aggregates recorded before entry operations', () => {
 
     const materialized = materializeAuthoringDraftFromStorage(row, slices);
 
-    expect(materialized.data.contentVersion).toBe(4);
+    expect(materialized.data.contentVersion).toBe(5);
     expect(materialized.data.entries[entryId]).toEqual({ ...editedEntry, operation: 'add' });
   });
 

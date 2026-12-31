@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ratchetRule } from '../lint-baseline/baseline.mjs';
+import { effectFunction, effectModule, effectModuleBindings, memberName, moduleExportName, moduleSource } from './effect-bindings.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 /**
@@ -27,23 +28,7 @@ function isEffectFree(filename) {
   return effectFreeFiles.has(path.relative(repoRoot, filename).split(path.sep).join('/'));
 }
 
-const effectModule = 'effect/Effect';
 const runMethod = /^run(?:Promise|PromiseExit|Fork|Sync|SyncExit|Callback)(?:With)?$/u;
-
-/** The literal module specifier of an import, export or `import()` node, if any. */
-function moduleSource(node) {
-  const source = node.source;
-  return source?.type === 'Literal' && typeof source.value === 'string' ? source.value : null;
-}
-
-function propertyName(member) {
-  if (member.computed) {
-    return member.property.type === 'Literal' && typeof member.property.value === 'string'
-      ? member.property.value
-      : null;
-  }
-  return member.property.type === 'Identifier' ? member.property.name : null;
-}
 
 const noBarrelImport = {
   meta: {
@@ -75,16 +60,38 @@ const noBarrelImport = {
   },
 };
 
+const noZodNamed = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Import Zod as a namespace, never its `z` export.' },
+    schema: [],
+    messages: {
+      named: "Import Zod with `import * as z from 'zod'`. esbuild cannot tree-shake the `z` export, so every Scripts bundle and esbuild Worker would ship all Zod locales.",
+    },
+  },
+  create(context) {
+    const check = (node, specifiers, importKind) => {
+      if (moduleSource(node) !== 'zod' || importKind === 'type') return;
+      for (const specifier of specifiers) {
+        const name = specifier.type === 'ImportSpecifier' ? moduleExportName(specifier.imported)
+          : specifier.type === 'ExportSpecifier' ? moduleExportName(specifier.local)
+            : specifier.type === 'ImportDefaultSpecifier' ? 'default' : null;
+        const typeOnly = (specifier.importKind ?? specifier.exportKind) === 'type';
+        if ((name === 'z' || name === 'default') && !typeOnly) context.report({ node: specifier, messageId: 'named' });
+      }
+    };
+    return {
+      ImportDeclaration: (node) => check(node, node.specifiers, node.importKind),
+      ExportNamedDeclaration: (node) => check(node, node.specifiers, node.exportKind),
+    };
+  },
+};
+
 /** The name a property of an object pattern reads, such as `runFork` in `{ runFork: fork }`. */
 function patternKey(property) {
   if (property.type !== 'Property') return null;
   if (!property.computed && property.key.type === 'Identifier') return property.key.name;
   return property.key.type === 'Literal' && typeof property.key.value === 'string' ? property.key.value : null;
-}
-
-/** An imported or exported name: an identifier or a string literal (`export { "a b" }`). */
-function moduleExportName(node) {
-  return node.type === 'Identifier' ? node.name : String(node.value);
 }
 
 const runThroughKit = {
@@ -139,7 +146,7 @@ const runThroughKit = {
       },
       MemberExpression(node) {
         if (node.object.type !== 'Identifier' || !namespaces.has(node.object.name)) return;
-        const name = propertyName(node);
+        const name = memberName(node);
         if (name !== null && runMethod.test(name)) reportRun(node, name);
       },
       // `const { runFork } = Effect`
@@ -184,7 +191,7 @@ const clockObjects = new Set(['Date', 'performance']);
 function clockObject(node) {
   if (node?.type === 'Identifier') return clockObjects.has(node.name) ? node.name : null;
   if (node?.type === 'MemberExpression' && node.object.type === 'Identifier' && globalObjects.has(node.object.name)) {
-    const name = propertyName(node);
+    const name = memberName(node);
     return name !== null && clockObjects.has(name) ? name : null;
   }
   return null;
@@ -214,7 +221,7 @@ const noPatchedTime = ratchetRule({
       },
       MemberExpression(node) {
         if (!isVitest(node.object)) return;
-        const name = propertyName(node);
+        const name = memberName(node);
         if (name !== null && patchedTimeMethods.has(name)) report({ node, messageId: 'patched', data: { name } });
       },
       // `const { setSystemTime } = vi`
@@ -227,7 +234,7 @@ const noPatchedTime = ratchetRule({
       },
       CallExpression(node) {
         const callee = node.callee;
-        if (callee.type !== 'MemberExpression' || !isVitest(callee.object) || propertyName(callee) !== 'spyOn') return;
+        if (callee.type !== 'MemberExpression' || !isVitest(callee.object) || memberName(callee) !== 'spyOn') return;
         const [target, method] = node.arguments;
         const object = clockObject(target);
         if (object !== null && method?.type === 'Literal' && method.value === 'now') {
@@ -292,7 +299,7 @@ const noRawTimers = {
       },
       MemberExpression(node) {
         if (node.object.type !== 'Identifier') return;
-        const name = propertyName(node);
+        const name = memberName(node);
         if (name === null) return;
         if (globalObjects.has(node.object.name) && timerGlobals.has(name) && isUndeclared(sourceCode, node.object)) {
           report(node, `${node.object.name}.${name}`);
@@ -361,7 +368,7 @@ const noTimerSeam = ratchetRule({
       VariableDeclarator(node) {
         const init = node.init?.type === 'ChainExpression' ? node.init.expression : node.init;
         if (node.id.type !== 'Identifier' || init?.type !== 'MemberExpression') return;
-        const name = propertyName(init);
+        const name = memberName(init);
         if (name === null || !timerGlobals.has(name)) return;
         // `const later = globalThis.setTimeout` is a `no-raw-timers` site.
         if (init.object.type === 'Identifier' && globalObjects.has(init.object.name) && isUndeclared(sourceCode, init.object)) return;
@@ -387,7 +394,7 @@ const noTimerSeam = ratchetRule({
       CallExpression(node) {
         const callee = node.callee.type === 'ChainExpression' ? node.callee.expression : node.callee;
         if (callee.type !== 'MemberExpression') return;
-        const name = propertyName(callee);
+        const name = memberName(callee);
         if (name === null || !timerGlobals.has(name)) return;
         // `globalThis.setTimeout` and its kin are `no-raw-timers`' sites.
         if (callee.object.type === 'Identifier' && globalObjects.has(callee.object.name) && isUndeclared(sourceCode, callee.object)) return;
@@ -396,50 +403,6 @@ const noTimerSeam = ratchetRule({
     };
   },
 });
-
-/**
- * How a program reaches `effect/Effect`'s own functions: names bound to the
- * module (`import * as Effect from 'effect/Effect'`, `import { Effect } from
- * 'effect'`) and named imports by local name (`import { gen as run }` maps
- * `run` to `gen`).
- */
-function effectModuleBindings(program) {
-  const modules = new Set();
-  const named = new Map();
-  for (const statement of program.body) {
-    if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue;
-    const source = moduleSource(statement);
-    if (source !== effectModule && source !== 'effect') continue;
-    for (const specifier of statement.specifiers) {
-      if (specifier.type === 'ImportNamespaceSpecifier' && source === effectModule) modules.add(specifier.local.name);
-      if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') continue;
-      const imported = moduleExportName(specifier.imported);
-      if (source === 'effect' && imported === 'Effect') modules.add(specifier.local.name);
-      if (source === effectModule) named.set(specifier.local.name, imported);
-    }
-  }
-  return { modules, named };
-}
-
-/** Whether `identifier` refers to an import, not a parameter or local that shadows it. */
-function refersToImport(sourceCode, identifier) {
-  for (let scope = sourceCode.getScope(identifier); scope; scope = scope.upper) {
-    const variable = scope.set.get(identifier.name);
-    if (variable !== undefined && variable.defs.length > 0) return variable.defs[0].type === 'ImportBinding';
-  }
-  return false;
-}
-
-/** The `effect/Effect` function a callee names through its import: `Effect.gen`, `gen`, or `run` for `import { gen as run }`. */
-function effectFunction(callee, bindings, sourceCode) {
-  if (callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && bindings.modules.has(callee.object.name)) {
-    return refersToImport(sourceCode, callee.object) ? propertyName(callee) : null;
-  }
-  if (callee.type === 'Identifier' && bindings.named.has(callee.name)) {
-    return refersToImport(sourceCode, callee) ? bindings.named.get(callee.name) : null;
-  }
-  return null;
-}
 
 /** Local names bound to an Effect module namespace, such as `Effect` in `import * as Effect from 'effect/Effect'`. */
 function effectNamespaces(program) {
@@ -477,7 +440,7 @@ function isSchemaChain(node) {
   while (current.type === 'CallExpression' || current.type === 'MemberExpression' || current.type === 'ChainExpression') {
     if (current.type === 'CallExpression') {
       const callee = current.callee.type === 'ChainExpression' ? current.callee.expression : current.callee;
-      if (callee.type === 'MemberExpression' && asyncSchemaMethod.test(propertyName(callee) ?? '')) return false;
+      if (callee.type === 'MemberExpression' && asyncSchemaMethod.test(memberName(callee) ?? '')) return false;
       current = current.callee;
     } else if (current.type === 'MemberExpression') current = current.object;
     else current = current.expression;
@@ -500,7 +463,7 @@ function isExportPicker(handler) {
   const picksExport = (node) => {
     const value = unwrap(node);
     return value.type === 'MemberExpression' && value.object.type === 'Identifier'
-      && value.object.name === moduleName && propertyName(value) !== null;
+      && value.object.name === moduleName && memberName(value) !== null;
   };
   const body = unwrap(handler.body);
   if (picksExport(body)) return true;
@@ -529,7 +492,7 @@ function isLazyExportPick(node, object) {
   if (entry?.type !== 'CallExpression' || entry.arguments[0] !== loader) return false;
   const callee = entry.callee;
   const name = callee.type === 'Identifier' ? callee.name
-    : callee.type === 'MemberExpression' ? propertyName(callee) : null;
+    : callee.type === 'MemberExpression' ? memberName(callee) : null;
   return name !== null && lazyLoaders.has(name);
 }
 
@@ -564,7 +527,7 @@ const noPromisePlumbing = ratchetRule({
       CallExpression(node) {
         const callee = node.callee.type === 'ChainExpression' ? node.callee.expression : node.callee;
         if (callee.type !== 'MemberExpression') return;
-        const name = propertyName(callee);
+        const name = memberName(callee);
         if (name === null) return;
         const object = callee.object;
         if (object.type === 'Identifier' && object.name === 'Promise' && isUndeclared(sourceCode, object)) {
@@ -706,7 +669,7 @@ const noAsyncOutsideEffect = {
       if (!node.async) return;
       const parent = node.parent;
       // Next.js requires every export of a `'use server'` module to be an async
-      // function; its body still delegates to Effect (`runServerEffect`).
+      // function; its body still delegates to Effect (`runPromise`).
       if (serverActions && isExportedFunction(node)) return;
       // `Effect.tryPromise(async (signal) => …)`, `Effect.promise(async () => …)`
       if (isForeignPromiseCall(parent, bindings, sourceCode) && parent.arguments.includes(node)) return;
@@ -733,6 +696,7 @@ export const effectPlugin = {
   meta: { name: 'daoyuan-effect' },
   rules: {
     'no-barrel-import': noBarrelImport,
+    'no-zod-named': noZodNamed,
     'run-through-kit': runThroughKit,
     'no-patched-time': noPatchedTime,
     'no-raw-timers': noRawTimers,

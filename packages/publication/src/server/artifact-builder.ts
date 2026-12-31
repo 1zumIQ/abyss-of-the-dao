@@ -8,15 +8,15 @@ import {
 
 import { createHash } from 'node:crypto';
 
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import * as z from 'zod';
 
 import {
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
-import { buildDymodArchive, rebuildSignedDymodArchive, decodeDymodArchiveVerificationContext, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
-import { requireSignedCompiledDymodContent, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
+import { buildDymodArchive, rebuildSignedDymodArchive, decodeDymodArchiveVerificationContext, DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
+import { compileDymodReplaySource, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
 import {
   type DymodManifestWire,
@@ -67,7 +67,6 @@ type BuildPublicationArtifactInput = Readonly<{
   entryContent: EntryContentResolver;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
-  verificationContext: DymodArchiveVerificationContextV1;
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
   signal?: AbortSignal;
@@ -114,10 +113,6 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     // and identity checks below already bind it to the persisted plan; parsing
     // it again here would clone and traverse the full catalog on every build.
     const trustedCatalog = input.trustedCatalog;
-    const verificationContext = decodeDymodArchiveVerificationContext(
-      input.verificationContext,
-      { freeze: true },
-    );
     // The caller's planner builds this typed list from the validated planning
     // read. Checks below verify its binding to the frozen submission without
     // cloning each asset record through Zod.
@@ -126,13 +121,8 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     if (
       lineage.packageId !== submissionContent.package.id
       || lineage.version !== submissionContent.package.version
-      || verificationContext.packageRecordId !== lineage.packageRecordId
-      || verificationContext.publicBlobOrigin !== buildPlan.publicOrigin
-      || !canonicalJsonEquals(verificationContext.expectedPackage, submissionContent.package)
       || input.submissionContent.hash !== lineage.contentHash
       || !isApprovalCatalogOf(buildPlan, trustedCatalog)
-      || (verificationContext.trustedCatalog !== trustedCatalog
-        && !canonicalJsonEquals(verificationContext.trustedCatalog, trustedCatalog))
     ) {
       throw new PublicationArtifactInputError();
     }
@@ -165,7 +155,14 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
       buildPlan,
       submissionContent,
       assets,
-      verificationContext,
+      // The hostile reader checks the archive against these frozen facts.
+      verificationContext: decodeDymodArchiveVerificationContext({
+        schemaVersion: DymodArchiveVerificationContextSchemaVersion,
+        expectedPackage: submissionContent.package,
+        packageRecordId: lineage.packageRecordId,
+        publicBlobOrigin: buildPlan.publicOrigin,
+        trustedCatalog,
+      } satisfies DymodArchiveVerificationContextV1, { freeze: true }),
     });
   } catch (error) {
     if (error instanceof PublicationArtifactInputError) throw error;
@@ -193,18 +190,19 @@ export const buildPublicationArtifact = Effect.fn('publication.build-publication
   if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
     throw new PublicationArtifactInputError();
   }
-  if (!(yield* awaitPort(verifyLegacyEntryContentRecord(
+  const verified = yield* awaitPort(verifyLegacyEntryContentRecord(
     input.submissionContent.envelope,
     { sha256: input.submissionContent.hash, payloadBytes: input.submissionContent.payloadBytes },
     input.entryContent,
     publicationCanonicalIdentity,
-  )))) {
+  ));
+  if (!verified) {
     throw new PublicationArtifactInputError();
   }
   // Compilation reads complete native entries; the frozen content holds
   // references to the objects validation and review read.
   const compilerInput = {
-    submissionContent: (yield* awaitPort(materializeSubmissionContent(frozen.submissionContent, input.entryContent))),
+    submissionContent: (yield* awaitPort(materializeSubmissionContent(frozen.submissionContent, verified))),
     verifiedPublicBlobs,
   };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;
@@ -217,7 +215,7 @@ export const buildPublicationArtifact = Effect.fn('publication.build-publication
   // Archive assembly needs only the file bytes, not the compiled entry objects.
   const { manifestVersion: compiledManifestVersion, manifestPayloadSource, files } = sealed === undefined
     ? compileDymodContent(compilerInput, { profile, manifestVersion })
-    : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);
+    : compileDymodReplaySource(compilerInput, profile, sealed.signedManifest.manifest);
   const verificationOptions = {
     expectedSigningKeyId: frozen.buildPlan.keyId,
     signatureVerifier: input.signatureVerifier,
@@ -232,7 +230,7 @@ export const buildPublicationArtifact = Effect.fn('publication.build-publication
     )))
     : (yield* awaitPort(rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files }, verificationOptions)));
   const artifactBytes = built.sharedArtifactBytes;
-  const manifestBytes = utf8Encoder.encode(requireCanonicalJson(built.manifest));
+  const manifestBytes = utf8Encoder.encode(canonicalizeJson(built.manifest));
   const manifestSha256 = sha256(manifestBytes);
   if (sealed !== undefined && (
     sealed.artifact.sha256 !== built.artifactSha256

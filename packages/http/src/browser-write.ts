@@ -32,8 +32,9 @@ export function evaluateBrowserWriteOrigin(
 
   if (!allowedOrigins().has(origin)) return { ok: false, reason: 'origin-not-allowed' };
 
-  const secFetchSite = readHeader(request.headers, 'sec-fetch-site');
-  if (secFetchSite != null && secFetchSite !== 'same-origin') {
+  // Older browsers send none; a present header must say same-origin, so a blank one is refused.
+  const secFetchSite = request.headers.get('sec-fetch-site');
+  if (secFetchSite !== null && secFetchSite.trim() !== 'same-origin') {
     return { ok: false, reason: 'sec-fetch-site' };
   }
 

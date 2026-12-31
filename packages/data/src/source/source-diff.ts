@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * A structural comparison of two exact card sources: Worldbook entries keyed

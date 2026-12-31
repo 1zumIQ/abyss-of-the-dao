@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import { releaseArtifactPathname } from '@daoyuan/publication/domain/shared';

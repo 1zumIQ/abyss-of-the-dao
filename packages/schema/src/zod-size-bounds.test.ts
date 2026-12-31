@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 // Regression for GHSA-mrhx-c7xc-m3w5: an oversized
 // collection reports its upper bound before any element is parsed, so an

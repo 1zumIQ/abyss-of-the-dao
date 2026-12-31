@@ -6,21 +6,22 @@ import {
   sendWikiClientFailure,
   setWikiClientRemoteReporter,
   wikiClientFailureHandle,
-  wikiClientFailureIdFor,
   type WikiClientFailure,
 } from '@daoyuan/wiki-observability/client';
 
 afterEach(() => vi.restoreAllMocks());
 
-/** What a surface may do with one error, in any order: show its ID, report it, describe it, send it. */
+const RENDER = { operation: 'render_route' };
+
+/** What a surface may do with one error, in any order: report it, describe it, send it. */
 type Step = Readonly<{
   error: number;
-  action: 'show' | 'report' | 'report-quietly' | 'describe' | 'send';
+  action: 'report' | 'report-quietly' | 'describe' | 'send';
 }>;
 
 const stepArb: fc.Arbitrary<Step> = fc.record({
   error: fc.integer({ min: 0, max: 2 }),
-  action: fc.constantFrom('show', 'report', 'report-quietly', 'describe', 'send'),
+  action: fc.constantFrom('report', 'report-quietly', 'describe', 'send'),
 });
 
 /** The consented remote reporter, as an in-memory destination that accepts everything. */
@@ -42,13 +43,12 @@ async function checkOneIdPerError(steps: readonly Step[], serverRendered: boolea
     for (const { error, action } of steps) {
       const target = errors[error]!;
       let failureId: string | null;
-      if (action === 'show') failureId = wikiClientFailureIdFor(target);
-      else if (action === 'describe') failureId = wikiClientFailureHandle(target, 'render_route').failureId;
+      if (action === 'describe') failureId = wikiClientFailureHandle(target, RENDER).failureId;
       else if (action === 'send') {
-        await sendWikiClientFailure(target, 'render_route');
-        failureId = wikiClientFailureIdFor(target);
+        await sendWikiClientFailure(target, RENDER);
+        failureId = wikiClientFailureHandle(target, RENDER).failureId;
       } else {
-        failureId = reportWikiClientFailure(target, 'render_route', { logToConsole: action === 'report' }).failureId;
+        failureId = reportWikiClientFailure(target, RENDER, { logToConsole: action === 'report' });
       }
       if (!seen.has(error)) seen.set(error, failureId);
       expect(failureId).toBe(seen.get(error));

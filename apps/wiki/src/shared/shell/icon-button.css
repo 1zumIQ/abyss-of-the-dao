@@ -1,4 +1,4 @@
-/* Shared circular icon-button base for close, share, wiki, favorite, and applause actions. Import before module modifiers so same-specificity modifiers win by source order. */
+/* Shared circular icon-button base for close, share, wiki, favorite, and applause actions. */
 .c-icon-button {
   --icon-button-size: 2.125rem;
   --icon-button-icon-size: 1.25rem;
@@ -16,7 +16,7 @@
   border-radius: var(--radius-full);
   color: var(--text);
   background: var(--icon-button-bg);
-  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) var(--icon-button-shadow-opacity, 22%), transparent);
   font: inherit;
   line-height: 1;
   cursor: pointer;
@@ -25,7 +25,7 @@
     border-color 150ms ease,
     background 150ms ease,
     box-shadow 150ms ease,
-    transform 120ms ease;
+    transform var(--motion-release);
 }
 
 .c-icon-button svg {
@@ -46,7 +46,8 @@
 }
 
 .c-icon-button:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(var(--press-scale-icon));
+  transition-duration: var(--motion-press);
 }
 
 .c-icon-button:disabled {

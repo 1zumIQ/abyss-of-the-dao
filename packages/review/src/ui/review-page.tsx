@@ -17,16 +17,19 @@ type ReviewPageProps = Readonly<{
   /** The page's own actions, at the end of the page head. */
   actions?: ReactNode;
   crumbs?: ReviewPageCrumbs;
+  /** The page's own rows in the phone menu. */
+  menuItems?: ComponentProps<typeof ManagementPage>['menuItems'];
 }>;
 
 /** A review page in the shared management frame, with the review desk current in the rail. */
-export function ReviewPage({ title, lead, children, busy = false, actions, crumbs }: ReviewPageProps) {
+export function ReviewPage({ title, lead, children, busy = false, actions, crumbs, menuItems }: ReviewPageProps) {
   return (
     <ManagementPage
       actions={actions}
       busy={busy}
       crumbs={crumbs}
       lead={lead}
+      menuItems={menuItems}
       section="review"
       title={title}
     >

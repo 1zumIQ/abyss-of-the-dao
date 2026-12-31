@@ -204,7 +204,6 @@ export function createImageAdapter(
     width,
     height,
     fill = false,
-    quality: _quality,
     unoptimized = false,
     placeholder = 'empty',
     blurDataURL,
@@ -228,6 +227,7 @@ export function createImageAdapter(
       image: HTMLImageElement;
       resource: string;
     } | undefined>(undefined);
+    const requestedAgainRef = useRef<HTMLImageElement>(undefined);
     onLoadRef.current = onLoad;
     const important = priority || preload;
     const resolvedLoading = loading ?? (important ? 'eager' : 'lazy');
@@ -261,11 +261,11 @@ export function createImageAdapter(
         ) return;
 
         settledLoadRef.current = nextPendingLoad;
-        recordDecodedImageHandoff(src, loadedResource);
+        if (!unoptimized) recordDecodedImageHandoff(src, loadedResource);
         setLoadedSource(src);
         onLoadRef.current?.(createSyntheticLoadEvent(image));
       }));
-    }, [src]);
+    }, [src, unoptimized]);
     const handleLoad: NonNullable<ImageProps['onLoad']> = (event) => {
       settleImageLoad(event.currentTarget);
     };
@@ -275,7 +275,17 @@ export function createImageAdapter(
 
       // Cached images can be complete before React observes a native load event.
       // Decode them through the same path so placeholders and consumers still settle.
-      if (image?.complete && image.naturalWidth > 0) settleImageLoad(image);
+      if (!image?.complete) return;
+      if (image.naturalWidth > 0) {
+        settleImageLoad(image);
+        return;
+      }
+      // A server-rendered image can also fail before hydration attaches `onError`.
+      // Requesting it again raises that event; once, since a rerender may reattach this ref.
+      const failedSource = image.src;
+      if (!failedSource || requestedAgainRef.current === image) return;
+      requestedAgainRef.current = image;
+      image.src = failedSource;
     }, [ref, settleImageLoad]);
     const optimizedSource = unoptimized
       ? null

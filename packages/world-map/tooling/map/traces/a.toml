@@ -1,0 +1,683 @@
+# Windows on the pixels of level 7. Points, lines, masks and models use map units.
+
+[a-btow]
+at = [-106, -620]
+px = 1280
+mask = [
+  [[-112.5, -584], [-104, -583], [-97, -592], [-95, -606], [-97, -620], [-98, -640], [-100, -655], [-111, -659], [-114, -653], [-116.5, -645], [-119, -639], [-115.3, -628], [-117.5, -621], [-115.3, -617], [-117, -610], [-115, -604], [-110.8, -599]],
+]
+empty = [
+  [[-108.3, -585], [-102, -587], [-101, -600], [-102.5, -620], [-101, -640], [-104, -655], [-108.5, -655], [-107, -640], [-106.5, -625], [-107, -605]],
+]
+soft = true
+say = '''
+In a dark, narrow gorge stands a stack of dark wooden towers with red light inside, one above the other, half hidden behind the grey cliff at the left. In the second picture their right side is wiped out along a vertical line; that was a mistake. Paint the towers complete: every dark blue-green tiled roof has its upturned right corner, every storey its right wall, posts and railing, as on the left; all roofs are level, all posts vertical, and all right ends stand about one below the other. The red lattice windows glow. The thin red rope bridges run on to the right and are fixed to the rock there. Directly right of the towers rises a clearly drawn, dark, blue-green rock wall with vertical ribs, faintly lit red near the windows; it stands close behind the towers and goes over into the green, bushy slope further right. No smear, no fog over the edge, nothing cut.'''
+
+[a-btre]
+at = [-104, -561]
+px = 768
+mask = [[[-107, -551.5], [-97, -554.5], [-92.5, -561], [-93, -568], [-100, -571], [-107, -568.5], [-107.5, -561]]]
+empty = [[[-107, -552.7], [-102, -554], [-102, -567], [-107, -567]]]
+soft = true
+lay = [
+  [[-118, -552], [-112, -550.3], [-104, -551.5], [-97, -554], [-92.3, -560.5], [-92.5, -567.5], [-98, -569.5], [-103, -570], [-107, -568], [-109, -565.5], [-111, -561], [-114.5, -557.5], [-117.5, -555.5]],
+]
+band = 1
+say = '''
+On a rocky ridge stands a leafy green tree. The left half of its crown is finished, bright and sharp; the right half is a dark blur. Finish it: one broad, round crown with the same small bright yellow-green leaves in clusters, light from the upper left, darker green shade towards the lower right, a few thin branches showing between the leaves. It ends at the right with a clear, natural, leafy outline. Below it the dark green slope with some low shrubs, and behind it, further away, the dim blue-grey rock of the gorge, which stays soft.'''
+
+[a-jeas]
+at = [390, -781]
+px = 2048
+mask = [
+  [[349, -723], [366, -722], [370, -717], [386, -717], [391, -731], [378, -740], [366, -742], [364, -743.5], [372, -750], [380, -752], [392, -752], [406, -753], [418, -757], [431, -764], [431, -776], [412, -783], [418, -788], [432, -795], [428, -806], [410, -814], [398, -822], [392, -829], [393, -838], [368, -840], [352, -839], [352, -829], [353, -812], [351, -796], [352, -775], [352, -756], [356, -745], [348, -738.5]],
+]
+empty = [[[354.5, -833.2], [371, -833], [371, -838], [354.5, -838]]]
+soft = true
+say = '''
+This is the eastern quarter of a canal city; its left part is finished and sharp, the right part is still soft. Finish it as crisp as the houses at the left, everything in its place and at its size: along the northern quay the row of dark-roofed houses with warm lit windows and the stone quay wall, up to the two-storey pavilion at its end; in the middle the wooden tower with two roofs, the long halls with grey-blue tiled roofs, the white gable house, willows and trees, the big inn with red-lit galleries at the water, the small arched gate and the pale stone bridge; at the bottom the long stone bridge whose ramp comes down to the right to the houses on the southern island, with their dark roofs, lit windows, quay wall, boats and lanterns; between them calm blue canals with reflections. At the lower left, in the empty strip, the narrow grassy dyke between the violet fields runs on to the right. Every roof and wall runs on into the finished houses at the left. All walls and posts are vertical.'''
+
+[a-kbri]
+at = [-878, -237]
+px = 768
+mask = [
+  [[-889, -222.5], [-880, -221.5], [-872, -225], [-864, -236], [-862, -246], [-872, -252], [-884, -252], [-884.5, -243], [-888, -236], [-890, -229]],
+]
+empty = [[[-886, -223.3], [-874, -224], [-872.5, -233], [-876, -241], [-880.5, -246], [-884.3, -240], [-886, -233]]]
+soft = true
+lay = [
+  [[-889, -222.5], [-880, -221], [-872, -221.5], [-862, -223.5], [-855, -231], [-851.5, -242], [-851.5, -255], [-850.5, -264], [-857, -265], [-863, -257], [-884, -256.5], [-884.3, -243], [-888, -236], [-890, -229]],
+]
+band = 1.5
+say = '''
+A pale stone viaduct with a balustrade, lanterns and tall arches comes from the left. In the second picture its deck is cut off in the air, and the cliff behind it begins several steps lower; that was a mistake. Paint the bridge finished: the deck runs on, exactly level, and lands on solid rock. The last arch ends on the cliff. The left shoulder of the dark cliff rises up to the height of the deck and carries it; there the bridge ends in a small paved bridgehead with two stone posts and one golden lantern, and a narrow path leads from it to the right, between the pines on the top of the cliff. The cliff falls away steeply below, with the thin waterfalls on its face, and its top slopes down to the right. Behind it only pale clouds.'''
+
+[a-kfor]
+at = [-862, -315]
+px = 2048
+mask = [
+  [[-890, -266], [-884, -262], [-878, -259], [-866, -259], [-858, -265], [-850, -263], [-838, -265], [-830, -274], [-829, -291], [-837, -296.5], [-836, -303], [-840, -316], [-846, -330], [-848, -352], [-840, -353], [-836, -366], [-836, -373], [-850, -374], [-866, -367], [-882, -357], [-892, -352.5], [-892, -338], [-890, -330], [-889, -312], [-889, -303.5], [-892, -299], [-900.5, -297.8], [-900.5, -279.5], [-896, -275], [-890, -275]],
+]
+empty = [[[-889, -277], [-882.5, -277], [-883, -308], [-888.5, -308]]]
+soft = true
+say = '''
+This is the right half of a mountain palace; its left half is finished and sharp. From top to bottom: a palace with turquoise roofs and white walls on a rock behind; right of it a small pavilion on a rock; at the end of the viaduct the gate pavilion with its turquoise roof, which must be complete, with a full right gable, corner and wall; right of it a large round paved terrace with a low balustrade, a flat ellipse; under the terrace a row of dark arches with lanterns; below that the roof terrace of the cave. The front edge of this lower terrace comes from the left and turns at a stout stone pier with a lantern, then runs on to the right in one straight line with a balustrade. Below it opens the great forge cave, one single cave glowing red, with ribs of fiery rock and a bright fire at its foot, framed on the right by a wall of dark rock; before it the paved forecourt; at the bottom a walled causeway that goes down to the right to a small pavilion. Right of all this steep grey-green cliffs with moss and pines.'''
+
+[a-kpie]
+at = [-935, -334]
+px = 768
+mask = [
+  [[-944.5, -323], [-936.6, -323], [-936.3, -324.6], [-935, -327.5], [-930, -332.4], [-925, -336.8], [-922.5, -339.2], [-923.5, -342], [-927, -343.5], [-932, -345.5], [-936.5, -346], [-939, -343], [-944.8, -336], [-945.2, -330]],
+]
+band = 0.8
+say = '''
+In the hole are the supports of a white stone terrace and of the great stair that comes down to the right: on the left, under the pavilion, a broad stone pier with a narrow pointed arch in it; right of it tall slender pillars with round arches between them, which carry the stair from below and get shorter towards the right. In the second picture the pier and the pillars all lean to the left; that was a mistake. Paint every pier, pillar and arch exactly vertical, with parallel edges, standing directly under what it carries. The pier stands on the mossy cliff; the pillars go straight down into the mist. Between them dark blue shadow, some moss, and the one thin white waterfall, falling straight down. The sloping side of the stair at the upper right edge of the hole stays where it is.'''
+
+[a-kter]
+at = [-1048, -426]
+px = 1024
+mask = [
+  [[-1067.5, -415.5], [-1053, -415.5], [-1046, -417.5], [-1043.5, -412], [-1034.5, -412], [-1033.5, -424], [-1024, -436], [-1025, -444], [-1036, -446], [-1048, -446], [-1060, -437], [-1067, -428], [-1069, -420]],
+]
+lay = [
+  [[-1072, -416], [-1070, -408], [-1060, -402.5], [-1049, -405], [-1043.5, -410.5], [-1035.5, -411], [-1033, -420], [-1026, -432], [-1016, -443], [-1009, -456], [-1006, -466], [-1014, -471], [-1030, -471], [-1044, -468], [-1058, -462], [-1068, -450], [-1072, -436], [-1072, -424]],
+]
+band = 2.5
+say = '''
+In the second picture a smeared remnant of a terrace with broken golden railings and a reddish post hangs on this cliff; that was a mistake, it does not belong there. Paint only nature in the hole: the trunks of the two old pines at the upper left run on down and stand with their roots on a narrow natural ledge of grey rock with grass and moss. Below the ledge the dark, steep, blue-grey cliff goes on down with clear vertical ribs and clefts, a few tufts of grass and small shrubs, and gets a little hazier towards the bottom. At the upper right the thin white waterfall that comes from above falls on in the same place, straight down the dark rock, and dissolves in a small cloud of spray and mist. No building, no railing, no terrace, no path, no gold.'''
+
+[a-ktop]
+at = [-990, -172]
+px = 1024
+mask = [
+  [[-1023, -171], [-1017, -165], [-1006, -165.5], [-1004.5, -162], [-996, -157], [-990, -155], [-976, -156], [-968, -162], [-965, -166.5], [-957, -169.5], [-957, -173], [-962, -177], [-972, -178], [-990, -178], [-1004, -177], [-1018.5, -178.5], [-1020, -173.5]],
+]
+empty = []
+soft = true
+say = '''
+These are the roofs and upper storeys of a white palace on a mountain top. Only their paint is soft; everything is in the right place. Finish them as crisp as the terraces and walls below: in the middle the great hall with two turquoise tiled roofs one above the other, golden ridges, upturned golden corners and small golden figures on the ridge, a dark storey between the roofs, and below it white posts, lattice windows with warm light and the open door; on the left a square pavilion with one turquoise roof; on the right a small pavilion with a turquoise roof. Draw every row of tiles, every ridge and every post finely. All roofs are level, all posts vertical. Behind them the pale waterfalls, the misty rocks and the white clouds stay soft and light.'''
+
+[a-lbrook]
+at = [-50, -138]
+px = 768
+mask = [[[-58, -124], [-50, -124], [-46, -132], [-43, -141], [-43, -150], [-50, -147], [-55, -140], [-58, -132]]]
+empty = [[[-56.5, -129], [-50, -129], [-46, -138], [-46.5, -142], [-51, -141.5], [-55, -136]]]
+soft = true
+lay = [
+  [[-60, -112], [-50, -112], [-46, -125], [-42, -132], [-38, -138], [-35, -143], [-35, -157], [-40, -160], [-44, -158], [-47, -150.5], [-50, -147.5], [-55, -141], [-60, -132]],
+]
+band = 2
+core = [
+  [[-57, -113], [-52, -113], [-50, -125], [-45, -132.5], [-40.5, -139], [-37.5, -144], [-37.5, -154], [-41, -156], [-44, -153], [-46, -149.5], [-49, -145.5], [-52, -138], [-56, -128]],
+]
+say = '''
+A mountain brook comes down the green valley from the top. In the second picture it stops dead in the middle of the slope, and the small waterfall lower down to the right begins out of nothing; that was a mistake. Paint one continuous brook: from the top edge of the hole it runs on down the slope, winding a little to the right between grass, moss and a few small stones, reaches the rock edge and falls over it as the narrow white waterfall at the lower right, in the same place as before. Water at the same width and in the same pale blue-white all along. Around it only green slope, dark shrubs and rock.'''
+
+[a-lco2]
+at = [72, -268]
+px = 768
+mask = [
+  [[70.3, -259], [76.4, -258.8], [76.6, -262.2], [77.4, -270], [78.6, -276.6], [77.6, -278.9], [74.8, -281.2], [71, -280.6], [70.2, -276]],
+]
+band = 0.7
+sketch = [
+  [[70.7, -259.4], [70.7, -279.4]],
+  [[74.3, -259.4], [74.3, -279.8]],
+  [[76.6, -259.4], [76.6, -278.2]],
+  [[70.5, -279.4], [74.4, -279.9], [76.9, -278.3]],
+  [[70.7, -262.4], [74.3, -262.6], [76.6, -262]],
+]
+say = '''
+In the hole is the shaft of the corner tower of a dark city wall; its roof and balcony above the hole are finished. In the second picture the shaft is upright on its left side but widens to the right towards the foot, so that it looks lopsided; that was a mistake. Paint the shaft exactly upright and equally wide from top to bottom, precisely on the three vertical construction lines: its left edge, the corner between the broad front face and the narrow, darker right face, and its right edge are all exactly vertical and parallel. It is built of large dark grey-blue stone blocks in level courses, with a narrow stone band and three small glowing lamps near the top, and a low plain stone base that stands on the stone road. At the left the face of the city wall meets it in one vertical line. At the right, where the old shaft was too wide, the lower dark block wall with the small arched gate runs on up to the tower, and below it the stone road.'''
+
+[a-lcor]
+at = [62, -272]
+px = 1152
+mask = [
+  [[61, -255], [62.5, -250], [67, -246.3], [71.5, -246.3], [76.5, -250], [79, -255], [79, -258], [79, -271], [81.8, -271.5], [81.8, -276], [79, -278.8], [74, -281], [66, -286], [59, -291], [53, -294.5], [47, -296.8], [45, -291.5], [44.6, -283], [45, -280.4], [50.5, -278.2], [55.5, -275.5], [60, -273], [64, -269.4], [66.8, -266], [64.3, -264], [64, -259]],
+]
+say = '''
+In the hole stands the corner tower of a dark city wall, and to the left of it the outer face of that wall. In the second picture both lean to the left, more and more towards the tower; that was a mistake. Paint them exactly upright. The tower from top to bottom: a small golden finial, one blue-grey tiled roof with golden ridges and upturned corners, a low storey with glowing windows, a balcony with golden rail and lanterns, then the tall plain shaft of dark stone blocks with a small arched door at the upper left, where the pale wall walk enters. The shaft goes straight down: its three upright edges are exactly vertical and parallel, so that its foot stands directly under its roof, on the stone road. To the right the walled bridge with its lanterns and the lower wall with a small arched gate join on. The face of the city wall is divided by flat stone pilasters, all exactly vertical; between them are large golden wheel-shaped medallions, each a tall upright ellipse, and narrow golden inscription strips, all exactly vertical. The sloping pale coping above and the stone road along the foot stay where they are.'''
+
+[a-lfrag]
+at = [-88, -145]
+px = 768
+mask = [
+  [[-91.5, -135.3], [-87, -136], [-84.2, -141], [-85.6, -144.5], [-83.6, -148], [-83.8, -152.5], [-85.8, -154.3], [-88, -153.4], [-89.8, -149], [-91.1, -145.5], [-90, -141.6], [-90.7, -139.6]],
+]
+band = 1
+say = '''
+In the second picture there are loose pieces of a path, with a golden post and bits of railing, on the green slope to the right of a waterfall; they begin and end nowhere; that was a mistake. Paint only nature in the hole: the green, mossy mountain slope with grass, a few small grey stones and low dark green shrubs, going down from the mist at the top to the trees at the bottom, in the same light and with the same soft and fine places as around the hole. Along the left edge of the hole the rocks beside the white waterfall go on, dark and wet. No path, no railing, no post, no gold, and no water inside the hole.'''
+
+[a-lpav]
+at = [-89, -295]
+px = 768
+mask = [
+  [[-93.2, -286], [-87, -285.8], [-83.4, -288.6], [-83.4, -293.8], [-86.5, -295.6], [-86.8, -301.5], [-87.2, -304.2], [-91.2, -304.2], [-91.4, -296], [-93.6, -294.2]],
+]
+band = 1.2
+say = '''
+In the hole stands a small pavilion with two blue-grey tiled roofs, one above the other, golden-brown ridge ends and upturned corners, on a pale stone terrace. In the second picture a tall stone pillar of the lower wall rises straight into it, so that the roof seems to balance on the pillar; that was a mistake. Paint the pavilion complete, exactly upright: under the lower roof four short vertical posts with warm light between them, standing on the paved floor of the terrace, and in front of them the low terrace parapet with small posts, running on in one line from the left to the right. The tall pillar is gone. Below the terrace one sees its plain grey retaining wall and dark green trees, and at the bottom the pale wall walk with its low parapet, which runs on without a break from the lower left to the right, with only one low square post on it.'''
+
+[a-lpool]
+at = [-10, -370]
+px = 768
+mask = [
+  [[-21, -363.8], [-9.5, -363.5], [-3.5, -364], [-3, -369], [-5, -374], [-8, -379], [-15, -380], [-17, -374], [-22, -370]],
+]
+empty = [[[-14, -365.5], [-5, -365], [-6, -371.5], [-14, -372.5]]]
+soft = true
+lay = [
+  [[-21.5, -363.9], [-9, -363.8], [-3, -363.8], [2, -363.9], [8, -366.5], [9, -371], [4, -374], [-2, -376], [-6, -380], [-11, -383], [-17.5, -382.5], [-19, -376], [-23, -371]],
+]
+band = 1.5
+say = '''
+A small cascade falls from the lake over a step of boulders into a little pool. In the second picture the beige country road begins right in the white water at its foot; that was a mistake. Paint the pool finished: calm, dark blue-green water with a few light ripples below the cascade, and in front of it a closed natural bank of grass, moss and rounded grey stones that goes all the way from the left to the right. The pool drains to the left, where its water disappears between the trees. The beige country road comes up from the bottom edge of the hole and ends on this bank, on dry ground, at two or three flat stone slabs beside the water. Road and water do not touch or run into each other.'''
+
+[a-lroad]
+at = [-106, -347]
+px = 768
+mask = [
+  [[-106, -340.6], [-100.8, -338], [-96.5, -340.3], [-95.5, -344], [-97.5, -350], [-98, -356], [-103, -357], [-109, -354.2], [-114.5, -356], [-116, -350], [-112, -343.5]],
+]
+say = '''
+A pale stone road with low walls and small posts comes down from the top edge of the hole. In the second picture it breaks off in the air above a fan of white water, and only two posts are left of its other half; that was a mistake. Paint the road complete: it runs on over a small arched stone bridge across the stream, then bends to the lower left, sinks gently down the slope through thin mist, and disappears behind the pale rocky crest at the lower left edge of the hole, between two small stone posts. It keeps the same width, the same paving and the same low walls all the way. The stream from the right flows under the arch of the bridge and falls below it as one narrow white waterfall into the mist. Around them dark green slope, shrubs and soft mist.'''
+
+[a-lse]
+at = [91, -362]
+px = 768
+mask = [
+  [[85, -354.5], [91, -354.5], [95, -359], [99.5, -365.5], [99.5, -370.5], [90, -370], [84, -372.5], [79.5, -372.5], [79.5, -368.5], [82, -360]],
+]
+empty = [
+  [[86.8, -356.5], [90, -356.5], [94, -359], [95, -364], [99, -366], [99, -370], [89, -369.5], [83, -371.5], [80.5, -371.5], [80.5, -369], [84, -366], [82.3, -360], [85.5, -359.3]],
+]
+soft = true
+lay = [
+  [[86, -354.5], [91, -354.5], [96, -358], [101, -365.5], [101, -371], [94, -375], [86, -379], [82, -384], [78, -388.5], [76, -389.5], [71, -392.5], [65.5, -388], [67, -380], [69, -372], [76, -366.5], [79, -364], [81, -359]],
+]
+band = 1.5
+core = [
+  [[85.7, -355.5], [90, -355.5], [94, -359], [98, -366.5], [98, -369.8], [90, -371], [82, -376], [80, -381], [76, -385], [75.3, -388.3], [71.5, -391.2], [69, -388], [70, -381], [72, -374], [79, -369], [82, -364], [82.2, -360]],
+]
+say = '''
+A clear mountain stream comes down through the meadow from the little bridge at the upper right. In the second picture it breaks off in the middle of the grass, and there are loose pieces of a beige path that join nothing; that was a mistake. Paint one continuous stream of pale blue-white water: from the top edge of the hole it runs on through the meadow, in gentle bends, down to the lower left corner of the hole, where it meets the stream that is already there. At the right a much thinner side brook comes out of the rocks and joins it in the lower half. Everything else in the hole is short green grass with a few small stones and low shrubs along the banks. There is no path and no road in the hole.'''
+
+[a-lwest]
+at = [-128, -244]
+px = 768
+mask = [
+  [[-136, -232], [-130, -230.5], [-125, -229], [-118, -229.6], [-118, -235], [-122, -238.5], [-128, -239.5], [-135, -237.5]],
+  [[-142, -250], [-132, -246], [-122, -245], [-117, -245.6], [-117, -250.5], [-116, -256], [-122, -262], [-134, -262], [-143, -259]],
+]
+empty = [
+  [[-130.5, -232], [-121.5, -229.6], [-120.5, -233.6], [-130, -238.5]],
+  [[-137, -250], [-122, -246], [-121, -252], [-124, -258], [-136, -258]],
+]
+soft = true
+lay = [
+  [[-149.5, -227.5], [-140, -229], [-136, -229.8], [-125, -228.3], [-117, -229.4], [-117, -234.5], [-119.5, -238], [-121.5, -243], [-117, -245], [-117, -250.5], [-116, -256], [-122, -263], [-134, -265], [-150, -265], [-165, -263], [-165, -253], [-157, -246], [-152, -238]],
+]
+band = 2
+core = [
+  [[-141, -231], [-136, -231], [-125, -229.8], [-118.5, -230.5], [-118.5, -234], [-121, -238], [-123, -243.5], [-118.5, -246], [-118.5, -250], [-118.5, -254], [-123, -258.5], [-134, -259], [-146, -258.8], [-163, -260], [-163, -257.6], [-152, -255], [-143, -251.5], [-136, -246], [-134, -238]],
+]
+say = '''
+Two roads were cut in two. In the upper patch a pale stone wall walk with a low parapet and small posts comes from the city wall on the right, along the top of the green cliff, and runs on without a break, gently down to the left, into the pale path on the crest at the left. It is one continuous walk; no notch, no step, no second end. In the lower patch a narrow road with a low stone parapet comes from the right along the foot of the cliff and runs on, gently down to the left, into the road that goes on at the left edge of the patch. It is one continuous road at one width. Above it are the green rocks of the cliff, below it a grassy slope with a soft, natural veil of mist that thins out gradually and has no straight edge.'''
+
+[a-qbe]
+at = [-404, -573]
+px = 768
+mask = [[[-411.8, -561.4], [-404, -561.6], [-398, -563.6], [-394.6, -565.2], [-394.6, -585], [-410.9, -584.6], [-412.2, -572]]]
+band = 1
+sketch = [
+  [[-409.6, -562], [-409.6, -584]],
+  [[-407.4, -562], [-407.4, -584]],
+  [[-401.6, -562], [-401.6, -584]],
+  [[-399.6, -562], [-399.6, -584]],
+  [[-398.6, -562], [-398.6, -584]],
+  [[-397, -562], [-397, -584]],
+  [[-411.6, -562.6], [-396, -562.6]],
+  [[-411.6, -572], [-396, -572]],
+]
+say = '''
+In the hole is the right bay of a great wooden bell frame, below the finished eaves of a green tiled roof. In the second picture its posts lean to the left; that was a mistake. Paint three strong dark reddish-brown wooden posts, one at the left and a pair at the right, each exactly vertical with exactly parallel edges, like the masts of a ship in still water, from the eaves straight down to its square grey stone foot on the pale stone terrace. Two horizontal cross-beams with short projecting ends tie them together, one directly under the eaves, one in the middle. Between and behind the posts, further away: misty grey-green rock, a terrace gallery with a balustrade and small warm lights, the same that goes on at the right of the hole, and green shrubs. All of that is solid and clear, nothing is half transparent. The terrace floor at the bottom is level.'''
+
+[a-qbel]
+at = [-425, -565]
+px = 1216
+mask = [
+  [[-456, -540.5], [-443, -540.3], [-441, -546.5], [-440, -549], [-440, -576], [-446, -576.3], [-458.5, -576.3], [-459, -560], [-456.5, -548]],
+  [[-411.6, -561.2], [-404, -561.4], [-398, -563.4], [-396, -565], [-396.3, -585], [-410.8, -584.6], [-411.8, -572]],
+]
+band = 1
+lay = [[[-411.6, -561.2], [-404, -561.4], [-398, -563.4], [-395.2, -565], [-395.2, -585], [-410.8, -584.6], [-411.8, -572]]]
+say = '''
+The two holes lie in the left and in the right bay of a great wooden bell frame with green tiled roofs. In the second picture the left bay leans to the right and the right bay leans to the left; that was a mistake. Paint both exactly upright. Left hole, from top to bottom: the small green roof with golden ridge ends and upturned corners, level; an upper gallery with a railing; the wooden cross-beams, level; four slender dark reddish-brown posts, all exactly vertical with parallel edges, from the roof down to the stone terrace; and in the middle between them one tall, narrow, bronze-green bell, hanging straight down on a vertical axis, evenly wide on both sides, with rings and small knobs. Right hole: four strong reddish-brown posts, in two pairs, exactly vertical with parallel edges, from the eaves of the green roof straight down to their stone feet on the terrace; two level cross-beams with short ends; between the posts the misty rocks, a gallery with a railing and small lights far behind.'''
+
+[a-qbw]
+at = [-447, -560]
+px = 896
+mask = [
+  [[-457.5, -539.5], [-443, -539.8], [-441, -546.5], [-440, -549], [-440, -576], [-446, -576.3], [-459.5, -576.3], [-460, -560], [-458.5, -548]],
+]
+soft = false
+sketch = [
+  [[-456.6, -545.6], [-454, -545.2], [-442.5, -545.2]],
+  [[-452.5, -545], [-448.4, -542.4], [-444.4, -542.4], [-442.8, -544]],
+  [[-455.3, -546], [-455.3, -576]],
+  [[-454.3, -546], [-454.3, -576]],
+  [[-452.2, -546], [-452.2, -576]],
+  [[-451.2, -546], [-451.2, -576]],
+  [[-442.7, -546], [-442.7, -576]],
+  [[-441.6, -546], [-441.6, -576]],
+  [[-456.6, -550.4], [-441, -550.4]],
+  [[-456.8, -556], [-450, -556]],
+  [[-456.8, -563], [-450, -563]],
+  [[-451, -556], [-450, -553.2], [-447, -551.8], [-444, -553.2], [-442.8, -556]],
+  [[-447.7, -552], [-447.7, -558.4]],
+  [[-446.3, -552], [-446.3, -558.4]],
+  [[-449.6, -558.8], [-448.6, -558.2], [-445.4, -558.2], [-444.4, -558.8], [-444, -566], [-443.4, -572.4], [-450.6, -572.4], [-450, -566], [-449.6, -558.8]],
+]
+say = '''
+In the hole is the left bay of a great wooden bell frame, and in it hangs a bell. In the second picture this bay and its bell lean to the right; that was a mistake. Paint both exactly upright, with everything that was there. From top to bottom: a small green tiled roof with golden ridge ends and upturned corners, level, which at the right goes under the big roof; a small upper gallery with a railing between the posts; below it a round wooden arch between the posts; from the top of the arch hangs one tall, narrow, bronze-green bell, much taller than wide, closed and solid, evenly wide on both sides of a vertical axis, with a rounded crown, raised rings and small dark knobs: this bell is the main thing in the hole and must be there, large and complete, as in the second picture. At the left stand two slender dark reddish-brown posts close together, at the right one, all exactly vertical with parallel edges, from the roof down to the stone terrace, tied by short level cross-beams. At the bottom the pale stone terrace with its low balustrade. Behind it all, seen only between the posts, misty grey-green rock and the green trees at the left.'''
+
+[a-qfal]
+at = [-260, -788]
+px = 768
+mask = [
+  [[-253, -767.8], [-248.7, -768.6], [-248.7, -773.4], [-253, -777], [-256.5, -787], [-259.5, -795], [-260, -804.5], [-262.4, -806.5], [-264.6, -801], [-267, -796], [-268, -791.8], [-266.4, -789.4], [-269, -785.5], [-264, -783], [-263, -779], [-259.5, -773]],
+]
+lay = [
+  [[-253.5, -766.5], [-247, -765.6], [-241, -762.6], [-237, -763.5], [-236, -770], [-240, -780], [-247, -787], [-253, -794], [-257, -800], [-260, -806], [-264, -812.5], [-267, -811.5], [-265.8, -806], [-265, -801], [-267.3, -796], [-268.3, -791.8], [-267, -789.4], [-269.5, -785.5], [-264.5, -783], [-263.5, -779], [-260, -773]],
+]
+band = 1.2
+say = '''
+A paved pale grey road comes up from the bottom at the left edge of the hole, and a country road runs along the ridge at the upper right. In the second picture the road ends in the white foot of a waterfall, and a loose bit of stream lies beside it; that was a mistake. Paint one continuous road: from the left edge of the hole the paved road runs on with the same low stone edges, climbs the slope in one gentle bend, a little narrower towards the top, and joins the road on the ridge at the upper right corner of the hole. There is no water in the hole at all: where the waterfall was there are grey rocks with moss and grass on both sides of the road; where the stream was there is green meadow with a few small stones and low shrubs, right up to the clean edge of the paved road.'''
+
+[a-qhal]
+at = [-496, -603]
+px = 896
+mask = [
+  [[-510, -579.6], [-503, -580.2], [-489.6, -578.8], [-488.9, -588.4], [-497, -588.8], [-510, -589.2]],
+  [[-505.3, -615.8], [-498, -616.4], [-484, -616.2], [-483.8, -626.8], [-491, -627.4], [-506.6, -627.4], [-506.6, -620.6]],
+]
+band = 0.8
+sketch = [
+  [[-508.6, -580.6], [-508.6, -588.8]],
+  [[-508, -580.6], [-508, -588.8]],
+  [[-506.6, -580.6], [-506.6, -588.6]],
+  [[-506, -580.6], [-506, -588.6]],
+  [[-504, -580.6], [-504, -588.8]],
+  [[-503.2, -580.6], [-503.2, -588.8]],
+  [[-498.6, -580.4], [-498.6, -588.6]],
+  [[-498, -580.4], [-498, -588.6]],
+  [[-496.6, -580.4], [-496.6, -588.6]],
+  [[-496, -580.4], [-496, -588.6]],
+  [[-492.8, -580], [-492.8, -588.2]],
+  [[-492, -580], [-492, -588.2]],
+  [[-490.2, -579.8], [-490.2, -588]],
+  [[-489.6, -579.8], [-489.6, -588]],
+  [[-505.4, -617], [-505.4, -621]],
+  [[-504.9, -617], [-504.9, -621]],
+  [[-503.2, -616.4], [-503.2, -627]],
+  [[-502.5, -616.4], [-502.5, -627]],
+  [[-500.8, -622], [-500.8, -626.8]],
+  [[-500.4, -622], [-500.4, -626.8]],
+  [[-499, -622], [-499, -626.8]],
+  [[-498.5, -622], [-498.5, -626.8]],
+  [[-496.2, -620], [-496.2, -627]],
+  [[-495.5, -620], [-495.5, -627]],
+  [[-491.6, -620], [-491.6, -627]],
+  [[-490.9, -620], [-490.9, -627]],
+]
+say = '''
+The two holes lie under the finished green tiled roofs of two open wooden halls above a lake. In the second picture their posts lean to the right; that was a mistake. Paint every post exactly vertical, with parallel edges, standing directly under the beam it carries. Upper hole: an open pavilion on a stone platform; dark reddish-brown posts from the beam under the eaves straight down to the floor, a low wooden railing between them, a few small lights, and between the posts the misty blue-green distance. Lower hole: a waterside hall of two storeys; at the left, under the eaves, a small wooden balcony, level; below the upper storey, whose lit windows are finished, tall slender wooden posts go straight down to the stone floor; between them a doorway with a small green roof, blue-green shade, a pale screen and a vase. Floors, beams and railings are level.'''
+
+[a-qjun]
+at = [-289, -827]
+px = 768
+mask = [
+  [[-306, -822.2], [-301.5, -819.9], [-296.5, -819.6], [-294.5, -824], [-294.5, -831], [-297.5, -834], [-301, -833], [-300.5, -827]],
+  [[-286.5, -819.2], [-279.5, -817.8], [-278, -823.2], [-272, -823.5], [-272, -826.8], [-284, -827], [-287.5, -823]],
+]
+lay = [
+  [[-313, -820.3], [-308, -819.6], [-306, -818.7], [-300, -818.9], [-296, -819.3], [-293.7, -823], [-293.7, -831], [-296, -835.5], [-300.5, -838], [-303.5, -836], [-301.5, -831], [-302, -827], [-307, -824]],
+  [[-288.5, -819], [-285, -817.8], [-279.5, -816.9], [-275, -820], [-266, -823.2], [-262, -824.3], [-262, -826.6], [-271, -826.8], [-284, -827.5], [-288.5, -823.5]],
+]
+band = 0.8
+say = '''
+A paved pale grey road runs across the upper part of the picture from the left to the right. In the second picture it has two branches to the south that suddenly turn into blue rivers; that was a mistake. The road has no branches there. In both holes the southern edge of the road runs on as one smooth line with a low stone kerb, and directly below it lies green grass. In the left hole the river begins below the road: the water comes out of a small round stone culvert under the road and flows on to the bottom edge of the hole, clear blue-green with pale ripples, between grassy banks with a few stones. In the right hole there is a second small culvert in the bank below the road, from which a narrow stream of blue water flows to the right edge of the hole. Water and paving never touch.'''
+
+[a-qpat]
+at = [-351, -822]
+px = 768
+mask = [
+  [[-356.8, -814.4], [-353.7, -814.4], [-351.5, -817.5], [-349.5, -819.8], [-346, -819.2], [-345.5, -822.6], [-348.5, -825], [-349.3, -829], [-354.7, -829], [-355, -823], [-356.6, -819.5]],
+]
+lay = [
+  [[-357.5, -813.5], [-353, -813.5], [-349.5, -815.6], [-346, -817.6], [-341.5, -818.5], [-341.5, -821.8], [-345, -823], [-348.3, -825.2], [-349, -829.3], [-354.9, -829.3], [-355.2, -823], [-357.5, -819]],
+]
+band = 0.8
+say = '''
+A pale stone path comes from the upper left, and its other half goes on at the right. In the second picture the left half ends on the lip of a waterfall and becomes water; that was a mistake. Paint the path complete: it runs on over a small arched stone bridge with low parapets, which spans the gap between the left bank and the grey rock at the right, and meets the other half of the path there. It has the same width and the same paving all along. The waterfall comes out from under the arch of this little bridge, out of the shade between mossy rocks, falls in one white stream over the grey rocks and goes on down at the bottom edge of the hole, in the same place as before. No water on the path.'''
+
+[a-qpie]
+at = [-362, -630]
+px = 768
+mask = [
+  [[-380, -629.6], [-363.2, -629.2], [-364.5, -620.8], [-358, -619], [-348, -625.5], [-347.8, -631], [-346.8, -643], [-368.2, -643.3], [-368.5, -640.5], [-370.5, -640.5], [-370.7, -642], [-373.7, -641.5], [-374, -639.8], [-376, -639.8], [-376.3, -641.2], [-380, -641.2]],
+]
+lay = [
+  [[-380.5, -629.8], [-363.4, -629.4], [-364.8, -620.8], [-361, -617], [-355, -617], [-349, -621], [-344.6, -625.5], [-344.3, -643.3], [-368, -643.5], [-368.5, -640.5], [-370.5, -640.5], [-370.7, -642], [-373.7, -641.5], [-374, -639.8], [-376, -639.8], [-376.3, -641.2], [-380.5, -641.2]],
+]
+band = 1.5
+say = '''
+In the hole is the stone substructure of a great hall that stands over the water, and at its right end a small pavilion on the same terrace. In the second picture the piers and the pavilion lean to the left; that was a mistake. Paint them exactly upright. At the upper right: the small pavilion with two green tiled roofs, one a little lower and to the right of the other, golden-brown ridge ends, small glowing windows and slender posts, all vertical, standing on the level terrace with its stone balustrade. Below the terrace: tall pale grey stone piers, each exactly vertical with parallel edges, from the terrace straight down into the water, with round arches between them, a low arched gallery half-way up, dark green shade, some shrubs and rock behind. The last pier stands directly under the right end of the terrace. At the bottom the piers stand in the calm blue water of the lake; the terrace edge at the top is one level line.'''
+
+[a-qtow]
+at = [-332, -650]
+px = 768
+mask = [
+  [[-335.5, -632.8], [-331.5, -632.8], [-325, -638], [-320.5, -641.5], [-319.5, -648.5], [-321, -661], [-329, -661.6], [-339.3, -660], [-339.3, -644.5], [-343, -641.5], [-343, -639.5], [-339.5, -636.5]],
+]
+lay = [
+  [[-336.5, -627.5], [-328, -627.5], [-322, -636], [-317, -640], [-316.5, -649], [-319, -661.2], [-329, -661.9], [-339.6, -660.3], [-339.6, -645], [-343.5, -642], [-343.5, -638], [-339, -635.5]],
+]
+band = 1.5
+say = '''
+In the hole stands a wooden watchtower on the shore of a lake. In the second picture it leans to the left, and its posts slant; that was a mistake. Paint it exactly upright and symmetrical about one vertical axis, its foot in the same place on the stone plinth. From top to bottom: a dark finial with a golden knob, a green tiled roof with upturned corners, a low storey with small lights, a second, wider green roof, an open storey with a few glowing windows, a balcony with a wooden railing, and then the tall open frame of dark reddish-brown posts, with curved braces under the balcony and a low railing at the bottom. The finial stands exactly above the middle of the plinth. Every post is exactly vertical, from the plinth up to the balcony and from the balcony up to the roof; roofs and balcony are level. At the left the green roof of the gallery joins the tower. Between the posts one sees the lake and the green shore; at the right stand the leaves of the big tree.'''
+
+[a-qvia]
+at = [-373, -537]
+px = 768
+mask = [
+  [[-381, -533.4], [-373, -532.8], [-366.2, -531.5], [-365.4, -536.6], [-371, -539], [-374.2, -540.4], [-378.5, -543.5], [-381.4, -540]],
+]
+band = 1.2
+say = '''
+Behind a stone tower, under an arched viaduct, a waterfall comes down at the right. In the second picture it stops on a white line, and another fall begins further left, straight under the foot of the tower, out of nothing; that was a mistake. Paint one continuous cascade: at the right the fall from above lands in a small foaming basin between mossy rocks; from there the water runs over a narrow, wet ledge of dark grey rock to the left, clearly visible as shallow white water, and falls over the edge of the ledge as the thin white fall that goes on below, in the same place as before. The foot of the tower stands on solid dark grey rock with a little moss, clearly above the water. Around the falls dark blue-green shade and soft spray.'''
+
+[a-sbri]
+at = [-605, -131]
+px = 1024
+mask = [
+  [[-629, -133], [-620, -131], [-618.8, -120.5], [-611, -117.5], [-600, -117], [-594.5, -113], [-588.5, -113], [-583, -124], [-580.5, -136], [-583.5, -140.5], [-592.5, -142], [-606, -142.3], [-607, -138.4], [-612, -136.4], [-617, -135], [-618.5, -135], [-618.5, -142], [-622.5, -143], [-626.5, -143], [-629, -141]],
+]
+lay = [
+  [[-629.5, -132.3], [-621, -131], [-619.3, -120], [-611, -116.5], [-600, -116], [-594.5, -112], [-588.5, -112], [-582, -124], [-579.5, -137], [-582.5, -142.8], [-585.5, -144.2], [-590, -144.6], [-606, -145.5], [-607.5, -144.2], [-611, -141], [-617, -140], [-619, -142.5], [-626, -143.5], [-629.5, -141]],
+]
+band = 1.2
+core = [
+  [[-628, -133.5], [-620, -132.2], [-618, -121], [-610.5, -117.8], [-599.5, -117.2], [-594, -113.2], [-589, -113.2], [-583.5, -124.5], [-581, -137], [-584, -141.8], [-585.5, -143.4], [-590.5, -143.8], [-605.5, -144.3], [-606.5, -143], [-611, -139.8], [-618, -138.8], [-620, -141.3], [-626, -142.3], [-628, -140]],
+]
+say = '''
+In the second picture there are two bridges and two pavilions one above the other: a blurred upper bridge with a small tower on it, leading to a blurred pagoda on a slab of rock that floats in the air, and a sharp lower bridge leading to a pavilion whose roof is cut away. That was a mistake: only the lower bridge and its pavilion are real. Paint in the hole: at the left the pale stone deck of this one bridge, with its balustrade and an arch below, runs on to the left and lands on the grey cliff of the castle mountain at the same height, with a small stone gate post; the outline of the cliff goes on naturally. At the right, on the finished rock with the waterfall, stands one complete pavilion, exactly upright and symmetrical: a square house with white posts, arched doors and warm light, on a low stone base with steps, under two blue-grey tiled roofs with upturned golden corners and a slender golden finial, all level. Everything else in the hole, above the bridge and around the pavilion, is only soft pale cloud: no second bridge, no second tower, no floating rock.'''
+
+[a-scas]
+at = [-800, -396]
+px = 768
+mask = [
+  [[-806, -387], [-799, -388], [-786, -388], [-783, -392], [-786, -402], [-796, -409], [-812, -409], [-816, -401], [-814, -391]],
+]
+soft = false
+core = [
+  [[-806, -389.5], [-799, -389], [-786.5, -389], [-785, -392], [-787.5, -400.5], [-796, -404.5], [-811, -404.5], [-812.5, -393]],
+]
+say = '''
+A cascade comes down dark rocks from the finished part above the hole, in a few white streams side by side. In the second picture it stops half-way, and another waterfall stands alone further left, coming out of dry rock; that left waterfall was a mistake and must disappear completely. Paint the lower part of the cascade: directly below each stream that reaches the top edge of the hole, that same stream falls on, straight down over dark, wet, grey-blue ledges, gets thinner and paler, and dissolves in the white mist at the bottom of the hole. All the water is in the right half of the hole. The left half of the hole is only dry, dark, ribbed grey rock with a little moss: no water there, no white lines. The rock is the same as the finished rock around the hole and sinks gradually into the mist.'''
+
+[a-schn]
+at = [-744, -238]
+px = 768
+mask = [
+  [[-736, -241.7], [-731.6, -241.7], [-731.2, -248.8], [-734.5, -249], [-737, -244]],
+  [[-758.8, -227.8], [-754, -227.6], [-750.5, -231], [-746.3, -236.5], [-746.8, -239.2], [-752, -239.6], [-758, -239.7], [-759, -236]],
+]
+say = '''
+There are two holes. The small one at the right lies under the arch of the bridge: in the second picture a loose end of a black chain hangs there; that was a mistake. Paint only pale blue-grey mist there, exactly like the mist around it, and the clean lower edge of the stone arch. In the larger hole at the left a stair leads from the terrace of the dark tower down to the bridge. In the second picture its walls lean and its steps and railings are warped; that was a mistake. Paint a straight flight of pale stone steps with one straight balustrade on each side, coming down from the terrace at the top left to the paved bridgehead at the lower right. Under it there is an upright wall of grey stone with two dark round arches, all its edges exactly vertical. The colours, the stone and the light are those of the old picture.'''
+
+[a-scst]
+at = [-655, -108]
+px = 1856
+mask = [
+  [[-643, -69.5], [-639.5, -69.5], [-634, -80], [-628, -88], [-627, -97], [-624, -101], [-618, -106], [-617, -118], [-616, -126], [-617, -133], [-622, -138.5], [-643, -139.8], [-646, -141.5], [-655, -141], [-663, -141], [-667, -138.5], [-673, -138], [-678, -135], [-684, -135.5], [-690, -140], [-697, -141], [-695, -131], [-687, -120], [-681, -112], [-678, -105.5], [-673, -105.5], [-670, -114], [-666, -112], [-661, -106.5], [-657, -108], [-656.5, -95], [-657, -87], [-650, -79]],
+]
+empty = [[[-665, -133.5], [-641.5, -133.5], [-641.5, -139.3], [-664, -139.8]]]
+soft = true
+say = '''
+This is the castle on the highest peak. Its rock and the bridges below are finished; the castle itself is still soft. Finish it as crisp as the towers and bridges below, everything in its place: the great white keep with tall vertical buttresses, tapering a little and evenly on both sides, under two blue-grey roofs with golden eaves and a tall golden spire exactly above its middle; at its foot small pavilions with blue-grey and golden roofs, trees and terraces; below them the white terrace wall with tall dark openings, one straight stone stair with solid steps and a balustrade, and a lower terrace with one parapet; on the left and on the right a slender turret on a rock of its own. At the right end of the terrace wall there is bare grey cliff, no wall, and down this cliff falls one thin waterfall. In the empty strip in the middle, below the lower terrace, a short white bridge with three low arches stands in front of green rock; out of these arches comes the waterfall that is already finished below them. There is no other waterfall in the middle. Nothing is doubled or half transparent. The grey rocks at the left and the right run on into the finished rocks below.'''
+
+[a-scw]
+at = [-654, -131]
+px = 768
+mask = [
+  [[-658, -118.4], [-652, -118.4], [-654, -124], [-656.8, -129.6], [-663, -129.6], [-661.3, -124]],
+  [[-655.4, -128], [-648.3, -128], [-649.3, -133], [-650.3, -138.6], [-655.6, -139], [-656.2, -134]],
+]
+lay = [
+  [[-659.5, -117.8], [-650.8, -117.8], [-653, -124], [-655.5, -130], [-656.5, -132.6], [-664.8, -132.6], [-664.8, -128], [-662.7, -123.5]],
+  [[-656, -127.6], [-647, -127.6], [-647, -133], [-647.5, -139.5], [-650, -142], [-655, -142], [-656, -139.5], [-656.6, -134]],
+]
+band = 0.8
+say = '''
+There are two holes. In the upper left one a stair leads up along the white terrace wall. In the second picture it is crooked and looks like a rope ladder; that was a mistake. Paint a solid, straight flight of pale stone steps with one straight, solid stone balustrade on its outer side, rising evenly from the lower terrace at the lower left to the upper terrace at the upper right, in front of the white wall. In the lower right hole there is in the second picture a waterfall that falls from the terrace onto the top of a rock and ends there; that was a mistake. Paint no water there: the white parapet of the lower terrace runs on in one level line, and below it the green rock goes down, covered with the same round dark green shrubs and moss as at its left and right, with a little grey rock between them.'''
+
+[a-sebr]
+at = [-557, -214]
+px = 768
+mask = [
+  [[-563, -211.5], [-561.5, -203], [-556, -196.5], [-551, -196.5], [-548, -204], [-548, -216], [-550, -228], [-557, -233], [-565, -233], [-565, -226], [-563, -222]],
+]
+empty = [[[-562, -198], [-549, -198], [-549, -213], [-551.5, -222], [-555, -230.5], [-561.5, -230.5], [-561.5, -212.5]]]
+soft = true
+say = '''
+A long pale stone bridge with a balustrade comes from the left. In the second picture it ends against a blurred rock with only half a watchtower on it, and the tower leans; that was a mistake. Paint the end of the bridge finished: the deck runs on and lands on a spur of dark grey rock with moss, in front of the big rock at the right. There, at the end of the deck, stands one complete small watchtower, exactly upright and symmetrical: a square base of pale stone with an arched gate towards the bridge, an open storey with four vertical posts, and two blue-grey roofs with upturned corners and a small golden finial. The last arch of the bridge ends on the rock. Below, the rock with a few shrubs goes down in clear vertical ribs and sinks into the white mist. Behind the tower at the left only pale clouds.'''
+
+[a-sisl]
+at = [-678, -407]
+px = 768
+mask = [
+  [[-694, -397], [-687, -397.5], [-684, -398.4], [-681, -395.6], [-677.8, -396.7], [-676.7, -400.4], [-674.5, -399.8], [-669.3, -401.2], [-668.7, -398], [-666, -397.8], [-665.5, -417], [-674, -421], [-690, -420], [-695, -408]],
+]
+lay = [
+  [[-695, -396], [-687, -397.3], [-684, -398.3], [-681, -395.5], [-677.8, -396.6], [-676.9, -400.3], [-675, -399.2], [-669.5, -400.8], [-668.8, -397.6], [-664.8, -396.8], [-663, -404], [-662.5, -418], [-674, -423], [-690, -422], [-697, -409]],
+]
+band = 2
+say = '''
+The hole lies in the clouds just below the pointed rocks of a floating island. In the second picture a pale ghost of a second rock and pale streaks of water hang there, joined to nothing; that was a mistake. Paint only sky there: soft, pale blue-grey clouds and mist, exactly like the clouds around the hole, with the same gentle light and the same softness, running on across the hole without a visible edge. The tips of the rocks at the top edge of the hole end cleanly in the mist. No rock, no water, no building in the hole.'''
+
+[a-snee]
+at = [-732, -125]
+px = 768
+mask = [
+  [[-735, -106.5], [-731.5, -106.5], [-727, -113], [-722.5, -120], [-718.5, -125], [-718.3, -139], [-723, -140.5], [-731, -142], [-738, -140.5], [-744, -141], [-747, -137], [-745, -131], [-743, -121], [-738.5, -113]],
+]
+empty = [
+  [[-747, -135], [-740.5, -135], [-740.5, -139.5], [-747, -139.5]],
+  [[-724.5, -133], [-718.3, -133], [-718.3, -139], [-724.5, -139.5]],
+]
+soft = true
+lay = [
+  [[-735, -105.5], [-731, -105.5], [-726, -112], [-721, -119], [-717, -124], [-715.5, -138], [-715.5, -148], [-717.3, -152.5], [-721.5, -155], [-724.5, -150], [-725, -143], [-731, -142], [-738, -140.5], [-744, -141.5], [-748, -138], [-746, -131], [-743.5, -121], [-738.5, -113]],
+]
+band = 1.8
+say = '''
+On the top of a grey needle of rock stands a small temple. The rock below is finished; the temple and the summit are still soft. Finish them as crisp as the rock and the small pagoda below: a tower of two storeys with blue-grey tiled roofs, upturned corners and a slender golden finial, warm light in the lower storey, and at its right a small two-roofed pavilion joined to it. Both stand exactly upright. They stand on a summit of grey rock with moss and grass, from which a thin waterfall runs down in front. The outline of the summit on the left and on the right runs on smoothly into the finished rock below, without a step and without an overhanging ledge. Around it only soft pale clouds.'''
+
+[a-spag]
+at = [-807, -358]
+px = 768
+mask = [
+  [[-807, -341], [-802, -341], [-796, -347.5], [-796, -354.5], [-799, -361], [-799, -370.3], [-806, -371.5], [-813, -371.7], [-822, -371.7], [-820, -366], [-817, -360.5], [-814.8, -355], [-814.3, -349]],
+]
+say = '''
+In the hole stands a small white stone pagoda on the paved top of a cliff. In the second picture the whole pagoda leans to the right; that was a mistake. Paint it exactly upright and symmetrical about one vertical axis, with its foot in the same place as before. From top to bottom: a golden finial, a blue-grey tiled roof with golden ridges and upturned golden corners, a low storey with small glowing windows, a second and slightly wider roof of the same kind, an open storey with white posts and warm light behind them, a balcony with a low balustrade, and a square white stone base with an arched wooden door in the middle. The finial stands exactly above the middle of the door. All posts are vertical, all eaves and the balcony level, both sides equally wide. The base stands flat on the paving; at its left a low stone wall runs down to the left. Around it mist, moss and rock.'''
+
+[a-swbr]
+at = [-814, -317]
+px = 1024
+mask = [
+  [[-827, -296], [-823, -291], [-818, -288.5], [-808.5, -288.5], [-803, -293], [-800, -300], [-801, -308], [-803, -318], [-809.5, -320.5], [-811, -331], [-809.7, -337], [-812, -343.5], [-820, -347], [-825, -340], [-824, -328], [-826, -316], [-827, -303]],
+]
+lay = [
+  [[-836.5, -293.2], [-828, -292.6], [-823, -290], [-818, -288], [-808.5, -288], [-803, -293], [-800, -300], [-801, -308], [-803, -318], [-809.5, -320.5], [-811, -328], [-808.8, -334], [-808.2, -341], [-809, -345.3], [-813.5, -346.8], [-818, -350], [-824, -351], [-829, -344], [-829.5, -334], [-830, -322], [-832, -312], [-835, -303], [-836.5, -298]],
+]
+band = 1.2
+say = '''
+A pale stone bridge comes from the left edge of the hole. In the second picture it breaks in two: the right piece stands higher than the left one and ends in the air, there are two pavilions side by side, and a straight vertical cut runs down through the mist and the rock below; that was a mistake. Paint one bridge: the deck runs on from the left edge in one smooth line, sinking very gently, over two tall arches, and lands on the flat top of one slender grey rock pillar that rises out of the mist at the right. There the bridge ends in a small paved platform with a low balustrade, and on the platform stands one small pavilion with a blue-grey roof, golden finial and warm light, exactly upright. The bridge piers are vertical and fade into the mist. In the lower part of the hole there is only soft mist, and at the very bottom one dark rock peak with a small pine on its top, with a complete natural outline on both sides.'''
+
+[a-swcl]
+at = [-822, -234]
+px = 768
+mask = [
+  [[-833, -236], [-828, -226], [-821, -222], [-820, -212.5], [-811.5, -212.5], [-811.5, -224.5], [-812.5, -228], [-814, -231], [-814.5, -240], [-815, -250], [-822, -254], [-832, -252], [-836, -246]],
+]
+empty = [
+  [[-819, -213.5], [-812.2, -213.5], [-812.2, -224.3], [-818.5, -224.3]],
+  [[-824.5, -236], [-815, -236], [-815, -241.5], [-824.5, -241.5]],
+  [[-828.5, -247.5], [-822.5, -247.5], [-822.5, -253], [-828.5, -253]],
+]
+soft = true
+say = '''
+This is the left end of a high grey cliff with a flat grassy top; its right part is finished. Finish the left part in the same way: a flat top with grass, low shrubs and one small pine, and below it steep grey-blue rock with clear vertical ribs and clefts that run from the top edge down into the mist in one piece, without a horizontal change half-way down. The outline at the left goes down in natural steps. In the second picture there is the faint ghost of a pagoda in the air above the cliff, and a grey smudge in the mist below; that was a mistake. Above the cliff there are only soft pale clouds, below it only soft white mist. No building, no chain.'''
+
+[a-wban]
+at = [36, -49]
+px = 768
+mask = [
+  [[32.8, -30.5], [38.8, -30.5], [39.6, -36], [38.6, -40], [38.6, -58], [39, -68], [32, -68], [32.4, -58], [33.2, -40], [32.6, -38]],
+]
+sketch = [
+  [[35.7, -31.2], [35.7, -64]],
+  [[33.3, -37.3], [34, -37.7], [37.4, -37.7], [38.1, -37.3]],
+  [[34.2, -38.4], [37.2, -38.4]],
+  [[34.2, -38.4], [34.2, -55.6]],
+  [[37.2, -38.4], [37.2, -55.6]],
+]
+say = '''
+In the hole stands a tall banner pole. In the second picture the pole ends in the air above the mist, and its crossbar is tilted; that was a mistake. Paint it exactly upright and complete, on one vertical axis, from top to bottom: a golden knob, a slender blue-grey pole, a golden crossbar with both ends turned up a little; the crossbar is exactly horizontal, its left end is precisely as high as its right end, and the upper edge of the banner is exactly horizontal too; and hanging from it one long, narrow, cream-coloured banner with a round blue emblem and a faint blue pattern below it, hanging straight down, its lower end cut in a curve with two small tassels; below it the brown wooden pole goes on straight down and stands in a small square stone socket on the shoulder of the grey, mossy rock at the bottom of the hole. Behind it, unchanged, the terrace with its balustrade at the top, then green trees and dark blue shade, and at the bottom the rock with grass and small shrubs.'''
+
+[a-wga2]
+at = [-28, -32]
+px = 768
+mask = [
+  [[-35.4, -25], [-21.6, -25], [-21.2, -30], [-21.4, -37.3], [-25, -38.7], [-29, -40.4], [-31, -41.6], [-36.4, -41.8], [-36.4, -32]],
+]
+band = 0.8
+sketch = [
+  [[-34.2, -25.2], [-34.2, -39.4]],
+  [[-32.9, -25.2], [-32.9, -39.4]],
+  [[-32.5, -25.2], [-32.5, -39.4]],
+  [[-31.1, -25.2], [-31.1, -39.4]],
+  [[-28, -25.2], [-28, -39.4]],
+  [[-26.5, -25.2], [-26.5, -39.4]],
+  [[-26.1, -25.2], [-26.1, -37.4]],
+  [[-24.9, -25.2], [-24.9, -37.4]],
+  [[-24.5, -25.2], [-24.5, -37.4]],
+  [[-22.3, -25.2], [-22.3, -37.4]],
+  [[-30.8, -25.4], [-30.8, -34.8]],
+  [[-28.2, -25.4], [-28.2, -34.8]],
+  [[-34.7, -39.6], [-31, -39.6]],
+]
+say = '''
+In the hole are the stone legs of a square gate tower; its blue roof and its golden lattice storey above the hole are finished. In the second picture the left leg slants outwards while the right leg is upright, so that the tower looks lopsided; that was a mistake. Paint all legs exactly vertical, with exactly parallel edges, neither tapering nor widening, from the lattice storey straight down to the ground, precisely on the vertical construction lines: a plain pale blue-grey stone pier at the left, one in the middle and one at the right, and between them, set back in shade, two narrower piers with faint grey ornaments. Between the left and the middle pier hangs one long white banner with a blue round emblem, straight down, its lower end cut in a curve; below it one looks through the gate into blue shade with green shrubs. The left pier stands on a low square stone foot. At the lower right the low stone balustrade passes in front of the legs. At the left of the tower the wall with the arch and the terrace go on up to the edge of the pier.'''
+
+[a-wga3]
+at = [-28, -32]
+px = 768
+mask = [[[-31.3, -25], [-21.4, -25], [-20.9, -30], [-20.9, -36.9], [-25, -38.7], [-29, -40.4], [-31.4, -40.6], [-31.6, -33]]]
+band = 0.5
+lay = [
+  [[-31.3, -25], [-21.4, -25], [-20.7, -30], [-20.7, -36.6], [-23.7, -37.9], [-23.8, -37.1], [-25.5, -37.1], [-25.6, -38.6], [-28.5, -39.8], [-28.6, -38.6], [-31.6, -38.6], [-31.6, -33]],
+]
+sketch = [
+  [[-28, -25.2], [-28, -39.6]],
+  [[-26.5, -25.2], [-26.4, -39.2]],
+  [[-26.1, -25.2], [-25.9, -38.4]],
+  [[-24.9, -25.2], [-24.5, -38]],
+  [[-24.5, -25.2], [-24, -37.8]],
+  [[-22.3, -25.2], [-21.4, -37]],
+  [[-30.8, -25.4], [-30.8, -34.8]],
+  [[-28.2, -25.4], [-28.2, -34.8]],
+]
+say = '''
+In the hole is the middle and the right part of the legs of a square gate tower; its roof, its golden lattice storey and its left leg are finished. The left leg widens a little outwards to the left towards the foot. In the second picture the right leg does not do the same, so that the tower looks lopsided; that was a mistake. Paint the right leg as the mirror image of the left one: its outer edge runs down from the lattice storey straight and widens a little outwards to the right, by the same small amount as the left leg does to the left, precisely on the construction line, so that the tower stands broad and evenly on both sides of its vertical axis. The middle pier is exactly vertical, with parallel edges. All are plain pale blue-grey stone; the narrow piers set back between them have faint grey ornaments. Between the left and the middle pier hangs one long white banner with a blue round emblem, exactly straight down, its lower end cut in a curve; below it one looks through the gate into blue shade with green shrubs. At the lower right the low stone balustrade passes in front of the legs, and at the right stands the green tree.'''
+
+[a-wgat]
+at = [-28, -29]
+px = 768
+mask = [
+  [[-34.8, -19.6], [-22.2, -19.6], [-21.8, -30], [-22, -37.6], [-25, -38.7], [-29, -40.5], [-31, -41.6], [-36.8, -41.8], [-36.5, -32], [-35.3, -25]],
+]
+lay = [
+  [[-35.6, -18.6], [-20.6, -18.6], [-19.8, -24], [-19.4, -30], [-19.6, -36.6], [-25, -38.7], [-29, -40.5], [-31, -41.6], [-37.6, -42], [-37.6, -32], [-36.6, -25]],
+]
+band = 1.2
+say = '''
+In the hole are the legs of a square gate tower whose blue roof with golden ridges is finished above the hole. In the second picture all the legs lean, their tops to the right; that was a mistake. Paint them exactly upright: three tall, plain, pale blue-grey stone piers that are seen from the front, one at the left, one in the middle and one at the right, each with exactly vertical, parallel edges, from the eaves straight down to the ground, so that the tower stands squarely under its roof. Under the eaves are small golden brackets, a golden beam and small golden lattice windows with warm light. Between the left and the middle pier hangs one long white banner with a blue round emblem, straight down, its lower end cut in a curve. On the faces of the piers are faint pale ornaments. Below the banner one looks through the gate into blue shade with some green shrubs. At the lower right the low stone balustrade passes in front of the foot.'''
+
+[a-wlig]
+at = [-22, -89]
+px = 768
+mask = [
+  [[-36, -83], [-26.5, -81.8], [-25, -86], [-30, -90], [-37.5, -95.5], [-41, -93]],
+  [[-14, -79.5], [-5.5, -79.5], [-8, -86], [-13, -92], [-19, -98.5], [-25, -98.5], [-20, -90]],
+]
+empty = [
+  [[-33, -83.6], [-27.5, -82.8], [-27, -86.3], [-33.5, -89.3]],
+  [[-13.5, -82], [-7, -82], [-11.5, -91.5], [-18, -96.5], [-22, -95]],
+]
+soft = true
+lay = [
+  [[-37, -83], [-27.5, -81.6], [-25, -86.5], [-20.5, -88], [-14.5, -79.5], [-5, -79.5], [-4.5, -83], [-8, -88], [-12, -93], [-18, -99], [-26, -103], [-36, -106], [-44, -109.5], [-48, -113], [-53, -108.5], [-51.5, -100], [-46.5, -92], [-41.5, -87]],
+]
+band = 1.5
+say = '''
+Two lines were broken here. In the left patch a line of warm golden-white light comes along the slope from the upper right. It runs on without a kink or a gap, in the same direction, down to the lower left, gets gradually thinner and paler, and passes over into the pale silver-blue stream that goes on at the lower left edge of the patch: one flowing line. In the right patch a narrow clear blue stream comes down the slope from the top. It flows on downhill to the lower left in small bends, over a few stones, as pale blue water with white edges, narrower and softer towards the bottom, and disappears between grass and grey rocks at the lower left end of the patch. Around both lines there are only the green slope, moss and grey stones.'''
+
+[a-wpat]
+at = [80, 22]
+px = 768
+mask = [
+  [[65, 27.6], [70, 26.2], [76, 24.6], [80, 23.6], [84, 24.4], [88, 24.6], [91.6, 24.6], [91.8, 22.6], [90, 20.4], [94, 19.4], [96, 18.2], [95.4, 15.4], [96.6, 13.6], [94.6, 12.8], [91.6, 15.4], [91.2, 17], [86.6, 18.4], [84.6, 19.6], [82, 20.7], [76, 22], [70, 23.6], [65, 25]],
+]
+band = 0.7
+say = '''
+In the hole runs one narrow country road through meadows and fields. In the second picture its left half is pale blue like water, and in the middle a loose side path leads up to the river; that was a mistake. Paint one single dry road of pale beige, sandy earth, the same colour and width from end to end: it comes from the road at the left edge of the hole, goes gently down to the right along the upper edge of the brown ploughed fields, and at the right end bends down in one smooth curve and joins the country road that goes on there. It has low grassy edges and a few small stones. There is no water in the hole and no fork. Above the road, between it and the river, lie only a green meadow and, in the middle, a flat brown field, running on from both sides without an edge; below it the brown fields with their dark dykes and the green field at the right, exactly as around the hole.'''
+
+[a-wriv]
+at = [92, 3]
+px = 1280
+mask = [
+  [[80, 42], [86, 44.5], [96, 45.5], [106, 41.5], [109, 34], [100, 30.5], [86, 31.5], [81, 33.5]],
+  [[76.5, 25.2], [80, 25.6], [84, 25.8], [91, 25.6], [96, 20], [95, 16.5], [84, 17.5], [80.5, 20.3], [76.5, 21.8]],
+  [[78.5, -13], [84, -14], [92, -15.5], [103, -21], [103, -34], [90, -40], [80, -40], [79, -25]],
+]
+empty = [[[81.5, 24.6], [89.5, 24.6], [89.5, 18], [81.5, 19]], [[81, -15.5], [86.5, -15.5], [86.5, -38], [81, -38]]]
+soft = true
+say = '''
+Three places are unfinished. The patch at the top is the right half of a grove: finish its round green tree crowns with the same bright leaves, light from the upper left and dark shade as in the finished left half; it is one grove. The small patch in the middle: a side arm of the river, wide and pale blue, comes from the left; it does not end in a point, but bends gently upwards to the right and flows into the blue river that passes above. A narrow tan footpath begins on its grassy bank, at the corner of the brown fields, and goes on to the right as before; it is a dry path, not water. The patch at the bottom: the grey cliff at the left runs on to the right; its upper outline sinks gradually and naturally, without a step and without a vertical edge, into the lower ridge at the right, on which a flat-topped pine stands; below the outline dark, steep, ribbed rock in the same light.'''
+
+[a-xgat]
+at = [-95, -1154]
+px = 768
+mask = [[[-97.2, -1146.6], [-91, -1146.6], [-90.4, -1156], [-94, -1157.8], [-95.8, -1157], [-97.3, -1155.6]]]
+band = 0.8
+say = '''
+In the second picture a second roof ornament with a knob floats in the green light beyond the edge of the ruined causeway, held only by a slanting golden beam that sticks out of the bronze gate post at the left; that was a mistake. Paint the hole empty of any object: only the luminous green vapour with its fine, pale, web-like lines of light, running on smoothly from the upper left to the lower right exactly as around the hole. The bronze post at the left edge of the hole stays a single, complete, upright post with a small cap; nothing sticks out of it. No beam, no ornament, no post inside the hole.'''
+
+[a-xpal]
+at = [-134, -1072]
+px = 1792
+mask = [
+  [[-176, -1088], [-171, -1062], [-158, -1056], [-140, -1060], [-134, -1055], [-128, -1048], [-118, -1043], [-108, -1043], [-102, -1048], [-98, -1054], [-92, -1060], [-93, -1066], [-99, -1067], [-101, -1073], [-106, -1078], [-104, -1086], [-96, -1090], [-97, -1094], [-104, -1099], [-160, -1100], [-172, -1095]],
+]
+empty = []
+soft = true
+lay = [
+  [[-176, -1088], [-171, -1062], [-158, -1056], [-140, -1060], [-134, -1055], [-128, -1048], [-118, -1043], [-108, -1043], [-102, -1048], [-98, -1054], [-92, -1060], [-93, -1066], [-97, -1067.5], [-96, -1070.5], [-93, -1072.5], [-90, -1082], [-94, -1085.5], [-99, -1088], [-96, -1090], [-97, -1094], [-104, -1099], [-160, -1100], [-172, -1095]],
+]
+band = 1.5
+say = '''
+On a high rock terrace stands a dark palace of the alchemists; its stair, right wing and garden are finished and sharp, the rest is still soft. Finish it as crisp as the stair and the garden, everything in its place: the main building with two sweeping dark tiled roofs one above the other, upturned golden corners, two golden ridge ornaments at the top, a storey with small lit windows between the roofs, below it reddish-brown wooden posts and doors with warm light, on a stone base with a small forecourt; at the left a wooden gate hall with a grey roof on tall posts; left of it a big old pine with several flat crowns; in front lawns, shrubs and a pale winding path; along the front the low stone edge of the terrace, and below it the dark cliff, over which three white waterfalls fall straight down. All posts and walls are vertical, roofs and terrace level. Behind it the pale mist stays soft.'''

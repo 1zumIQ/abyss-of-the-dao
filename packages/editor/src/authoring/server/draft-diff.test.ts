@@ -1,3 +1,4 @@
+import { projectWorkshopAuthoringDraftDiffTransport } from '@daoyuan/editor/authoring/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -110,7 +111,7 @@ describe('Workshop authoring Draft diff', () => {
       baseReleaseId: null,
       diff: { isInitialRelease: true, baselinePackage: null },
     });
-    expect(result?.diff.entryChanges).toHaveLength(1);
+    expect(projectWorkshopAuthoringDraftDiffTransport(result!).entryLabels).toEqual({ [ids.entry]: 'Lore' });
     expect(readBaseline).not.toHaveBeenCalled();
   });
 
@@ -145,7 +146,7 @@ describe('Workshop authoring Draft diff', () => {
       {
         readBaseline: async (_transaction, address) => (
           address.packageRecordId === ids.package && address.baseReleaseId === baseReleaseId
-            ? baseline : null
+            ? { content: baseline, storedContent: { envelope: {}, sha256: '' } } : null
         ),
       },
     );

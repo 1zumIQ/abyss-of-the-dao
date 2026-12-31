@@ -23,7 +23,7 @@ describe('OAuth callback context', () => {
     const oauth = await runPromise(createOAuthState({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       surface: 'settings',
-      mode: 'popup',
+      mode: 'redirect',
       returnTo: '/v52',
       verifier: 'v'.repeat(48),
     }, CONFIG));
@@ -44,7 +44,7 @@ describe('OAuth callback context', () => {
       state: {
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
         surface: 'settings',
-        mode: 'popup',
+        mode: 'redirect',
         returnTo: '/v52',
       },
     });

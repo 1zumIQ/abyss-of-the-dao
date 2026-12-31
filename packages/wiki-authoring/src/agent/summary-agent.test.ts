@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { AGENT_DOCUMENT_PAGE_BYTES } from '@daoyuan/agent-runtime/sandbox';
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
 
 import { wikiGenerationWorkflowInputCodec } from './generation';
 import { wikiSdk } from './sdk';
-import { wikiAgentSettingsPolicy } from './settings';
 import { wikiSourceMaterials } from './source';
 import { WikiSummaryAgent, type WikiSummaryAgentDelivery } from './summary-agent';
 
@@ -84,6 +84,7 @@ const delivery: WikiSummaryAgentDelivery<TestEnv> = {
   workflowBinding: 'WIKI_GENERATION_WORKFLOW',
   model: { agent: 'WikiSummaryAgent', keySecretPrefix: 'WIKI_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' },
   sdk: { name: 'Wiki SDK', definition: wikiSdk, prefix: (revision) => `wiki-sdk/${revision}/` },
+  loader: () => { throw new Error('Code Mode requires workerd'); },
   sdkBucket: (env) => env.WIKI_SDK,
   sandboxes: (env) => env.SANDBOXES,
   reportSandboxReleaseFailure: () => undefined,
@@ -225,7 +226,7 @@ it('reads and searches the release\'s source from the workspace', async () => {
 });
 
 it('opens a search result by path and resumes inside a single long Unicode line', async () => {
-  const { agent, files: workspace } = await preparedAgent(3);
+  const { agent, files: workspace, fs } = await preparedAgent(3);
   const search = await execute(agent, 'search_source_entries', { query: '李青' }) as { results: { path: string }[] };
   const path = search.results[0]!.path;
   const source = '源文🌊'.repeat(3500);
@@ -234,6 +235,7 @@ it('opens a search result by path and resumes inside a single long Unicode line'
   const pages: string[] = [];
   while (true) {
     const page = await execute(agent, 'read', { path, offset }) as { nextOffset: number | null; text: string };
+    expect(fs.readFile).toHaveBeenLastCalledWith(path, { byteOffset: offset, byteLength: AGENT_DOCUMENT_PAGE_BYTES + 1 });
     pages.push(page.text);
     if (page.nextOffset === null) break;
     expect(page.nextOffset).toBeGreaterThan(offset);
@@ -277,8 +279,8 @@ it('checks the draft documents it is given for the entries still to write, and s
 it.each([2, 3])('keeps workspace search and sandbox commands available under SDK contract %i', async (contract) => {
   const { agent, sandbox } = await preparedAgent(contract);
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  const workspaceTools = ['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete'];
-  const offered = ['read', 'ls', 'find', 'grep', 'run_command', 'search_source_entries', 'check_summary',
+  const workspaceTools = ['read', 'ls', 'find', 'grep', 'exec', 'write', 'edit', 'delete'];
+  const offered = ['read', 'ls', 'find', 'grep', 'exec', 'run_command', 'search_source_entries', 'check_summary',
     contract === 2 ? 'read_source_entry' : 'search_sdk'];
   const turn = await agent.beforeTurn({
     tools: { ...Object.fromEntries(workspaceTools.map((name) => [name, {}])), ...agent.getTools() },
@@ -310,15 +312,17 @@ it('records provider usage', async () => {
   });
 });
 
-it('gives each group a step and token budget of its own that its corrections share', async () => {
-  const { agent } = await preparedAgent();
+it('keeps the open group budget through corrections and applies the new token limit to the next group', async () => {
+  const { agent, stored } = await preparedAgent();
+  // A group started before the lower limit was deployed.
+  stored.set('wiki-summary:conversation-budget', { modelSteps: 400, tokens: 24_000_000, startTokens: 0, startedSteps: 0 });
   agent.beforeStep({ stepNumber: 0, messages: [] } as never);
   agent.onStepEnd({ usage: { inputTokens: 900, outputTokens: 40 } } as never);
   await agent.narrowGroup([LORE]);
-  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, spentSteps: 1, spentTokens: 940 });
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, tokens: 24_000_000, spentSteps: 1, spentTokens: 940 });
 
   await agent.beginGroup([LORE]);
-  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, spentSteps: 0, spentTokens: 0 });
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, tokens: 16_000_000, spentSteps: 0, spentTokens: 0 });
 });
 
 it('reports its usage to one reporter: again on that reporter\'s replay, and to no other', async () => {
@@ -337,7 +341,8 @@ it('has no usage to report once released, when it holds no settings', async () =
 it('recovers a turn its object lost for as long as a lane Workflow may wait for it', () => {
   // Think reads the window from the Agent's class; a turn older than it is ended as interrupted.
   const { submissionRecoveryStaleMs } = WikiSummaryAgent as unknown as { submissionRecoveryStaleMs: number };
-  expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(wikiAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
+  // Lanes admitted under the earlier policy can still wait for two hours.
+  expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(120 * 60_000);
 });
 
 it('keeps counting on a usage record an earlier version wrote for the lane', async () => {

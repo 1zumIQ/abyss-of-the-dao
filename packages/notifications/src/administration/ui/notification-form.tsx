@@ -19,6 +19,8 @@ import './notification-form.css';
 import {
   editNotificationCommandCodec,
   NOTIFICATION_LIMITS,
+  NOTIFICATION_SEND_AUDIENCES,
+  notificationRecipientRoleSchema,
   sendNotificationCommandCodec,
   type AdminNotification,
   type NotificationOptionImage,
@@ -27,18 +29,17 @@ import {
   type SendNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { messages } from './messages';
-import { NotificationAdministrationClientError, type NotificationAdministrationClient } from './client';
+import { NotificationAdministrationClientError, declareClientFailure } from './client';
+import { accessFailureOf, type AccessFailure } from './list-state';
 import { useNotificationAdministration } from './host';
 import { RecipientPicker, type PickedRecipient } from './recipient-picker';
 import { useAdministrationNumberFormat } from './administration-list';
 
 /** Who a new notification goes to: everyone, picked people, or everyone holding a role. */
-type NotificationAudienceChoice = 'global' | 'people' | 'role';
-const AUDIENCES = ['global', 'people', 'role'] as const;
-const ROLES = ['moderator', 'admin'] as const;
+type NotificationAudienceChoice = SendNotificationCommand['audience']['type'];
 
 function localDateTime(value: number | null): string {
   if (value === null) return '';
@@ -64,12 +65,12 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
   initialAudience?: NotificationAudienceChoice;
   onSaved(notification: AdminNotification): void;
   onCancel(): void;
-  onAccessFailure?(failure: 'loginRequired' | 'denied'): void;
+  onAccessFailure(failure: AccessFailure): void;
 }>) {
   const copy = useTranslations(messages);
   const number = useAdministrationNumberFormat();
   const { client, host: { FailureDetails } } = useNotificationAdministration();
-  const { editNotification, loadNotification, failureDetails: notificationFailureDetails, sendNotification } = client;
+  const { editNotification, loadNotification, sendNotification } = client;
   const formId = useId();
   const [view, setView] = useState<MarkdownView>('source');
   const [current, setCurrent] = useState(notification);
@@ -83,20 +84,25 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
   const [recipients, setRecipients] = useState<readonly PickedRecipient[]>([]);
   const [role, setRole] = useState<NotificationRecipientRole>('moderator');
   // Role sizes and who the form sends as; a failure only hides them.
-  const directory = useSWR(notification ? null : ['notification-administration', 'recipients', ''], () => client.loadRecipients(''), {
+  const directory = useSWR(notification ? null : ['notification-administration', 'recipients', ''], client.loadRecipientDirectory, {
     refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false,
   });
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<'invalid' | 'noRecipients' | 'senderPaused' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'retryHint' | 'saveRetryHint'
+  const [failure, setFailure] = useState<'invalid' | 'noRecipients' | 'senderPaused' | 'unavailable' | 'conflict' | 'retryHint' | 'saveRetryHint'
     | 'publishUnconfirmed' | 'saveUnconfirmed' | null>(null);
-  // Request failures keep their facts for the copyable details; local validation has none.
-  const [failureDetails, setFailureDetails] = useState<ReturnType<NotificationAdministrationClient['failureDetails']>>(null);
+  // Request failures keep their error for the copyable details; local validation has none.
+  const [requestError, setRequestError] = useState<NotificationAdministrationClientError | null>(null);
   const pendingCreate = useRef<ReturnType<typeof sendNotificationCommandCodec.encode> | null>(null);
   const pendingEdit = useRef<ReturnType<typeof editNotificationCommandCodec.encode> | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const ended = current?.closesAt !== null && current?.closesAt !== undefined && current.closesAt <= now;
   const frozen = busy || retrying;
+  // The preview and the submitted content read the same image lines.
+  const illustratedPolls = polls.map((poll) => ({
+    ...poll,
+    options: poll.options.map((option) => ({ ...option, images: parseOptionImages(imageText[option.id] ?? '', option.images) })),
+  }));
 
   function updatePoll(index: number, update: Partial<NotificationPoll>) {
     setPolls((items) => items.map((poll, position) => position === index ? { ...poll, ...update } : poll));
@@ -108,7 +114,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
       if (busy) return;
       setBusy(true);
       setFailure(null);
-      setFailureDetails(null);
+      setRequestError(null);
       return yield* Effect.gen(function* () {
         const closesAt = polls.length
           ? current && deadline === localDateTime(current.closesAt)
@@ -118,16 +124,14 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
         const content = {
           title,
           body,
-          polls: polls.map((poll) => ({
-            ...poll,
-            options: poll.options.map((option) => ({ ...option, images: parseOptionImages(imageText[option.id] ?? '', option.images) })),
-          })),
+          polls: illustratedPolls,
           closesAt,
         };
         let saved: AdminNotification;
         if (current) {
           pendingEdit.current ??= editNotificationCommandCodec.encode({ ...content, expectedContentRevision: current.contentRevision });
-          saved = yield* awaitPort(editNotification(current.id, pendingEdit.current));
+          const edit = pendingEdit.current;
+          saved = yield* portStep(() => editNotification(current.id, edit), declareClientFailure);
           pendingEdit.current = null;
         } else {
           if (!pendingCreate.current) {
@@ -142,33 +146,30 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
             };
             pendingCreate.current = sendNotificationCommandCodec.encode(command);
           }
-          saved = (yield* awaitPort(sendNotification(pendingCreate.current))).first;
+          const send = pendingCreate.current;
+          saved = (yield* portStep(() => sendNotification(send), declareClientFailure)).first;
           pendingCreate.current = null;
           setRecipients([]);
         }
         setRetrying(false);
         onSaved(saved);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRaisedDefects,
         Effect.catch((error) => Effect.sync(() => {
+          const refused = accessFailureOf(error);
+          if (refused) { onAccessFailure(refused); return; }
           if (error instanceof NotificationAdministrationClientError) {
-            if (onAccessFailure && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
-              onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
-              return;
-            }
             const rejected = error.code === 'INVALID_REQUEST' || error.code === 'DEADLINE_CHANGE_NOT_ALLOWED' || error.code === 'INVALID_POLL_STRUCTURE'
               || error.code === 'SENDER_PAUSED';
             // These creation rejections occur before durable publication. A corrected
             // form is a new intent; uncertain outcomes keep theirs.
             if (!current && rejected) pendingCreate.current = null;
-            if (current && (rejected || error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED')) pendingEdit.current = null;
-            setFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired'
-              : error.code === 'FORBIDDEN' ? 'denied'
-                : error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
-                  : error.code === 'SENDER_PAUSED' ? 'senderPaused'
-                  : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
-                    : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
-            setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));
+            if (current && (rejected || error.code === 'CONTENT_REVISION_CONFLICT')) pendingEdit.current = null;
+            setFailure(error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
+              : error.code === 'SENDER_PAUSED' ? 'senderPaused'
+                : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
+                  : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
+            setRequestError(error);
             setRetrying(pendingCreate.current !== null || pendingEdit.current !== null);
           } else setFailure('invalid');
         })),
@@ -183,7 +184,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
       if (!id) return;
       setBusy(true);
       yield* Effect.gen(function* () {
-        const latest = yield* awaitPort(loadNotification(id));
+        const latest = yield* portStep(() => loadNotification(id), declareClientFailure);
         pendingCreate.current = null;
         pendingEdit.current = null;
         setRecipients([]);
@@ -197,16 +198,14 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
         setAudience(latest.audience === 'personal' ? 'people' : 'global');
         setNow(Date.now());
         setFailure(null);
-        setFailureDetails(null);
+        setRequestError(null);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        failWithRaisedDefects,
         Effect.catch((error) => Effect.sync(() => {
-          if (onAccessFailure && error instanceof NotificationAdministrationClientError && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
-            onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
-          } else {
-            setFailure('unavailable');
-            setFailureDetails(notificationFailureDetails(error, 'read_notification'));
-          }
+          const refused = accessFailureOf(error);
+          if (refused) { onAccessFailure(refused); return; }
+          setFailure('unavailable');
+          setRequestError(error instanceof NotificationAdministrationClientError ? error : null);
         })),
         Effect.ensuring(Effect.sync(() => { setBusy(false); })),
       );
@@ -214,7 +213,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
   }
 
   const submitLabel = busy ? copy('saving') : retrying ? copy('retry') : current ? copy('save')
-    : audience === 'people' ? copy('sendToPeople', { count: recipients.length })
+    : audience === 'people' ? recipients.length === 1 ? copy('sendToPerson') : copy('sendToPeople', { count: recipients.length })
       : audience === 'role' ? directory.data
         ? directory.data.roles[role] === 1
           ? copy(`sendToRoleOne.${role}`)
@@ -233,7 +232,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
         tone="error"
       >
         <p>{copy(failure)}</p>
-        {failureDetails ? <FailureDetails {...failureDetails} /> : null}
+        {requestError ? <FailureDetails failure={requestError} /> : null}
       </Notice> : null}
       <div className="c-notification-form__layout">
         <section className="c-panel c-notification-form__panel" aria-labelledby={`${formId}-content`}>
@@ -271,7 +270,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
                   aria-describedby={`${formId}-body-hint ${formId}-body-count`}
                   aria-invalid={bodyLength > NOTIFICATION_LIMITS.body}
                 /> : null}
-                {view !== 'source' ? <NotificationPreview title={title} body={body} polls={polls} imageText={imageText} /> : null}
+                {view !== 'source' ? <NotificationPreview title={title} body={body} polls={illustratedPolls} /> : null}
               </div>
               <div className="c-notification-form__hint-row">
                 <span id={`${formId}-body-hint`}>{copy('markdownHint')}</span>
@@ -330,7 +329,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
           <div className="c-panel__body c-notification-form__aside">
             <fieldset disabled={frozen} className="c-notification-form__fields c-notification-form__aside">
               {!current ? <div aria-labelledby={`${formId}-settings`} className="c-notification-form__audiences" role="radiogroup">
-                {AUDIENCES.map((choice) => <label key={choice} className="c-notification-form__audience" data-checked={audience === choice}>
+                {NOTIFICATION_SEND_AUDIENCES.map((choice) => <label key={choice} className="c-notification-form__audience" data-checked={audience === choice}>
                   <input type="radio" name={`${formId}-audience`} checked={audience === choice} onChange={() => setAudience(choice)} />
                   <span><strong>{copy(`audience.${choice}`)}</strong><span>{copy(`audienceHint.${choice}`)}</span></span>
                 </label>)}
@@ -342,7 +341,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
               {!current && audience === 'role' ? <div className="c-notification-form__field">
                 <span className="c-notification-form__label" id={`${formId}-role`}>{copy('roleLabel')}</span>
                 <div aria-labelledby={`${formId}-role`} className="c-segmented" role="group">
-                  {ROLES.map((choice) => <button key={choice} aria-pressed={role === choice} className="c-segmented__item" type="button" onClick={() => setRole(choice)}>
+                  {notificationRecipientRoleSchema.options.map((choice) => <button key={choice} aria-pressed={role === choice} className="c-segmented__item" type="button" onClick={() => setRole(choice)}>
                     {copy(`role.${choice}`)}{directory.data ? ` · ${number(directory.data.roles[choice])}` : ''}
                   </button>)}
                 </div>

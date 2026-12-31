@@ -5,11 +5,14 @@ import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
-import { termWidget as widget, workshopAccess as access } from '../fixtures/app-copy';
+import { termWidgetMessages } from '@daoyuan/terms-widget/messages';
+import { messages as accessMessages } from '@daoyuan/workshop-client/access-gate/messages';
 import { copy } from '../fixtures/copy';
 
 // The widget's copy is read in English, the language `serveEnglishTavernHost`
 // gives the fixture host.
+const widget = copy(termWidgetMessages);
+const access = copy(accessMessages);
 const frameCopy = resolveEmbedFrameCopy(null);
 const modal = copy(modalMessages);
 
@@ -386,6 +389,10 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   }).toBe(200);
 
   let requestedEmbedPath = '';
+  await page.route(`${workshopOrigin}/api/v1/workshop-wiki/visibility`, route => route.fulfill({ status: 204 }));
+  await page.route(`${workshopOrigin}/workshop/api/registry/packages/*/wiki`, route => route.fulfill({
+    json: { schemaVersion: 1, data: { packageId: workshopPackageId, published: false, entries: [] } },
+  }));
   await page.route(`${workshopOrigin}/workshop/embed/packages/**`, async (route) => {
     const requested = new URL(route.request().url());
     requestedEmbedPath = requested.pathname;

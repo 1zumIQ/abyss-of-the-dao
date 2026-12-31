@@ -2,6 +2,7 @@ import 'server-only';
 
 export {
   createWikiDatasetReader,
+  wikiDatasetKeyResource,
   WikiDatasetNotListedError,
   WikiDatasetUnavailableError,
   type PinnedWikiCatalog,
@@ -10,5 +11,6 @@ export {
   type WikiDatasetReaderOptions,
   type WikiDatasetReadStore,
   type WikiDatasetRequestLoads,
+  type WikiDatasetUnavailableReason,
 } from './reader';
 export { createDatasetCatalogSource, createPinnedCatalogSource } from './catalog-source';

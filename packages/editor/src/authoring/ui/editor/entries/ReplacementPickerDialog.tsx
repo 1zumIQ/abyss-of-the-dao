@@ -7,28 +7,31 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { isSearchShortcut } from '@daoyuan/ui/search-shortcut';
 import { Lock, Package } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
 
-import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import { workshopEntryPatchTargetKey, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import type { AuthoringRelationTarget } from '../../api/relations';
 import { listReplacementTargets } from '../../api/replacements';
 import { authoringDataKeys } from '../../data-keys';
-import { presentAuthoringFailureNotice } from '../../failures';
+import { presentAuthoringFailureNotice, settleAuthoringFailures } from '../../failures';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
 import { targetLabel } from '../relations/CommonRelationShortcuts';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { EntryTypeIcon, type EntryListItem } from './EntryOrderGroup';
+import type { EntryListItem } from './entry-collection';
+import { EntryTypeIcon } from './EntryOrderGroup';
 import { Tip } from './kinds/field-ui';
-import { entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
 import { messages } from './messages';
-import { FilterMenu, SearchField } from './SearchField';
+import { FilterMenu, matchesEntrySearch, SearchField } from './SearchField';
 
 export type ReplacementPick = Readonly<{
   type: WorkshopEntryKind;
@@ -40,10 +43,6 @@ export type ReplacementPick = Readonly<{
 const DEFAULT_OWNER_QUERY = 'daoyuan.core';
 
 type TypeFilter = WorkshopEntryKind | 'all';
-
-function targetKey(target: WorkshopEntryPatchTarget): string {
-  return `${target.packageId}\u0000${target.entryId}`;
-}
 
 /**
  * Chooses the entry a replacement patches by its stable identity. Left: the
@@ -79,8 +78,9 @@ function ReplacementPickerSession({
   const targets = useSWR(
     owner && ownerVersion ? authoringDataKeys.replacementTargets(owner.targetId, ownerVersion) : null,
     () => listReplacementTargets(owner!.targetId, ownerVersion!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
+    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
+  const targetsError: unknown = targets.error;
   const [query, setQuery] = useState('');
   const [type, setType] = useState<TypeFilter>('all');
   const [entryId, setEntryId] = useState<string | null>(null);
@@ -90,14 +90,13 @@ function ReplacementPickerSession({
   const all = useMemo(() => (targets.data?.entries ?? []).filter((entry) => (
     scriptEditingEnabled || !editorEntryKind(entry.kind).requiresScriptEditing
   )), [targets.data, scriptEditingEnabled]);
-  const normalizedQuery = query.trim().toLocaleLowerCase(locale);
-  const shown = all.filter((entry) => (type === 'all' || entry.kind === type) && (normalizedQuery === ''
-    || entry.label.toLocaleLowerCase(locale).includes(normalizedQuery)
-    || entry.entryId.toLocaleLowerCase(locale).includes(normalizedQuery)));
+  const shown = all.filter((entry) => (
+    (type === 'all' || entry.kind === type) && matchesEntrySearch(query, entry.label, entry.entryId)
+  ));
   const changed = useMemo(() => new Map(replacements.flatMap((entry) => (
-    entry.operation === 'replace' ? [[targetKey(entry.target), entry.entryId] as const] : []
+    entry.operation === 'replace' ? [[workshopEntryPatchTargetKey(entry.target), entry.entryId] as const] : []
   ))), [replacements]);
-  const changeOf = (candidateId: string) => (owner ? changed.get(targetKey({ packageId: owner.targetId, entryId: candidateId })) : undefined);
+  const changeOf = (candidateId: string) => (owner ? changed.get(workshopEntryPatchTargetKey({ packageId: owner.targetId, entryId: candidateId })) : undefined);
   const entry = all.find((candidate) => candidate.entryId === entryId && changeOf(candidate.entryId) === undefined);
   const kinds = [...new Set(all.map((candidate) => candidate.kind))];
 
@@ -128,7 +127,7 @@ function ReplacementPickerSession({
         type: entry.kind,
         target: { packageId: owner.targetId, entryId: entry.entryId },
         ownerVersion,
-      })).pipe(Effect.catch((caught) => Effect.sync(() => { setError(caught); })));
+      })).pipe(settleAuthoringFailures, Effect.catch((caught) => Effect.sync(() => { setError(caught); })));
     }));
   }
 
@@ -144,8 +143,7 @@ function ReplacementPickerSession({
       }}
       onKeyDown={(event) => {
         // "/" focuses the entry search from anywhere in the dialog outside a text field.
-        if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select')) return;
+        if (!isSearchShortcut(event)) return;
         if (!entrySearchRef.current || entrySearchRef.current.disabled) return;
         event.preventDefault();
         entrySearchRef.current.focus();
@@ -196,7 +194,15 @@ function ReplacementPickerSession({
               );
             })}
           </ul>
-          {search.isLoading || owners.length === 0 ? (
+          {search.error ? (
+            <div className="c-hint" role="alert">
+              <p>{presentAuthoringFailureNotice({ error: search.error, fallbackKey: 'replacementpicker.ownersUnavailable' }, messages, locale)}</p>
+              <AuthoringFailureReport error={search.error} operation="list_targets" />
+              <Button type="button" size="sm" variant="outline" disabled={search.isValidating} onClick={() => { retryRead(() => search.mutate()); }}>
+                {translateCopy('replacemententry.retry')}
+              </Button>
+            </div>
+          ) : search.isLoading || owners.length === 0 ? (
             <p className="c-hint" role="status">
               {search.isLoading ? translateCopy('replacementpicker.searching') : translateCopy('replacementpicker.noOwners')}
             </p>
@@ -227,7 +233,9 @@ function ReplacementPickerSession({
             {targets.data ? (
               <small>
                 {shown.length === all.length
-                  ? translateCopy('browser.entriesCount', { value1: String(all.length) })
+                  ? all.length === 1
+                    ? translateCopy('browser.entriesCountOne')
+                    : translateCopy('browser.entriesCount', { value1: String(all.length) })
                   : translateCopy('browser.countOf', { value1: String(shown.length), value2: String(all.length) })}
               </small>
             ) : null}
@@ -321,9 +329,10 @@ function ReplacementPickerSession({
                 ) : null}
               </div>
             )
-          ) : targets.error ? (
+          ) : targetsError ? (
             <div className="c-list-empty" role="status">
-              <p>{presentAuthoringFailureNotice({ error: targets.error, fallbackKey: 'replacementpicker.entriesUnavailable' }, messages, locale)}</p>
+              <p>{presentAuthoringFailureNotice({ error: targetsError, fallbackKey: 'replacementpicker.entriesUnavailable' }, messages, locale)}</p>
+              <AuthoringFailureReport error={targetsError} operation="list_replacement_targets" />
               <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => targets.mutate()); }}>
                 {translateCopy('replacemententry.retry')}
               </Button>
@@ -338,7 +347,9 @@ function ReplacementPickerSession({
           <FeedbackHint
             label={translateCopy('entryworkspace.replaceExisting')}
             message={presentAuthoringFailureNotice({ error, fallbackKey: 'replacementpicker.failed' }, messages, locale)}
-          />
+          >
+            <AuthoringFailureReport error={error} operation="create_draft_replacement" />
+          </FeedbackHint>
         ) : null}
         <Tip content={foot}><span className="c-rp__foot" tabIndex={-1}>{foot}</span></Tip>
         <DialogClose asChild>

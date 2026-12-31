@@ -3,10 +3,7 @@ import {
   type AuthoringDraftData,
   type DraftAssetSourceV1,
 } from '@daoyuan/domain/mod-content/draft';
-import {
-  submissionContentCodec,
-  type StoredSubmissionContentData,
-} from '@daoyuan/domain/submission/content';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import {
   type ValidationAssetSourceV1,
 } from '@daoyuan/domain/submission/validation-snapshot';
@@ -69,12 +66,4 @@ export function projectSubmissionContentDataToAuthoringDraft(
   };
 
   return authoringDraftDataSchema.parse(candidate);
-}
-
-export function projectSubmissionContentToAuthoringDraft(
-  submissionEnvelope: unknown,
-): AuthoringDraftData {
-  return projectSubmissionContentDataToAuthoringDraft(
-    submissionContentCodec.decode(submissionEnvelope).data,
-  );
 }

@@ -80,6 +80,11 @@ history in comments or lineage rows: a stale peer cannot exist, so a version
 would detect nothing. It registers no lineage in `frozen-fixtures.ts`; its
 README row states the same-build proof instead.
 
+One realm of the build validates a large body whole, and the other does not
+repeat it: its decoder checks the message's own fields and takes the body as an
+object. The owning architecture page names the realm that validates each body.
+This relaxation is for same-build messages alone.
+
 A boundary is not same-build when any byte can outlive or leave the artifact:
 browser or Tavern storage, Service Worker or HTTP caches, a page talking to its
 own API across a deployment, iframes or windows of another origin or release,
@@ -241,12 +246,16 @@ rendered until the next chat change.
 
 Workshop entry content (Worldbook, Character, Regex and script entries) has one
 frozen, versioned owner, the entry-content contract (EC) in
-`@daoyuan/domain/entry-content`. EC reader range: versions 1–4. Version 1 is the shipped vocabulary, 2 adds
+`@daoyuan/domain/entry-content`. EC reader range: versions 1–5. Version 1 is the shipped vocabulary, 2 adds
 `script`, 3 adds optional per-Character injection switches, 4 adds
 [entry operations](./workshop-dymod-format.md) and
 [exact-baseline text patches](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#text-patches).
 Entries of versions 1–3 state no operation and are read as additions.
-Both JSON and text replacements require EC 4.
+Both JSON and text replacements require at least EC 4.
+EC 5 adds optional `mvuScope` to Worldbook and Character additions. EC 4
+remains a frozen reader for shipped operations, including those consumed by
+Production Scripts `20261221172125-db3794f`. Native Regex and script bodies
+and their private patch resources keep their existing tags.
 A new kind or a field change in one kind is a new
 EC version; no carrier lineage changes for it. Shipped-kind facts are immutable
 in this in-band-tag model: changing one would alter how older tags are read and
@@ -299,13 +308,13 @@ projection. Raising a floor follows reader retirement.
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profiles v3 and v4 record it); from profile v4, v2 or v3 only when the release publishes no image | Same, through the Index and installation |
 | Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata; v5 for replacements or explicit bundle membership | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
-| Host messages | v9; v10 for a failure that names the write conflict that refused it; v11 below the v12 replacement diagnostics and migration switch sources | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
+| Host messages | v9 for the common messages, v10 for write-conflict reasons, v11 for script namesakes and cache-conflict details, v12 for replacement diagnostics, migration switch sources and complete reset plans, v13 for refusal and host checkpoints, requested changes, read progress, failed response metadata, extended write and readback evidence, unreachable originals and reset `gaps` | A Workshop page still open on an earlier Host protocol after deployment |
 | Opening chat draft | v4 when the creator can round-trip the draft through v4 | Older cards and rollback readers can read drafts within their own text limits. Downgrade support excludes strings that fit the Unicode code point limit but exceed an older UTF-16 limit. See [Character Creator](../../packages/character-creator/README.md#wire-lineages) |
 
 The host writes snapshot v6 when the installation records neither replacements
 nor explicit bundle membership and the capture holds no global or preset Regex.
 Snapshot v7 carries them, names global and preset Regexes by locator instead of
-body, and drops component selection. Host messages use the lowest exact encoding from v9 through v12.
+body, and drops component selection. Host messages use the lowest exact encoding from v9 through v13.
 A page that cannot read a message must reload. A v3 prepare always requires
 updated Scripts, including when the plan removes every package.
 

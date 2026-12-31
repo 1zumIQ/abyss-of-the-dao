@@ -138,6 +138,7 @@ function harness(options: Readonly<{
 function fakeStep(...results: readonly unknown[]) {
   const prompts: Parameters<AgentConversationStep['prompt']>[1][] = [];
   const step: AgentConversationStep = {
+    turn: (name) => ({ executionId: attemptId, stepName: name }),
     do: async (_name, callback) => callback(),
     async prompt(_name, options) {
       prompts.push(options);
@@ -181,9 +182,18 @@ async function review(
   }, step);
 }
 
+function answerMeasurements() {
+  return vi.mocked(console.info).mock.calls
+    .map(([line]) => JSON.parse(String(line)))
+    .filter(({ event }) => event === 'agent.answer')
+    .map(({ measurements }) => measurements);
+}
+
 describe('Script Review Agent stage', () => {
   beforeEach(() => {
     reported.length = 0;
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    return () => info.mockRestore();
   });
 
   it('snapshots the settings with the model identity and reference revisions the report records', async () => {
@@ -331,6 +341,9 @@ describe('Script Review Agent stage', () => {
       failure: { code: 'SCRIPT_REVIEW_DERIVED_VIEW_MISSING', retryable: true },
     });
     expect(fake.prompts).toHaveLength(1);
+    expect(answerMeasurements()).toEqual([
+      { scripts: 2, complete: 0, partial: 0, notInspected: 0, unknown: 2, reviewSucceeded: 0 },
+    ]);
   });
 
   it('surfaces an unexpected turn error', async () => {
@@ -358,6 +371,27 @@ describe('Script Review Agent stage', () => {
     await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
     expect(fake.prompts).toHaveLength(2);
     expect(fake.prompts[1]!.prompt).toMatch(/Comment 1 cites a location that does not resolve.*line 1 has \d+ columns/u);
+  });
+
+  it('counts declared inspection separately for the returned answer and the accepted correction', async () => {
+    const { stage } = harness();
+    const first = answer([badCitation()]);
+    const corrected = answer([]);
+    const { step } = fakeStep(
+      { ...first, scripts: [{ ...first.scripts[0], inspection: 'not_inspected' }, first.scripts[1]] },
+      { ...corrected, scripts: [
+        { ...corrected.scripts[0], inspection: 'partial' }, { ...corrected.scripts[1], inspection: 'complete' },
+      ] },
+    );
+    const result = await review(stage, step);
+    expect(answerMeasurements()).toEqual([
+      { scripts: 2, complete: 0, partial: 0, notInspected: 1, unknown: 1, reviewSucceeded: 0 },
+      { scripts: 2, complete: 1, partial: 1, notInspected: 0, unknown: 0, reviewSucceeded: 1 },
+    ]);
+    expect(result).toEqual({
+      outcome: 'succeeded',
+      output: { overallReview: expect.stringContaining(corrected.overview), comments: [], resolvedModels: ['deepseek-v4.1-flash'] },
+    });
   });
 
   it.each([

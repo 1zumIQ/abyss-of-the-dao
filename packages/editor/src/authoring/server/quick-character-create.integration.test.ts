@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { updateDraftEntryCommandSchema } from '@daoyuan/editor/domain/entry-mutations';
+import { updateDraftEntryBodySchema } from '@daoyuan/editor/domain/entry-mutations';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -17,7 +17,7 @@ import {
 import { createWorkshopQuickCharacterDraft } from './quick-character-create';
 import { createWorkshopPackageDraft } from './package-create';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
-import { readAuthoringEditorPageBundle } from './editor-query';
+import { readAuthoringEditorPageBundle, readAuthoringEditorPages } from './editor-query';
 import { readCurrentDraftSource } from './current-draft-source';
 import { updateWorkshopDraftRelations } from './relation-mutation';
 import {
@@ -118,25 +118,42 @@ describe('quick character creation persistence', () => {
     },
   );
 
+  it('reads the Draft once for the shell and the selected section in one snapshot', async () => {
+    const { draftId } = await create();
+    const entries: QueryLogEntry[] = [];
+    const pages = await inLoggedTransaction(testDatabase.database, entries, (tx) => readAuthoringEditorPages(
+      tx, actor, draftId, [{ section: 'shell' }, { section: 'basic' }],
+      { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
+    ));
+    expect(pages).toMatchObject([{ section: 'shell', editor: { draft: { draftId } } }, { section: 'basic', editable: true }]);
+    expect(entries.filter(({ query }) => query.includes('from "workshop_authoring_drafts"')
+      && query.includes('join "workshop_packages"'))).toHaveLength(1);
+  });
+
   it('persists the mode and entry identity, and replays the edited draft', async () => {
     const created = await create();
     const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
     expect(source?.draft.dependencies).toEqual({});
     const [entryId, entry] = Object.entries(source!.draft.entries)[0]!;
     if (entry.type !== 'character' || entry.operation !== 'add') throw new Error('Expected character addition');
-    await transaction((tx) => updateWorkshopDraftEntry(actor, tx, updateDraftEntryCommandSchema.parse({
+    const edit = updateDraftEntryBodySchema.parse({
       schemaVersion: 3,
       data: {
-        draftId: created.draftId, entryId, expectedRevision: 0, contentVersion: 4,
+        expectedRevision: 0, contentVersion: 5,
         entry: { ...entry, content: {
-          ...entry.content, injection: { beautyRankings: false }, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
+          ...entry.content, mvuScope: 'plot', injection: { beautyRankings: false }, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
         } },
       },
-    })));
+    });
+    await transaction((tx) => updateWorkshopDraftEntry(actor, tx, {
+      ...edit, data: { ...edit.data, draftId: created.draftId, entryId },
+    }));
     const usageBefore = await transaction((tx) => tx.select().from(workshopProfileUsage));
     await expect(create()).resolves.toEqual(created);
     const reread = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
-    expect(reread?.draft.entries[entryId]).toMatchObject({ content: { injection: { beautyRankings: false }, worldbook: { content: '已编辑的角色正文' } } });
+    expect(reread?.draft.entries[entryId]).toMatchObject({ content: {
+      displayName: '白雪', mvuScope: 'plot', injection: { beautyRankings: false }, worldbook: { keys: ['白雪'], content: '已编辑的角色正文' },
+    } });
     expect(await transaction((tx) => tx.select().from(workshopProfileUsage))).toEqual(usageBefore);
     const packages = await transaction((tx) => tx.select().from(workshopPackages));
     expect(packages).toHaveLength(1);

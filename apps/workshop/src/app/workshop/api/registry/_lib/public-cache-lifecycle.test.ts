@@ -120,6 +120,7 @@ it('updates real published projections through content events and retains them f
     fetchReleaseDocumentBytes: async (url) => {
       const bytes = objects.get(url); if (!bytes) throw new Error('missing object'); return bytes;
     },
+    releaseDocuments: { reuse: (_snapshot, _release, verify) => verify },
   });
   const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => reader });
   const edge = new Map<string, Response>();
@@ -156,6 +157,7 @@ it('updates real published projections through content events and retains them f
         : { kind: 'none' as const, reason: 'descriptor_fresh' as const },
     };
     await routeWorkshopRegistryMetadataQueueBatch({ queue: 'daoyuan-workshop-preview-registry-metadata', messages: [{
+      id: 'queue-message-1',
       body: registryMetadataQueueMessageCodec.encode(kind === 'content' ? { kind: 'request_committed', requestId } : { kind: 'scheduled_reconciliation' }),
       attempts: 1, ack() { acked = true; }, retry() { throw new Error('unexpected retry'); },
     }] }, environment, {
@@ -174,6 +176,9 @@ it('updates real published projections through content events and retains them f
   const betaQuery = '/workshop/api/registry/packages?query=Beta';
   const alphaPath = `/workshop/api/registry/packages/${encodeURIComponent(alphaId)}`;
   const exactPath = `${alphaPath}/releases/2.0.0`;
+  const browse = (view: string) => get(`${exactPath}/browse?kind=${view}`, request =>
+    handlers.getReleaseBrowse(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' })));
+  const search = () => browse('search&offset=0');
   const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
   const latest = (request: Request) => handlers.getLatestPackage(request, Promise.resolve({ packageId: alphaId }));
   const exact = (request: Request) => handlers.getExactRelease(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' }));
@@ -184,6 +189,7 @@ it('updates real published projections through content events and retains them f
   const historyPath = `${alphaPath}/releases`;
   const oldReleasePath = `${alphaPath}/releases/1.0.0`;
   const oldRelease = (request: Request) => handlers.getExactRelease(request, Promise.resolve({ packageId: alphaId, version: '1.0.0' }));
+  expect((await browse('overview')).status).toBe(404);
   const control = await (await get(oldReleasePath, oldRelease)).text();
   await (await get(historyPath, history)).text();
   const beforeRepeat = snapshotReads;
@@ -207,24 +213,36 @@ it('updates real published projections through content events and retains them f
   const raw = () => get(`${exactPath}/readme/raw`, (request) => handlers.getReleaseReadmeRaw(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' })));
   expect(await (await raw()).text()).toBe('# Alpha 2.0.0');
   expect(await (await get('/workshop/api/registry/targets?query=Beta', handlers.listTargets)).json()).toMatchObject({ data: { targets: [{ targetId: betaId }] } });
+  expect(await (await search()).json()).toMatchObject({ data: { view: { projection: { texts: ['alpha'] } } } });
+  expect(await (await browse('overview')).json()).toMatchObject({ data: { availability: 'available' } });
+  plan = { kind: 'scoped', pagePaths: [], apiScopes: [
+    { kind: 'package-summary', packageId: alphaId },
+    { kind: 'release-availability', packageId: alphaId, version: '2.0.0' },
+  ] };
   stored = await snapshot({ published: true, yanked: true }); await event('content');
+  expect((await search()).status).toBe(404);
+  expect(await (await browse('overview')).json()).toMatchObject({ data: { availability: 'yanked' } });
   expect(await (await get(alphaPath, latest)).json()).toMatchObject({ data: { latestRelease: { version: '1.0.0' } } });
   expect(await (await get(exactPath, exact)).json()).toMatchObject({ data: { availability: 'yanked', artifact: { downloadUrl: null } } });
   stored = await snapshot({ published: true }); await event('content');
+  plan = undefined;
+  expect((await search()).status).toBe(200);
   expect(await (await get(alphaPath, latest)).json()).toMatchObject({ data: { latestRelease: { version: '2.0.0' } } });
   expect(await (await get(publisherPath, publisher)).json()).toMatchObject({ data: { currentDisplayName: 'Original publisher' } });
   stored = await snapshot({ published: true, name: 'Renamed publisher' }); await event('content');
   expect(await (await get(publisherPath, publisher)).json()).toMatchObject({ data: { currentDisplayName: 'Renamed publisher' } });
   stored = await snapshot({ published: true, withdrawn: true }); await event('content');
+  expect((await browse('overview')).status).toBe(404);
   const hidden = await get(exactPath, exact); expect(hidden.status).toBe(404); expect(hidden.headers.get('cache-control')).toContain('no-store');
   expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [] } });
   stored = await snapshot({ published: true }); await event('content');
   expect((await get(exactPath, exact)).status).toBe(200);
+  expect((await browse('overview')).status).toBe(200);
   await get(alphaQuery, handlers.listPackages);
   const beforeUnchanged = snapshotReads;
   await event('unchanged');
   stored = await snapshot({ published: true });
   await event('renewal');
-  await get(alphaQuery, handlers.listPackages); await get(exactPath, exact);
+  await get(alphaQuery, handlers.listPackages); await get(exactPath, exact); await browse('overview');
   expect(snapshotReads).toBe(beforeUnchanged);
 });

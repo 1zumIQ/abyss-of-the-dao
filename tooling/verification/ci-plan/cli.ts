@@ -1,11 +1,12 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { failureText, readStageJson, stageStatus } from '../child-stage.ts';
 import { changedPathsSince, pathListChangedSince, verificationCheckout } from '../change-surface/git.ts';
 import { pathInventory, pathInventoryVariable } from '../path-inventory.ts';
+import { isRequestedRoot, isScriptless } from '../turbo-dry-run.ts';
 import {
   checkManifest,
   planCache,
@@ -68,32 +69,23 @@ async function dryRun(stage: PlanStage, database = false): Promise<TurboTask[]> 
 // Query the task graph once, including cross-workspace inputs and dependents.
 // Cache availability must never decide which tasks a change can affect.
 async function affectedTasks(base: string, revision: string) {
-  const { stdout } = await promisify(execFile)(turbo, ['query', 'affected', '--base', base, '--head', revision], {
-    cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
-  });
-  const { data } = JSON.parse(stdout) as {
+  const { data } = await readStageJson<{
     data: { affectedTasks: { items: { fullName: string }[]; length: number } };
-  };
+  }>(turbo, ['query', 'affected', '--base', base, '--head', revision], { cwd: root });
   const { items, length } = data.affectedTasks;
   if (items.length !== length || items.some((task) => !task.fullName)) throw new Error('Incomplete Turbo affected tasks');
   return new Set(items.map((task) => task.fullName));
 }
 
 async function query(command: string, args: string[], env = process.env): Promise<TurboTask[]> {
-  const { stdout } = await promisify(execFile)(command, args, {
-    cwd: root,
-    env,
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  const { tasks } = JSON.parse(stdout) as { tasks: TurboTask[] };
+  const { tasks } = await readStageJson<{ tasks: TurboTask[] }>(command, args, { cwd: root, env });
   return tasks;
 }
 
 /** Seconds each cached task took where it ran: Turbo stores that with the entry. */
 function timings(tasks: readonly TurboTask[]): Record<string, number> {
   return Object.fromEntries(tasks
-    .filter((task) => task.command !== '<NONEXISTENT>' && task.cache.status === 'HIT' && (task.cache.timeSaved ?? 0) > 0)
+    .filter((task) => !isScriptless(task) && task.cache.status === 'HIT' && (task.cache.timeSaved ?? 0) > 0)
     .map((task) => [task.taskId, Math.max(1, Math.round(task.cache.timeSaved! / 1000))]));
 }
 
@@ -126,7 +118,7 @@ type Selection = {
 
 async function planStage(stage: PlanStage, database: boolean, { cache, affected, pathsMoved }: Selection) {
   const tasks = await dryRun(stage, database);
-  const roots = tasks.filter((task) => task.command !== '<NONEXISTENT>' && !task.dependents.length);
+  const roots = tasks.filter(isRequestedRoot);
   if (!roots.length) throw new Error(`Empty ${stage} verification plan`);
   if (stage === 'test') {
     requestedTasks([solverTask, ...(database ? databaseTasks : [])], roots);
@@ -310,8 +302,7 @@ function run(): number {
       stdio: 'inherit',
       env: { ...process.env, ...env },
     });
-    if (result.error) throw result.error;
-    status ||= result.status ?? 1;
+    status ||= stageStatus('turbo run', result);
   }
   return status;
 }
@@ -341,6 +332,6 @@ async function main(): Promise<number> {
 main().then((status) => {
   process.exitCode = status;
 }, (error: unknown) => {
-  process.stderr.write(`check:ci: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.stderr.write(`check:ci: ${failureText(error)}\n`);
   process.exitCode = 1;
 });

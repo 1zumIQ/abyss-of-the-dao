@@ -3,6 +3,15 @@
   padding-top: 2rem;
 }
 
+/* The served preview slides in from below the page, as it does in the site entrance. */
+.fixture-page[data-hydrated] > section {
+  animation: fixture-dock-in 600ms;
+}
+
+@keyframes fixture-dock-in {
+  from { transform: translateY(100vh); }
+}
+
 /* Simulate a stalled animation timeline while the app requests reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   .c-toaster__viewport {

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  projectWorkshopAuthoringReadModelError,
-  workshopAuthoringEditorPageRequest,
-  WorkshopAuthoringReadModelError,
-} from './read-model';
+import { workshopAuthoringEditorPageRequest } from './read-model';
 
 describe('authoring editor page request', () => {
   it('selects an entry on the entries page and a style path on the assets page', () => {
@@ -13,20 +9,4 @@ describe('authoring editor page request', () => {
       .toEqual({ section: 'assets', path: 'assets/theme.css' });
     expect(workshopAuthoringEditorPageRequest('readme', 'ignored')).toEqual({ section: 'readme' });
   });
-});
-
-describe('authoring read model error projection', () => {
-  it.each(['AUTHORING_READ_MODEL_INTEGRITY_FAILED', 'AUTHORING_SECTION_TOO_LARGE'] as const)(
-    'projects the authentic %s classification without private error details', (code) => {
-      expect(projectWorkshopAuthoringReadModelError(
-        new WorkshopAuthoringReadModelError(code, 'private draft content'),
-      )).toEqual({ kind: 'WorkshopAuthoringReadModelError', code });
-    },
-  );
-
-  it.each([null, undefined, 'private thrown value', new Error('private error')])(
-    'safely projects an unknown thrown value %#', (error) => {
-      expect(projectWorkshopAuthoringReadModelError(error)).toEqual({ kind: 'UnknownFailure' });
-    },
-  );
 });

@@ -2,6 +2,7 @@
 
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
 import { reviewSubmissionApiPath } from '@daoyuan/review/ui/routes';
@@ -119,7 +120,7 @@ function createReviewApi() {
 function SubmissionView() {
   useSWR(reviewDataKeys.submission(submissionId), async () => {
     const response = await fetch(reviewSubmissionApiPath(submissionId));
-    if (!response.ok) throw new Error(`Submission read failed with ${response.status}`);
+    if (!response.ok) throw workshopDataMismatch('Submission unavailable', { subsystem: 'review', operation: 'get_submission' });
     return response.json();
   });
   return null;
@@ -155,7 +156,7 @@ function renderForm(props: FormProps = {}, options: Readonly<{
 
 const approveButton = () => screen.getByRole('button', { name: t('reviewdecisionform.approveAndPublish') });
 const approvedButton = () => screen.getByRole('button', { name: t('reviewdecisionform.approvalDecisionSaved') });
-const rejectButton = () => screen.getByRole('button', { name: t('reviewdecisionform.confirmRejection') });
+const rejectButton = () => screen.getByRole('button', { name: t('reviewdecisionform.rejectAndRequestRevisions') });
 const approvalDialogName = t('reviewdecisionconfirmationpolicy.approveAndStartPublication');
 const textbox = (key: keyof typeof messages.en) => screen.getByRole('textbox', { name: t(key) });
 
@@ -200,7 +201,7 @@ const committedApproval = t('reviewdecisionform.approvalSavedPublicationStartsAu
 describe('ReviewDecisionForm preparation', () => {
   it('localizes an incomplete text position by its code and follows a locale change', () => {
     render(
-      <LocaleProvider initialLocale="en">
+      <LocaleProvider>
         <ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
           submissionId={submissionId} targetLabel={targetLabel} />
       </LocaleProvider>,
@@ -373,6 +374,8 @@ describe('ReviewDecisionForm command outcome', () => {
       value1: committedApproval,
     }))).toBeVisible();
     expect(screen.getByRole('button', { name: t('reviewdecisionform.reloadSavedDecision') })).toBeEnabled();
+    // The copied report names the read that failed and the decision that was saved.
+    expect(screen.getByText(/Committed action: decide_submission/u)).toBeInTheDocument();
     expect(approvedButton()).toBeDisabled();
     expect(api.posts).toHaveLength(1);
   });
@@ -396,7 +399,7 @@ describe('ReviewDecisionForm command outcome', () => {
   it('refreshes the analysis only after the commit, and its failure leaves the decision current', async () => {
     const commit = api.hold();
     const onDecisionCommitted = vi.fn(async () => {
-      throw new Error('Analysis GET unavailable');
+      throw workshopDataMismatch('Analysis GET unavailable', { subsystem: 'review', operation: 'get_submission' });
     });
     renderForm({ onDecisionCommitted });
     confirmApproval();

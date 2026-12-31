@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import {
@@ -19,9 +19,10 @@ import type {
 } from '@daoyuan/script-review/server/persistence';
 import type { ScriptReviewReportStore } from '@daoyuan/script-review/server/report-storage';
 
-import { createScriptReviewAnalysis, type ScriptReviewWorkflowStep } from './analysis';
+import type { AgentWorkflowStep } from '@daoyuan/agent-runtime/conversation';
+
+import { createScriptReviewAnalysis } from './analysis';
 import {
-  createUnconfiguredScriptReviewStages,
   type ScriptReviewAgentConfiguration,
   type ScriptReviewStageInput,
   type ScriptReviewStages,
@@ -73,6 +74,28 @@ const configuredAgent: ScriptReviewAgentConfiguration = {
   settings: agentSettings,
   references: agentReferences,
 };
+
+const UNCONFIGURED = Object.freeze({
+  outcome: 'failed',
+  failure: Object.freeze({
+    code: 'SCRIPT_REVIEW_STAGE_UNCONFIGURED',
+    retryable: true,
+    safeMessage: 'This analysis stage is not available yet',
+  }),
+} as const);
+
+/** Stages that each return the failure attempts recorded before their runtimes existed. */
+function unconfiguredStages(): ScriptReviewStages {
+  const unconfigured = () => Promise.resolve(UNCONFIGURED);
+  return Object.freeze({
+    originalScan: unconfigured,
+    deobfuscate: unconfigured,
+    derivedScan: unconfigured,
+    classify: unconfigured,
+    configureAgent: () => Promise.resolve({ kind: 'unavailable', failure: UNCONFIGURED.failure } as const),
+    reviewWithAgent: unconfigured,
+  });
+}
 
 function comment(source: ScriptReviewComment['source'], view: ScriptReviewComment['view']): ScriptReviewComment {
   return {
@@ -222,8 +245,7 @@ function memoryAttempt(attempt: ScriptReviewAttempt, options: Readonly<{
   const row = { status: attempt.status, starts: 0, settlements: [] as SettleScriptReviewAttemptRecord[] };
   const persistence: ScriptReviewAttemptPersistence<string> = {
     readSubmissionScriptEntryIds: async () => ({ ok: true, value: options.scripts }),
-    readSubmissionScriptNames: unused,
-    readSubmissionScripts: unused,
+    readSubmissionScriptLabels: unused,
     readSubmissionReviewSubject: unused,
     admitInitialAttempt: unused,
     admitRetryAttempt: unused,
@@ -304,19 +326,19 @@ function harness(options: Readonly<{
     },
   };
   const stageRuntime = recordingStages({
-    ...(options.unconfigured ? createUnconfiguredScriptReviewStages() : succeedingStages(options.risk ?? 0)),
+    ...(options.unconfigured ? unconfiguredStages() : succeedingStages(options.risk ?? 0)),
     ...options.stages,
   });
   const agent = { releases: 0 };
   const steps: string[] = [];
   const prompts: { name: string; timeout: string }[] = [];
-  const step: ScriptReviewWorkflowStep = {
+  const step: AgentWorkflowStep = {
     async do(name, policy, callback) {
       steps.push(name);
       if (options.recorded !== undefined && Object.hasOwn(options.recorded, name)) return options.recorded[name] as never;
       for (let tries = 1; ; tries += 1) {
         try {
-          return await callback();
+          return await callback({ attempt: tries });
         } catch (error) {
           if (tries > policy.retries.limit) throw error;
         }
@@ -605,6 +627,20 @@ describe('Script Review analysis core', () => {
     });
   });
 
+  it('reports a refused classification as terminal, because the step will not run again', async () => {
+    const analysis = harness({
+      stages: {
+        classify: async (_input, step) => step.do('0', async () => {
+          throw Object.assign(new Error('AI Gateway refused the request'), { name: 'NonRetryableError' });
+        }),
+      },
+    });
+    await analysis.run();
+
+    expect(observed.failures.map(({ context }) => context).find(({ attempt }) => attempt === 1))
+      .toMatchObject({ level: 'error', attempt: 1, terminal: true, errorProjection: { phase: 'classification' } });
+  });
+
   it('keeps analysing after a failed stage, which also prevents a bypass', async () => {
     const analysis = harness({
       stages: {
@@ -638,9 +674,15 @@ describe('Script Review analysis core', () => {
         actionId: attemptId,
         executionId: workflowRunId,
         workItemId: submissionId,
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'original_scan' },
+        errorProjection: { kind: 'UnknownFailure', phase: 'original_scan' },
       }),
     });
+    const attempts = observed.failures.map(({ context }) => context).filter(({ attempt }) => attempt !== undefined);
+    expect(attempts.map(({ level, attempt, terminal, workItemId }) => [level, attempt, terminal, workItemId])).toEqual([
+      ['warning', 1, false, submissionId],
+      ['warning', 2, false, submissionId],
+      ['error', 3, true, submissionId],
+    ]);
   });
 
   it('completes without a derived scan when webcrack is not useful', async () => {
@@ -697,6 +739,11 @@ describe('Script Review analysis core', () => {
     expect(analysis.settlement()).toMatchObject({
       failure: { code: 'SCRIPT_REVIEW_ORIGINAL_SCAN_OUTPUT_INVALID', stage: 'original_scan', retryable: false },
     });
+    // The attempt records only the stage's code; the reports say which part was broken, and why.
+    expect(observed.failures.map(({ error }) => error)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: 'output_malformed', cause: expect.any(TypeError) }),
+      expect.objectContaining({ reason: 'failure_invalid' }),
+    ]));
   });
 
   it('starts the original scan and webcrack together', async () => {
@@ -1005,7 +1052,7 @@ describe('Script Review analysis core', () => {
       error: expect.any(Error),
       context: expect.objectContaining({
         level: 'warning',
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'release' },
+        errorProjection: { kind: 'UnknownFailure', phase: 'release' },
       }),
     });
   });
@@ -1046,7 +1093,7 @@ describe('Script Review analysis core', () => {
       error: expect.any(Error),
       context: expect.objectContaining({
         level: 'warning',
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'discard' },
+        errorProjection: { kind: 'UnknownFailure', phase: 'discard' },
       }),
     });
     expect(analysis.agent.releases).toBe(1);

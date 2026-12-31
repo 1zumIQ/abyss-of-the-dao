@@ -1,8 +1,9 @@
 import type { ReplacementTransition } from '@daoyuan/domain/tavern/installation';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
-import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type {
+  CharacterScriptSynchronization,
   WorkshopTavernApplyPlan,
   WorkshopTavernPlanReleaseV1,
   WorkshopTavernFailureDiagnostic,
@@ -15,7 +16,6 @@ import * as Effect from 'effect/Effect';
 
 import {
   controlEntryKindOf,
-  type CharacterScriptSynchronization,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
 } from '../domain';
@@ -27,6 +27,15 @@ export type PlanEntryIdentity = Readonly<
   Pick<WorkshopTavernPlanReleaseV1, 'packageId' | 'version' | 'artifactSha256'>
   & Pick<WorkshopTavernApplyPlan['source']['packages'][number]['entries'][number], 'entryId' | 'kind'>
 >;
+
+/** One entry's identity under the release that installs it. */
+export function planIdentity(
+  release: Pick<PlanEntryIdentity, 'packageId' | 'version' | 'artifactSha256'>,
+  { entryId, kind }: Pick<PlanEntryIdentity, 'entryId' | 'kind'>,
+): PlanEntryIdentity {
+  const { packageId, version, artifactSha256 } = release;
+  return { packageId, version, artifactSha256, entryId, kind };
+}
 
 export type LocatedLedgerEntry = WorkshopTavernInstallationLedger['packages'][number]['entries'][number]
   & Pick<PlanEntryIdentity, 'packageId' | 'version' | 'artifactSha256'>;
@@ -163,7 +172,7 @@ export type ReplacementEvidence = Readonly<{
   target: Readonly<{ packageId: string; entryId: string }>;
   pointer?: string;
   line?: number;
-  /** Why an invalid patch fails. */
+  /** Why an invalid patch fails, or why injection cannot run. */
   failure?: string;
   /** The authoring version of an owner conflict or a text failure. */
   baseVersion?: string;
@@ -204,6 +213,8 @@ export function differingRegexFields(
 }
 
 export class WorkshopTavernTargetMaterializationError extends TypeError {
+  readonly _tag = 'WorkshopTavernTargetMaterializationError';
+
   constructor(
     readonly field: Extract<
       FailureField,
@@ -232,18 +243,13 @@ export function targetMaterializationFailure(
   message: string,
   subject?: FailureSubject,
   evidence?: FailureEvidence,
+  cause?: unknown,
 ): never {
-  throw new WorkshopTavernTargetMaterializationError(
-    field,
-    reason,
-    message,
-    subject === undefined && evidence === undefined
-      ? undefined
-      : {
-          ...(subject === undefined ? {} : { subject }),
-          ...(evidence === undefined ? {} : { evidence }),
-        },
-  );
+  throw new WorkshopTavernTargetMaterializationError(field, reason, message, {
+    ...(subject === undefined ? {} : { subject }),
+    ...(evidence === undefined ? {} : { evidence }),
+    ...(cause === undefined ? {} : { cause }),
+  });
 }
 
 /** The Regex IDs a failure's evidence names, for the bounded host workload. */
@@ -262,14 +268,9 @@ export function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean
   return controlEntryKindOf(entry.name) !== null;
 }
 
-export function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
 /** SHA-256 of `bytes`, as lowercase hex. */
 export function sha256Hex(bytes: Uint8Array): Effect.Effect<string, unknown> {
-  return Effect.tryPromise({ try: () => digestSha256(bytes), catch: (cause) => cause })
-    .pipe(Effect.map((digest) => bytesToHex(new Uint8Array(digest))));
+  return Effect.tryPromise({ try: () => digestSha256Hex(bytes), catch: (cause) => cause });
 }
 
 /**
@@ -328,19 +329,21 @@ export function applyHash(
   );
 }
 
+export const MANAGED_ID_ATTEMPTS = 32;
+
 /** Reuse a vacant preferred locator before generating a new character-scoped ID. */
 export function allocateManagedId(
   kind: 'script' | 'regex',
   preferredId: string | null,
   occupied: Set<string>,
-  createId: () => string,
+  createId: (attempt: number) => string,
 ): string {
   if (preferredId !== null && !occupied.has(preferredId)) {
     occupied.add(preferredId);
     return preferredId;
   }
-  for (let attempt = 0; attempt < 32; attempt++) {
-    const id = createId();
+  for (let attempt = 0; attempt < MANAGED_ID_ATTEMPTS; attempt++) {
+    const id = createId(attempt);
     if (!occupied.has(id)) {
       occupied.add(id);
       return id;

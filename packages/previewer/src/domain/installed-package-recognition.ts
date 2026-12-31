@@ -1,5 +1,5 @@
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
-import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
+import { workshopTavernReleaseCoordinateKeyV1, workshopMarkerArtifactPrefix } from '@daoyuan/domain/tavern';
 import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
@@ -29,7 +29,7 @@ export const installedPackageReleaseRecognitionDiagnosticCodes = [
   'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION',
 ] as const;
 
-export type InstalledPackageReleaseRecognitionDiagnosticCode =
+type InstalledPackageReleaseRecognitionDiagnosticCode =
   typeof installedPackageReleaseRecognitionDiagnosticCodes[number];
 
 type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
@@ -59,42 +59,15 @@ type InstalledPackageReleaseRecognitionBaseV1 = Readonly<{
   diagnostics: readonly InstalledPackageReleaseRecognitionDiagnostic[];
 }>;
 
-type KnownInstalledPackageReleaseRecognitionV1 =
-  | Readonly<{
-    status: 'available';
-    artifactSha256: string;
-    analysisMode: 'full';
-    entryVerification: 'release-document-required';
-  }>
-  | Readonly<{
-    status: 'yanked';
-    artifactSha256: string;
-    analysisMode: 'history-diagnostic-only';
-    entryVerification: 'release-document-required';
-  }>
-  | Readonly<{
-    status: 'withdrawn';
-    artifactSha256: string;
-    analysisMode: 'history-diagnostic-only';
-    entryVerification: 'unverified-withdrawn';
-  }>;
-
-type UnverifiedInstalledPackageReleaseRecognitionV1 = Readonly<{
-  status: 'not-in-snapshot' | 'artifact-mismatch';
-  artifactSha256: null;
-  analysisMode: 'unavailable';
-  entryVerification: 'unavailable';
-}>;
+/** The digest is the Registry's, which only a release the Index lists has. */
+type InstalledPackageReleaseRecognitionStateV1 =
+  | Readonly<{ status: 'available' | 'yanked' | 'withdrawn'; artifactSha256: string }>
+  | Readonly<{ status: 'not-in-snapshot' | 'artifact-mismatch'; artifactSha256: null }>;
 
 export type InstalledPackageReleaseRecognitionV1 =
-  InstalledPackageReleaseRecognitionBaseV1
-  & (
-    | KnownInstalledPackageReleaseRecognitionV1
-    | UnverifiedInstalledPackageReleaseRecognitionV1
-  );
+  InstalledPackageReleaseRecognitionBaseV1 & InstalledPackageReleaseRecognitionStateV1;
 
 export type InstalledPackageRecognitionV1 = Readonly<{
-  markerCount: number;
   releases: readonly InstalledPackageReleaseRecognitionV1[];
 }>;
 
@@ -231,10 +204,6 @@ type MutableRecognitionGroup = {
   diagnosticCodes: Set<InstalledPackageReleaseRecognitionDiagnosticCode>;
 };
 
-type RecognitionState =
-  | KnownInstalledPackageReleaseRecognitionV1
-  | UnverifiedInstalledPackageReleaseRecognitionV1;
-
 export const installedPackageReleaseRecognitionDiagnosticEffects = {
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
@@ -293,7 +262,7 @@ function readManagedObservation(
     identity: Object.freeze({
       packageId: managed.packageId,
       version: managed.version,
-      artifactSha256Prefix: managed.artifactSha256.slice(0, 16),
+      artifactSha256Prefix: workshopMarkerArtifactPrefix(managed.artifactSha256),
     }),
     artifactSha256: managed.artifactSha256,
     entryId: managed.entryId,
@@ -376,17 +345,12 @@ function classifyRecognitionState(
   identity: ObservedPackageReleaseIdentity,
   observedArtifactSha256s: ReadonlySet<string>,
   index: VerifiedPinnedRegistryIndexV1,
-): RecognitionState {
+): InstalledPackageReleaseRecognitionStateV1 {
   const lookup = pinnedRegistryLookupV1(index.current);
   const pkg = lookup.registryPackage(identity.packageId);
   const registryRelease = pkg && lookup.release(pkg, identity.version);
   if (!registryRelease) {
-    return Object.freeze({
-      status: 'not-in-snapshot',
-      artifactSha256: null,
-      analysisMode: 'unavailable',
-      entryVerification: 'unavailable',
-    });
+    return Object.freeze({ status: 'not-in-snapshot', artifactSha256: null });
   }
 
   const artifactSha256 = registryRelease.artifact.sha256;
@@ -394,37 +358,17 @@ function classifyRecognitionState(
     !artifactSha256.startsWith(identity.artifactSha256Prefix)
     || [...observedArtifactSha256s].some((observed) => observed !== artifactSha256)
   ) {
-    return Object.freeze({
-      status: 'artifact-mismatch',
-      artifactSha256: null,
-      analysisMode: 'unavailable',
-      entryVerification: 'unavailable',
-    });
+    return Object.freeze({ status: 'artifact-mismatch', artifactSha256: null });
   }
 
   if (pkg.availability === 'withdrawn') {
-    return Object.freeze({
-      status: 'withdrawn',
-      artifactSha256,
-      analysisMode: 'history-diagnostic-only',
-      entryVerification: 'unverified-withdrawn',
-    });
+    return Object.freeze({ status: 'withdrawn', artifactSha256 });
   }
   if ('availability' in registryRelease && registryRelease.availability === 'yanked') {
-    return Object.freeze({
-      status: 'yanked',
-      artifactSha256,
-      analysisMode: 'history-diagnostic-only',
-      entryVerification: 'release-document-required',
-    });
+    return Object.freeze({ status: 'yanked', artifactSha256 });
   }
 
-  return Object.freeze({
-    status: 'available',
-    artifactSha256,
-    analysisMode: 'full',
-    entryVerification: 'release-document-required',
-  });
+  return Object.freeze({ status: 'available', artifactSha256 });
 }
 
 function addCrossGroupContradictions(
@@ -495,10 +439,8 @@ function isRecognizedReleaseCoveredByLedgerPackage(
   recognized: InstalledPackageReleaseRecognitionV1,
 ): boolean {
   if (
-    recognized.packageId !== installed.packageId
-    || recognized.version !== installed.version
-    || recognized.artifactSha256 !== installed.artifactSha256
-    || !installed.artifactSha256.startsWith(recognized.artifactSha256Prefix)
+    !matchesInstalledRelease(installed, recognized)
+    || recognized.artifactSha256 === null
     || recognized.diagnostics.length !== 0
   ) {
     return false;
@@ -507,10 +449,7 @@ function isRecognizedReleaseCoveredByLedgerPackage(
   const indexed = capturedInstallationIndex(snapshot).packages.get(installed.packageId);
   if (!indexed || indexed.duplicate || indexed.entries.size !== installed.entries.length) return false;
 
-  const recognizedEntryIds = new Set<string>();
   return recognized.entries.every((claim) => {
-    if (recognizedEntryIds.has(claim.entryId)) return false;
-    recognizedEntryIds.add(claim.entryId);
     const entry = indexed.entries.get(claim.entryId);
     const source = claim.sources[0];
     if (
@@ -612,8 +551,5 @@ export function recognizeInstalledPackageReleases(
     });
   });
 
-  return Object.freeze({
-    markerCount: observations.length,
-    releases: Object.freeze(releases),
-  });
+  return Object.freeze({ releases: Object.freeze(releases) });
 }

@@ -30,7 +30,7 @@ Standalone detail and Modal may share pure Character primitives but must not dep
 
 ### 3. Expose only a minimal Auth principal contract
 
-Auth exposes browser-safe client and server-only principal contracts. Discord subjects never enter browser contracts. Auth neither imports Catalog nor owns applause HMAC. Embed grants remain in Auth and may use `platform/redis`.
+Auth exposes browser-safe client and server-only principal contracts. Discord subjects never enter browser contracts. Auth neither imports Catalog nor owns applause HMAC. Auth owns the bound attempt repositories. The [navigation amendment](./2026-07-23-capability-driven-auth-flow.md#amendment-navigation-by-document-lifetime) retires popup grants.
 
 ### 4. Make production builds validate configuration
 

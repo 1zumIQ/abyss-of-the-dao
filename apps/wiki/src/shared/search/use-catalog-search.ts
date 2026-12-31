@@ -6,8 +6,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
-import { fork } from '@daoyuan/effect-kit/run';
-import type { SearchHit } from '@daoyuan/search/ranking';
+import { fork, raiseDefects } from '@daoyuan/effect-kit/run';
+import type { CatalogSearchOutcome } from '@daoyuan/search/contracts';
+import type { SearchUnavailableReason } from '@daoyuan/search/provider';
+import { reportWikiCatalogReadFailure } from '@/shared/catalog/http';
 import type { WikiCatalogSearchProvider } from './search-provider';
 import { useCatalogSearchSession, useCatalogSearchSessionRefresh } from './CatalogSearchSessionProvider';
 import type { CatalogSearchSession } from './search-session';
@@ -24,6 +26,8 @@ type CatalogSearchProviderLoader = Readonly<{
   refreshed: boolean;
   load: Effect.Effect<WikiCatalogSearchProvider, unknown>;
   reset: Effect.Effect<void, unknown>;
+  /** Reports why this search has no answer, once: every further query fails the same way until a retry. */
+  report(error: unknown): void;
 }>;
 
 type SearchResourceSession = Pick<CatalogSearchSession, 'searchRevision' | 'token'>;
@@ -36,6 +40,7 @@ function createCatalogSearchProviderLoader(
 ): CatalogSearchProviderLoader {
   /** The shared load: a caller that stops waiting leaves it running for the others. */
   let loading: Fiber.Fiber<WikiCatalogSearchProvider, unknown> | undefined;
+  let reported = false;
 
   return {
     refreshed,
@@ -50,8 +55,7 @@ function createCatalogSearchProviderLoader(
         Effect.onError(() => Effect.sync(() => {
           loading = undefined;
         })),
-      // The callers that join the load receive its failure.
-      ), { onFailure: () => undefined });
+      ), { onFailure: raiseDefects });
       return Fiber.join(loading);
     }),
     reset: Effect.gen(function* () {
@@ -59,22 +63,25 @@ function createCatalogSearchProviderLoader(
       const providerModule = yield* portStep(loadCatalogSearchProviderModule);
       providerModule.resetWikiCatalogSearchProvider(identity, session);
     }),
+    report(error) {
+      if (reported) return;
+      reported = true;
+      reportWikiCatalogReadFailure(error, { resource: 'search', ...identity });
+    },
   };
 }
 
 export type CatalogSearchState =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'loading' }>
-  | Readonly<{
+  | Readonly<Pick<Extract<CatalogSearchOutcome, { status: 'success' }>, 'hits' | 'provider'> & {
       status: 'ready';
-      hits: readonly SearchHit<string, 'orama' | 'substring'>[];
-      provider: 'orama' | 'substring';
       isUpdating: boolean;
     }>
   | Readonly<{
       status: 'error';
       recoverable: boolean;
-      reason: 'stale-resource' | 'provider-failed';
+      reason: SearchUnavailableReason;
     }>;
 
 export type CatalogSearchProgress = 'initial-loading' | 'updating' | null;
@@ -152,6 +159,14 @@ export function useCatalogSearch({
       providerLoader.load,
       (provider) => portStep((signal) => provider.search(query, signal, { includeContent })),
     );
+    const showFailed = (reason: SearchUnavailableReason) => {
+      setResult({
+        loader: providerLoader,
+        query,
+        includeContent,
+        state: { status: 'error', reason, recoverable: reason === 'provider-failed' },
+      });
+    };
     const show = (outcome: Awaited<ReturnType<WikiCatalogSearchProvider['search']>>) => {
       if (
         outcome.status === 'unavailable'
@@ -182,35 +197,18 @@ export function useCatalogSearch({
         });
         return;
       }
-      setResult({
-        loader: providerLoader,
-        query,
-        includeContent,
-        state: {
-          status: 'error',
-          reason: outcome.reason,
-          recoverable: outcome.reason === 'provider-failed',
-        },
-      });
-    };
-    const showProviderFailed = () => {
-      setResult({
-        loader: providerLoader,
-        query,
-        includeContent,
-        state: {
-          status: 'error',
-          reason: 'provider-failed',
-          recoverable: true,
-        },
-      });
+      showFailed(outcome.reason);
+      providerLoader.report(outcome.error);
     };
     return searching.pipe(
       Effect.flatMap((outcome) => Effect.sync(() => show(outcome))),
       // A provider that fails to load or search is shown as a recoverable provider failure.
-      Effect.catch(() => Effect.sync(showProviderFailed)),
+      Effect.catch((error) => Effect.sync(() => {
+        showFailed('provider-failed');
+        providerLoader.report(error);
+      })),
       // A bug while showing the outcome stays a reported defect, but the search must not stay loading.
-      Effect.tapDefect(() => Effect.sync(showProviderFailed)),
+      Effect.tapDefect(() => Effect.sync(() => { showFailed('provider-failed'); })),
     );
   }, [enabled, includeContent, providerLoader, query]);
 

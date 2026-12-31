@@ -1,3 +1,4 @@
+import { messages as sharingCopy } from '@daoyuan/sharing/ui/messages';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,11 +8,13 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
-import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
-import { CharacterModalShell, MissingCharacterModalShell } from "./CharacterModalShell";
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
+import { readModalNavigationPendingPath, writeModalNavigationState } from '@/features/modal/navigation/modal-history';
+import { CharacterEntryModal } from './CharacterEntryModal';
+import { MissingCharacterModalShell } from './CharacterModalShell';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
@@ -19,7 +22,6 @@ import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/embed/protocol/messages';
-import { EMBED_MODAL_ROUTE_ADAPTER } from '../modal-surface';
 import type { LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
@@ -242,7 +244,7 @@ function renderShellElement({
   modalRouteScope,
   backgroundSearch,
   surface = 'default',
-  loreEntriesForLinks,
+  loreEntriesForLinks = [],
   children,
 }: {
   character?: CharacterRecord;
@@ -251,7 +253,7 @@ function renderShellElement({
   characterSequenceVersion?: VersionKey;
   initialVersion?: VersionKey;
   availableVersions?: VersionKey[];
-  shareLanding?: ShareLandingPayload;
+  shareLanding?: WikiShare;
   closeToPath?: import('next').Route;
   modalRouteScope?: 'changelog';
   backgroundSearch?: string;
@@ -266,13 +268,12 @@ function renderShellElement({
   }));
   const resolveRoute = resolveRootSlotModalRoute;
   const shell = (
-    <CharacterModalShell
+    <CharacterEntryModal
       entry={{ kind: 'builtin', version, character }}
-      linkableCharacters={navigationCharacters}
-      loreEntriesForLinks={loreEntriesForLinks}
+      bodyLinks={{ characters: navigationCharacters, lore: loreEntriesForLinks }}
       availableVersions={availableVersions}
       surface={surface}
-      routeAdapter={surface === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined}
+      share={shareLanding}
     />
   );
 
@@ -375,7 +376,6 @@ function renderMissingShell({
           version={version}
           availableVersions={availableVersions}
           surface={surface}
-          routeAdapter={surface === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined}
         />
       </ModalInteractionProvider>
     </UserPreferencesProvider>,
@@ -383,7 +383,7 @@ function renderMissingShell({
 }
 
 function ModalInteractionSnapshot() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <pre data-testid="modal-interaction-snapshot">
       {JSON.stringify(state)}
@@ -498,11 +498,11 @@ describe('CharacterModalShell', () => {
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     const more = within(dialog).getByRole('button', { name: wikiModal('moreActions') });
     expect(within(dialog).getByRole('button', { name: "Applaud 林若悠" })).toBeInTheDocument();
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
     if (surface === 'embed') {
       expect(within(dialog).getByRole('link', { name: wikiModal('openInWiki') })).toHaveAttribute('href', linPath());
     }
-    fireEvent.click(more);
-    expect(more).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(within(dialog).getByRole('button', { name: prefs('favoriteCharacter', { p0: '林若悠' }) }));
     expect(within(dialog).getByRole('button', { name: prefs('unfavoriteCharacter', { p0: '林若悠' }) })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -732,6 +732,7 @@ describe('CharacterModalShell', () => {
   it('closes an open shared message popover when mobile returns to the large image anchor', async () => {
     const { dialog, content } = await renderMobileDetails({
       shareLanding: {
+        kind: 'character',
         name: '林若悠',
         version: 'v51',
         rev: 2,
@@ -742,7 +743,7 @@ describe('CharacterModalShell', () => {
 
     expandDetailsAfterTransition();
 
-    fireEvent.click(screen.getByRole('button', { name: "View comment" }));
+    fireEvent.click(screen.getByRole('button', { name: sharingCopy.en.viewShareComment }));
     expect(screen.getByText('这段很关键')).toBeInTheDocument();
 
     content.scrollTop = 1;
@@ -753,6 +754,26 @@ describe('CharacterModalShell', () => {
     });
 
     expect(screen.queryByText('这段很关键')).not.toBeInTheDocument();
+  });
+
+  it('keeps the links of the body mounted when the cover or the action drawer opens', async () => {
+    const { dialog, content } = await renderMobileDetails();
+    expandDetailsAfterTransition();
+    const link = getCharacterMarkdownLink('乔梦玉');
+
+    content.scrollTop = 1;
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
+    fireEvent.touchMove(dialog, {
+      cancelable: true,
+      touches: [{ clientX: 220, clientY: 246 }],
+    });
+    expect(screen.getByRole('button', { name: wikiModal('expandDetails') })).toBeInTheDocument();
+    expect(link).toBeInTheDocument();
+
+    const more = within(dialog).getByRole('button', { name: wikiModal('moreActions') });
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(link).toBeInTheDocument();
   });
 
   it('requires a new pull from the top before restoring the mobile modal', async () => {
@@ -967,6 +988,28 @@ describe('CharacterModalShell', () => {
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
+  });
+
+  it.each([
+    ['keeps the portrait a linked character has', '韩立', '?portrait=female'],
+    ['drops the portrait a linked character lacks', '乔梦玉', ''],
+  ])('%s when an embed steps to it in place', async (_case, name, search) => {
+    const target = name === han.name ? han : qiao;
+    const embedPath = (character: CharacterRecord) => `/embed/v51/characters/${encodeURIComponent(character.name)}`;
+    const requested = `${embedPath(target)}?portrait=female`;
+    window.history.replaceState({}, '', embedPath(lin));
+    const view = renderShell({ character: lin, surface: 'embed' });
+    await waitForPreferenceHydration();
+
+    // The router's address of an embed names no portrait; the linked navigation does.
+    writeModalNavigationState(1, { currentPath: requested, pathStack: [embedPath(lin), requested] }, requested);
+    window.history.replaceState({}, '', embedPath(target));
+    view.rerender(renderShellElement({ character: target, surface: 'embed' }));
+
+    await waitFor(() => expect(readModalNavigationPendingPath()).toBeNull());
+    await waitFor(() => expect(`${window.location.pathname}${window.location.search}`).toBe(`${embedPath(target)}${search}`));
+    const shown = within(screen.getByRole('dialog', { name })).getAllByRole('img', { name })[0]!;
+    if (search) expect(shown.getAttribute('src')).toContain('han-female');
   });
 
   it('does not render a WIKI hyperlink outside embed mode', async () => {
@@ -1238,7 +1281,7 @@ describe('CharacterModalShell', () => {
     try {
       const rendered = renderShell(overlapping ? {
         characterSequenceVersion: 'v51',
-        children: <CharacterModalShell entry={{ kind: 'builtin', version: 'v51', character: qiao }} linkableCharacters={[lin, qiao]} surface="default" />,
+        children: <CharacterEntryModal entry={{ kind: 'builtin', version: 'v51', character: qiao }} bodyLinks={{ characters: [lin, qiao], lore: [] }} surface="default" />,
       } : {});
       await waitForPreferenceHydration();
       scrollToSpy.mockClear();
@@ -1313,6 +1356,7 @@ describe('CharacterModalShell', () => {
       availableVersions: ['v49', 'v51'],
       characterSequenceVersion: 'v51',
       shareLanding: {
+        kind: 'character',
         name: lin.name,
         version: 'v51',
         rev: 2,
@@ -1341,6 +1385,7 @@ describe('CharacterModalShell', () => {
       characterSequenceVersion: 'v51',
       closeToPath: '/v51',
       shareLanding: {
+        kind: 'character',
         name: lin.name,
         version: 'v51',
         rev: 2,

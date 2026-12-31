@@ -6,6 +6,7 @@ import {
   type WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
+import { dashboardCardUnreadableReporter } from '@/app/workshop/_lib/degraded-authoring-read';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import * as Effect from 'effect/Effect';
@@ -30,20 +31,22 @@ export function getWorkshopAuthoringDashboardPage(request: Request): Promise<Res
     const rejected = preflightAuthoringRead(request, process.env, true);
     if (rejected) return rejected;
     const query = readDashboardQuery(request);
-    if (!query) return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+    if (!query) return workshopAuthoringHttpError('INVALID_REQUEST');
 
     return yield* portStep(() => respondAuthoringRead('get_dashboard_page', request, () => runPromise(Effect.gen(function* () {
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
-        (actor, transaction) => readAuthoringDashboardPage(transaction, actor, query),
+        (actor, transaction) => readAuthoringDashboardPage(transaction, actor, query, {
+          reportUnreadableCard: dashboardCardUnreadableReporter(request, 'route'),
+        }),
         process.env,
       ));
       if (!outcome) {
         if (!(yield* portStep(() => hasWorkshopSession(request, process.env)))) {
-          return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
+          return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED');
         }
         if (query.ownership === 'others') {
-          return workshopAuthoringHttpError('FORBIDDEN', 403);
+          return workshopAuthoringHttpError('FORBIDDEN');
         }
         return workshopAuthoringReadResponse('Dashboard page', createUnprovisionedAuthoringDashboardPage(query));
       }

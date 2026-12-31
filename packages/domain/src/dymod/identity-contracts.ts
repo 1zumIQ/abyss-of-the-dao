@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { workshopNormalizedLabelSchema } from './content-text';

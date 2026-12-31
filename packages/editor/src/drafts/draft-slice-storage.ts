@@ -28,7 +28,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 import type { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
-import { z } from 'zod';
+import * as z from 'zod';
 import { canonicalJsonEquals, canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 
@@ -67,6 +67,7 @@ export class AuthoringDraftSliceIntegrityError extends Error {
   | 'SLICE_REVISION_INVALID'
   | 'SLICE_ADDRESS_MISMATCH'
   | 'SLICE_VERSION_INVALID'
+  | 'PROJECTION_VALUE_INVALID'
   | 'PROJECTION_ORDER_INVALID'
   | 'PROJECTION_ENTRY_TYPE_MISMATCH'
   | 'PROJECTION_ENTRY_IDENTITY_DUPLICATE'

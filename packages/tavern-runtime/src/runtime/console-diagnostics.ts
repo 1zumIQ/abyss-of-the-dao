@@ -1,19 +1,21 @@
+import type { WorkshopTavernStartupFailureReason } from '@daoyuan/domain/tavern/discovery';
+import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
+
+import { readStatedFailureReason } from '../host-operations/errors';
 import {
   combineHostFailureReporters,
   createConsoleHostFailureReporter,
+  hostOperationLabel,
   readHostFailureReason,
   type HostFailureReporter,
 } from '../host-operations/report';
-import { reportWorkshopTavernErrorToSentry } from './sentry-reporter';
+import { readTavernFailureStage, reportWorkshopTavernErrorToSentry } from './sentry-reporter';
 
 const reportedFailures = new WeakSet<object>();
 
 export type WorkshopTavernFailureOperation =
-  | 'apply preparation'
   | 'bootstrap'
   | 'character change handling'
-  | 'character change validation'
-  | 'character pinning'
   | 'character pool preparation'
   | 'character pool release'
   | 'content runtime lifecycle subscription'
@@ -24,7 +26,6 @@ export type WorkshopTavernFailureOperation =
   | 'controller result delivery'
   | 'controller result validation'
   | 'connection deadline'
-  | 'final capture'
   | 'frame loading'
   | 'frame startup'
   | 'frame message decoding'
@@ -35,10 +36,7 @@ export type WorkshopTavernFailureOperation =
   | 'message handling'
   | 'modal state delivery'
   | 'port message transport'
-  | 'post-apply runtime refresh'
-  | 'prepared apply'
   | 'session offer delivery'
-  | 'snapshot capture'
   | 'theme delivery';
 
 type WorkshopTavernRuntimeFailureCode =
@@ -52,9 +50,17 @@ type WorkshopTavernRuntimeFailureCode =
   | 'port-messageerror';
 
 export class WorkshopTavernRuntimeError extends Error {
-  constructor(readonly code: WorkshopTavernRuntimeFailureCode, options?: ErrorOptions) {
+  readonly _tag = 'WorkshopTavernRuntimeError';
+  /** Why the step `code` names failed: the frame's or cause's own reason, or the code itself. */
+  readonly reason: string;
+
+  constructor(
+    readonly code: WorkshopTavernRuntimeFailureCode,
+    options?: ErrorOptions & Readonly<{ reason?: WorkshopTavernStartupFailureReason }>,
+  ) {
     super(`Workshop Tavern runtime failed: ${code}`, options);
     this.name = 'WorkshopTavernRuntimeError';
+    this.reason = options?.reason ?? readStatedFailureReason(options?.cause) ?? code;
   }
 }
 
@@ -63,9 +69,11 @@ export type WorkshopTavernFailurePresentation = Readonly<{
   operation: WorkshopTavernFailureOperation;
   /** The trace the Console line printed and the consented event's `daoyuan.failure_id`. */
   failureId: string;
-  /** The classification the Console report and the event's `daoyuan.reason` carry. */
+  /** The classification the event's `daoyuan.reason` carries. */
   reason: string;
   details: string;
+  /** The failed value; a copied report lists its causes by names and codes. */
+  error: unknown;
 }>;
 
 function safeErrorLabel(error: Error): string {
@@ -76,6 +84,7 @@ function safeErrorLabel(error: Error): string {
     const message = typeof error.message === 'string' ? error.message : '';
     return message === '' ? name : `${name}: ${message}`;
   } catch {
+    // An error that hides its text is still named an error.
     return 'Error';
   }
 }
@@ -84,6 +93,7 @@ function safeEventLabel(event: Event): string {
   try {
     return `Event: ${event.type || '(unknown type)'}`;
   } catch {
+    // An event that hides its type is still named an event.
     return 'Event';
   }
 }
@@ -164,6 +174,7 @@ export function presentWorkshopTavernFailure(
       failureId,
       reason: readHostFailureReason(error),
       details: formatFailureDetails(error),
+      error,
     });
   } catch {
     return Object.freeze({
@@ -172,41 +183,39 @@ export function presentWorkshopTavernFailure(
       failureId,
       reason: 'unexpected-error',
       details: 'Unknown error',
+      error,
     });
   }
 }
 
-export type WorkshopTavernFailureReportInput = Readonly<{
-  /** The failed surface, such as `connection` or `bootstrap`. */
-  surface: string;
-  failureId: string;
-  stage: string;
-  reason: string;
-  code: string;
-  releaseId: string;
-  /** Further single-line facts in display order. */
-  facts?: Readonly<Record<string, string>>;
-  details: string;
-}>;
-
 /**
- * The text a user copies from a Tavern failure: the same failure ID, stage
- * and reason as the Console line and the consented event. Stable English
- * labels, so a pasted report reads the same in every locale.
+ * The text a user copies from a Tavern failure: the canonical block, whose
+ * reference, operation, stage and reason are those of the consented event,
+ * then the facts and messages this surface shows. Fixed English labels, so a
+ * pasted report reads the same in every locale.
  */
-export function formatWorkshopTavernFailureReport(input: WorkshopTavernFailureReportInput): string {
-  const line = (value: string) => value.replace(/\s+/gu, ' ').trim();
+export function formatWorkshopTavernFailureReport(
+  failure: WorkshopTavernFailurePresentation,
+  releaseId: string,
+  facts: Readonly<Record<string, string>> = {},
+): string {
   return [
-    `DaoYuan Workshop ${input.surface} failure`,
-    `failureId: ${input.failureId}`,
-    `stage: ${line(input.stage)}`,
-    `reason: ${line(input.reason)}`,
-    `code: ${line(input.code)}`,
-    `release: ${line(input.releaseId)}`,
-    `occurredAt: ${new Date().toISOString()}`,
-    ...Object.entries(input.facts ?? {}).map(([key, value]) => `${key}: ${line(value)}`),
-    'details:',
-    input.details,
+    formatFailureReport({
+      reference: failure.failureId,
+      app: 'scripts',
+      runtime: 'tavern',
+      release: releaseId,
+      time: Date.now(),
+      operation: hostOperationLabel(failure.operation),
+      stage: readTavernFailureStage(failure.error),
+      reason: failure.reason,
+      // `runtime-error` only says that no frame or controller step named a code.
+      code: failure.code === 'runtime-error' ? null : failure.code,
+      error: failure.error,
+    }),
+    ...Object.entries(facts).map(([label, value]) => `${label}: ${value.replace(/\s+/gu, ' ').trim()}`),
+    'Details:',
+    failure.details,
   ].join('\n');
 }
 
@@ -222,6 +231,7 @@ export async function copyWorkshopTavernFailureReport(ownerWindow: Window, repor
     await clipboard.writeText(report);
     return true;
   } catch {
+    // The browser refused the copy, as documented above.
     return false;
   }
 }

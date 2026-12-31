@@ -1,4 +1,6 @@
-import { createSanitizedWorkshopFailure, markWorkshopErrorReported, rememberWorkshopFailureId } from '../src/failure/sanitizer';
+import { claimFailureRecord } from '@daoyuan/monitoring/recorded-failures';
+
+import { createSanitizedWorkshopFailure } from '../src/failure/sanitizer';
 import type {
   SanitizedWorkshopFailure,
   WorkshopFailureContext,
@@ -28,8 +30,7 @@ export function installCapturingWorkshopReporter(): void {
   writeWorkshopReporterSlot((error, context) => {
     let failure = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context, 'test');
     // As in production, an error is recorded once, at its highest level.
-    if (failure !== null && markWorkshopErrorReported(error, failure.level)) failure = null;
-    if (failure !== null) rememberWorkshopFailureId(error, failure.failureId);
+    if (failure !== null && !claimFailureRecord(error, failure.failureId, failure.level)) failure = null;
     captured.push(Object.freeze({ error, context, failure }));
     return failure;
   });

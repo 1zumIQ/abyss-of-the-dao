@@ -1,7 +1,7 @@
 import { installationInjectionVersion, replacementOwnerChanged, replacementWrite, retainedBuiltinReplacement } from '@daoyuan/domain/tavern/installation';
 import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
-import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { directoryRowIssues, directoryUids } from '@daoyuan/card-data/bundles';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { matchesCardReplacement, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
@@ -32,7 +32,7 @@ import { verifyBuiltinInstallation, type WorkshopTavernPinnedCard } from './bund
 import type { CaptureRecord } from './inventory';
 import type { VerifiedEvidence } from './plan-materialization';
 import {
-  controlledCoreRecord, replacementFailure, tavernRuntimeEntryKind, writtenCoreRecord,
+  controlledCoreRecord, originalUnreachable, publishedOriginal, replacementFailure, tavernRuntimeEntryKind, writtenCoreRecord,
   type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind,
 } from './kinds';
 import {
@@ -50,8 +50,8 @@ export type WorkshopTavernCoreCardSource = Readonly<{
   /** Without a card name, the manifest alone names a historical card version. */
   resolve(input: Readonly<{
     cardName?: string;
-    /** The entries whose published originals to load; `all` loads every built-in entry's. */
-    targetIds: ReadonlySet<string> | 'all';
+    /** The entries whose published originals to load. */
+    targetIds: ReadonlySet<string>;
     cardManifest: PublishedCardManifest | undefined;
   }>): Effect.Effect<WorkshopTavernPinnedCard | null, unknown>;
 }>;
@@ -130,7 +130,7 @@ const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
     );
   }
   return yield* tavernRuntimeEntryKind(definition.kind).coreOriginal({
-    definition, capture, target, published: card.originals?.get(definition.entryId),
+    definition, capture, target, originals: card.originals,
   });
 });
 
@@ -230,7 +230,7 @@ function checkInjection(
 ) {
   const records = new Map(coreTargets.map(item => [item.key, item.written ?? item.record]));
   const [invalid] = characterPoolInstallationIssues(card?.coreVersion, dlc, replacements, {
-    directoryUids, compileDirectory,
+    directoryUids, directoryRowIssues,
     effective(entryId) {
       const record = records.get(targetKey({ packageId: DAOYUAN_CORE_ID, entryId }));
       if (record?.kind === 'regex') return record.regex;
@@ -245,23 +245,27 @@ function checkInjection(
       const key = targetKey({ packageId: DAOYUAN_CORE_ID, entryId });
       const record = records.get(key);
       const entry = record?.kind === 'worldbook' ? record.entry : capture.primaryEntry(primary, uid);
-      if (!entry) return;
+      if (!entry) return { entryId };
       if (!record) coreTargets.push({ key, record: { kind: 'worldbook', worldbookName: primary, entry }, written: null });
-      return { entryId, name: entry.name, content: entry.content };
+      return { entryId, record: entry };
     },
   });
   if (!invalid) return;
   const target = { packageId: DAOYUAN_CORE_ID, entryId: invalid.entryId };
   if (invalid.reason === 'directory') {
     return replacementFailure('replacement-patch-invalid', 'The effective directory cannot be filtered', target,
-      { pointer: '/worldbook/content' });
+      { pointer: '/worldbook/content', failure: invalid.reason });
   }
   if (invalid.reason !== 'template') {
-    return replacementFailure('replacement-target-unavailable', 'Missing character-pool binding', target);
+    return replacementFailure('replacement-target-unavailable', 'Missing character-pool binding', target,
+      { failure: invalid.reason });
   }
   const resolved = replacements.find(item => targetKey(item.target) === targetKey(target))!;
   return replacementFailure('replacement-patch-invalid', 'A character-pool slot does not end with its reviewed body',
-    target, { pointer: resolved.kind === 'worldbook' ? '/worldbook/content' : '/replaceString', contributors: resolved.declarations });
+    target, {
+      pointer: resolved.kind === 'worldbook' ? '/worldbook/content' : '/replaceString',
+      failure: invalid.reason, contributors: resolved.declarations,
+    });
 }
 
 /**
@@ -400,8 +404,12 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
         if (core) {
           const card = cards.get(version);
           const entry = card && workshopEntriesById(card.entries).get(target.entryId);
-          return card && matchesCardReplacement(card, entry, target.packageId, kind)
-            ? card.originals?.get(target.entryId) : undefined;
+          if (!card || !matchesCardReplacement(card, entry, target.packageId, kind)) return undefined;
+          const { originals } = card;
+          // Without the original a patch was written for, the failure is the read, not the patch.
+          return originals?.status === 'unavailable'
+            ? originalUnreachable(target, originals.error)
+            : publishedOriginal(originals, target.entryId);
         }
         const entries = input.verification.historicalEntries?.get(workshopTavernReleaseCoordinateKeyV1(target.packageId, version));
         const entry = entries && workshopEntriesById(entries).get(target.entryId);

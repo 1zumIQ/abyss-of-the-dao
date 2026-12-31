@@ -4,7 +4,7 @@ import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
 const previewPath = '/workshop/api/registry/packages/dlc%3Adaoyuan.cloud_guest/releases/1.2.0/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc/preview';
 for (const transport of ['cookie', 'dpop'] as const) {
   test(`Workshop protected preview shares ${transport} login and rejects stale content after logout`, async ({ context, page }) => {
-    const fixture = await startCookieAuthFixture(true, { consumer: 'workshop', workshopReact: true, cookieAvailable: transport === 'cookie' });
+    const fixture = await startCookieAuthFixture({ consumer: 'workshop', workshopReact: true, cookieAvailable: transport === 'cookie' });
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await context.addInitScript(() => {

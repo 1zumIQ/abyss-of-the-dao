@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
@@ -50,6 +50,17 @@ describe('deterministic Dymod archive builder', () => {
     });
     expect(rebuilt.artifactBytes).toEqual(sealed.artifactBytes);
     expect(rebuilt.manifest).toEqual(sealed.manifest);
+  });
+
+  it('refuses to rebuild a sealed manifest with an own __proto__ relation key', async () => {
+    const fixture = createDymodTestBuild();
+    const sealed = await buildDymodArchive(fixture.input, fixture.options);
+    const manifest = structuredClone(sealed.manifest);
+    Object.defineProperty(manifest.payload.dependencies, '__proto__', { enumerable: true, value: '^1.0.0' });
+
+    // The signature covers the original payload, so only the manifest schema sees the extra key.
+    await expect(rebuildSignedDymodArchive({ manifest, files: fixture.input.files }, fixture.options))
+      .rejects.toMatchObject({ issues: [expect.objectContaining({ path: ['payload', 'dependencies', '__proto__'] })] });
   });
 
   it('reconstructs the historical V1 golden ZIP from the pre-upgrade implementation', async () => {
@@ -559,7 +570,7 @@ describe('deterministic Dymod archive builder', () => {
           ...fixture.input.files.filter(({ path }) => path !== sourceEntryPath),
           {
             path: entryPath,
-            bytes: new TextEncoder().encode(requireCanonicalJson({
+            bytes: new TextEncoder().encode(canonicalizeJson({
               displayName: `Hostile ${kind}`,
               worldbook: createDymodTestWorldbook(),
               images: [{

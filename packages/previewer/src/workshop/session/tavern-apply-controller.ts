@@ -1,21 +1,20 @@
+import type { WorkshopTavernArtifactTransferV1 } from '@daoyuan/domain/tavern';
 import {
   isWorkshopTavernApplyPhaseDismissible,
   workshopTavernImportSettledCodec,
-  type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/domain/tavern';
-import * as Clock from 'effect/Clock';
+} from '@daoyuan/domain/tavern/apply-status';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Result from 'effect/Result';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { timerSleep } from '@daoyuan/effect-kit/timers';
+import { ClientModuleLoadError, importClientModule } from '@daoyuan/monitoring/client-module';
 
 import type {
   WorkshopArtifactCapabilityFetch,
-  WorkshopPrivateArtifactClient,
 } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
 import type {
   WorkshopTavernApplyResultV1,
@@ -25,26 +24,24 @@ import type {
   WorkshopTavernPreparedApplyV1,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import {
-  shouldReportWorkshopTavernActionError,
-  type WorkshopTavernAction,
-} from '@daoyuan/previewer/workshop/client/tavern-action-error';
-import {
+  reportWorkshopTavernActionFailure,
   reportWorkshopTavernClientFailure,
-  describeWorkshopTavernClientFailure,
-  workshopTavernClientFailureHandle,
-  workshopTavernStateOutcome,
   type WorkshopLocalPreviewFailureDetails,
-  type WorkshopTavernClientFailureOperation,
 } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
-import { settleBeforeAbort } from '@daoyuan/previewer/workshop/client/settle-before-abort';
-import { loadWorkshopTavernBridge } from '@daoyuan/previewer/workshop/client/tavern-bridge-startup';
+import { isSameBridgeSession, type WorkshopTavernBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
+import { settleBeforeAbort, startIdleDeadline } from '@daoyuan/previewer/workshop/client/settle-before-abort';
+import {
+  loadWorkshopTavernBridge,
+  reportWorkshopTavernBridgeStartupFailure,
+} from '@daoyuan/previewer/workshop/client/tavern-bridge-startup';
 import type { WorkshopPreviewSession } from '@daoyuan/previewer/workshop/client/session';
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewWorkerProtocolError,
-  WorkshopTavernBridgeActionError,
+  WorkshopTavernActionOutdatedError,
   WorkshopTavernBridgeTransportError,
-  WorkshopTavernSessionTerminatedError,
+  isWorkshopTavernBridgeError,
+  type WorkshopTavernBridgeOperation,
   type WorkshopTavernTransportDiagnostic,
 } from '@daoyuan/previewer/workshop/client/errors';
 
@@ -60,12 +57,7 @@ import {
   type WorkshopPreviewFailureUi,
 } from './failure-policy';
 
-type TavernFailureOperation = Extract<
-  WorkshopTavernClientFailureOperation,
-  `tavern_${string}`
->;
-
-const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 240_000;
+const TAVERN_APPLY_PREPARATION_IDLE_MS = 240_000;
 
 function tavernPreparationAbortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error
@@ -83,20 +75,9 @@ function settleBeforeTavernPreparationAbort<T>(
   });
 }
 
-const TAVERN_FAILURE_OPERATIONS: Record<
-  WorkshopTavernAction,
-  TavernFailureOperation
-> = {
-  apply: 'tavern_apply_prepared',
-  cancel: 'tavern_cancel_prepared',
-  capture: 'tavern_capture_snapshot',
-  prepare: 'tavern_prepare_apply',
-  inspect: 'tavern_inspect_installations',
-  'prepare-maintenance': 'tavern_prepare_maintenance',
-  'prepare-reset': 'tavern_prepare_reset',
-  'prepare-global-reset': 'tavern_prepare_global_reset',
-  'apply-maintenance': 'tavern_apply_maintenance',
-};
+function requireCurrent(current: boolean): Effect.Effect<void, WorkshopPreviewActionSupersededError> {
+  return current ? Effect.void : Effect.fail(new WorkshopPreviewActionSupersededError());
+}
 
 export type WorkshopPreviewArtifactAuthorizationPort = Readonly<{
   require(): Promise<boolean>;
@@ -127,8 +108,7 @@ type StoredPreparation = Readonly<{
   preview: WorkshopTavernPreparedApplyV1;
   baselineEpoch: number;
   sessionRevision: number;
-  bridgeReleaseId: string;
-  bridgeGeneration: number;
+  bridgeSession: WorkshopTavernBridgeSession;
   bridge: WorkshopTavernBridgeClient;
 }>;
 
@@ -153,7 +133,7 @@ export class WorkshopTavernApplyController<
 > {
   readonly #reportingAvailable: boolean;
   readonly #host: WorkshopTavernApplyHost<Session>;
-  readonly #artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null;
+  readonly #artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort;
   #state: WorkshopPreviewTavernState = INITIAL_TAVERN_STATE;
   #generation = 0;
   #snapshotId: string | null = null;
@@ -167,12 +147,11 @@ export class WorkshopTavernApplyController<
   #unsubscribeTerminals: (() => void) | null = null;
   #capture: Fiber.Fiber<boolean> | null = null;
   #artifactAbortController: AbortController | null = null;
-  #artifactClient: WorkshopPrivateArtifactClient | null = null;
   readonly #runner: EffectRunner;
 
   constructor(
     host: WorkshopTavernApplyHost<Session>,
-    artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
+    artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort,
     reportingAvailable: boolean,
     runner: EffectRunner = liveRunner,
   ) {
@@ -180,11 +159,6 @@ export class WorkshopTavernApplyController<
     this.#reportingAvailable = reportingAvailable;
     this.#artifactAuthorization = artifactAuthorization;
     this.#runner = runner;
-  }
-
-  /** Milliseconds on the runner's monotonic clock; only differences mean anything. */
-  #monotonicNow(): number {
-    return Number(this.#runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000;
   }
 
   /** Supersedes in-flight Tavern work and cancels any prepared apply. */
@@ -206,14 +180,27 @@ export class WorkshopTavernApplyController<
     this.#host.publish(this.#state);
   }
 
-  activateBridge(
-    operation?: WorkshopTavernAction,
-  ): Promise<void> {
-    return runPromise(this.#activateBridge(operation));
+  /**
+   * Starts the bridge outside any action, so its failure is reported here, told
+   * to the Tavern host and kept as the bridge state. It still rejects with that
+   * failure for a caller that has its own to show.
+   */
+  activateBridge(): Promise<void> {
+    return runPromise(this.#activateBridge().pipe(
+      failWithRecordedDefects,
+      Effect.tapError((error) => Effect.sync(() => {
+        const failure = reportWorkshopTavernClientFailure(error, 'bridge_activation');
+        // A module that did not load told the host so already; the first reason stands.
+        reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
+        if (this.#host.isActive()) {
+          this.#setBridgeState(Object.freeze({ status: 'failed', reason: 'bridge-unavailable', failure }));
+        }
+      })),
+    ));
   }
 
   #activateBridge(
-    operation?: WorkshopTavernAction,
+    operation?: WorkshopTavernBridgeOperation,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const bridge = yield* this.#getActivatedBridge();
@@ -225,7 +212,7 @@ export class WorkshopTavernApplyController<
 
       this.releaseBridge();
       this.#bridgeClient = bridge;
-      try {
+      yield* Effect.try({ try: () => {
         this.#unsubscribeBridge = bridge.subscribe(() => {
           if (this.#bridgeClient !== bridge) return;
           this.#setBridgeState(bridge.getSnapshot());
@@ -241,20 +228,17 @@ export class WorkshopTavernApplyController<
         });
         this.#disconnectBridge = bridge.connect();
         this.#setBridgeState(bridge.getSnapshot());
-      } catch (error) {
+      }, catch: (error) => {
         this.releaseBridge();
-        throw error;
-      }
+        return error;
+      } });
     }).pipe(
-      Effect.catchDefect(Effect.fail),
       Effect.mapError((error) => (
         operation !== undefined
-        && !(error instanceof WorkshopTavernBridgeTransportError)
-        && !(error instanceof WorkshopTavernBridgeActionError)
-        && !(error instanceof WorkshopTavernSessionTerminatedError)
+        && !isWorkshopTavernBridgeError(error)
           ? new WorkshopTavernBridgeTransportError(
             operation,
-            'unavailable',
+            error instanceof ClientModuleLoadError ? error.reason : 'unavailable',
             error,
           )
           : error
@@ -305,11 +289,7 @@ export class WorkshopTavernApplyController<
     if (!prepared || this.#state.operation.status === 'applying') {
       return;
     }
-    if (
-      bridge.status === 'ready'
-      && bridge.releaseId === prepared.bridgeReleaseId
-      && bridge.generation === prepared.bridgeGeneration
-    ) return;
+    if (isSameBridgeSession(bridge, prepared.bridgeSession)) return;
     this.invalidate({ clearSnapshot: false });
   }
 
@@ -342,48 +322,25 @@ export class WorkshopTavernApplyController<
 
   #handleActionFailure(
     error: unknown,
-    action: WorkshopTavernAction,
+    action: WorkshopTavernBridgeOperation,
     operation: string,
     tavernGeneration: number,
   ): void {
-    const isTavernFailure = error instanceof WorkshopTavernBridgeActionError
-      || error instanceof WorkshopTavernBridgeTransportError
-      || error instanceof WorkshopTavernSessionTerminatedError;
     let failure: WorkshopTavernFailure | null;
     let diagnostic: WorkshopLocalPreviewFailureDetails | undefined;
-    if (isTavernFailure) {
-      let failureId: string | null = null;
-      if (shouldReportWorkshopTavernActionError(error)) {
-        failureId = reportWorkshopTavernClientFailure(
-          error,
-          TAVERN_FAILURE_OPERATIONS[action],
-        );
-      }
+    if (isWorkshopTavernBridgeError(error)) {
       failure = { error };
-      const outcome = workshopTavernStateOutcome(error);
-      const bridgeState = (this.#activeBridge ?? this.#bridgeClient)?.getSnapshot();
-      // A reported failure can also be sent on request, under the ID it was reported with.
-      const handle = failureId === null ? null : workshopTavernClientFailureHandle(error, TAVERN_FAILURE_OPERATIONS[action]);
-      diagnostic = {
-        ...describeWorkshopTavernClientFailure(error),
-        failureId: handle?.failureId ?? failureId,
-        occurredAt: handle?.occurredAt ?? Date.now(),
-        upload: handle?.upload ?? null,
-        operation: TAVERN_FAILURE_OPERATIONS[action],
-        ...(outcome === null ? {} : { outcome }),
-        ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
-        ...(bridgeState?.status === 'ready' ? { hostRelease: bridgeState.releaseId } : {}),
-      };
+      diagnostic = reportWorkshopTavernActionFailure(error, action);
     } else {
       const reported = this.#host.reportFailure(error, operation);
       // Registry availability has its own session-wide notification.
       failure = reported?.target === 'action' ? { message: reported.error.message } : null;
-      // Capture, preparation and cancellation never write to Tavern; an
-      // apply that failed in this realm states no outcome it cannot know.
+      // Capture, preparation and cancellation never write to Tavern; an apply
+      // that failed in this realm after it was sent states no change it cannot know.
       if (reported) {
         diagnostic = {
-          ...workshopPreviewUiFailureDetails(reported.error, operation),
-          ...(action === 'apply' ? {} : { outcome: 'not-modified' as const }),
+          ...workshopPreviewUiFailureDetails(reported.error),
+          ...(action === 'apply' && !(error instanceof WorkshopTavernActionOutdatedError) ? {} : { tavernChange: 'not-modified' as const }),
         };
       }
     }
@@ -399,7 +356,7 @@ export class WorkshopTavernApplyController<
     }
   }
 
-  #setFailure(action: WorkshopTavernAction, failure: WorkshopTavernFailure, diagnostic?: WorkshopLocalPreviewFailureDetails): void {
+  #setFailure(action: WorkshopTavernBridgeOperation, failure: WorkshopTavernFailure, diagnostic?: WorkshopLocalPreviewFailureDetails): void {
     this.#setOperation(Object.freeze({ status: 'failed', action, ...failure, ...(diagnostic ? { diagnostic } : {}) }));
   }
 
@@ -429,12 +386,6 @@ export class WorkshopTavernApplyController<
 
   #runCapture(): Effect.Effect<boolean> {
     return Effect.suspend(() => {
-      const currentOperation = this.#state.operation;
-      if (
-        currentOperation.status === 'capturing'
-        || currentOperation.status === 'preparing'
-        || currentOperation.status === 'applying'
-      ) return Effect.succeed(false);
       const cancellations = this.#scrub({
         // A reread starts a new baseline transaction. Keeping the previous
         // baseline available while that transaction is in flight would allow a
@@ -451,17 +402,13 @@ export class WorkshopTavernApplyController<
       return Effect.gen({ self: this }, function* () {
         const [session] = yield* awaitPort(Promise.all([
           this.#host.getSession(),
-          this.activateBridge('capture'),
+          runPromise(this.#activateBridge('capture')),
           runPromise(this.#requireCancellations(cancellations)),
         ]));
         const bridge = this.#bridgeClient;
         if (!bridge) return yield* Effect.fail(new WorkshopPreviewActionSupersededError());
         const sessionRevision = session.getRevision();
-        this.#assertActionCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-        );
+        yield* requireCurrent(this.#isActionCurrent(tavernGeneration, session, sessionRevision));
         const bridgeState = bridge.getSnapshot();
         if (bridgeState.status !== 'ready') {
           return yield* Effect.fail(new WorkshopTavernBridgeTransportError(
@@ -469,38 +416,16 @@ export class WorkshopTavernApplyController<
             'unavailable',
           ));
         }
-        this.#assertPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
         const captured = yield* awaitPort(bridge.captureSnapshot());
-        this.#assertPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
-        const snapshot = Object.freeze({
-          snapshotId: captured.snapshotId,
-          snapshotBytes: captured.snapshotBytes,
-        });
-        yield* awaitPort(session.importTavernSnapshot(snapshot));
-        this.#assertPreSendCurrent(
-          tavernGeneration,
-          session,
-          null,
-          bridge,
-          bridgeState,
-        );
-        this.#setSnapshotId(snapshot.snapshotId);
+        yield* requireCurrent(this.#isPreSendCurrent(tavernGeneration, session, sessionRevision, bridge, bridgeState));
+        yield* awaitPort(session.importTavernSnapshot(captured));
+        yield* requireCurrent(this.#isPreSendCurrent(tavernGeneration, session, null, bridge, bridgeState));
+        this.#setSnapshotId(captured.snapshotId);
         this.#setOperation(IDLE_TAVERN_OPERATION);
         return true;
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        // The handler reports the failure it shows.
+        failWithRecordedDefects,
         Effect.catch((error) => Effect.sync(() => {
           this.#handleActionFailure(
             error,
@@ -535,10 +460,9 @@ export class WorkshopTavernApplyController<
       const tavernGeneration = ++this.#generation;
       const snapshotId = this.#snapshotId;
       if (!snapshotId) {
-        this.#setOperation(IDLE_TAVERN_OPERATION);
-        if (this.#host.isActive()) {
-          this.#setFailure('prepare', { message: UI_ERRORS.checkIncomplete.message });
-        }
+        this.#handleActionFailure(
+          new WorkshopTavernActionOutdatedError('snapshot-missing'), 'prepare', 'prepare_tavern_apply', tavernGeneration,
+        );
         return Effect.succeed(null);
       }
       if (!this.#host.isActive()) return Effect.succeed(null);
@@ -546,24 +470,30 @@ export class WorkshopTavernApplyController<
       this.#setOperation(Object.freeze({ status: 'preparing' }));
       const controller = new AbortController();
       this.#artifactAbortController = controller;
-      const preparationStartedAt = this.#monotonicNow();
       let preparationStage: WorkshopTavernTransportDiagnostic['stage'] = 'session-activation';
-      // The deadline aborts the preparation's signal with the stage it stalled in.
-      const preparationDeadline = fork(timerSleep(TAVERN_APPLY_PREPARATION_DEADLINE_MS).pipe(
-        Effect.andThen(Effect.sync(() => {
+      let preparationActionId: string | undefined;
+      // Each download guards its own stalls. Progress on any of them keeps the batch alive.
+      const deadline = startIdleDeadline(
+        this.#runner,
+        TAVERN_APPLY_PREPARATION_IDLE_MS,
+        (durationMs) => {
+          const connected = this.#bridgeClient?.getSnapshot();
           controller.abort(new WorkshopTavernBridgeTransportError(
             'prepare',
             'timeout',
             undefined,
             {
               stage: preparationStage,
-              durationMs: Math.max(0, Math.round(this.#monotonicNow() - preparationStartedAt)),
-              budgetMs: TAVERN_APPLY_PREPARATION_DEADLINE_MS,
+              durationMs,
+              budgetMs: TAVERN_APPLY_PREPARATION_IDLE_MS,
+            },
+            {
+              actionId: preparationActionId,
+              hostRelease: connected?.status === 'ready' ? connected.releaseId : undefined,
             },
           ));
-        })),
-        Effect.withSpan('previewer.tavern-prepare-deadline'),
-      ), { runner: this.#runner });
+        },
+      );
       const signal = controller.signal;
       let bridge: WorkshopTavernBridgeClient | null = null;
       return Effect.gen({ self: this }, function* () {
@@ -573,65 +503,46 @@ export class WorkshopTavernApplyController<
           { createWorkshopTavernApplyPreparation, downloadWorkshopArtifacts },
         ] = yield* settleBeforeTavernPreparationAbort(Promise.all([
           this.#host.getSession(),
-          this.activateBridge('prepare'),
-          import('@daoyuan/previewer/workshop/client/tavern-apply-client'),
+          runPromise(this.#activateBridge('prepare')),
+          runPromise(importClientModule(
+            'tavern_apply_client',
+            () => import('@daoyuan/previewer/workshop/client/tavern-apply-client'),
+          )),
           runPromise(this.#requireCancellations(cancellations)),
         ]), signal);
         const sessionRevision = session.getRevision();
-        this.#assertActionCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-        );
-        bridge = this.#bridgeClient;
-        if (!bridge) return yield* Effect.fail(new WorkshopPreviewActionSupersededError());
-        this.#activeBridge = bridge;
-        const bridgeState = bridge.getSnapshot();
+        yield* requireCurrent(this.#isActionCurrent(tavernGeneration, session, sessionRevision));
+        const activeBridge = this.#bridgeClient;
+        if (!activeBridge) return yield* Effect.fail(new WorkshopPreviewActionSupersededError());
+        bridge = activeBridge;
+        this.#activeBridge = activeBridge;
+        const bridgeState = activeBridge.getSnapshot();
         if (bridgeState.status !== 'ready') {
           return yield* Effect.fail(new WorkshopTavernBridgeTransportError(
             'prepare',
             'unavailable',
           ));
         }
-        this.#assertPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
+        // Each step below may outlive the page, the session or the bridge it started on.
+        const stillCurrent = Effect.suspend(() => requireCurrent(
+          this.#isPreSendCurrent(tavernGeneration, session, sessionRevision, activeBridge, bridgeState),
+        ));
         preparationStage = 'plan-generation';
         const draft = yield* settleBeforeTavernPreparationAbort(
           session.createTavernApplyPlan(snapshotId),
           signal,
         );
-        this.#assertPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
+        yield* stillCurrent;
         const preparation = createWorkshopTavernApplyPreparation(draft);
-        let artifactClient: WorkshopPrivateArtifactClient | null = null;
+        let artifacts: WorkshopTavernArtifactTransferV1[] = [];
         if (preparation.downloads.length > 0) {
           const artifactAuthorization = this.#artifactAuthorization;
-          if (!artifactAuthorization) {
-            this.#setOperation(IDLE_TAVERN_OPERATION);
-            return null;
-          }
           preparationStage = 'authorization';
           const authorized = yield* settleBeforeTavernPreparationAbort(
             artifactAuthorization.require(),
             signal,
           );
-          this.#assertPreSendCurrent(
-            tavernGeneration,
-            session,
-            sessionRevision,
-            bridge,
-            bridgeState,
-          );
+          yield* stillCurrent;
           if (!authorized) {
             this.#setOperation(IDLE_TAVERN_OPERATION);
             return null;
@@ -639,65 +550,34 @@ export class WorkshopTavernApplyController<
           preparationStage = 'artifact-download';
           const { createWorkshopPrivateArtifactClient } =
             yield* settleBeforeTavernPreparationAbort(
-              import('@daoyuan/previewer/workshop/client/private-artifact-fetch'),
+              runPromise(importClientModule(
+                'private_artifact_client',
+                () => import('@daoyuan/previewer/workshop/client/private-artifact-fetch'),
+              )),
               signal,
             );
-          this.#assertPreSendCurrent(
-            tavernGeneration,
-            session,
-            sessionRevision,
-            bridge,
-            bridgeState,
-          );
-          artifactClient = this.#artifactClient;
-          if (!artifactClient) {
-            artifactClient = createWorkshopPrivateArtifactClient({
-              fetchCapability: artifactAuthorization.fetchCapability,
-              runner: this.#runner,
-            });
-            this.#artifactClient = artifactClient;
-          }
-        }
-        this.#assertPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
-        const downloadClient = artifactClient;
-        const downloadBridge = bridge;
-        // pMap's signal contract rejects with `signal.reason`, which the
-        // documented embed browser baseline (Chrome 111+/Safari 16.4+) provides.
-        const artifacts: WorkshopTavernArtifactTransferV1[] = yield* settleBeforeTavernPreparationAbort(downloadWorkshopArtifacts(
-          preparation.downloads,
-          (download) => runPromise(Effect.gen({ self: this }, function* () {
-            if (!downloadClient) {
-              return yield* Effect.fail(new WorkshopPreviewWorkerProtocolError());
-            }
-            const artifact = yield* awaitPort(downloadClient.download({
+          yield* stillCurrent;
+          const client = createWorkshopPrivateArtifactClient({
+            fetchCapability: artifactAuthorization.fetchCapability,
+            runner: this.#runner,
+          });
+          artifacts = yield* settleBeforeTavernPreparationAbort(downloadWorkshopArtifacts(
+            preparation.downloads,
+            (download) => runPromise(awaitPort(client.download({
               ...download,
               signal,
-            }));
-            this.#assertPreSendCurrent(
-              tavernGeneration,
-              session,
-              sessionRevision,
-              downloadBridge,
-              bridgeState,
-            );
-            return artifact;
-          })),
-          signal,
-        ), signal).pipe(
-          // pMap abandons already-started downloads on the first failure; abort
-          // the shared signal so they stop instead of finishing discarded. They
-          // are cancelled, not failed: the reason only refers to the failure, so
-          // their own failure handling can never annotate or report it.
-          Effect.tapError((error) => Effect.sync(() => {
-            controller.abort(new WorkshopPreviewActionSupersededError({ cause: error }));
-          })),
-        );
+              onProgress: deadline.progress,
+            })).pipe(Effect.tap(stillCurrent))),
+            signal,
+          ), signal).pipe(
+            // pMap rejects on the first failure. Stop its in-flight siblings
+            // without giving them the original failure to annotate or report.
+            Effect.tapError((error) => Effect.sync(() => {
+              controller.abort(new WorkshopPreviewActionSupersededError({ cause: error }));
+            })),
+          );
+          yield* stillCurrent;
+        }
         preparationStage = 'controller-prepare';
         const preview = yield* settleBeforeTavernPreparationAbort(
           bridge.prepareApply(
@@ -705,16 +585,11 @@ export class WorkshopTavernApplyController<
             preparation.copyRegistrySnapshot,
             artifacts,
             preparation.historicalDocuments,
+            (actionId) => { preparationActionId = actionId; },
           ),
           signal,
         );
-        this.#assertPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
+        yield* stillCurrent;
         if (preview.snapshotId !== snapshotId) {
           return yield* Effect.fail(new WorkshopPreviewWorkerProtocolError());
         }
@@ -722,8 +597,7 @@ export class WorkshopTavernApplyController<
           preview,
           baselineEpoch: this.#baselineEpoch,
           sessionRevision,
-          bridgeReleaseId: bridgeState.releaseId,
-          bridgeGeneration: bridgeState.generation,
+          bridgeSession: Object.freeze({ releaseId: bridgeState.releaseId, generation: bridgeState.generation }),
           bridge,
         });
         this.#setOperation(Object.freeze({
@@ -732,7 +606,8 @@ export class WorkshopTavernApplyController<
         }));
         return preview;
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        // The handler reports the failure it shows.
+        failWithRecordedDefects,
         Effect.catch((error) => Effect.sync(() => {
           if (bridge) {
             const prepared = bridge;
@@ -750,7 +625,7 @@ export class WorkshopTavernApplyController<
           return null;
         })),
         Effect.ensuring(Effect.sync(() => {
-          preparationDeadline.interruptUnsafe();
+          deadline.close();
           if (this.#artifactAbortController === controller) {
             this.#artifactAbortController = null;
           }
@@ -788,9 +663,9 @@ export class WorkshopTavernApplyController<
           clearSnapshot: false,
           cancelPrepared: true,
         });
-        if (this.#host.isActive()) {
-          this.#setFailure('apply', { message: UI_ERRORS.checkIncomplete.message });
-        }
+        this.#handleActionFailure(
+          new WorkshopTavernActionOutdatedError('preview-changed'), 'apply', 'apply_tavern_prepared', tavernGeneration,
+        );
         return Effect.succeed(false);
       }
       this.#host.clearActionError();
@@ -809,46 +684,32 @@ export class WorkshopTavernApplyController<
         completion.close();
         completion = undefined;
       };
+      const isStillPrepared = () => this.#isPreSendCurrent(
+        tavernGeneration, session, prepared.sessionRevision, bridge, prepared.bridgeSession, prepared,
+      );
       return Effect.gen({ self: this }, function* () {
         const bridgeState = bridge.getSnapshot();
         const applied = yield* Effect.result(Effect.gen({ self: this }, function* () {
-          if (
-            bridgeState.status !== 'ready'
-            || bridgeState.releaseId !== prepared.bridgeReleaseId
-            || bridgeState.generation !== prepared.bridgeGeneration
-          ) {
+          if (!isSameBridgeSession(bridgeState, prepared.bridgeSession)) {
             return yield* Effect.fail(new WorkshopTavernBridgeTransportError(
               'apply',
               'unavailable',
+              undefined,
+              undefined,
+              { hostRelease: bridgeState.status === 'ready' ? bridgeState.releaseId : undefined },
             ));
           }
-          this.#assertPreSendCurrent(
-            tavernGeneration,
-            session,
-            prepared.sessionRevision,
-            bridge,
-            bridgeState,
-            prepared,
-          );
+          yield* requireCurrent(isStillPrepared());
           return yield* awaitPort(bridge.applyPrepared(
             previewId,
             (state) => {
-              try {
-                this.#assertPreSendCurrent(
-                  tavernGeneration,
-                  session,
-                  prepared.sessionRevision,
-                  bridge,
-                  bridgeState,
-                  prepared,
-                );
-                this.#setOperation(Object.freeze({
-                  status: 'applying',
-                  preview: prepared.preview,
-                  state,
-                }));
-              // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a stale apply fails its currency check here and must not publish progress into a new UI lifetime
-              } catch {}
+              // A stale apply must not publish progress into a new UI lifetime.
+              if (!isStillPrepared()) return;
+              this.#setOperation(Object.freeze({
+                status: 'applying',
+                preview: prepared.preview,
+                state,
+              }));
             },
             () => {
               const channel = new MessageChannel();
@@ -856,7 +717,7 @@ export class WorkshopTavernApplyController<
               return channel.port2;
             },
           ));
-        }).pipe(Effect.catchDefect(Effect.fail)));
+        }).pipe(failWithRecordedDefects));
         if (Result.isFailure(applied)) {
           const error = applied.failure;
           if (this.#prepared === prepared) {
@@ -877,12 +738,7 @@ export class WorkshopTavernApplyController<
         const result: WorkshopTavernApplyResultV1 = applied.success;
 
         const refreshed = yield* Effect.result(Effect.gen({ self: this }, function* () {
-          this.#assertActionCurrent(
-            tavernGeneration,
-            session,
-            prepared.sessionRevision,
-            prepared,
-          );
+          yield* requireCurrent(this.#isActionCurrent(tavernGeneration, session, prepared.sessionRevision, prepared));
           if (result.sourceSnapshotId !== prepared.preview.snapshotId) {
             return yield* Effect.fail(new WorkshopPreviewWorkerProtocolError());
           }
@@ -890,13 +746,8 @@ export class WorkshopTavernApplyController<
             snapshotId: result.snapshotId,
             snapshotBytes: result.snapshotBytes,
           }), finishImport));
-          this.#assertActionCurrent(
-            tavernGeneration,
-            session,
-            null,
-            prepared,
-          );
-        }).pipe(Effect.catchDefect(Effect.fail)));
+          yield* requireCurrent(this.#isActionCurrent(tavernGeneration, session, null, prepared));
+        }).pipe(failWithRecordedDefects));
         if (Result.isFailure(refreshed)) {
           this.#handleAppliedBaselineFailure(
             refreshed.failure,
@@ -946,9 +797,9 @@ export class WorkshopTavernApplyController<
     // Tavern confirmed the apply; only loading its resulting state failed.
     this.#setFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, {
       ...(failure
-        ? workshopPreviewUiFailureDetails(failure.error, 'refresh_applied_tavern_snapshot')
-        : { operation: 'refresh_applied_tavern_snapshot' }),
-      outcome: 'written',
+        ? workshopPreviewUiFailureDetails(failure.error)
+        : { operation: 'local_preview_refresh_applied_tavern_snapshot' }),
+      tavernChange: 'written',
     });
   }
 
@@ -1025,49 +876,29 @@ export class WorkshopTavernApplyController<
     this.invalidate({ clearSnapshot: false });
   }
 
-  #assertActionCurrent(
+  #isActionCurrent(
     generation: number,
     session: Session,
     sessionRevision: number | null,
     expectedPrepared?: StoredPreparation,
-  ): void {
-    if (
-      !this.#host.isActive()
-      || this.#generation !== generation
-      || this.#host.currentSession() !== session
-      || (sessionRevision !== null && session.getRevision() !== sessionRevision)
-      || !this.#host.isSessionWritable(session)
-      || (expectedPrepared && this.#prepared !== expectedPrepared)
-    ) {
-      throw new WorkshopPreviewActionSupersededError();
-    }
+  ): boolean {
+    return this.#host.isActive()
+      && this.#generation === generation
+      && this.#host.currentSession() === session
+      && (sessionRevision === null || session.getRevision() === sessionRevision)
+      && this.#host.isSessionWritable(session)
+      && (expectedPrepared === undefined || this.#prepared === expectedPrepared);
   }
 
-  #assertPreSendCurrent(
+  #isPreSendCurrent(
     generation: number,
     session: Session,
     sessionRevision: number | null,
     bridge: WorkshopTavernBridgeClient,
-    expectedBridge: Readonly<{
-      status: 'ready';
-      releaseId: string;
-      generation: number;
-    }>,
+    expectedBridge: WorkshopTavernBridgeSession,
     expectedPrepared?: StoredPreparation,
-  ): void {
-    this.#assertActionCurrent(
-      generation,
-      session,
-      sessionRevision,
-      expectedPrepared,
-    );
-    const currentBridge = bridge.getSnapshot();
-    if (
-      currentBridge.status !== 'ready'
-      || currentBridge.releaseId !== expectedBridge.releaseId
-      || currentBridge.generation !== expectedBridge.generation
-    ) {
-      throw new WorkshopPreviewActionSupersededError();
-    }
+  ): boolean {
+    return this.#isActionCurrent(generation, session, sessionRevision, expectedPrepared)
+      && isSameBridgeSession(bridge.getSnapshot(), expectedBridge);
   }
 }

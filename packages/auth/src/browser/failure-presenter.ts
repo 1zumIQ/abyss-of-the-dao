@@ -1,16 +1,13 @@
 import type {
   AuthAdapterFailure,
   AuthNavigation,
-  AuthSessionTransport,
-  AuthSurface,
   AuthTerminalPresentation,
 } from './types';
 
 type PresentationContext = Readonly<{
   operation?: 'logout';
-  surface: AuthSurface;
-  navigation: AuthNavigation | null;
-  session: AuthSessionTransport | null;
+  /** How the failed sign-in reached Discord; absent outside a sign-in. */
+  navigation?: AuthNavigation;
 }>;
 
 function presentCapabilityProbeFailure(
@@ -19,6 +16,7 @@ function presentCapabilityProbeFailure(
   if (!('stage' in failure) || failure.stage !== 'capability-probe') return null;
   switch (failure.reason) {
     case 'network':
+    case 'response-interrupted':
       return {
         severity: 'error',
         messageKey: 'probeNetwork',
@@ -95,7 +93,7 @@ function presentCapabilityProbeFailure(
 
 export function presentAuthFailure(
   failure: AuthAdapterFailure,
-  context: PresentationContext,
+  context: PresentationContext = {},
 ): AuthTerminalPresentation {
   if (failure.kind === 'capability-unavailable') {
     return failure.reason === 'cookie-roundtrip-missed'
@@ -130,6 +128,7 @@ export function presentAuthFailure(
 
   switch (failure.reason) {
     case 'network':
+    case 'response-interrupted':
       return {
         severity: 'error',
         messageKey: 'network',
@@ -191,8 +190,8 @@ export function presentAuthFailure(
       }
       return {
         severity: 'error',
-        messageKey: 'popupBlocked',
-        actions: ['allow-popup', 'open-top-level-workshop'],
+        messageKey: 'navigationUnavailable',
+        actions: ['retry-current-stage', 'open-top-level-workshop'],
       };
     case 'cookie-missing':
       return context.navigation === 'external-browser'
@@ -242,7 +241,7 @@ export function presentAuthFailure(
       return {
         severity: 'error',
         messageKey: 'permissionMissing',
-        actions: ['restart-login'],
+        actions: ['none'],
       };
     case 'resource-unauthorized':
       return {

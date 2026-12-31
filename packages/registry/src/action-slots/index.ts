@@ -1,9 +1,11 @@
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ComponentType, ReactNode } from 'react';
 
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
-import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain/public-index-query';
+import type { ConsumerDirectoryItemV1, ConsumerExactReleaseV1 } from '@daoyuan/registry/domain/public-index-query';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
-type ConsumerRegistryProjectionStatus =
+export type ConsumerRegistryProjectionStatus =
   | 'loading'
   | 'ready'
   | 'failed'
@@ -32,7 +34,7 @@ type ConsumerExactReleaseActionProps = Readonly<{
   latest?: boolean;
   packageId: string;
   version: string;
-  availability: 'available' | 'yanked';
+  availability: ConsumerExactReleaseV1['availability'];
   interactive: boolean;
 }>;
 
@@ -45,17 +47,25 @@ type ConsumerPackageLinksProps = Readonly<{
   packageId: string;
 }>;
 
+type ConsumerShareActionProps = Readonly<{
+  packageId: string;
+  /** The exact release to share; without one, the package as its latest page shows it. */
+  version?: string;
+  title: string;
+}>;
+
 export type ConsumerRegistryStatusProps = Readonly<{
   /** The reason, not only its category, so a status can give reason-specific guidance such as a clock correction. */
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failureId?: string | null;
+  /** The copyable details of the reported failure. */
+  failure?: WorkshopFailureDetailsData | null;
   interactive: boolean;
   onRetry(): void;
   status: ConsumerRegistryProjectionStatus;
 }>;
 
-/** The path of the Wiki's embed showing a release entry, or null when Registry shows the entry itself. */
-export type ConsumerEntryEmbedResolver = (entryId: string) => string | null;
+/** The matching Wiki path, null for Workshop, or undefined while the public lookup is pending. */
+export type ConsumerEntryEmbedResolver = (entryId: string, kind: WikiEntryKind) => string | null | undefined;
 
 /**
  * Registry presentation owns layout and projection state. Feature-specific
@@ -75,6 +85,8 @@ type ConsumerRegistryActionSlots = Readonly<{
    * same site. The app decides whether any exist; Registry only places them.
    */
   PackageLinks?: ComponentType<ConsumerPackageLinksProps>;
+  /** Shares the package or exact release a page shows, beside its facts. */
+  ShareAction?: ComponentType<ConsumerShareActionProps>;
   /**
    * A hook giving, for one release, the embed of each entry whose public Wiki
    * document was written against that release. The app decides which entries

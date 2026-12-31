@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   AgentBudgetExhaustedError,
   agentConversationFailure,
+  agentConversationStep,
   agentPromptTimedOut,
   runAgentConversation,
   type AgentAnswerVerdict,
@@ -40,6 +41,7 @@ function conversation(
     events.push('clear');
   });
   const step: AgentConversationStep = {
+    turn: (stepName) => ({ executionId: 'test', stepName }),
     do: async (_name, callback) => callback(),
     async prompt(name, { prompt, output: schema }) {
       rounds.push({ name, prompt });
@@ -213,7 +215,9 @@ describe('runAgentConversation', () => {
       expect(chat.rounds).toHaveLength(1);
     });
 
-    it('replays the budget its step recorded, not what the Agent reports now', async () => {
+    it('replays the recorded budget and gate decisions without measuring an answer twice', async ({ onTestFinished }) => {
+      const log = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      onTestFinished(() => log.mockRestore());
       const checkpoints = new Map<string, unknown>();
       const answers = [{ value: 1 }, { value: 2 }];
       let spent = 9;
@@ -221,6 +225,7 @@ describe('runAgentConversation', () => {
         { modelSteps: 10, spentSteps: spent, tokens: 1_000_000, spentTokens: 0, requestTokens: 0, startTokens: 42 }
       ));
       const step: AgentConversationStep = {
+        turn: (stepName) => ({ executionId: 'test', stepName }),
         async do<Result>(name: string, callback: () => Promise<Result>) {
           if (!checkpoints.has(name)) checkpoints.set(name, await callback());
           return checkpoints.get(name) as Result;
@@ -232,9 +237,14 @@ describe('runAgentConversation', () => {
       };
       const run = () => runAgentConversation(step, {
         name: 'review', prompt: 'Review it', output, timeoutMinutes: 10, readBudget, clearConversation: async () => undefined,
-        gate: async ({ value }) => (value === 1 ? rejected() : { accepted: `accepted ${value}` }),
+        gate: async ({ value }) => ({
+          ...(value === 1 ? rejected() : { accepted: `accepted ${value}` }),
+          measurements: { value },
+        }),
       });
       await expect(run()).resolves.toBe('accepted 2');
+      expect(checkpoints.get('check answer 1')).toEqual(rejected());
+      expect(checkpoints.get('check answer 2')).toEqual({ accepted: 'accepted 2' });
       expect(checkpoints.get('budget before round 2')).toEqual({
         modelSteps: 10, spentSteps: 9, tokens: 1_000_000, spentTokens: 0, requestTokens: 0,
       });
@@ -243,6 +253,7 @@ describe('runAgentConversation', () => {
       // The Workflow replays the whole run after the Agent spent the rest.
       await expect(run()).resolves.toBe('accepted 2');
       expect(readBudget).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledTimes(2);
     });
 
     it('ends with the budget instead of returning an unusable answer', async () => {
@@ -305,17 +316,46 @@ describe('agentConversationFailure', () => {
   });
 
   it.each([
-    ['ThinkPromptError', UNRECOVERED],
-    ['ThinkPromptError', 'Failed after 3 attempts. Last error: Input too long'],
-    ['ThinkPromptError', 'Unclassified submission error'],
-    ['ThinkPromptAbortedError', 'Aborted'],
-    ['ThinkPromptSkippedError', 'Skipped'],
-  ])('keeps a terminal prompt without evidence of a provider outage local to the turn (%s, %s)', (name, message) => {
-    expect(agentConversationFailure(failure(name, message))).toBe('turn_failed');
+    ['ThinkPromptError', UNRECOVERED, 'reply_lost'],
+    ['ThinkPromptError', 'Service Unavailable', 'turn_failed'],
+    ['ThinkPromptError', 'Failed after 3 attempts. Last error: Input too long', 'input_too_long'],
+    ['ThinkPromptError', 'prompt is too long: 205000 tokens', 'input_too_long'],
+    ['ThinkPromptError', 'Failed after 3 attempts. Last error: Too Many Requests', 'rate_limited'],
+    ['ThinkPromptError', 'Rate limit reached', 'rate_limited'],
+    ['ThinkPromptError', 'invalid x-api-key: private-example', 'provider_auth_failed'],
+    ['ThinkPromptError', 'Incorrect API key provided: private-example', 'provider_auth_failed'],
+    ['ThinkPromptError', 'Unclassified submission error: private-example', 'turn_failed'],
+    ['ThinkPromptAbortedError', 'Aborted', 'turn_aborted'],
+    ['ThinkPromptSkippedError', 'Skipped', 'turn_skipped'],
+  ])('keeps a terminal %s (%s) local to the turn under a safe reason', (name, message, reason) => {
+    expect(agentConversationFailure(failure(name, message))).toBe(reason);
+  });
+
+  it('identifies a model that rejects forced tool calls while preserving the older lane policy', () => {
+    const error = failure('ThinkPromptError', 'tool_choice: type "tool" and "any" are not supported for this model.');
+    expect(agentConversationFailure(error)).toBe('tool_choice_unsupported');
+    expect(agentConversationFailure(error, false)).toBe('provider');
   });
 
   it('leaves every other error to the caller', () => {
     expect(agentConversationFailure(new Error('database is down'))).toBeNull();
     expect(agentConversationFailure('ThinkPromptError')).toBeNull();
+  });
+});
+
+describe('agentConversationStep', () => {
+  it.each([
+    [1, 30, '1 minute'],
+    [0, 30, '1 minute'],
+    [Number.NaN, 30, '1 minute'],
+    [12.9, 30, '12 minutes'],
+    [45, 30, '30 minutes'],
+    [45, 120, '45 minutes'],
+  ])('waits %d minutes within a maximum of %d as %s', async (minutes, maximum, duration) => {
+    const prompt = vi.fn().mockResolvedValue({ value: 1 });
+    const step = agentConversationStep({ prompt, do: vi.fn() }, 'run', 'group 1', maximum, vi.fn());
+    await step.prompt('write', { prompt: 'Answer', output, timeoutMinutes: minutes });
+    expect(step.turn('write')).toEqual({ executionId: 'run', stepName: 'group 1: write' });
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('group 1: write', { prompt: 'Answer', output, timeout: duration });
   });
 });

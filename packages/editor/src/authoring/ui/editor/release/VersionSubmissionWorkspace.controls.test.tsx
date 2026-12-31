@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+import { presentAuthoringValidationFailure } from '../../failures';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorShell } from '../DraftEditorShell';
 import { messages } from './messages';
@@ -752,7 +753,7 @@ describe('VersionSubmissionWorkspace validation', () => {
     expect(pollAlert).toHaveTextContent(t('versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly'));
     const report = failureReport(pollAlert);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
-    expect(report).toHaveTextContent('read_validation_run');
+    expect(report).toHaveTextContent('get_validation_run');
     expect(within(pollAlert).getByRole('button', { name: t('commonrelationshortcut.retry') })).toBeEnabled();
     expect(pollAlert).not.toHaveTextContent('private run detail');
   });
@@ -793,7 +794,9 @@ describe('VersionSubmissionWorkspace submission', () => {
     await click(submitButton());
 
     expect(await screen.findByRole('alert', { name: noticeName }))
-      .toHaveTextContent(t('versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview'));
+      .toHaveTextContent(t('versionsubmissionworkspace.nothingWasSubmitted', {
+        value1: presentAuthoringValidationFailure('rule_execution_failed', 'en'),
+      }));
     expect(submitButton()).toBeDisabled();
   });
 });
@@ -805,7 +808,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
       server.fail(route, failure);
       await click(button());
     }
-    const rateLimited = { status: 429, code: 'VALIDATION_RATE_LIMITED', failureId, retryAfterSeconds: 60 } as const;
+    const rateLimited = { status: 429, code: 'RATE_LIMITED', failureId, retryAfterSeconds: 60 } as const;
     const integrity = { status: 422, code: 'SOURCE_BINDING_INVALID', failureId } as const;
 
     it('keeps the action available after a rate-limited admission without leaking its detail', async () => {
@@ -820,7 +823,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
       await renderAndFail(rateLimited);
 
       const report = failureReport(await openNoticeDetails());
-      expect(report).toHaveTextContent('VALIDATION_RATE_LIMITED');
+      expect(report).toHaveTextContent('RATE_LIMITED');
       expect(report).toHaveTextContent(operation);
     });
 
@@ -938,7 +941,9 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     const dialog = screen.getByRole('dialog');
     const report = failureReport(dialog);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
-    expect(report).toHaveTextContent('validate_draft');
+    // The report is the failed read's, and names the validation that was committed before it.
+    expect(report).toHaveTextContent('get_editor_shell');
+    expect(report).toHaveTextContent('Committed action: validate_draft');
     expect(dialog).toHaveTextContent(authoring('failure.reloadAfterCommit'));
     expect(server.writesTo('startValidation')).toHaveLength(1);
   });

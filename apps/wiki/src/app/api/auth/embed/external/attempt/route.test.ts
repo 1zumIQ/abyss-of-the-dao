@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
-  decodeExternalAuthAttemptCreateResponse,
+  externalAuthAttemptCreateResponseCodec,
   encodeExternalAuthAttemptCreateRequest,
 } from '@daoyuan/auth/contracts';
 import { EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS } from '@daoyuan/auth/wiki/external-embed';
@@ -43,7 +43,7 @@ function createRequest(returnTo = '/embed/applause'): Request {
 
 describe('/api/auth/embed/external/attempt', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', 'https://daoyuan.mayuworld.com');
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
@@ -57,7 +57,7 @@ describe('/api/auth/embed/external/attempt', () => {
 
   it('creates a no-store attempt whose URL contains no polling secret', async () => {
     const response = await POST(createRequest('/embed/v52/characters/example'));
-    const body = decodeExternalAuthAttemptCreateResponse(await response.json());
+    const body = externalAuthAttemptCreateResponseCodec.decode(await response.json()).data;
 
     expect(response.status).toBe(201);
     expect(response.headers.get('cache-control')).toContain('no-store');

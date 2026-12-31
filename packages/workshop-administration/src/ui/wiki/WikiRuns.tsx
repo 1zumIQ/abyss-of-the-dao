@@ -1,8 +1,9 @@
 'use client';
-import { selectMessage, translate } from '@daoyuan/i18n/core';
+import { selectMessage, translateDiagnosticCode } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
+import { ListRowMenu, ListRowMenuCopy } from '@daoyuan/ui/list-controls';
 import { refreshWorkshopProjection } from '@daoyuan/workshop-client/shell/client-http';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { ChevronRight, FileText } from 'lucide-react';
@@ -23,22 +24,26 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
+import { AdministrationNotice, reloadedAdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { useAdministrationMutation } from '../actions/administration-mutation';
 import {
   AdministrationCoverMark,
   AdministrationEmptyResults,
   AdministrationFilter,
   AdministrationList,
-  AdministrationRowMenu,
-  AdministrationRowMenuCopy,
   AdministrationRowMenuLink,
   AdministrationSearchField,
   AdministrationStackRow,
   AdministrationToolbar,
 } from '../administration-list';
 import { formatAdministrationDateTime } from '../format';
-import { retryWikiRun, selectWikiEntryRevision, useWikiRun } from './client';
+import {
+  retryWikiRun,
+  selectWikiEntryRevision,
+  useWikiRun,
+  WIKI_ENTRY_REVISION_REPORT,
+  WIKI_RUN_RETRY_REPORT,
+} from './client';
 import { messages } from './messages';
 import { useWikiNumber, useWikiReason, WikiChipFilter, WikiTabs } from './wiki-destination';
 import './wiki.css';
@@ -63,6 +68,7 @@ function outcomeView(outcome: WikiRunDetailView['entries'][number]['outcome']): 
 /** Who or what started a run: the operator, or the Registry event an automatic run followed. */
 function useRunTrigger(): (run: WikiRunView) => Readonly<{ name: string; kind: string }> {
   const t = useTranslations(messages);
+  const { locale } = useLocale();
   return (run) => {
     if (run.trigger.type === 'manual') {
       return {
@@ -70,10 +76,10 @@ function useRunTrigger(): (run: WikiRunView) => Readonly<{ name: string; kind: s
         kind: run.trigger.actor === null ? t('runs.unknownActor') : run.trigger.actor.displayName,
       };
     }
-    const event = run.trigger.event;
-    const known = event === 'release_published' || event === 'release_yanked' || event === 'release_restored'
-      || event === 'package_withdrawn' || event === 'package_restored';
-    return { name: t(known ? `runs.event.${event}` : 'runs.event.other'), kind: t('runs.automatic') };
+    return {
+      name: translateDiagnosticCode(messages, locale, `runs.event.${run.trigger.event}`, 'runs.event.other'),
+      kind: t('runs.automatic'),
+    };
   };
 }
 
@@ -109,12 +115,11 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
         operationId, base, action: { type: 'accept_generated_summary', runId: run.runId },
       })));
       if (result.status === 'committed') {
-        const reloaded = yield* awaitPort(result.reloaded);
-        setNotice({
-          tone: reloaded && result.value.publication === 'started' ? 'success' : 'error',
-          text: selectMessage(messages, !reloaded ? 'queue.reloadFailed'
-            : result.value.publication === 'started' ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
-        });
+        const started = result.value.publication === 'started';
+        setNotice(reloadedAdministrationNotice(yield* awaitPort(result.reloaded), {
+          tone: started ? 'success' : 'error',
+          text: selectMessage(messages, started ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
+        }, { reloadFailed: selectMessage(messages, 'queue.reloadFailed'), report: WIKI_ENTRY_REVISION_REPORT }));
       } else if (result.status !== 'ignored') {
         setNotice({ tone: 'error', text: selectMessage(messages, 'runs.proposalAcceptFailed'), error: result.error });
       }
@@ -151,6 +156,9 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
           {t('runs.summary', { planned: number(observed.planned), written: number(observed.written), failed: number(observed.failed) })}
           {duration === null ? '' : ` · ${t('runs.duration', { duration })}`}
         </span>
+        {counts.failed > 0 && observed.model !== null ? (
+          <span>{t('runs.model', { model: observed.model })}</span>
+        ) : null}
         <div aria-label={t('runs.outcome')} className="c-segmented" role="group">
           {(['failed', 'skipped', 'written', 'proposed'] as const).filter((option) => option !== 'proposed' || counts.proposed > 0).map((option) => (
             <button
@@ -268,15 +276,10 @@ export function WikiRuns({
         const reloaded = yield* awaitPort(outcome.reloaded);
         setNotice(outcome.value.status !== 'ready'
           ? { tone: 'error', text: selectMessage(messages, 'runs.retryUnavailable') }
-          : !reloaded
-            ? { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') }
-            : {
-              tone: 'success',
-              text: {
-                en: translate(messages, 'en', 'runs.retried', { count: String(started) }),
-                zh: translate(messages, 'zh', 'runs.retried', { count: String(started) }),
-              },
-            });
+          : reloadedAdministrationNotice(reloaded, {
+            tone: 'success',
+            text: selectMessage(messages, started === 1 ? 'runs.retriedOne' : 'runs.retried', { count: String(started) }),
+          }, { reloadFailed: selectMessage(messages, 'queue.reloadFailed'), report: WIKI_RUN_RETRY_REPORT }));
       } else if (outcome.status !== 'ignored') {
         setNotice({ tone: 'error', text: selectMessage(messages, 'runs.retryFailed'), error: outcome.error });
       }
@@ -324,7 +327,7 @@ export function WikiRuns({
           ]}
           value={query.startedBy}
         />
-        <span className="c-admin-toolbar__count" role="status">{t('runs.total', { count: number(view.total) })}</span>
+        <span className="c-admin-toolbar__count" role="status">{t(view.total === 1 ? 'runs.totalOne' : 'runs.total', { count: number(view.total) })}</span>
       </AdministrationToolbar>
 
       {view.items.length === 0 ? (
@@ -428,15 +431,15 @@ export function WikiRuns({
                               {t('runs.retry')}
                             </Button>
                           ) : null}
-                          <AdministrationRowMenu disabled={busy} label={t('runs.moreFor', { name })}>
+                          <ListRowMenu disabled={busy} label={t('runs.moreFor', { name })}>
                             <AdministrationRowMenuLink
                               href={wikiPackageAdministrationRoute(run.work.packageRecordId)}
                               icon={<FileText aria-hidden="true" />}
                             >
                               {t('queue.openWorkWiki')}
                             </AdministrationRowMenuLink>
-                            <AdministrationRowMenuCopy label={t('runs.copyRunId')} operation="copy_wiki_run_id" value={run.runId} />
-                          </AdministrationRowMenu>
+                            <ListRowMenuCopy label={t('runs.copyRunId')} operation="copy_wiki_run_id" value={run.runId} />
+                          </ListRowMenu>
                         </div>
                       </td>
                     </tr>,

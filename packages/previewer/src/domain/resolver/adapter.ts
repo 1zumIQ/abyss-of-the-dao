@@ -1,17 +1,17 @@
-import { cardDlcs, isBuiltinDlc, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import {
   builtinDlcNode,
   normalizeReleaseRelations,
+  reservedPackageRecord,
   DAOYUAN_CORE_ID,
   type ResolutionRelation,
 } from '@daoyuan/domain/resolution/historical-relations';
 
-import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {
   localPreviewResolutionRequestSchemaV1,
-  localPreviewResolutionResultSchemaV1,
   type LocalPreviewResolutionDiagnosticCode,
   type LocalPreviewResolutionRequestV1,
   type LocalPreviewResolutionResultV1,
@@ -21,10 +21,9 @@ import {
 import {
   type LocalPreviewResolutionReasonV1,
 } from '@daoyuan/previewer/domain/resolution-reason';
-import { releaseSelection, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { pinnedRegistryLookupV1, releaseSelection, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   analyzeSelectedDependencyGraph,
-  compareBinaryText,
   type SelectedResolutionNode,
 } from '@daoyuan/domain/resolution/graph';
 import type {
@@ -32,19 +31,21 @@ import type {
   RegistryAvailablePackageV6,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { isRegistryReleaseContentSupported, registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
+import { isRegistryReleaseInstallable } from '@daoyuan/domain/registry/snapshot';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   asLocalPreviewSolverFailureError,
   LocalPreviewSolverCancelledError,
   LocalPreviewSolverFailureError,
+  LocalPreviewSolverInputError,
   LocalPreviewSolverRejectionError,
+  type LocalPreviewIncompleteCheckError,
   type LocalPreviewSolverKernelV1,
 } from './kernel';
 import {
   LocalPreviewSolverWireSchemaVersion,
   decodeLocalPreviewSolverOutputV1,
-  localPreviewSolverInputSchemaV1,
   type LocalPreviewSolverInputV1,
   type LocalPreviewSolverMetricsV1,
   type LocalPreviewSolverOutputV1,
@@ -86,11 +87,6 @@ type CatalogNode = Readonly<{
   packageVersions?: ReadonlyMap<string, number>;
 }>;
 
-type CompiledCatalog = Readonly<{
-  packageNodes: ReadonlyMap<string, CatalogNode>;
-  cards: ReadonlyMap<string, RegistryIndex['cardManifests'][number]>;
-}>;
-
 type CompiledSolverInput = Readonly<{
   wire: LocalPreviewSolverInputV1;
   nodes: ReadonlyMap<string, CatalogNode>;
@@ -100,22 +96,6 @@ type CompiledSolverInput = Readonly<{
   relationRanges: ReadonlyMap<string, readonly string[]>;
 }>;
 
-type LocalPreviewResolverExecutionMetricsV1 = LocalPreviewSolverMetricsV1 & Readonly<{
-  wasmMemoryByteLength: number | null;
-}>;
-
-type LocalPreviewResolverDetailedResultV1 = Readonly<{
-  result: LocalPreviewResolutionResultV1;
-  reasons: readonly LocalPreviewResolutionReasonV1[];
-  metrics: LocalPreviewResolverExecutionMetricsV1 | null;
-}>;
-
-export type LocalPreviewResolverV1 = LocalPreviewResolverPortV1 & Readonly<{
-  resolveDetailed(
-    request: LocalPreviewResolutionRequestV1,
-  ): Promise<LocalPreviewResolverDetailedResultV1>;
-}>;
-
 class ResolverAdapterInputError extends Error {}
 
 function stableStrings<T extends string>(values: Iterable<T>): T[] {
@@ -123,7 +103,7 @@ function stableStrings<T extends string>(values: Iterable<T>): T[] {
 }
 
 function relationKey(
-  kind: 'dependency' | 'conflict',
+  kind: WorkshopRelationKind,
   sourceNodeId: string,
   sourceVersion: string,
   targetNodeId: string,
@@ -148,8 +128,7 @@ function createPackageCatalogNode(
   // and replacements both count: a release that only patches is installable.
   const releases = pkg.releases
     .filter((release): release is AvailableRelease => release.availability === 'available'
-      && isRegistryReleaseContentSupported(release)
-      && registryReleaseRuntimeEntryCount(release.counts) > 0)
+      && isRegistryReleaseInstallable(release))
     .sort((left, right) => semver.compare(left.version, right.version));
   const eligible: Array<Readonly<{ release: AvailableRelease; relations: ReturnType<typeof normalizeReleaseRelations> }>> = [];
   const ineligible: IneligibleVersion[] = [];
@@ -197,17 +176,27 @@ function createCardCatalogNode(coreVersion: string, packageId?: string): Catalog
   });
 }
 
-function compileCatalog(index: RegistryIndex, coreVersion: string | null): CompiledCatalog {
+// Resolve relations only when the traversal reaches their owner. The pinned
+// lookup is shared with hydration, and only the active card keeps compiled nodes.
+function createCatalog(index: RegistryIndex, coreVersion: string | null) {
+  const lookup = pinnedRegistryLookupV1(index);
   const packageNodes = new Map<string, CatalogNode>();
-  for (const pkg of index.packages) {
-    if (pkg.availability === 'withdrawn' && isBuiltinDlc(pkg.packageId)) continue;
-    packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg, coreVersion));
-  }
-  return Object.freeze({
-    packageNodes,
-    cards: new Map(index.cardManifests.map(card => [card.coreVersion, card])),
-  });
+  return {
+    coreVersion,
+    card: coreVersion === null ? undefined : lookup.manifest(coreVersion),
+    packageNode(id: string) {
+      const known = packageNodes.get(id);
+      if (known) return known;
+      const pkg = lookup.registryPackage(id);
+      if (!pkg || reservedPackageRecord(id, pkg.availability === 'withdrawn') === 'retired') return undefined;
+      const node = createPackageCatalogNode(pkg, coreVersion);
+      packageNodes.set(id, node);
+      return node;
+    },
+  };
 }
+
+type CompiledCatalog = ReturnType<typeof createCatalog>;
 
 function unknownCatalogNode(nodeId: string): CatalogNode {
   return Object.freeze({
@@ -233,19 +222,18 @@ function rootPackageIds(
 
 function collectReachableCatalogNodes(
   catalog: CompiledCatalog,
-  coreVersion: string | null,
   roots: readonly string[],
 ): ReadonlyMap<string, CatalogNode> {
-  const card = coreVersion && catalog.cards.get(coreVersion);
+  const { card, coreVersion } = catalog;
   const cardNodes = new Map<string, CatalogNode>();
   if (card) {
     cardNodes.set(DAOYUAN_CORE_ID, createCardCatalogNode(card.coreVersion));
     for (const { packageId } of cardDlcs(card.coreVersion)) {
-      if (catalog.packageNodes.has(packageId)) throw new ResolverAdapterInputError('Ambiguous package owner');
+      if (catalog.packageNode(packageId)) throw new ResolverAdapterInputError('Ambiguous package owner');
       cardNodes.set(packageId, createCardCatalogNode(card.coreVersion, packageId));
     }
   }
-  const availableNode = (nodeId: string) => cardNodes.get(nodeId) ?? catalog.packageNodes.get(nodeId) ?? unknownCatalogNode(nodeId);
+  const availableNode = (nodeId: string) => cardNodes.get(nodeId) ?? catalog.packageNode(nodeId) ?? unknownCatalogNode(nodeId);
   const nodes = new Map<string, CatalogNode>();
   const pending = new Set([
     ...(coreVersion === null ? [] : [DAOYUAN_CORE_ID]),
@@ -300,13 +288,13 @@ function compileSolverInput(
   request: LocalPreviewResolutionRequestV1,
   limits: Readonly<{ maxSolverIterations: number; maxDurationMs: number }>,
 ): CompiledSolverInput {
-  if (request.coreVersion !== null && !catalog.cards.has(request.coreVersion)) {
+  if (request.coreVersion !== null && !catalog.card) {
     throw new ResolverAdapterInputError('Pinned Index has no matching CardManifest');
   }
   const requestPackages = new Map(request.packages.map((pkg) => [pkg.packageId, pkg] as const));
   const excludedNodeIds = new Set(request.hardExclusions);
   const roots = rootPackageIds(request, excludedNodeIds);
-  const nodes = collectReachableCatalogNodes(catalog, request.coreVersion, roots);
+  const nodes = collectReachableCatalogNodes(catalog, roots);
 
   const relationRanges = new Map<string, readonly string[]>();
   const candidateIdsByRange = new Map<string, readonly number[]>();
@@ -333,7 +321,7 @@ function compileSolverInput(
           // Every constraint on one target must hold: a dependency admits the
           // versions all its ranges admit, a conflict rejects those any admits.
           const compileRelations = (
-            kind: 'dependency' | 'conflict',
+            kind: WorkshopRelationKind,
             relations: readonly ResolutionRelation[],
           ) => [...rangesByTarget(relations).entries()].map(([targetNodeId, ranges]) => {
             relationRanges.set(
@@ -382,7 +370,8 @@ function compileSolverInput(
     }),
   ].sort((left, right) => compareBinaryText(left.nodeId, right.nodeId));
 
-  const wire = localPreviewSolverInputSchemaV1.parse({
+  // The solver validates this graph itself; the adapter's property test holds it to the input schema.
+  const wire: LocalPreviewSolverInputV1 = {
     schemaVersion: LocalPreviewSolverWireSchemaVersion,
     rootRequirements,
     nodes: wireNodes,
@@ -391,7 +380,7 @@ function compileSolverInput(
       maxDurationMs: limits.maxDurationMs,
       cancelRequested: false,
     },
-  });
+  };
   return Object.freeze({
     wire,
     nodes,
@@ -729,16 +718,6 @@ function resolvedPackagesAndGraph(
   });
 }
 
-function metricsWithMemory(
-  metrics: LocalPreviewSolverMetricsV1,
-  kernel: LocalPreviewSolverKernelV1,
-): LocalPreviewResolverExecutionMetricsV1 {
-  return Object.freeze({
-    ...metrics,
-    wasmMemoryByteLength: kernel.memoryByteLength(),
-  });
-}
-
 type SolverAttempt = Readonly<{
   output: LocalPreviewSolverOutputV1;
   graphReasons?: readonly LocalPreviewResolutionReasonV1[];
@@ -760,21 +739,6 @@ const EMPTY_SOLVER_METRICS: LocalPreviewSolverMetricsV1 = Object.freeze({
   maxConflictCount: 0,
   elapsedMs: 0,
 });
-
-function mergeSolverMetrics(
-  current: LocalPreviewSolverMetricsV1 | null,
-  next: LocalPreviewSolverMetricsV1,
-): LocalPreviewSolverMetricsV1 {
-  if (current === null) return next;
-  return Object.freeze({
-    solverIterations: current.solverIterations + next.solverIterations,
-    decisions: current.decisions + next.decisions,
-    dependencyLookups: current.dependencyLookups + next.dependencyLookups,
-    prioritizations: current.prioritizations + next.prioritizations,
-    maxConflictCount: Math.max(current.maxConflictCount, next.maxConflictCount),
-    elapsedMs: current.elapsedMs + next.elapsedMs,
-  });
-}
 
 function wireWithoutCandidates(
   wire: LocalPreviewSolverInputV1,
@@ -811,11 +775,10 @@ async function solveWithAcyclicLoadOrder(
   compiled: CompiledSolverInput,
   solve: (wire: LocalPreviewSolverInputV1) => Promise<LocalPreviewSolverOutputV1>,
   budget: SolverRequestBudget,
-): Promise<Readonly<{
-  attempt: SolverAttempt;
-  metrics: LocalPreviewSolverMetricsV1 | null;
-}>> {
-  let metrics: LocalPreviewSolverMetricsV1 | null = null;
+): Promise<SolverAttempt> {
+  // What the attempts so far took of the request's one budget.
+  let usedIterations = 0;
+  let solverElapsedMs = 0;
 
   const { wire } = compiled;
   const run = async (exclusions: ReadonlySet<string>) => {
@@ -828,23 +791,21 @@ async function solveWithAcyclicLoadOrder(
         reason,
         metrics: EMPTY_SOLVER_METRICS,
       });
-      metrics = mergeSolverMetrics(metrics, output.metrics);
       return Object.freeze({ wire, output });
     };
     if (budget.isCancelled()) return stop('cancelled');
 
     const elapsedMs = Math.max(
-      metrics?.elapsedMs ?? 0,
+      solverElapsedMs,
       Math.ceil(Math.max(0, performance.now() - budget.startedAtMs)),
     );
-    const remainingIterations = budget.maxSolverIterations
-      - (metrics?.solverIterations ?? 0);
+    const remainingIterations = budget.maxSolverIterations - usedIterations;
     const remainingDurationMs = budget.maxDurationMs - elapsedMs;
     if (remainingIterations <= 0) return stop('resource-exhausted');
     if (remainingDurationMs <= 0) return stop('deadline-exceeded');
 
-    // `wire` passed the input schema; removing candidates and lowering the
-    // validated limits to positive remainders keeps it valid.
+    // Removing candidates and lowering the limits to positive remainders
+    // keeps the compiled graph valid.
     const boundedWire: LocalPreviewSolverInputV1 = {
       ...(exclusions.size === 0 ? wire : wireWithoutCandidates(wire, exclusions)),
       limits: {
@@ -854,7 +815,10 @@ async function solveWithAcyclicLoadOrder(
       },
     };
     const output = await solve(boundedWire);
-    if ('metrics' in output) metrics = mergeSolverMetrics(metrics, output.metrics);
+    if ('metrics' in output) {
+      usedIterations += output.metrics.solverIterations;
+      solverElapsedMs += output.metrics.elapsedMs;
+    }
     return Object.freeze({ wire: boundedWire, output });
   };
 
@@ -869,9 +833,9 @@ async function solveWithAcyclicLoadOrder(
       lastUnsatisfiable = output;
       continue;
     }
-    if (output.status !== 'resolved') return { attempt: { output }, metrics };
+    if (output.status !== 'resolved') return { output };
     const resolved = resolvedPackagesAndGraph(compiled, candidateWire, output.selections);
-    if (resolved.valid) return { attempt: { output, resolved }, metrics };
+    if (resolved.valid) return { output, resolved };
     graphReasons ??= resolved.graphReasons;
     const cycle = resolved.graphReasons.find(reason => reason.kind === 'dependency-cycle');
     if (!cycle) throw new ResolverAdapterInputError('Selected graph has no valid load order');
@@ -891,19 +855,14 @@ async function solveWithAcyclicLoadOrder(
     }
   }
   if (!lastUnsatisfiable) throw new ResolverAdapterInputError('Cycle alternatives did not terminate');
-  return { attempt: { output: lastUnsatisfiable, ...(graphReasons === undefined ? {} : { graphReasons }) }, metrics };
+  return { output: lastUnsatisfiable, ...(graphReasons === undefined ? {} : { graphReasons }) };
 }
 
 function incompleteResult(
   reason: 'cancelled' | 'resource-exhausted' | 'resolution-incomplete',
   diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[] = [],
 ): LocalPreviewResolutionResultV1 {
-  return localPreviewResolutionResultSchemaV1.parse({
-    status: 'incomplete',
-    packages: [],
-    diagnosticCodes,
-    reason,
-  });
+  return { status: 'incomplete', packages: [], diagnosticCodes, reason };
 }
 
 export function createLocalPreviewResolverV1(input: Readonly<{
@@ -912,45 +871,44 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   maxSolverIterations?: number;
   maxDurationMs?: number;
   isCancelled?: () => boolean;
-  /** Records a solver rejection, whose check concludes as incomplete. */
-  reportSolverRejection?: (error: LocalPreviewSolverRejectionError) => void;
-}>): LocalPreviewResolverV1 {
+  /** Records why a check concluded as incomplete when no selection explains it. */
+  reportIncompleteCheck?: (error: LocalPreviewIncompleteCheckError) => void;
+}>): LocalPreviewResolverPortV1 {
   const registryIndex = input.registryIndex.current;
-  const catalogs = new Map<string | null, CompiledCatalog>();
+  let catalog: CompiledCatalog | undefined;
   const limits = Object.freeze({
     maxSolverIterations: input.maxSolverIterations ?? DEFAULT_MAX_SOLVER_ITERATIONS,
     maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
   });
 
-  const resolveDetailed = async (
+  const uncheckedResult = (error: LocalPreviewIncompleteCheckError): LocalPreviewResolutionResultV1 => {
+    try {
+      input.reportIncompleteCheck?.(error);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a diagnostic record never replaces the resolution result, which stays incomplete either way
+    } catch {}
+    return incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']);
+  };
+
+  const resolve = async (
     requestInput: LocalPreviewResolutionRequestV1,
-  ): Promise<LocalPreviewResolverDetailedResultV1> => {
+  ): Promise<LocalPreviewResolutionResultV1> => {
     const request = localPreviewResolutionRequestSchemaV1.safeParse(requestInput);
     if (!request.success) {
-      return Object.freeze({
-        result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
-        reasons: Object.freeze([]),
-        metrics: null,
-      });
+      return uncheckedResult(new LocalPreviewSolverInputError('request-invalid', { cause: request.error }));
     }
 
     const startedAtMs = performance.now();
     let compiled: CompiledSolverInput;
     try {
       const version = request.data.coreVersion;
-      const catalog = catalogs.get(version) ?? compileCatalog(registryIndex, version);
-      catalogs.set(version, catalog);
+      if (catalog?.coreVersion !== version) catalog = createCatalog(registryIndex, version);
       compiled = compileSolverInput(
         catalog,
         request.data,
         limits,
       );
-    } catch {
-      return Object.freeze({
-        result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
-        reasons: Object.freeze([]),
-        metrics: null,
-      });
+    } catch (cause) {
+      return uncheckedResult(new LocalPreviewSolverInputError('compilation-failed', { cause }));
     }
 
     try {
@@ -977,59 +935,32 @@ export function createLocalPreviewResolverV1(input: Readonly<{
           isCancelled: () => input.isCancelled?.() ?? false,
         },
       );
-      const { output } = solved.attempt;
+      const { output } = solved;
       if (output.status === 'rejected') {
-        // The outcome stays incomplete; the solver's reason is not discarded.
-        try {
-          input.reportSolverRejection?.(new LocalPreviewSolverRejectionError(output.reason));
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a diagnostic record never replaces the resolution result, which stays incomplete either way
-        } catch {}
-        return Object.freeze({
-          result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
-          reasons: Object.freeze([]),
-          metrics: null,
-        });
+        return uncheckedResult(new LocalPreviewSolverRejectionError(output.reason));
       }
-      if (solved.metrics === null) {
-        throw new ResolverAdapterInputError('Solver result omitted execution metrics');
-      }
-      const metrics = metricsWithMemory(solved.metrics, input.kernel);
       if (output.status === 'incomplete') {
-        return Object.freeze({
-          result: incompleteResult(
-            output.reason === 'cancelled' ? 'cancelled' : 'resource-exhausted',
-          ),
-          reasons: Object.freeze([]),
-          metrics,
-        });
+        return incompleteResult(output.reason === 'cancelled' ? 'cancelled' : 'resource-exhausted');
       }
       if (output.status === 'unsatisfiable') {
-        const reasons = solved.attempt.graphReasons === undefined
+        const reasons = solved.graphReasons === undefined
           ? mapSolverReasons(compiled, output.reasons)
-          : [...solved.attempt.graphReasons, ...ineligibleReasons(compiled, solved.attempt.graphReasons)];
-        return Object.freeze({
-          result: localPreviewResolutionResultSchemaV1.parse({
-            status: 'unsatisfiable',
-            packages: [],
-            diagnosticCodes: diagnosticsForUnsatisfiable(compiled, reasons),
-            reasons,
-          }),
+          : [...solved.graphReasons, ...ineligibleReasons(compiled, solved.graphReasons)];
+        return {
+          status: 'unsatisfiable',
+          packages: [],
+          diagnosticCodes: diagnosticsForUnsatisfiable(compiled, reasons),
           reasons,
-          metrics,
-        });
+        };
       }
 
-      const resolved = solved.attempt.resolved!;
-      return Object.freeze({
-        result: localPreviewResolutionResultSchemaV1.parse({
-          status: 'resolved',
-          packages: resolved.packages,
-          loadOrder: resolved.loadOrder,
-          diagnosticCodes: [],
-        }),
-        reasons: Object.freeze([]),
-        metrics,
-      });
+      const resolved = solved.resolved!;
+      return {
+        status: 'resolved',
+        packages: resolved.packages,
+        loadOrder: resolved.loadOrder,
+        diagnosticCodes: [],
+      };
     } catch (error) {
       if (
         error instanceof LocalPreviewSolverCancelledError
@@ -1041,10 +972,5 @@ export function createLocalPreviewResolverV1(input: Readonly<{
     }
   };
 
-  return deepFreezeLocalPreviewValue({
-    resolve: async (request: LocalPreviewResolutionRequestV1) => (
-      (await resolveDetailed(request)).result
-    ),
-    resolveDetailed,
-  }) as LocalPreviewResolverV1;
+  return Object.freeze({ resolve });
 }

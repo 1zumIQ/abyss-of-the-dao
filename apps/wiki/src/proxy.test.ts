@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
@@ -9,13 +9,10 @@ const handleWikiProviderZoneRequest = vi.hoisted(() => vi.fn(() => new Response(
 })));
 vi.mock('#wiki/provider/zone-proxy', () => ({ handleWikiProviderZoneRequest }));
 
-afterEach(() => vi.unstubAllEnvs());
-
 describe('Wiki hidden locale routing', () => {
   it.each([
-    ['/v54', { 'accept-language': 'zh-CN,en;q=0.9' }, '/zh/v54'],
     ['/does/not/exist', { cookie: 'daoyuan.locale=zh' }, '/zh/does/not/exist'],
-    ['/v54?name=Lin&_rsc=payload', { cookie: 'daoyuan.locale=zh' }, '/zh/v54?name=Lin&_rsc=payload'],
+    ['/v54?name=Lin&_rsc=payload', { cookie: 'daoyuan.locale=zh', RSC: '1' }, '/zh/v54?name=Lin&_rsc=payload'],
     ['/legal/disclaimer', { cookie: 'daoyuan.locale=en', 'accept-language': 'zh' }, '/en/legal/disclaimer'],
     ['/embed/v54/characters/Lin', {}, '/en/embed/v54/characters/Lin'],
     ['/modal/v54/characters/Lin', { 'accept-language': 'zh' }, '/zh/modal/v54/characters/Lin'],
@@ -33,28 +30,18 @@ describe('Wiki hidden locale routing', () => {
 
   const workshopEntry = '0198c0de-0000-7000-8000-000000000001';
   it.each([
-    '/characters/workshop',
-    '/lore/workshop',
+    '/vws/characters',
+    '/vws/lore',
     // A preselected package ID contains a dot, in the query only.
-    '/characters/workshop?package=dlc%3Adaoyuan.template_character',
-    `/characters/workshop/${workshopEntry}`,
-    `/lore/workshop/${workshopEntry}`,
-    `/embed/characters/workshop/${workshopEntry}`,
-    `/modal/lore/workshop/${workshopEntry}`,
+    '/vws/characters?package=dlc%3Adaoyuan.template_character',
+    `/vws/characters/${workshopEntry}`,
+    `/vws/lore/${workshopEntry}`,
+    `/embed/vws/characters/${workshopEntry}`,
+    `/modal/vws/lore/${workshopEntry}`,
   ])('localizes the Workshop page %s', async (path) => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
     const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers: { 'accept-language': 'zh' } }));
     expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example/zh${path}`);
-  });
-
-  it('negotiates Markdown for Workshop detail pages', async () => {
-    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
-    const response = await proxy(new NextRequest(`https://wiki.example/lore/workshop/${workshopEntry}`, {
-      headers: { accept: 'text/markdown' },
-    }));
-    expect(response.headers.get('x-middleware-rewrite'))
-      .toBe(`https://wiki.example/md/negotiated/lore/workshop/${workshopEntry}`);
-    expect(response.headers.get('vary')).toBe('Accept');
   });
 
   it('preserves authentication and preference cookies without overriding the request', async () => {
@@ -80,10 +67,8 @@ describe('Wiki hidden locale routing', () => {
   });
 
   it.each([
-    ['/en/v54?name=Lin', 'zh', undefined],
+    ['/en/changelog?from=footer', 'zh', undefined],
     ['/zh/legal/disclaimer?from=footer', 'en', 'daoyuan.locale=en'],
-    ['/zh', 'en', undefined],
-    ['/zh/v54/characters/Lin', 'en', undefined],
   ])('renders the explicit locale URL %s as is, whatever the visitor prefers', async (path, language, cookie) => {
     const headers = new Headers({ 'Accept-Language': language });
     if (cookie) headers.set('Cookie', cookie);
@@ -119,20 +104,19 @@ describe('Wiki hidden locale routing', () => {
     expect(response.headers.get('x-middleware-rewrite')).toBeNull();
   });
 
-  it('negotiates Markdown before selecting a UI locale and retains query parameters', async () => {
-    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
-    const response = await proxy(new NextRequest('https://wiki.example/v54/characters/Lin?source=agent', {
-      headers: { accept: 'text/markdown', cookie: 'daoyuan.locale=zh' },
-    }));
-    expect(response.headers.get('x-middleware-rewrite')).toBe('https://wiki.example/md/negotiated/v54/characters/Lin?source=agent');
-    expect(response.headers.get('vary')).toBe('Accept');
-  });
-
-  it('keeps Accept in the Vary set for a localized HTML representation', async () => {
-    const response = await proxy(new NextRequest('https://wiki.example/v54/characters/Lin', {
+  // The Worker answers these addresses with Markdown too, in either language spelling.
+  it.each([
+    ['/v54', '/zh/v54', 'Cookie, Accept-Language, Accept'],
+    ['/v54/characters/Lin', '/zh/v54/characters/Lin', 'Cookie, Accept-Language, Accept'],
+    ['/vws', '/zh/vws', 'Cookie, Accept-Language, Accept'],
+    [`/vws/lore/${workshopEntry}`, `/zh/vws/lore/${workshopEntry}`, 'Cookie, Accept-Language, Accept'],
+    ['/en/v54/lore', '/en/v54/lore', 'Accept'],
+    ['/zh/v54/characters/Lin', '/zh/v54/characters/Lin', 'Accept'],
+  ])('varies the HTML of %s by Accept beside its language', async (path, expected, vary) => {
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`, {
       headers: { accept: 'text/html', 'accept-language': 'zh' },
     }));
-    expect(response.headers.get('x-middleware-rewrite')).toBe('https://wiki.example/zh/v54/characters/Lin');
-    expect(response.headers.get('vary')).toBe('Accept, Cookie, Accept-Language');
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example${expected}`);
+    expect(response.headers.get('vary')).toBe(vary);
   });
 });

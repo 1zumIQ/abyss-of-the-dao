@@ -1,12 +1,13 @@
 'use client';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { assetReferenceSectionIds } from '../editor/asset-reference-sections';
 import {
   editorPath,
   expectedDraftRevisionSchema,
@@ -38,16 +39,6 @@ const manageAssetsInputSchema = z.discriminatedUnion('action', [
     assetId: assetIdSchema.describe("Current cover image ID, available from inspect_draft (view=assets)."),
   }),
 ]);
-
-function assetReferenceReloads(runtime: DraftToolRuntime): string[] {
-  return Object.keys(runtime.coordinator.getSnapshot().sections).filter((sectionId) => (
-    sectionId === 'assets'
-    || sectionId === 'readme'
-    || sectionId === 'style-list'
-    || sectionId.startsWith('entry:')
-    || sectionId.startsWith('style:')
-  ));
-}
 
 const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
   runtime: DraftToolRuntime,
@@ -87,7 +78,7 @@ const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
           expectedRevision,
           path: input.path,
         }),
-        assetReferenceReloads(runtime),
+        assetReferenceSectionIds(runtime.coordinator.getSnapshot()),
       ));
       return {
         action: input.action,
@@ -108,7 +99,7 @@ const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
           assetId: input.assetId,
           expectedRevision,
         }),
-        assetReferenceReloads(runtime),
+        assetReferenceSectionIds(runtime.coordinator.getSnapshot()),
       ));
       return {
         action: input.action,
@@ -128,7 +119,7 @@ const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
           assetId: input.assetId,
           expectedRevision,
         }),
-        assetReferenceReloads(runtime),
+        assetReferenceSectionIds(runtime.coordinator.getSnapshot()),
       ));
       return {
         action: input.action,

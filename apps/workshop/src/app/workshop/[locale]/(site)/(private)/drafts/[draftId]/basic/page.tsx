@@ -1,6 +1,7 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
+import { WorkshopImageAdapterProvider } from '@/platform/image/client/provider';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 
@@ -34,24 +35,25 @@ export function generateMetadata({ params }: {
 }
 
 export default function DraftBasicPage({ params, searchParams }: {
-  params: Promise<{ draftId: string }>;
+  params: Promise<{ draftId: string; locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
+    const route = yield* portStep(() => params);
     const navigation = decodeEditorNavigationSearchParams((yield* portStep(() => searchParams)));
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'basic'));
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'basic'));
     if (!bundle) notFound();
     if (bundle.authoringMode === 'single_character') {
       const entry = bundle.entry;
       if (!entry || !quickCharacterEntry(entry.entry)) notFound();
-      return <QuickCharacterWorkspace {...assertWorkshopBrowserJsonSize({
+      const props = assertWorkshopBrowserJsonSize({
         initial: bundle.basic,
         entry,
         assets: bundle.assets,
         editable: bundle.editable,
         navigation,
-      })} />;
+      });
+      return <WorkshopImageAdapterProvider><QuickCharacterWorkspace {...props} /></WorkshopImageAdapterProvider>;
     }
     const props = assertWorkshopBrowserJsonSize({
       initial: bundle.basic,
@@ -59,6 +61,6 @@ export default function DraftBasicPage({ params, searchParams }: {
       editable: bundle.editable,
       focusPointer: navigation.focusPointer,
     });
-    return <BasicInformationForm {...props} />;
+    return <WorkshopImageAdapterProvider><BasicInformationForm {...props} /></WorkshopImageAdapterProvider>;
   }));
 }

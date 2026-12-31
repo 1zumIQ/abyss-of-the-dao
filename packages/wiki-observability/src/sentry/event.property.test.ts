@@ -31,7 +31,7 @@ describe('sanitizeWikiSentryEvent', () => {
   it('never throws and always marks the event as the Wiki\'s, keeping the caller\'s other tags', () => {
     fc.assert(
       fc.property(eventArb, (event) => {
-        const sanitized = sanitizeWikiSentryEvent(event);
+        const sanitized = sanitizeWikiSentryEvent(event, {})!;
         expect(sanitized.tags?.['daoyuan.app']).toBe('wiki');
         for (const [key, value] of Object.entries(event.tags ?? {})) {
           if (!key.startsWith('daoyuan.')) expect(sanitized.tags?.[key]).toBe(value);
@@ -64,7 +64,7 @@ describe('sanitizeWikiSentryEvent', () => {
           else if (field === 'details.requestId') context.details = { requestId: url };
           else context[field] = url;
 
-          expect(JSON.stringify(sanitizeWikiSentryEvent(event))).not.toContain(secret);
+          expect(JSON.stringify(sanitizeWikiSentryEvent(event, {}))).not.toContain(secret);
         },
       ),
       { numRuns: 200, seed: 20261223 },

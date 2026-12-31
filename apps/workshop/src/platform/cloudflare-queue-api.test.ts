@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 
 import {
-  projectWorkshopCloudflareQueueApiFailure,
   pushWorkshopCloudflareQueueMessage,
   resolveWorkshopCloudflareQueueId,
 } from '@/platform/cloudflare-queue-api';
@@ -53,8 +53,8 @@ describe('the Cloudflare Queue API deadline', () => {
         await test.advance(1);
 
         const error = await rejection;
-        expect(projectWorkshopCloudflareQueueApiFailure(error)).toEqual({
-          kind: 'WorkshopCloudflareQueueApiError', phase: 'inventory', ...failure,
+        expect(error).toMatchObject({
+          _tag: 'WorkshopCloudflareQueueApiError', stage: 'inventory', ...failure,
         });
         // The request is cut off with the deadline, not left running.
         expect(sent).toHaveLength(1);
@@ -77,8 +77,8 @@ describe('the Cloudflare Queue API deadline', () => {
       expect(deadline).toBe(30_000);
       await test.advance(deadline);
 
-      expect(projectWorkshopCloudflareQueueApiFailure(await failure)).toEqual({
-        kind: 'WorkshopCloudflareQueueApiError', code: 'QUEUE_PUSH_REQUEST_FAILED', phase: 'push',
+      expect(await failure).toMatchObject({
+        _tag: 'WorkshopCloudflareQueueApiError', code: 'QUEUE_PUSH_REQUEST_FAILED', stage: 'push',
       });
       expect(sent[0]!.aborted).toBe(true);
     } finally {
@@ -115,8 +115,37 @@ describe('a Cloudflare Queue API redirect', () => {
 
     // workerd rejects `redirect: 'error'` at this compatibility date, so a 3xx is answered and refused.
     expect(sent).toMatchObject([{ redirect: 'manual' }]);
-    expect(projectWorkshopCloudflareQueueApiFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError', phase: 'inventory', code: 'QUEUE_INVENTORY_REQUEST_FAILED', providerStatus: 302,
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError', stage: 'inventory', code: 'QUEUE_INVENTORY_REQUEST_FAILED', providerStatus: 302,
     });
+  });
+});
+
+describe('a failed Cloudflare Queue API exchange', () => {
+  it.each([
+    ['request', () => Promise.reject(new TypeError(`fetch failed for ${configuration.apiToken}`)), { code: 'QUEUE_INVENTORY_REQUEST_FAILED' }],
+    ['JSON body', async () => new Response('{"private provider message":', { status: 200 }), { code: 'QUEUE_INVENTORY_RESPONSE_INVALID', providerStatus: 200 }],
+  ] as const)('keeps the %s failure as the cause and out of the sanitized record', async (_label, answer, failure) => {
+    let original: unknown;
+    const fetchImplementation = (async () => answer().catch((error: unknown) => {
+      original = error;
+      throw error;
+    })) as typeof fetch;
+
+    const error = await resolveWorkshopCloudflareQueueId(configuration, 'daoyuan-workshop-preview-cleanup', fetchImplementation)
+      .catch((thrown: unknown) => thrown);
+
+    const cause = (error as Error).cause;
+    if (original !== undefined) expect(cause).toBe(original);
+    else expect(cause).toBeInstanceOf(SyntaxError);
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError', stage: 'inventory', ...failure,
+    });
+    const record = JSON.stringify(createSanitizedWorkshopFailure(error, 'cloudflare-worker', {
+      boundary: 'maintenance', subsystem: 'administration', operation: 'resolve_queue',
+    }));
+    expect(record).toContain(failure.code);
+    expect(record).not.toContain(configuration.apiToken);
+    expect(record).not.toContain('private provider message');
   });
 });

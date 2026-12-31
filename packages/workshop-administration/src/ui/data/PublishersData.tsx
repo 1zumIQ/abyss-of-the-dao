@@ -23,33 +23,16 @@ export function PublishersData({
   const translateCopy = useTranslations(messages);
   const pages = useCursorPages({
     initial: { publishers: query.cursor },
-    hrefFor: (cursors) => publisherAdministrationListRoute({
-      cursor: cursors.publishers,
-      role: query.role,
-      search: query.search,
-      status: query.status,
-    }),
+    hrefFor: (cursors) => publisherAdministrationListRoute({ ...query, cursor: cursors.publishers }),
   });
   const search = useAdministrationSearch({
-    hrefFor: (text) => publisherAdministrationListRoute({
-      role: query.role,
-      search: text,
-      status: query.status,
-    }),
+    hrefFor: (text) => publisherAdministrationListRoute({ ...query, cursor: null, search: text }),
     label: translateCopy("administrationpublishersdata.searchPublishers"),
     placeholder: translateCopy("administrationpublishersdata.searchNameUsernameOrPublisherId"),
     value: query.search,
   });
-  const state = useAdministrationPublishers({
-    ...query,
-    cursor: pages.cursors.publishers,
-  });
-  const returnTo = publisherAdministrationListRoute({
-    cursor: pages.cursors.publishers,
-    role: query.role,
-    search: query.search,
-    status: query.status,
-  });
+  const current = { ...query, cursor: pages.cursors.publishers };
+  const state = useAdministrationPublishers(current);
 
   return (
     <AdministrationPage
@@ -61,7 +44,7 @@ export function PublishersData({
       <AdministrationDataState
         loadingDescription={translateCopy("administrationpublishersdata.loadingAccountAndPermissionSummariesForTheCurrentFilters")}
         loadingTitle={translateCopy("administrationpublishersdata.loadingPublishers")}
-        returnTo={returnTo}
+        returnTo={publisherAdministrationListRoute(current)}
         state={state}
       >
         {(publishers) => (

@@ -7,23 +7,23 @@ import {
 } from '@daoyuan/publication/domain/build-plan';
 import {
   reviewDecisionReadModelSchemaV1,
+  reviewSubmissionEntryRawTransportCodec,
   WorkshopReviewError,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionRequestCommandV1,
 } from '@daoyuan/review/domain';
 import {
   ResolverVersion,
-  trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
 } from '@daoyuan/domain/resolution/contracts';
 import {
   projectValidationSnapshotToSubmissionContent,
-  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
 } from '@daoyuan/validation/server/canonical';
+import { freezeStaticWorkshopValidationCatalog } from '@daoyuan/validation/testing/static-catalog';
 import {
   storedReviewSnapshot,
   createReviewTestCatalog as createValidTrustedCatalog,
@@ -44,6 +44,7 @@ import {
   createWorkshopReviewFeedbackBodyOpener,
 } from './decision-operation';
 import { reviewFeedbackLocatorEntryIds } from './feedback-locator';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { readNativeSubmissionEntries } from './submission-entry-source';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
@@ -51,12 +52,14 @@ import {
   type ReviewDecisionAnalysisParticipant,
   type ReviewDecisionAnalysisSubject,
 } from './decision-participant';
+import type { ReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 import { createWorkshopReviewReadOperations, type ReviewReplacementOriginalReader } from './read-operations';
 import { projectReviewMutationToken } from './transport';
 import {
   createSubmissionOriginals,
   createStoredSubmissionContent,
   createTestEntryContentStore,
+  privateAssetSource,
   createValidScriptValidationDraft,
   createValidValidationSnapshot as createValidDomainValidationSnapshot,
   validationTestIds as domainValidationTestIds,
@@ -76,7 +79,7 @@ const storedReviewContent = (content: Parameters<typeof createStoredSubmissionCo
 /** A frozen content row as stored, with the identity recorded for its value. */
 function storedContentRow(envelope: unknown, recordedValue: unknown = envelope) {
   const { sha256, payloadBytes } = canonicalJsonIdentity(recordedValue);
-  return { envelope, sha256, payloadBytes };
+  return { envelope, sha256, payloadBytes, storedSha256: recordedValue === envelope ? sha256 : canonicalJsonIdentity(envelope).sha256 };
 }
 
 const ids = {
@@ -305,6 +308,12 @@ function contentReads(submission: ReviewSubmissionRead): Partial<TestReviewPersi
   return { readSubmissionAccess, readSubmissionContent };
 }
 
+/** The reads that open the bodies rejection feedback points into. */
+function feedbackBodyReads(submission: ReviewSubmissionRead): Partial<TestReviewPersistence> {
+  const { readSubmissionDecision } = sourceReads(submission);
+  return { ...contentReads(submission), readSubmissionDecision };
+}
+
 function lockedTarget(
   submission: ReviewSubmissionRead,
   reviewer: WorkshopActor,
@@ -357,13 +366,7 @@ function decisionCommand(
 }
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
-  const envelope = trustedCatalogSnapshotCodec.encode(value);
-  const encoded = canonicalJsonIdentity(envelope);
-  return {
-    envelope,
-    catalogHash: encoded.sha256,
-    canonicalBytes: Buffer.byteLength(encoded.canonicalJson, 'utf8'),
-  };
+  return freezeStaticWorkshopValidationCatalog(value);
 }
 
 function service(
@@ -374,7 +377,7 @@ function service(
     analysis?: ReviewDecisionAnalysisParticipant<null>;
     entryContent?: ReviewEntryContentResolverFactory;
     replacementOriginals?: ReviewReplacementOriginalReader;
-    baseline?: StoredSubmissionContentData;
+    baseline?: ReleaseDiffBaseline;
   }> = {},
 ) {
   const generated = [
@@ -623,8 +626,10 @@ describe('Workshop review operations authorization', () => {
 
     await expect(review.listQueue(actor([]), null, queueQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
-    await review.listQueue(actor(['moderator']), null, queueQuery);
-    await review.listQueue(actor(['admin']), null, queueQuery);
+    await expect(review.listQueue(actor(['moderator']), null, queueQuery))
+      .resolves.toMatchObject({ allowedPackageTypes: ['mod'] });
+    await expect(review.listQueue(actor(['admin']), null, queueQuery))
+      .resolves.toMatchObject({ allowedPackageTypes: ['mod', 'dlc'] });
     await expect(review.listQueue(actor(['admin'], { status: 'banned' }), null, queueQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
     expect(seen).toEqual([['mod'], ['mod', 'dlc']]);
@@ -1182,7 +1187,7 @@ describe('Workshop review reads', () => {
       const submission = scriptSubmission();
       const moderator = actor(['moderator']);
       const open = createWorkshopReviewFeedbackBodyOpener<null>({
-        persistence: persistenceMock({ readSubmission: async () => ({ ok: true, value: submission }) }),
+        persistence: persistenceMock(feedbackBodyReads(submission)),
         entryContent: () => ({
           read: async (source) => {
             events.push('blob read');
@@ -1213,6 +1218,18 @@ describe('Workshop review reads', () => {
         snapshotHash: submission.queueItem.snapshotHash,
         entries: { [scriptEntryId]: { type: 'script' } },
       });
+    });
+
+    it('opens a decided submission without reading its content', async () => {
+      const submission = scriptSubmission();
+      const { readSubmissionAccess, readSubmissionDecision } = sourceReads({
+        ...submission, decision: rejectedDecision(submission),
+      });
+      const read = await createWorkshopReviewFeedbackBodyOpener<null>({
+        persistence: persistenceMock({ readSubmissionAccess, readSubmissionDecision }),
+        entryContent: () => entryContentStore.resolver,
+      })(actor(['moderator']), null, ids.submission, [scriptEntryId]);
+      await expect(read()).resolves.toBeNull();
     });
 
     describe('through the submission wrapper', () => {
@@ -1255,7 +1272,7 @@ describe('Workshop review reads', () => {
             reviewer,
             ...(input.persistDecision ? { persistDecision: input.persistDecision } : {}),
           }),
-          readSubmission: async () => ({ ok: true, value: input.submission }),
+          ...feedbackBodyReads(input.submission),
         };
         const identity = {
           withReadOnlyActor: async (
@@ -1270,7 +1287,7 @@ describe('Workshop review reads', () => {
           ) => {
             const outcome = await mutation(reviewer, null);
             if (outcome.status === 'rollback') throw outcome.error;
-            return { actor: reviewer, created: false, lookupKeyRotated: false, result: outcome.value };
+            return { actor: reviewer, result: outcome.value };
           },
         };
         return createWorkshopReviewDecisionSubmission({
@@ -1368,6 +1385,134 @@ describe('Workshop review reads', () => {
 });
 
 const analysisViewToken = 'opaque_analysis-view_1';
+
+describe('Workshop review of one opened change', () => {
+  const scriptEntryId = domainValidationTestIds.scriptEntryId;
+  const worldbookId = validationTestIds.entryId;
+  const moderator = actor(['moderator']);
+  type Native = Parameters<typeof storedReviewContent>[0];
+
+  function submissionOf(native: Native): ReviewSubmissionRead {
+    const data = storedReviewContent(native);
+    const envelope = { schemaVersion: 4 as const, data };
+    return {
+      ...submissionRead({ baseReleaseId: ids.baseRelease }),
+      content: data,
+      contentEnvelope: envelope,
+      storedContent: storedContentRow(envelope),
+    };
+  }
+
+  function baselineOf(native: Native): ReleaseDiffBaseline {
+    const { content: baselineContent, storedContent: { envelope, sha256 } } = submissionOf(native);
+    return { content: baselineContent, storedContent: { envelope, sha256 } };
+  }
+
+  const withEntries = (native: Native, entries: Readonly<Record<string, unknown>>) => (
+    { ...native, entries: { ...native.entries, ...entries } } as Native
+  );
+  const script = scriptData.entries[scriptEntryId] as Readonly<{ content: Readonly<Record<string, unknown>> }>;
+  const withCode = (code: string) => withEntries(scriptData as never, {
+    [scriptEntryId]: { ...script, content: { ...script.content, content: code } },
+  });
+
+  it('compares a script by its body on both sides, read after the transaction', async () => {
+    const read = vi.fn(entryContentStore.resolver.read);
+    const review = service(persistenceMock(contentReads(submissionOf(withCode('after();')))), {
+      baseline: baselineOf(withCode('before();')), entryContent: () => ({ read }),
+    });
+    const opened = await review.openDiffChange(moderator, null, ids.submission, { entryId: scriptEntryId });
+    expect(read).not.toHaveBeenCalled();
+
+    expect(await opened()).toMatchObject({
+      kind: 'entry',
+      change: { kind: 'changed', fields: [{ kind: 'changed', pointer: '/content/content', before: 'before();', after: 'after();' }] },
+    });
+  });
+
+  it('fails closed when a baseline body does not match the hash its release recorded', async () => {
+    const baseline = baselineOf(withCode('before();'));
+    const { name, enabled, source } = baseline.content.entries[scriptEntryId] as never;
+    const marked = { schemaVersion: 3, data: { entries: { [scriptEntryId]: {
+      type: 'script', content: legacyEntryContentMarker(source, { name, enabled, localId: null }),
+    } } } };
+    const review = service(persistenceMock(contentReads(submissionOf(withCode('after();')))), {
+      baseline: { ...baseline, storedContent: { envelope: marked, sha256: 'f'.repeat(64) } },
+    });
+    await expect((await review.openDiffChange(moderator, null, ids.submission, { entryId: scriptEntryId }))())
+      .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it('names the images an entry change refers to', async () => {
+    const { assetId } = domainValidationTestIds;
+    const sha256 = 'd'.repeat(64);
+    const asset = { label: 'Snow portrait', path: 'assets/snow.webp', blobId: `sha256:${sha256}`, source: privateAssetSource({ sha256 }) };
+    const entry = content.entries[worldbookId] as Readonly<{ content: Readonly<Record<string, unknown>> }>;
+    const withImages = (images: readonly unknown[]) => withEntries({ ...content, assets: { [assetId]: asset } }, { [worldbookId]: { ...entry, content: { ...entry.content, images } } });
+    const review = service(persistenceMock(contentReads(submissionOf(withImages([{ assetId, theme: 'Snow', tags: [] }])))), {
+      baseline: baselineOf(withImages([])),
+    });
+    expect(await (await review.openDiffChange(moderator, null, ids.submission, { entryId: worldbookId }))())
+      .toMatchObject({ imageLabels: { [assetId]: asset.label } });
+  });
+
+  it('returns package fields and both sides of a text file', async () => {
+    const review = service(persistenceMock(contentReads(submissionOf({ ...content, tags: ['visual'], readme: '# After' }))), {
+      baseline: baselineOf({ ...content, tags: ['story'], readme: '# Before' }),
+    });
+    const open = async (query: Parameters<typeof review.openDiffChange>[3]) => (await review.openDiffChange(moderator, null, ids.submission, query))();
+
+    expect(await open({ section: 'package' })).toEqual({
+      kind: 'package', changes: [{ kind: 'changed', pointer: '/tags', before: ['story'], after: ['visual'] }],
+    });
+    expect(await open({ path: 'README.md' })).toEqual({ kind: 'text', path: 'README.md', before: '# Before', after: '# After' });
+  });
+
+  it('answers an unchanged entry, an unknown file and a hidden submission as not found', async () => {
+    const submission = submissionOf(content);
+    const review = service(persistenceMock(contentReads(submission)), { baseline: baselineOf(content) });
+    const missing = { code: 'SUBMISSION_NOT_FOUND' };
+    await expect((await review.openDiffChange(moderator, null, ids.submission, { entryId: worldbookId }))()).rejects.toMatchObject(missing);
+    await expect(review.openDiffChange(moderator, null, ids.submission, { path: 'assets/none.css' })).rejects.toMatchObject(missing);
+    await expect(review.openDiffChange(actor([]), null, ids.submission, { section: 'package' })).rejects.toMatchObject(missing);
+  });
+
+  it('names every visible entry and folds the ones converted alike', async () => {
+    const native = content.entries[worldbookId] as Readonly<{ content: Readonly<{ worldbook: Readonly<Record<string, unknown>> }> }>;
+    const id = (n: number) => `entry_01890d57-02d8-7cc1-98a1-123456789f0${n}`;
+    const person = (n: number, type: string, body: string, extra = {}) => ({
+      type, operation: 'add',
+      content: { ...native.content, displayName: `Person ${n}`, worldbook: { ...native.content.worldbook, id: n, comment: `Person ${n}`, content: body }, ...extra },
+    });
+    const people = [1, 2, 3];
+    const version = (entries: Readonly<Record<string, unknown>>) => ({
+      ...withEntries(content, entries),
+      ordering: { ...content.ordering, worldbookOrder: [...content.ordering.worldbookOrder, ...people.map(id)] },
+    });
+    const injection = { automaticEncounters: false };
+    const submission = submissionOf(version({
+      [id(1)]: person(1, 'character', 'One.', { injection }),
+      [id(2)]: person(2, 'character', 'Two.', { injection }),
+      // The same kinds, but its body did not change.
+      [id(3)]: person(3, 'character', 'Before 3', { injection }),
+    }));
+    const diff = await service(persistenceMock(contentReads(submission)), {
+      baseline: baselineOf(version(Object.fromEntries(people.map((n) => [id(n), person(n, 'worldbook', `Before ${n}`)])))),
+    }).getDiff(moderator, null, ids.submission);
+
+    expect(diff.entryLabels).toEqual({ [id(1)]: 'Person 1', [id(2)]: 'Person 2', [id(3)]: 'Person 3' });
+    expect(diff.conversions).toEqual([{
+      beforeType: 'worldbook',
+      afterType: 'character',
+      entryIds: [id(1), id(2)],
+      fields: [
+        { kind: 'added', pointer: '/content/injection', after: injection },
+        { kind: 'varies', pointer: '/content/worldbook/content' },
+        { kind: 'changed', pointer: '/type', before: 'worldbook', after: 'character' },
+      ],
+    }]);
+  });
+});
 
 describe('Workshop review decision analysis participant', () => {
   const reviewers = [
@@ -1659,6 +1804,8 @@ describe('Workshop review of in-place replacements', () => {
   it('states an unavailable original instead of showing the bare patch', async () => {
     const submission = withReplacement(rewrite);
     const unavailable = { status: 'original-unavailable' };
+    const reported = vi.fn();
+    installWorkshopFailureReporter(reported);
     // No reader, an unknown target, a failing reader and an original of another kind.
     expect(await readRaw(submission)).toMatchObject({ effect: unavailable });
     expect(await readRaw(submission, createSubmissionOriginals([]))).toMatchObject({ effect: unavailable });
@@ -1668,6 +1815,12 @@ describe('Workshop review of in-place replacements', () => {
     expect(await readRaw(submission, createSubmissionOriginals([{
       target, kind: 'worldbook', ownerVersion: '5.2.0', content: { name: 'Not a Worldbook entity' },
     }]))).toMatchObject({ effect: unavailable });
+    // Only the failed read is an incident; the others are answers.
+    expect(reported).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: 'Release content is withdrawn' }),
+      expect.objectContaining({ subsystem: 'review', operation: 'read_replacement_original', workItemId: ids.submission }),
+      undefined,
+    );
   });
 
   it('reports a patch that does not apply, keeping the original it was evaluated on', async () => {
@@ -1698,6 +1851,23 @@ describe('Workshop review of in-place replacements', () => {
         failure: { reason: 'text-base-mismatch', pointer: '/worldbook/content', baseVersion: '5.1.0' },
       },
     });
+  });
+
+  it('cuts a failure message to what the response carries', async () => {
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    const raw = await readRaw(withReplacement([
+      { op: 'add', path: `/worldbook/${'x'.repeat(600)}`, value: 1 },
+    ]), originals);
+
+    expect(raw).toMatchObject({
+      effect: {
+        failure: {
+          reason: 'content-invalid',
+          issues: [{ message: expect.stringMatching(/^Unrecognized key.{496}$/u) }],
+        },
+      },
+    });
+    expect(reviewSubmissionEntryRawTransportCodec.currentSchema.safeParse({ schemaVersion: 3, data: raw }).success).toBe(true);
   });
 
   it('lists a replacement in the version diff by its target', async () => {

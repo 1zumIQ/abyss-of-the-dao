@@ -1,4 +1,5 @@
-import { z } from 'zod';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
+import * as z from 'zod';
 
 const add = z.object({ operation: z.literal('add-unlocked') });
 const remove = z.object({ operation: z.literal('remove') });
@@ -13,7 +14,7 @@ export type PackageIntentCommand = Readonly<z.infer<typeof packageIntentCommandS
 export type PackageIntent = Readonly<PackageIntentCommand['intent']>;
 
 // Projections expose only committed choices. A pin here has a resolved public version.
-export const previewVersionSchema = pin.shape.version.regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u);
+export const previewVersionSchema = packageVersionSchema.max(64);
 export const activePackageIntentSchema = z.discriminatedUnion('operation', [
   add.extend({ version: z.null() }),
   pin.extend({ version: previewVersionSchema }),

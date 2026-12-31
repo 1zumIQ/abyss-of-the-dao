@@ -30,14 +30,16 @@ import { wikiCloudflareSentryOptions } from '#wiki/provider/observability';
 import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
+import { boundaryPathname } from '@/platform/providers/cloudflare/boundary-path';
 import { serveWorkshopWikiBrowsing } from '@/platform/providers/cloudflare/workshop-wiki-browsing';
+import { serveFeatureVisibility } from '@/platform/providers/cloudflare/feature-visibility';
 import { checkWikiRegionalIngress } from '@/platform/providers/cloudflare/regional-ingress';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
 import { checkShareIngress } from '@/platform/providers/cloudflare/share-ingress';
-import { serveNegotiatedMarkdown } from '@/platform/providers/cloudflare/negotiated-markdown';
-import {
-  dispatchWeeklyCronRevalidation,
-} from '@/platform/applause';
+import { serveMarkdownRepresentation } from '@/platform/providers/cloudflare/markdown-representation';
+// Not through the module's index, whose handlers bring Redis and Auth into every isolate's start.
+import { dispatchWeeklyCronRevalidation } from '@/platform/applause/cron-revalidate';
+import { runWithCatalogRequestScope } from '@/platform/catalog/request-scope';
 import { serveCatalogRequest } from '@/platform/catalog/unavailable';
 import {
   WIKI_PAGE_REFRESH_ROUTE_PATH,
@@ -48,6 +50,8 @@ import {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import type { WikiSubjectReads } from '@daoyuan/sharing/og';
+import { wikiSubjectReads } from '@/platform/sharing/subject-reads';
 
 /**
  * The catalog pointer. Every catalog render reads it, so its reads are listed
@@ -64,18 +68,9 @@ export type WikiCatalogPointer = WikiCatalogPointerClass;
 const INTERNAL_ROUTE_PREFIX = '/api/internal/';
 const WIKI_INTERNAL_ORIGIN = 'https://wiki.internal';
 
-/**
- * Whether a public request names an internal route, as the framework will
- * match it: it decodes each segment first, so `/api/%69nternal/...` is one.
- * An undecodable path is treated as one too.
- */
+/** Whether a public request names an internal route. An undecodable path is treated as one. */
 function namesInternalRoute(request: Request): boolean {
-  const { pathname } = new URL(request.url);
-  try {
-    return decodeURIComponent(pathname).replace(/\/{2,}/gu, '/').startsWith(INTERNAL_ROUTE_PREFIX);
-  } catch {
-    return true;
-  }
+  return boundaryPathname(request)?.startsWith(INTERNAL_ROUTE_PREFIX) ?? true;
 }
 
 class WikiImageBindingClass extends WorkerEntrypoint<CloudflareEnv> {
@@ -117,6 +112,25 @@ export const WikiCatalogPointerBinding = wikiEntrypoint(wikiCloudflareSentryOpti
   label: 'wiki_catalog_pointer_binding',
 });
 export type WikiCatalogPointerBinding = WikiCatalogPointerBindingClass;
+
+/**
+ * The one subject a social image shows, as the OG Worker reads it over its
+ * service binding: only what a page of this deployment would show now.
+ */
+class WikiSubjectBindingClass extends WorkerEntrypoint<CloudflareEnv> implements WikiSubjectReads {
+  readCharacter(...[version, name]: Parameters<WikiSubjectReads['readCharacter']>): Promise<unknown> {
+    return runWithCatalogRequestScope(() => wikiSubjectReads.readCharacter(version, name));
+  }
+
+  readEntry(...args: Parameters<WikiSubjectReads['readEntry']>): Promise<unknown> {
+    return runWithCatalogRequestScope(() => wikiSubjectReads.readEntry(...args));
+  }
+}
+
+export const WikiSubjectBinding = wikiEntrypoint(wikiCloudflareSentryOptions, WikiSubjectBindingClass, {
+  label: 'wiki_subject',
+});
+export type WikiSubjectBinding = WikiSubjectBindingClass;
 
 /** The framework's answer to a page refresh, when it is not the purge's 204. */
 class WikiPageRefreshRejected extends Data.TaggedError('WikiPageRefreshRejected')<{
@@ -180,6 +194,8 @@ const serveWikiRequest = Effect.fn('wiki.worker.serve-request')(function* (
   if (ingressResponse) return ingressResponse;
   const shareIngressResponse = yield* portStep(() => checkShareIngress(request, environment));
   if (shareIngressResponse) return shareIngressResponse;
+  const visibility = yield* serveFeatureVisibility(request, environment.WIKI_FLAGS);
+  if (visibility) return visibility;
   const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
   if (missingStaticAssetResponse) return missingStaticAssetResponse;
   const modalRouteResponse = rejectDirectModalRouteRequest(request);
@@ -208,11 +224,9 @@ const serveWikiRequest = Effect.fn('wiki.worker.serve-request')(function* (
   // Each framework request pins one published catalog for its whole render,
   // and unusable published bytes answer an uncached, retryable 503.
   return yield* portStep(() => runObservedRequest(() => serveWorkshopWikiBrowsing(request, environment.WIKI_FLAGS, (admitted) =>
-    serveCatalogRequest(admitted, () => runPromise(Effect.gen(function* () {
-      const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
-      return (yield* portStep(() => serveNegotiatedMarkdown(admitted, dispatch)))
-        ?? (yield* portStep(() => dispatch(normalizeModalRscRequest(admitted))));
-    }))),
+    serveCatalogRequest(admitted, () => serveMarkdownRepresentation(admitted, (routed) => (
+      handler.fetch(normalizeModalRscRequest(routed), environment, context)
+    ))),
   )));
 });
 
@@ -224,6 +238,7 @@ const revalidateWeekly = Effect.fn('wiki.worker.revalidate-weekly')(function* (
   // through the real fetch handler so the route runs with a request
   // context (edge purge included).
   yield* portStep(() => dispatchWeeklyCronRevalidation(
+    WIKI_INTERNAL_ORIGIN,
     (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
     {
       scheduledTime: controller.scheduledTime,

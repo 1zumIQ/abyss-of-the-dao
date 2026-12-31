@@ -31,6 +31,14 @@ export type ApplauseRankings = Readonly<Record<
   ReadonlyMap<number, ApplauseRankedCount>
 >>;
 
+/** The larger count of each dimension: a count never decreases within its period. */
+export function maxApplauseCounts(left: ApplauseCounts, right: ApplauseCounts): Readonly<ApplauseCounts> {
+  return Object.freeze(Object.fromEntries(APPLAUSE_RANKING_DIMENSIONS.map((dimension) => [
+    dimension,
+    Math.max(left[dimension], right[dimension]),
+  ])) as ApplauseCounts);
+}
+
 export function getApplauseBadgeTier(rank: number): ApplauseBadgeTier {
   if (!Number.isSafeInteger(rank) || rank < 1) {
     throw new RangeError('Applause rank must be a positive safe integer');

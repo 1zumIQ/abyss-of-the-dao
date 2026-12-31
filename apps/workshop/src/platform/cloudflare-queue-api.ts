@@ -1,12 +1,8 @@
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
-import {
-  sanitizedWorkshopErrorSchema,
-  type SanitizedWorkshopError,
-} from '@daoyuan/workshop-observability/failure/contract';
 
 export type WorkshopCloudflareQueueSendOptions = Readonly<{
   delaySeconds?: number;
@@ -56,62 +52,19 @@ const errorMessages = Object.freeze({
   QUEUE_PUSH_RESPONSE_INVALID: 'Cloudflare Queue response is invalid',
 } as const);
 type QueueApiErrorCode = keyof typeof errorMessages;
-type QueueApiErrorPhase = 'configuration' | 'inventory' | 'push';
-
-const unknownQueueFailure = Object.freeze({
-  kind: 'UnknownFailure',
-} satisfies SanitizedWorkshopError);
-const errorIdentities = new WeakSet<object>();
-const errorProjections = new WeakMap<object, SanitizedWorkshopError>();
+type QueueApiErrorStage = 'configuration' | 'inventory' | 'push';
 
 class WorkshopCloudflareQueueApiError extends Error {
+  readonly _tag = 'WorkshopCloudflareQueueApiError';
+
   constructor(
-    code: QueueApiErrorCode,
-    phase: QueueApiErrorPhase,
-    providerStatus?: number,
-    message?: string,
+    readonly code: QueueApiErrorCode,
+    readonly stage: QueueApiErrorStage,
+    readonly providerStatus?: number,
     options?: ErrorOptions,
   ) {
-    super(message ?? errorMessages[code], options);
+    super(errorMessages[code], options);
     this.name = 'WorkshopCloudflareQueueApiError';
-    errorIdentities.add(this);
-    const projection = sanitizedWorkshopErrorSchema.safeParse({
-      kind: 'WorkshopCloudflareQueueApiError',
-      code,
-      phase,
-      ...(providerStatus === undefined ? {} : { providerStatus }),
-    });
-    errorProjections.set(
-      this,
-      projection.success ? Object.freeze(projection.data) : unknownQueueFailure,
-    );
-  }
-}
-
-function queueApiError(
-  code: QueueApiErrorCode,
-  phase: QueueApiErrorPhase,
-  providerStatus?: number,
-): WorkshopCloudflareQueueApiError {
-  return new WorkshopCloudflareQueueApiError(
-    code,
-    phase,
-    providerStatus,
-  );
-}
-
-export function projectWorkshopCloudflareQueueApiFailure(
-  error: unknown,
-): SanitizedWorkshopError {
-  try {
-    if (
-      typeof error !== 'object'
-      || error === null
-      || !errorIdentities.has(error)
-    ) return unknownQueueFailure;
-    return errorProjections.get(error) ?? unknownQueueFailure;
-  } catch {
-    return unknownQueueFailure;
   }
 }
 
@@ -120,7 +73,7 @@ function parseConfiguration(
 ): WorkshopCloudflareQueueApiConfiguration {
   const parsed = configurationSchema.safeParse(input);
   if (!parsed.success) {
-    throw queueApiError('QUEUE_CONFIGURATION_INVALID', 'configuration');
+    throw new WorkshopCloudflareQueueApiError('QUEUE_CONFIGURATION_INVALID', 'configuration');
   }
   return parsed.data;
 }
@@ -139,20 +92,18 @@ function cloudflareApiJson(
   phase: 'inventory' | 'push',
   fetchImplementation: typeof fetch,
 ): Effect.Effect<Readonly<{ data: unknown; providerStatus: number }>, unknown> {
-  const requestFailed = () => queueApiError(
+  const requestFailed = (options?: ErrorOptions) => new WorkshopCloudflareQueueApiError(
     phase === 'inventory'
       ? 'QUEUE_INVENTORY_REQUEST_FAILED'
       : 'QUEUE_PUSH_REQUEST_FAILED',
     phase,
+    undefined,
+    options,
   );
   const progress: { responseStatus?: number } = {};
-  const exchange = Effect.suspend(() => {
-    // One signal for the request and its body, aborted when the deadline interrupts either.
-    const controller = new AbortController();
-    return readCloudflareApiJson(url, init, apiToken, phase, fetchImplementation, controller.signal, requestFailed, progress)
-      .pipe(Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })));
-  });
-  return exchange.pipe(Effect.timeoutOrElse({
+  return withExchangeSignal((signal) => (
+    readCloudflareApiJson(url, init, apiToken, phase, fetchImplementation, signal, requestFailed, progress)
+  )).pipe(Effect.timeoutOrElse({
     duration: REQUEST_TIMEOUT_MS,
     orElse: () => Effect.fail(progress.responseStatus === undefined
       ? requestFailed()
@@ -167,7 +118,7 @@ function readCloudflareApiJson(
   phase: 'inventory' | 'push',
   fetchImplementation: typeof fetch,
   signal: AbortSignal,
-  requestFailed: () => WorkshopCloudflareQueueApiError,
+  requestFailed: (options?: ErrorOptions) => WorkshopCloudflareQueueApiError,
   progress: { responseStatus?: number },
 ): Effect.Effect<Readonly<{ data: unknown; providerStatus: number }>, WorkshopCloudflareQueueApiError> {
   return Effect.gen(function* () {
@@ -182,9 +133,9 @@ function readCloudflareApiJson(
         headers,
         signal,
       });
-    }).pipe(Effect.mapError(() => requestFailed()));
+    }).pipe(Effect.mapError((cause) => requestFailed({ cause })));
     if (!response.ok || response.redirected) {
-      return yield* Effect.fail(queueApiError(
+      return yield* Effect.fail(new WorkshopCloudflareQueueApiError(
         phase === 'push' && (response.status === 401 || response.status === 403)
           ? 'QUEUE_PUSH_FORBIDDEN'
           : phase === 'inventory'
@@ -196,18 +147,23 @@ function readCloudflareApiJson(
     }
     progress.responseStatus = response.status;
     const data = yield* portStep((): Promise<unknown> => response.json())
-      .pipe(Effect.mapError(() => responseInvalid(phase, response.status)));
+      .pipe(Effect.mapError((cause) => responseInvalid(phase, response.status, { cause })));
     return Object.freeze({ data, providerStatus: response.status });
   });
 }
 
-function responseInvalid(phase: 'inventory' | 'push', providerStatus: number): WorkshopCloudflareQueueApiError {
-  return queueApiError(
+function responseInvalid(
+  phase: 'inventory' | 'push',
+  providerStatus: number,
+  options?: ErrorOptions,
+): WorkshopCloudflareQueueApiError {
+  return new WorkshopCloudflareQueueApiError(
     phase === 'inventory'
       ? 'QUEUE_INVENTORY_RESPONSE_INVALID'
       : 'QUEUE_PUSH_RESPONSE_INVALID',
     phase,
     providerStatus,
+    options,
   );
 }
 
@@ -240,7 +196,7 @@ const resolveQueueId = Effect.fn('workshop.cloudflare-queue.resolve-id')(functio
   );
   const parsed = queueListResponseSchema.safeParse(response.data);
   if (!parsed.success) {
-    return yield* Effect.fail(queueApiError(
+    return yield* Effect.fail(new WorkshopCloudflareQueueApiError(
       'QUEUE_INVENTORY_RESPONSE_INVALID',
       'inventory',
       response.providerStatus,
@@ -256,7 +212,7 @@ const resolveQueueId = Effect.fn('workshop.cloudflare-queue.resolve-id')(functio
     || (parsed.data.result_info?.total_pages !== undefined
       && parsed.data.result_info.total_pages !== 1)
   ) {
-    return yield* Effect.fail(queueApiError(
+    return yield* Effect.fail(new WorkshopCloudflareQueueApiError(
       'QUEUE_INVENTORY_UNAVAILABLE',
       'inventory',
       response.providerStatus,
@@ -301,7 +257,7 @@ const pushQueueMessage = Effect.fn('workshop.cloudflare-queue.push')(function* (
     }),
   }, configuration.apiToken, 'push', fetchImplementation);
   if (!queuePushResponseSchema.safeParse(response.data).success) {
-    return yield* Effect.fail(queueApiError(
+    return yield* Effect.fail(new WorkshopCloudflareQueueApiError(
       'QUEUE_PUSH_RESPONSE_INVALID',
       'push',
       response.providerStatus,

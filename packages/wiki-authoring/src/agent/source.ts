@@ -1,14 +1,22 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { agentWorkspaceRelativePath, type AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
 import { wikiEntryKindSchema, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
+import {
+  WORKSHOP_RELEASE_ENTRY_ID_PREFIX,
+  WORKSHOP_UUID_PATTERN,
+  workshopEntryUuid,
+} from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
+import {
+  isWorkshopEntityAddition,
+  workshopEntryWikiKind,
+} from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -21,11 +29,11 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** Where the release's source sits in the Agent's workspace. */
 export const WIKI_SOURCE_ROOT = '/workspace/source';
-const PACKAGE_FILE = 'PACKAGE.md';
-const ENTRY_INDEX_FILE = 'entries.json';
+export const WIKI_SOURCE_PACKAGE_FILE = 'PACKAGE.md';
+export const WIKI_SOURCE_ENTRY_INDEX_FILE = 'entries.json';
 const ENTRY_DIRECTORY = 'entries';
 /** The top-level entries of the source root, which preparing a run replaces. */
-export const WIKI_SOURCE_MATERIAL_ROOTS: ReadonlySet<string> = new Set([PACKAGE_FILE, ENTRY_INDEX_FILE, ENTRY_DIRECTORY]);
+export const WIKI_SOURCE_MATERIAL_ROOTS: ReadonlySet<string> = new Set([WIKI_SOURCE_PACKAGE_FILE, WIKI_SOURCE_ENTRY_INDEX_FILE, ENTRY_DIRECTORY]);
 
 export const WIKI_SOURCE_READ_TOOL = 'read_source_entry';
 export const WIKI_SOURCE_SEARCH_TOOL = 'search_source_entries';
@@ -58,15 +66,14 @@ export type WikiGenerationSource = Readonly<{
 
 /**
  * One entry of a release as a run reads it; null for an entry without a Wiki
- * document or outside the release's `entry_` keys. A replacement patches
- * another owner's entry and has no document of its own.
+ * document or outside the release's `entry_` keys.
  */
-export function wikiSourceEntry(document: ReleaseDocument, releaseEntryId: string): WikiSourceEntry | null {
+export function wikiSourceEntry(document: Pick<ReleaseDocument, 'entries'>, releaseEntryId: string): WikiSourceEntry | null {
   const entry = document.entries[releaseEntryId];
-  if (entry === undefined || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) return null;
+  if (entry === undefined || !isWorkshopEntityAddition(entry)) return null;
   if (!releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) return null;
   return {
-    entryId: releaseEntryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length),
+    entryId: workshopEntryUuid(releaseEntryId),
     kind: workshopEntryWikiKind(entry.type),
     name: entry.content.displayName,
     keys: entry.content.worldbook.keys,
@@ -137,7 +144,7 @@ export function wikiSourceMaterials(source: WikiGenerationSource): readonly Agen
   }));
   return [
     {
-      path: PACKAGE_FILE,
+      path: WIKI_SOURCE_PACKAGE_FILE,
       content: [
         `# ${source.package.displayName}`,
         '',
@@ -156,7 +163,7 @@ export function wikiSourceMaterials(source: WikiGenerationSource): readonly Agen
         '',
       ].join('\n'),
     },
-    { path: ENTRY_INDEX_FILE, content: `${JSON.stringify(index)}\n` },
+    { path: WIKI_SOURCE_ENTRY_INDEX_FILE, content: `${JSON.stringify(index)}\n` },
     ...source.entries.map(({ entryId, text }) => ({ path: entryPath(entryId), content: text })),
   ];
 }
@@ -164,9 +171,24 @@ export function wikiSourceMaterials(source: WikiGenerationSource): readonly Agen
 /** The workspace files the source tools read, by their path under the source root. */
 export type WikiSourceReader = (path: string) => Promise<string | null>;
 
+/** The workspace holds no source index the tools can use. */
+class WikiSourceUnavailableError extends Data.TaggedError('WikiSourceUnavailableError')<{
+  readonly reason: 'not_prepared' | 'index_malformed' | 'index_invalid';
+  readonly cause?: unknown;
+}> {
+  override readonly message = 'The Wiki generation source is not prepared';
+}
+
 const readSourceIndex = Effect.fn('wiki-authoring.read-source-index')(function* (read: WikiSourceReader): Effect.fn.Return<readonly WikiSourceIndexEntry[], unknown> {
-  const parsed = z.array(sourceIndexEntrySchema).safeParse(JSON.parse((yield* portStep(() => read(ENTRY_INDEX_FILE))) ?? 'null'));
-  if (!parsed.success) return yield* Effect.fail(new Error('The Wiki generation source is not prepared'));
+  const text = yield* portStep(() => read(WIKI_SOURCE_ENTRY_INDEX_FILE));
+  if (text === null) return yield* new WikiSourceUnavailableError({ reason: 'not_prepared' });
+  const index = yield* Effect.try({
+    try: (): unknown => JSON.parse(text),
+    // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- The parser's message quotes the package's own text.
+    catch: () => new WikiSourceUnavailableError({ reason: 'index_malformed' }),
+  });
+  const parsed = z.array(sourceIndexEntrySchema).safeParse(index);
+  if (!parsed.success) return yield* new WikiSourceUnavailableError({ reason: 'index_invalid', cause: parsed.error });
   return parsed.data;
 });
 

@@ -8,14 +8,14 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern
 import type { createLocalPreviewCoreReplacementSource } from './core-originals';
 import { localPreviewPackageContentKeyV1 } from './package-release-content';
 import { type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
-import type { LocalPreviewProposalSnapshotV1, TemporaryPackageConstraint } from './proposal';
+import type { LocalPreviewProposalStateV1, TemporaryPackageConstraint } from './proposal';
 import { hydratedReleaseLookup, type HydratedReleaseDocumentClosureV1 } from './release-document-closure';
 import { blockingReplacementTarget, localPreviewReplacementTargetKey, type LocalPreviewReplacementAnalysis } from './replacements';
 
 const { dlcPackageId: poolId } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
 
 export type EvaluatedProposal = Readonly<{
-  snapshot: LocalPreviewProposalSnapshotV1;
+  snapshot: LocalPreviewProposalStateV1;
   core: ReturnType<typeof createLocalPreviewCoreReplacementSource>;
   closure: HydratedReleaseDocumentClosureV1 | null;
   analysis?: LocalPreviewReplacementAnalysis;
@@ -26,7 +26,7 @@ export function planCharacterPool(
   { snapshot, core, closure, analysis }: EvaluatedProposal,
   index: VerifiedPinnedRegistryIndexV1 | undefined,
 ): {
-  first: LocalPreviewProposalSnapshotV1;
+  first: LocalPreviewProposalStateV1;
   retry?: TemporaryPackageConstraint;
 } {
   if (!index || !core || !snapshot.core || !analysis || blockingReplacementTarget(analysis)
@@ -41,7 +41,9 @@ export function planCharacterPool(
   }
   const installed = new Set(snapshot.core.installedBuiltinDlcs);
   const changed = analysis.directoryEdit || directoryChanged(core.version, installed, enabled)
-    || rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis);
+    || rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis)
+    // Leftover reads need their records even when the plan itself changes no directory or draw.
+    || core.directoryInjection()?.recovery === 'record';
   if (!changed) {
     const direct = snapshot.poolPlan ? { ...snapshot, poolPlan: undefined } : snapshot;
     return selected ? {
@@ -65,8 +67,8 @@ export function planCharacterPool(
 
 /** Read proposed switches and the already merged content, never the package's change list. */
 function rosterChanged(
-  entries: NonNullable<LocalPreviewProposalSnapshotV1['core']>['entries'],
-  packages: LocalPreviewProposalSnapshotV1['packages'],
+  entries: NonNullable<LocalPreviewProposalStateV1['core']>['entries'],
+  packages: LocalPreviewProposalStateV1['packages'],
   core: NonNullable<EvaluatedProposal['core']>,
   closure: HydratedReleaseDocumentClosureV1 | null,
   analysis: LocalPreviewReplacementAnalysis,

@@ -8,7 +8,7 @@ import {
   publisherAdministrationDetailRoute,
   publisherAdministrationListRoute,
 } from '@daoyuan/workshop-administration/routes';
-import { shouldWithdrawWorkshopData, useWorkshopDataReload } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -18,7 +18,6 @@ import type {
   PublisherAdministrationDetailQueries,
 } from './client';
 import { useAdministrationPublisherDetail } from './hooks';
-import { administrationDataInvalidations } from './keys';
 
 function detailRouteQuery(cursors: Readonly<{
   punishments: PublisherAdministrationDetailQueries['punishments']['cursor'];
@@ -43,7 +42,6 @@ export function PublisherDetailData({
   queries: PublisherAdministrationDetailQueries;
 }>) {
   const translateCopy = useTranslations(messages);
-  const reload = useWorkshopDataReload();
   const pages = useCursorPages({
     initial: {
       punishments: queries.punishments.cursor ?? null,
@@ -98,24 +96,20 @@ export function PublisherDetailData({
           <PublisherDetail
             {...data}
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={() => reload(
-              administrationDataInvalidations.publisherChanged(
-                publisherId,
-                currentQueries,
-              ),
-            )}
+            onReadModelChanged={state.reloadAccount}
+            onWorksChanged={state.reloadWorks}
             pagers={{
               punishments: pages.pager('punishments', {
                 nextCursor: data.punishments.nextCursor,
-                pending: state.isLoading,
+                pending: state.pending.punishments,
               }),
               roles: pages.pager('roles', {
                 nextCursor: data.roleHistory.nextCursor,
-                pending: state.isLoading,
+                pending: state.pending.roles,
               }),
               works: pages.pager('works', {
                 nextCursor: data.works.nextCursor,
-                pending: state.isLoading,
+                pending: state.pending.works,
               }),
             }}
           />

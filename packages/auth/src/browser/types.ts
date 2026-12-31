@@ -1,6 +1,9 @@
 import type { AuthMessageKey } from './messages';
 import type {
   AuthSessionResponse,
+  AuthSessionUnauthenticatedReason,
+  AuthStatus,
+  DiscordAuthStartRequest,
   ConsumerPolicyId as ContractConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
@@ -10,47 +13,14 @@ export type ConsumerPolicyId = ContractConsumerPolicyId;
 export type AuthSurface =
   | 'wiki-top-level'
   | 'wiki-iframe'
-  | 'tauri-wiki-iframe'
   | 'workshop-top-level'
   | 'workshop-tavern-iframe';
 
-export type AuthAccessClass = 'full-session' | 'consumer';
-export type AuthCapabilityState = 'available' | 'unavailable' | 'unknown';
-export type AuthNavigation = 'redirect' | 'popup' | 'external-browser';
-export type AuthSessionTransport = 'primary-cookie' | 'embed-cookie' | 'dpop';
-
-export type AuthCapabilities = Readonly<{
-  embedCookieRoundTrip: AuthCapabilityState;
-  dpopKey: AuthCapabilityState;
-  storageAccess: 'granted' | 'requestable' | 'unavailable' | 'unknown';
-  externalBrowser: AuthCapabilityState;
-}>;
-
-export type AuthPlan =
-  | Readonly<{
-      kind: 'cookie-session';
-      navigation: AuthNavigation;
-      session: 'primary-cookie' | 'embed-cookie';
-    }>
-  | Readonly<{
-      kind: 'dpop-consumer';
-      navigation: Exclude<AuthNavigation, 'redirect'>;
-      session: 'dpop';
-      consumerPolicyId: ConsumerPolicyId;
-    }>;
-
-export type AuthPlanInput = Readonly<{
-  surface: AuthSurface;
-  accessClass: AuthAccessClass;
-  capabilities: AuthCapabilities;
-  consumerPolicyId: ConsumerPolicyId | null;
-  preferredTopLevelNavigation: 'popup' | 'redirect';
-}>;
-
-export type AuthPlanDecision =
-  | Readonly<{ kind: 'selected'; plan: AuthPlan }>
-  | Readonly<{ kind: 'unavailable'; reason: 'capability-unavailable' }>
-  | Readonly<{ kind: 'indeterminate'; reason: 'capability-unknown' }>;
+/**
+ * How a sign-in reaches Discord: by leaving this document, or beside it in a
+ * new tab or in the browser that a verified host opens.
+ */
+export type AuthNavigation = 'redirect' | 'new-tab' | 'external-browser';
 
 export type AuthFailureStage =
   | 'capability-probe'
@@ -70,9 +40,26 @@ export type AuthFailureStage =
  */
 type AuthRequestCorrelation = RequestLifetimeFacts & Readonly<{ endpoint: string }>;
 
+/**
+ * The sign-in state this page last confirmed. A failed read says nothing
+ * about the session itself, so this never means that the user was signed out.
+ */
+export type AuthKnownSession = 'authenticated' | 'anonymous' | 'unknown';
+
 /** Diagnostic evidence stays in this browser's memory, outside auth wire/storage contracts. */
+export type AuthFailureDiagnostics = Readonly<{
+  error: unknown;
+  status?: number;
+  failureId?: string;
+  request?: AuthRequestCorrelation;
+  /** How often a retried read was made before this failure was final; absent where nothing retries. */
+  attempts?: number;
+  /** What the page knew before a session read failed. */
+  sessionBefore?: AuthKnownSession;
+}>;
+
 export type AuthAdapterFailure = Readonly<{
-  diagnostics?: Readonly<{ error: unknown; status?: number; failureId?: string; request?: AuthRequestCorrelation }>;
+  diagnostics?: AuthFailureDiagnostics;
 }> & (
   | Readonly<{
       kind: 'capability-unavailable';
@@ -81,7 +68,8 @@ export type AuthAdapterFailure = Readonly<{
   | Readonly<{
       kind: 'retryable';
       stage: AuthFailureStage;
-      reason: 'network' | 'deadline-exceeded' | 'server-unavailable';
+      /** `network`: no response arrived; `response-interrupted`: one started and its body stopped. */
+      reason: 'network' | 'response-interrupted' | 'deadline-exceeded' | 'server-unavailable';
     }>
   | Readonly<{
       kind: 'terminal';
@@ -112,10 +100,18 @@ export type AuthAdapterFailure = Readonly<{
       status: number;
     }>);
 
+/**
+ * The reason a report classifies the failure by. A flow that threw instead of
+ * answering has status 0 and no reason: its exception is the only evidence,
+ * and unrelated exceptions must not share one group.
+ */
+export function authFailureReason(failure: AuthAdapterFailure): AuthAdapterFailure['reason'] | undefined {
+  return failure.reason === 'unexpected-http-status' && failure.status === 0 ? undefined : failure.reason;
+}
+
 export type AuthRecoveryAction =
   | 'retry-current-stage'
   | 'restart-login'
-  | 'allow-popup'
   | 'open-top-level-workshop'
   | 'refresh-page'
   | 'update-host'
@@ -130,6 +126,8 @@ export type AuthTerminalPresentation = Readonly<{
 
 export type AuthFlowPhase =
   | 'idle'
+  /** A link is being prepared for a sign-in the user has not asked for yet. */
+  | 'preparing'
   | 'probing'
   | 'authorizing'
   | 'waiting-result'
@@ -139,24 +137,13 @@ export type AuthFlowPhase =
   | 'failed'
   | 'cancelled';
 
-export type AuthenticatedContext = Readonly<{
-  kind: 'cookie-session';
-  transport: 'primary-cookie' | 'embed-cookie';
-  authorizationClass: 'full-session';
-}> | Readonly<{
-  kind: 'dpop-consumer';
-  transport: 'dpop';
-  authorizationClass: 'consumer';
-  consumerPolicyId: ConsumerPolicyId;
-}>;
-
 export type BrowserConsumerAuthorization = Readonly<{
   consumerPolicyId: ConsumerPolicyId;
   authorizationId: string;
   expiresAt: string;
 }>;
 
-export type BrowserAuthLoginIntent = 'settings' | 'prompt';
+export type BrowserAuthLoginIntent = DiscordAuthStartRequest['surface'];
 export type AuthenticatedSession = Extract<AuthSessionResponse, { authenticated: true }>;
 
 export type BrowserAuthLoginResult =
@@ -164,13 +151,11 @@ export type BrowserAuthLoginResult =
       kind: 'authenticated';
       intent: BrowserAuthLoginIntent;
       session: AuthenticatedSession;
-      context: AuthenticatedContext;
     }>
   | Readonly<{
       kind: 'authorized';
       intent: BrowserAuthLoginIntent;
       authorization: BrowserConsumerAuthorization;
-      context: Extract<AuthenticatedContext, { kind: 'dpop-consumer' }>;
     }>
   | Readonly<{
       kind: 'failure';
@@ -189,7 +174,7 @@ export type BrowserAuthLoginResult =
     }>;
 
 export type BrowserAuthSnapshot = Readonly<{
-  status: 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+  status: AuthStatus;
   session?: AuthenticatedSession;
   /**
    * Increments for every authoritative session application, including a
@@ -202,6 +187,7 @@ export type BrowserAuthSnapshot = Readonly<{
     generation: number;
     phase: AuthFlowPhase;
     noticeKey?: AuthMessageKey;
+    /** The click the sign-in waits for: to open Discord, or to read the session afterwards. */
     continuation?: 'authorize' | 'confirm-session';
   }>;
 }>;
@@ -217,12 +203,11 @@ export function isBrowserAuthLoginPending(flow: BrowserAuthSnapshot['flow']): bo
 export type BrowserAuthConsumerResult =
   | Readonly<{
       kind: 'authorized';
-      context: AuthenticatedContext;
       authorization?: BrowserConsumerAuthorization;
     }>
   | Readonly<{
       kind: 'unauthenticated';
-      reason: Extract<AuthSessionResponse, { authenticated: false }>['reason'];
+      reason: AuthSessionUnauthenticatedReason;
     }>
   | Readonly<{
       kind: 'failure';
@@ -235,7 +220,7 @@ export type BrowserAuthSessionResult =
   | Readonly<{ kind: 'authenticated'; session: AuthenticatedSession }>
   | Readonly<{
       kind: 'unauthenticated';
-      reason: Extract<AuthSessionResponse, { authenticated: false }>['reason'];
+      reason: AuthSessionUnauthenticatedReason;
     }>
   | Readonly<{
       kind: 'failure';

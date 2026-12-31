@@ -1,6 +1,6 @@
 import type { LocalPreviewNoVerdictReason } from '@daoyuan/previewer/domain/verdict';
 
-import type { LocalPreviewProjectionV1 } from './contracts';
+import type { LocalPreviewProjectionV1 } from './projection-schema';
 
 function emptyList<Item>(): Item[] {
   const values: Item[] = [];
@@ -35,18 +35,6 @@ export function createEmptyLocalPreviewProjectionV1(
       LocalPreviewProjectionV1['graph']['replacements'][number]
     >(),
     verdict,
-    summary: Object.freeze({
-      nodeCount: 0,
-      edgeCount: 0,
-      addedNodes: 0,
-      removedNodes: 0,
-      changedNodes: 0,
-      conflictNodes: 0,
-      blockedNodes: 0,
-      unresolvedRelations: 0,
-      packagesToInstall: 0,
-      packagesToUninstall: 0,
-    }),
   });
   const diff = Object.freeze({
     groups: emptyList<LocalPreviewProjectionV1['diff']['groups'][number]>(),
@@ -54,17 +42,12 @@ export function createEmptyLocalPreviewProjectionV1(
       hasChanges: false,
       changedNodes: 0,
       changedEntries: 0,
-      unchangedNodes: 0,
     }),
   });
   const overlay = Object.freeze({
     state: reason === 'checking' ? 'checking' as const : 'no-verdict' as const,
     ariaLive: 'polite' as const,
     items: emptyList<LocalPreviewProjectionV1['overlay']['items'][number]>(),
-    minimumConflict: null,
-    highlightedNodeIds: emptyList<string>(),
-    highlightedEdgeIds: emptyList<string>(),
-    highlightedUnresolvedRelationIds: emptyList<string>(),
   });
 
   return Object.freeze({

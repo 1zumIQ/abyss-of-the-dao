@@ -4,6 +4,7 @@ import { messages } from './work-messages';
 import { messages as sharedMessages } from './shared-messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { ListRowMenu, ListRowMenuCopy } from '@daoyuan/ui/list-controls';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import type { ReactNode } from 'react';
 
@@ -12,11 +13,7 @@ import type {
 } from '@daoyuan/workshop-governance/moderation/domain';
 
 import { ReleaseModerationAction } from './actions/release-moderation-action';
-import {
-  AdministrationList,
-  AdministrationRowMenu,
-  AdministrationRowMenuCopy,
-} from './administration-list';
+import { AdministrationList } from './administration-list';
 import { formatAdministrationDateTime } from './format';
 import { WorkFrame } from './work-head';
 
@@ -141,18 +138,18 @@ export function ReleaseGovernance({
                       <td data-cell="actions">
                         <div className="c-admin-table__actions">
                           {action(release)}
-                          <AdministrationRowMenu
+                          <ListRowMenu
                             disabled={actionsDisabled}
                             label={translateCopy("releasegovernance.moreForVersion", {
                               version: release.version,
                             })}
                           >
-                            <AdministrationRowMenuCopy
+                            <ListRowMenuCopy
                               label={translateCopy("releasegovernance.copyVersionId")}
                               operation="copy-administration-release-id"
                               value={release.releaseId}
                             />
-                          </AdministrationRowMenu>
+                          </ListRowMenu>
                         </div>
                       </td>
                     </tr>

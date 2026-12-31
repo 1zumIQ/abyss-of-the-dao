@@ -2,7 +2,7 @@ import type { createInstallHarness } from '../src/entrypoint/__fixtures__/instal
 import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { z } from 'zod';
+import * as z from 'zod';
 
 // The delivery process supplies files; this suite owns only its read-only input
 // projection and verifies the isolated instance before issuing native writes.

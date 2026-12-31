@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import * as Effect from 'effect/Effect';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
-import { MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode, sanitizeReturnToPath } from '@/features/preferences/migration/preference-migration';
+import { MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode } from '@/features/preferences/migration/preference-migration';
 import { encodeMigrationTimestampMarker } from '@/features/preferences/migration/storage-codecs';
 import { Button } from '@daoyuan/ui/button';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
@@ -120,14 +120,8 @@ export function DomainMigrationImport() {
 
     writeImportMarker();
 
-    const returnTo = sanitizeReturnToPath(decoded.value.returnTo);
-    const nextSuccess = {
-      favoriteCount: decoded.value.favorites.length,
-      defaultVersionImported: Boolean(decoded.value.defaultVersion),
-      returnTo,
-    };
-
-    setSuccess(nextSuccess);
+    // The payload schema already keeps the return path internal.
+    setSuccess({ ...persistence.value, returnTo: decoded.value.returnTo });
     setRemainingSeconds(MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_SECONDS);
     setManualCode('');
     setIsImporting(false);

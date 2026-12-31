@@ -11,9 +11,15 @@ const cardDataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
 
 export default {
   packageEntries: {
+    skip: (key) => key.includes('/testing/'),
     runtimeKind: (key) => cardDataKinds[key] ?? 'browser-safe',
     grouping: 'file',
   },
+  testSupportEntries: [{
+    id: 'card-data.test.directory-injection-vectors',
+    entryFile: 'packages/card-data/src/directory-injection/testing/vectors.ts',
+    importPath: '@daoyuan/card-data/directory-injection/testing/vectors',
+  }],
   privateAreas: [
     { id: 'card-data.manifests.build', sourceRoot: 'packages/card-data/src/manifests/build', runtimeKind: 'build' },
     // The card source records that manifest bindings name, shared by the builder and the originals reader.
@@ -22,6 +28,9 @@ export default {
   allowedEdges: {
     'card-data.bundles': ['card-data.card-source', 'content.workshop-identity', 'domain.tavern'],
     'card-data.character-pools': ['domain.card-manifest'],
+    // Whether installed injection filters the directories now, decided once for chat and Preview.
+    'card-data.directory-injection': ['card-data.bundles', 'card-data.directory-injection-contract', 'content.workshop-identity', 'domain.tavern'],
+    'card-data.directory-injection-messages': ['card-data.directory-injection-contract', 'i18n.core'],
     'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning', 'effect-kit.ports', 'effect-kit.run'],
     'card-data.card-source': ['domain.card-manifest', 'domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],
     // Built-in entry originals from registered card source, verified against the published manifests,
@@ -54,6 +63,7 @@ export default {
     ],
     // The official character-pool DLC releases, generated from the character Regex contract.
     'card-data.character-pool-dlc': [
+      'content.versioning',
       'domain.entry-content',
       'domain.entry-patch',
       'domain.tavern',
@@ -78,11 +88,13 @@ export default {
       'card-data.opening-build',
       'content.versioning',
       'domain.card-manifest',
+      'domain.opening',
     ],
     'card-data.version-artifacts': [
       'card-data.manifests.build',
       'card-data.opening-build',
       'data.version-definitions',
+      'effect-kit.ports',
       'effect-kit.run',
     ],
     'card-data.opening-contracts': ['content.fortune.domain', 'content.versioning'],
@@ -99,6 +111,5 @@ export default {
     // Derives the published Entry Content of built-in Scripts from the card's host records.
     'entry-kind-host-abi': ['card-data.source-originals'],
   },
-  srcTopLevelRoots: ['packages/card-data/src'],
   strictSourceRoots: ['packages/card-data/src/manifests'],
 } satisfies WorkspaceBoundaries;

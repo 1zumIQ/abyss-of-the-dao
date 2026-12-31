@@ -2,21 +2,16 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import {
   MobileShellStatus,
   type MobileShellMenuRegistration,
 } from '@daoyuan/ui/mobile-shell';
-import * as Effect from 'effect/Effect';
 import { Copy, ExternalLink, EyeOff, RotateCcw } from 'lucide-react';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePageRouter } from '@daoyuan/ui/page-link';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { useScopedEffect } from '@daoyuan/effect-kit/react';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import type {
@@ -36,6 +31,7 @@ import {
   AdministrationEntityHead,
   AdministrationFactBar,
   AdministrationIdChip,
+  useCopiedId,
 } from './administration-detail';
 import { ManagementEntityChrome } from './administration-navigation';
 import { formatAdministrationDate, formatAdministrationDateTime } from './format';
@@ -43,9 +39,6 @@ import { messages } from './work-messages';
 import { messages as sharedMessages } from './shared-messages';
 
 export type WorkHeadPackage = WorkshopPackageReleaseGovernanceReadModelV1['package'];
-
-/** How long the phone top bar confirms a copied package ID. */
-const COPIED_STATUS_MILLISECONDS = 1600;
 
 /**
  * The top of both tabs of a work: its head with its own unlisting, its facts, who unlisted it,
@@ -132,6 +125,7 @@ function WorkHead({
   onReadModelChanged?: () => void | Promise<unknown>;
   pkg: WorkHeadPackage;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
   return (
@@ -164,7 +158,7 @@ function WorkHead({
                 </Button>
               ) : null}
               <Button
-                aria-label={`${moderation.label} ${pkg.title}`}
+                aria-label={locale === 'zh' ? `${moderation.label}「${pkg.title}」` : `${moderation.label} ${pkg.title}`}
                 className="c-admin-entity__action"
                 disabled={moderation.disabled}
                 onClick={moderation.open}
@@ -236,20 +230,17 @@ function WorkPhoneChrome({
   }>;
   pkg: WorkHeadPackage;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
-  const router = useRouter();
-  const [copied, setCopied] = useState<boolean | null>(null);
+  const router = usePageRouter();
   // The menu is registered once per state; the dialog opener changes every render.
   const openModeration = useRef(moderation.open);
   useEffect(() => {
     openModeration.current = moderation.open;
   });
-  useScopedEffect(() => (copied === true
-    ? Effect.sleep(COPIED_STATUS_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => { setCopied(null); })))
-    : Effect.void), [copied]);
-
   const { packageId, title } = pkg;
+  const [copied, copyPackageId] = useCopiedId(packageId, 'copy-administration-package-id');
   const available = pkg.availability === 'available';
   const unlisting = moderation.action === 'soft-delete';
   const disabled = moderation.disabled;
@@ -271,12 +262,7 @@ function WorkPhoneChrome({
         key: 'copy-package-id',
         label: translateCopy("packagegovernance.copyPackageId"),
         icon: Copy,
-        onSelect: () => {
-          void runPromise(Effect.map(
-            awaitPort(writeClipboardText(packageId, { operation: 'copy-administration-package-id' })),
-            (result) => setCopied(result.ok),
-          ));
-        },
+        onSelect: copyPackageId,
       },
       { kind: 'separator', key: 'moderation-separator' },
       {
@@ -285,9 +271,9 @@ function WorkPhoneChrome({
         label: unlisting
           ? translateCopy("packagegovernance.unlist")
           : translateCopy("packagegovernance.restore"),
-        ariaLabel: `${unlisting
-          ? translateCopy("packagegovernance.unlist")
-          : translateCopy("packagegovernance.restore")} ${title}`,
+        ariaLabel: locale === 'zh'
+          ? `${translateCopy(unlisting ? "packagemoderationaction.unlist" : "packagemoderationaction.restore")}「${title}」`
+          : `${translateCopy(unlisting ? "packagemoderationaction.unlist" : "packagemoderationaction.restore")} ${title}`,
         icon: unlisting ? EyeOff : RotateCcw,
         // Unlisting takes the danger tone, as the board draws it; restoring reads as an ordinary item.
         tone: unlisting ? 'danger' : undefined,
@@ -295,7 +281,7 @@ function WorkPhoneChrome({
         onSelect: () => openModeration.current(),
       },
     ],
-  }), [available, disabled, packageId, router, title, translateCopy, unlisting]);
+  }), [available, copyPackageId, disabled, locale, packageId, router, title, translateCopy, unlisting]);
 
   return (
     <>

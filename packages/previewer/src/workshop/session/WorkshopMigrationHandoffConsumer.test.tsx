@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import { translate } from '@daoyuan/i18n/core';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -47,8 +48,7 @@ function renderConsumer(migration: WorkshopPreviewMigration) {
 const handoff = {
   sourceLabel: 'Bob',
   packages: [{ packageId: 'mod:pub.one', displayName: 'One' }, { packageId: 'mod:pub.two', displayName: 'Two' }],
-  bridgeReleaseId: 'release-1',
-  bridgeGeneration: 1,
+  bridgeSession: { releaseId: 'release-1', generation: 1 },
 };
 
 const second = { ...handoff, sourceLabel: 'Carol' };
@@ -74,7 +74,7 @@ describe('Workshop migration handoff consumer', () => {
   const partly = () => vi.fn<WorkshopPreviewMigration['migratePackages']>(async () => ({
     status: 'completed',
     added: ['One'],
-    failed: ['Two'],
+    failed: [{ displayName: 'Two', reason: 'core-incompatible' }],
   }));
 
   it('reports which extensions it added and which it did not', async () => {
@@ -83,7 +83,8 @@ describe('Workshop migration handoff consumer', () => {
 
     const toast = await screen.findByRole('alertdialog', { hidden: true });
     await waitFor(() => expect(toast).toHaveTextContent('Some extensions from Bob weren’t added'));
-    expect(toast).toHaveTextContent('1 of 2 added. Not added: Two.');
+    const reason = translate(workshopMigrationHandoffMessages, 'en', 'reason.core-incompatible');
+    expect(toast).toHaveTextContent(`1 of 2 added. Not added: Two (${reason}).`);
   });
 
   it('takes a handoff once, so a remount never repeats it', async () => {
@@ -115,9 +116,10 @@ describe('Workshop migration handoff consumer', () => {
     expect(snapshots).toEqual([true, false]);
   });
 
-  it('keeps a partial copy and its diagnostics visible while the next source copies and finishes', async () => {
+  it('keeps a partial copy, its conflict and its diagnostics visible while the next source copies and finishes', async () => {
     const { migratePackages, finish } = startMigration({
-      status: 'completed', added: ['One'], failed: ['Two'], failure: WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage,
+      status: 'completed', added: ['One'], failed: [{ displayName: 'Two' }], dependencyConflict: true,
+      failure: WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage,
     });
     let finishSecond!: () => void;
     migratePackages.mockImplementationOnce(() => new Promise((resolve) => {
@@ -128,9 +130,9 @@ describe('Workshop migration handoff consumer', () => {
     await act(async () => finish());
 
     const partial = screen.getByRole('alertdialog', { hidden: true });
-    expect(partial).toHaveTextContent(handoff.sourceLabel);
-    expect(partial).toHaveTextContent('Two');
-    const copyError = within(partial).getByRole('button', { name: 'Copy error', hidden: true });
+    expect(partial).toHaveTextContent(translate(workshopMigrationHandoffMessages, 'en', 'dependencyConflict'));
+    expect(partial).toHaveTextContent('Not added: Two.');
+    const copyError = within(partial).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, hidden: true });
     expect(copyError).toBeVisible();
     const source = second.sourceLabel;
     expect(screen.getByRole('dialog')).toHaveAccessibleName(
@@ -158,6 +160,7 @@ describe('Workshop migration handoff consumer', () => {
   });
 
   it('takes the next source even when the running copy rejects', async () => {
+    const record = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { migratePackages, fail } = startMigration();
     act(() => publishWorkshopMigrationHandoff(second));
 
@@ -165,6 +168,14 @@ describe('Workshop migration handoff consumer', () => {
 
     expect(migratePackages.mock.calls).toEqual([[handoff], [second]]);
     expect(hasWorkshopMigrationHandoff()).toBe(false);
+    // The rejection stays on screen with its own report.
+    const blocked = screen.getByRole('alertdialog', { hidden: true });
+    expect(blocked).toHaveTextContent(translate(workshopMigrationHandoffMessages, 'en', 'blocked'));
+    expect(within(blocked).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, hidden: true })).toBeVisible();
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('session.local_preview_migrate_packages failed'), expect.objectContaining({ message: 'Read failed' }),
+    );
+    record.mockRestore();
   });
 
   it('leaves the next source pending until the session is ready again', async () => {

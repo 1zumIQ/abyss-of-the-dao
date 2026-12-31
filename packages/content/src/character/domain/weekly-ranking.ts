@@ -6,6 +6,13 @@ const ZH_CN_COLLATOR = new Intl.Collator('zh-CN');
 
 export type WeeklySortableCharacter = Pick<CharacterRecord, 'id' | 'name' | 'realmTier'>;
 
+/** The order of characters no count tells apart: realm, then name, then ID. */
+export function compareCharactersByRealm(a: WeeklySortableCharacter, b: WeeklySortableCharacter): number {
+  return realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier)
+    || ZH_CN_COLLATOR.compare(a.name, b.name)
+    || a.id - b.id;
+}
+
 export function compareWeeklyCharacters(
   a: WeeklySortableCharacter,
   b: WeeklySortableCharacter,
@@ -14,13 +21,7 @@ export function compareWeeklyCharacters(
   const countA = weeklyCounts.get(a.id)!;
   const countB = weeklyCounts.get(b.id)!;
   if (countA !== countB) return countA < countB ? 1 : -1;
-
-  const realmDelta = realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier);
-  if (realmDelta !== 0) return realmDelta;
-
-  const nameDelta = ZH_CN_COLLATOR.compare(a.name, b.name);
-  if (nameDelta !== 0) return nameDelta;
-  return a.id - b.id;
+  return compareCharactersByRealm(a, b);
 }
 
 export function selectTopWeeklyCharacters<T extends WeeklySortableCharacter>(

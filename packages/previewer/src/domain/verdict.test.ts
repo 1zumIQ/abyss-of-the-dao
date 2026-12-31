@@ -1,3 +1,4 @@
+import { commitProposalAction, pinRelease } from '../../testing/proposal-actions';
 import { completeTavernCoverage as COMPLETE_COVERAGE } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
@@ -7,7 +8,6 @@ import {
 } from './actual-state';
 import {
   createLocalPreviewProposalStateV1,
-  executeLocalPreviewProposalActionV1,
   type LocalPreviewExactReleaseV1,
   type LocalPreviewProposalStateV1,
 } from './proposal';
@@ -184,7 +184,7 @@ describe('local preview verdict', () => {
       state: unchecked,
       verdict: {
         ...invalid,
-        diagnosticCodes: ['PREPARED_ENTRY_NOT_UNIQUE'],
+        diagnosticCodes: ['TAVERN_APPLY_PLAN_INVALID'],
       },
       readOnly: false,
     })).toBe(false);
@@ -284,7 +284,6 @@ describe('local preview verdict', () => {
     const unsupported = createLocalPreviewProposalStateV1(actual({
       cardContext: 'unsupported-card',
       coreVersion: null,
-      cardManifestHash: null,
       diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH', effect: 'no-verdict' }],
     }));
     expect(evaluateLocalPreviewVerdictV1({
@@ -421,7 +420,8 @@ describe('local preview verdict', () => {
             declaration: { packageId: PACKAGE_ID, version: '1.0.0', entryId: ENTRY_ID },
             target: { packageId: 'dlc:daoyuan.owner', entryId: ENTRY_ID }, ownerVersion: '1.0.0',
           },
-          { kind: 'character-pool-slot', entryId: 'daoyuan.regex.character_pool_1', coreVersion: '5.2.0' },
+          ...['template', 'directory-binding', 'directory'].map(reason => (
+            { kind: 'character-pool', reason, entryId: 'daoyuan.regex.character_pool_1', coreVersion: '5.2.0' })),
         ],
       } as unknown as LocalPreviewReplacementAnalysis;
 
@@ -433,6 +433,8 @@ describe('local preview verdict', () => {
         'REPLACEMENT_PATCH_INVALID',
         'REPLACEMENT_RESULT_INVALID',
         'REPLACEMENT_TARGET_INVALID',
+        'WORLDBOOK_DIRECTORY_INVALID',
+        'WORLDBOOK_DIRECTORY_MISSING',
       ]);
       for (const { code } of checks) {
         expect(localPreviewVerdictDiagnosticEffectV1(code)).toBe('blocking');
@@ -464,8 +466,7 @@ describe('local preview verdict', () => {
       diagnosticCodes: ['PACKAGE_RELEASE_ENTRY_MISSING'],
     });
 
-    const repaired = await executeLocalPreviewProposalActionV1(baseline, {
-      actionId: 'repair-broken-package',
+    const repaired = await commitProposalAction(baseline, {
       action: { kind: 'repair' },
       ...resolvedActionPorts([exactRelease()]),
     });
@@ -475,14 +476,12 @@ describe('local preview verdict', () => {
       source: 'release-default',
     });
 
-    const removed = await executeLocalPreviewProposalActionV1(baseline, {
-      actionId: 'remove-broken-package',
+    const removed = await commitProposalAction(baseline, {
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       ...resolvedActionPorts([]),
     });
-    const replaced = await executeLocalPreviewProposalActionV1(baseline, {
-      actionId: 'replace-broken-package',
-      action: { kind: 'select-exact-release', release: exactRelease('2.0.0', HASH_B) },
+    const replaced = await commitProposalAction(baseline, {
+      action: pinRelease(exactRelease('2.0.0', HASH_B)),
       ...resolvedActionPorts([exactRelease('2.0.0', HASH_B)]),
     });
 

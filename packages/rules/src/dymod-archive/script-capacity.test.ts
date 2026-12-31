@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
@@ -26,7 +26,7 @@ const script = {
 };
 
 function bytes(value: unknown): Uint8Array {
-  return new TextEncoder().encode(requireCanonicalJson(value));
+  return new TextEncoder().encode(canonicalizeJson(value));
 }
 
 /** A script entry document of exactly `byteLength` canonical bytes. */

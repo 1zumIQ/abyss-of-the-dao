@@ -28,6 +28,9 @@ type EditorEntryImport = Readonly<{
   identities: DraftEntryIdentityFactory;
 }>;
 
+/** An entry list shows at most this many code points of a label, so long Regex and script names stay bounded. */
+export const ENTRY_LIST_LABEL_LENGTH = 120;
+
 /** What the Editor does differently per entry kind. */
 export type EditorEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
   /** Entries of this kind are created and edited only while script editing is open. */

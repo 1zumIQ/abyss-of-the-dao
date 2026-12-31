@@ -17,10 +17,8 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   WorkshopLocalPreviewDetailError,
   WorkshopTavernApplyPlanError,
@@ -30,13 +28,15 @@ import {
   type WorkshopPreviewWorkerLike,
 } from '@daoyuan/previewer/workshop/client/session';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
+import { previewViewStateSchema } from '@daoyuan/previewer/testing/workshop-preview-context';
+import { LocalPreviewSolverRejectionError } from '@daoyuan/previewer/domain/resolver/kernel';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   createEmptyWorkshopPreviewWorkerProjection,
   encodeWorkshopPreviewWorkerResponse,
   projectWorkshopWorkerException,
   readWorkshopWorkerErrorEvent,
-  workshopPreviewWorkerViewStateSchema,
+  type WorkshopPreviewIncompleteCheck,
   type WorkshopPreviewWorkerFailure,
 } from '@daoyuan/previewer/worker/protocol';
 import {
@@ -58,9 +58,8 @@ import {
 } from '@daoyuan/previewer/worker/runtime-tavern-apply';
 import { WorkshopTavernApplyPlanFailure } from '@daoyuan/previewer/worker/tavern-apply-plan';
 
-import { workshopPreviewUiFailureDetails } from '@daoyuan/previewer/workshop/session/failure-details';
-import { classifyWorkshopPreviewFailure } from '@daoyuan/previewer/workshop/session/failure-policy';
-import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopPreviewFailure, workshopPreviewUiFailureDetails } from '@daoyuan/previewer/workshop/session/failure-details';
+import { recordWorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/failure-reporter';
 
 const LEDGER_ID = '01890d57-02d8-4cc1-98a1-123456789361';
 const OBSERVED_ID = '01890d57-02d8-4cc1-98a1-123456789302';
@@ -89,7 +88,7 @@ const evidence: WorkshopTavernApplyPlanFailureEvidenceV1 = {
   omittedRecordedIdObservationCount: 0,
 };
 
-const emptyState = workshopPreviewWorkerViewStateSchema.parse({
+const emptyState = previewViewStateSchema.parse({
   analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
   readOnly: false,
   card: null,
@@ -103,6 +102,7 @@ type WorkerAnswers = Readonly<{
   detail?: (request: WorkshopLocalPreviewDetailRequest) => WorkshopLocalPreviewDetailResponse;
   apply?: (request: WorkshopTavernApplyWorkerRequest) => WorkshopTavernApplyWorkerResponse;
   failure?: WorkshopPreviewWorkerFailure;
+  incompleteCheck?: WorkshopPreviewIncompleteCheck;
 }>;
 
 /**
@@ -154,7 +154,7 @@ function createWorker(answers: WorkerAnswers): WorkshopPreviewWorkerLike {
         sessionRevision: action.sessionRevision,
         actionId: action.actionId,
         ...(answers.failure === undefined
-          ? { kind: 'state', state: emptyState }
+          ? { kind: 'state', state: emptyState, incompleteCheck: answers.incompleteCheck }
           : { kind: 'error', failure: answers.failure }),
       }));
     },
@@ -169,7 +169,6 @@ function createSession(answers: WorkerAnswers): WorkshopPreviewSession {
     workerFactory: () => createWorker(answers),
     registryBytes: {
       loadForWorker: async () => ({
-        source: 'current',
         descriptorBytes: new Uint8Array([1]),
         indexBytes: new Uint8Array([2]),
       }),
@@ -194,25 +193,12 @@ function workerRecordFailureId(operation: string): string {
   return failureId;
 }
 
-/** The Preview owner's one report call and copied details for an action failure. */
+/** Reports as the Preview owner does, and copies what its notice offers. */
 async function reportAndCopy(error: unknown, operation: string) {
-  const disposition = classifyWorkshopPreviewFailure(error);
-  const failureId = reportWorkshopClientFailure(error, {
-    ...(disposition.ui?.error.failureId ? { failureId: disposition.ui.error.failureId } : {}),
-    subsystem: 'session',
-    operation: `local_preview_${operation}`,
-    retryable: disposition.ui?.error.retryable,
-    errorProjection: disposition.report!.projection,
-    ...(disposition.report!.outcome === undefined ? {} : { outcome: disposition.report!.outcome }),
-  }, { capture: disposition.report!.error });
+  const failure = reportWorkshopPreviewFailure(error, operation)!;
   await getClient()!.flush(1_000);
-  return {
-    failureId,
-    copied: formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(
-      { ...disposition.ui!.error, failureId },
-      operation,
-    )]),
-  };
+  const details = workshopPreviewUiFailureDetails(failure.error);
+  return { failureId: details.failureId, copied: formatWorkshopLocalPreviewFailureDetails([details]) };
 }
 
 // The loader installs the consented SDK once per page, as in the app.
@@ -270,6 +256,31 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     }
   });
 
+  it('reports a check the solver refused under the Worker record ID while its state stands', async () => {
+    const rejection = new LocalPreviewSolverRejectionError('unsupported-schema');
+    const failureId = recordWorkshopPreviewWorkerFailure(rejection, { subsystem: 'session', operation: 'preview_resolver_input' });
+    const session = createSession({
+      incompleteCheck: { failureId, reason: rejection.reason, exception: projectWorkshopWorkerException(rejection) },
+    });
+    try {
+      await session.start();
+      await getClient()!.flush(1_000);
+      expect(outgoingEvents()).toHaveLength(1);
+      const [event] = outgoingEvents();
+      expect(event?.tags).toMatchObject({
+        'workshop.failure_id': failureId,
+        'workshop.code': 'WORKSHOP_PREVIEW_CHECK_INCOMPLETE',
+        'workshop.operation': 'preview_resolver_input',
+      });
+      expect(event?.exception?.values).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'WorkshopPreviewIncompleteCheckError' }),
+        expect.objectContaining({ type: 'LocalPreviewSolverRejectionError', value: rejection.message }),
+      ]));
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('delivers the apply-plan rejection reason, subject and evidence from the Worker reply', async () => {
     const rejection = new WorkshopTavernApplyPlanFailure('preserved-regex-id-mismatch', {
       cause: new TypeError('Workshop Tavern preserved Regex ID does not match the Installation Ledger'),
@@ -319,7 +330,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     });
     const session = createSession({
       apply: (request) => respondToTavernApplyRequest(request, {
-        reportFailure: reportCaughtWorkshopBrowserFailure,
+        reportFailure: recordWorkshopPreviewWorkerFailure,
         readOnly: false,
         latestRevision: request.sessionRevision,
         registry: { descriptor: {}, index: { current: {} } },
@@ -330,7 +341,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     try {
       const error = await session.createTavernApplyPlan('snapshot_unexpected_fixture').catch((reason: unknown) => reason);
       expect(error).toBeInstanceOf(WorkshopTavernApplyPlanError);
-      const workerFailureId = workerRecordFailureId('tavern.worker apply planning');
+      const workerFailureId = workerRecordFailureId('session.tavern_apply_plan');
       expect(error).toMatchObject({ workerReason: 'plan-contract-invalid', failureId: workerFailureId });
 
       const { failureId, copied } = await reportAndCopy(error, 'prepare_tavern_apply');
@@ -353,10 +364,11 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     });
     const session = createSession({
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
-        reportFailure: reportCaughtWorkshopBrowserFailure,
+        reportFailure: recordWorkshopPreviewWorkerFailure,
         latestRevision: request.sessionRevision,
         replacements: null,
         replacementOriginal: () => null,
+        restoreChanges: () => null,
         interactionNode: () => { throw projectionFailure; },
         readPackageContent: () => undefined,
       }),
@@ -369,7 +381,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       expect(error).toBeInstanceOf(WorkshopLocalPreviewDetailError);
       await getClient()!.flush(1_000);
 
-      const workerFailureId = workerRecordFailureId('local-preview.worker detail projection');
+      const workerFailureId = workerRecordFailureId('session.preview_detail');
       expect(error).toMatchObject({ workerCode: 'INTERNAL', failureId: workerFailureId });
       expect(outgoingEvents()).toHaveLength(1);
       const [event] = outgoingEvents();
@@ -391,10 +403,11 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     writeErrorReportingPreference(false);
     const session = createSession({
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
-        reportFailure: reportCaughtWorkshopBrowserFailure,
+        reportFailure: recordWorkshopPreviewWorkerFailure,
         latestRevision: request.sessionRevision,
         replacements: null,
         replacementOriginal: () => null,
+        restoreChanges: () => null,
         interactionNode: () => { throw new TypeError('Graph node owner is missing'); },
         readPackageContent: () => undefined,
       }),
@@ -406,7 +419,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       }).catch((reason: unknown) => reason);
       await getClient()!.flush(1_000);
       expect(outgoingEvents()).toHaveLength(0);
-      const workerFailureId = workerRecordFailureId('local-preview.worker detail projection');
+      const workerFailureId = workerRecordFailureId('session.preview_detail');
       expect(error).toMatchObject({ failureId: workerFailureId });
       // The page's own Console record carries the same ID.
       expect(console.error).toHaveBeenCalledWith(

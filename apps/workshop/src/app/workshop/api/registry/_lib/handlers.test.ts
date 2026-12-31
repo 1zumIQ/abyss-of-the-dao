@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
-import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
+import { FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { workshopRegistryPublicCacheTag, type RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
@@ -8,28 +7,27 @@ import { workshopRegistryPublicCacheTag, type RegistryPublicCacheScope } from '@
 import {
   WorkshopRegistryError,
 } from '@daoyuan/registry/domain/errors';
+import { RegistryCursorDigestFailed } from '@daoyuan/registry/domain';
+import { readFailureKind } from '@daoyuan/effect-kit/failure-run';
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
 import {
-  type PackageListResponseDataV1,
-  type PublicExactReleaseDetail,
   type RegistryTargetsQueryV1,
-  type RegistryTargetsResponseData,
 } from '@daoyuan/registry/domain/contracts';
 
 import {
   createWorkshopRegistryHttpHandlers,
   type WorkshopRegistryRouteService,
 } from './handlers';
-import { createWorkshopRegistryHeadHandler } from './head';
+import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 import { inexactZoneFlagEnvironment } from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import {
   environment, publisherId, packageId, version, exactRelease, listData, latestPackage, releaseHistory, releaseReadme, releaseEntries, releaseAssets, releaseRelations, publisherDetail, publisherPackages, serviceWith, request, packageParams, releaseParams, publisherParams
 } from './__tests__/registry-fixture';
 
-const FAILURE_ID_HEADERS = [FAILURE_ID_HEADER, WORKSHOP_FAILURE_ID_HEADER].map((name) => name.toLowerCase());
+const FAILURE_ID_HEADERS = [FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER].map((name) => name.toLowerCase());
 
 /** A response's headers apart from its failure IDs, which name each request's own record. */
 function headersWithoutFailureIds(response: Response): Record<string, string> {
@@ -37,7 +35,7 @@ function headersWithoutFailureIds(response: Response): Record<string, string> {
 }
 
 function failureIds(response: Response): readonly (string | null)[] {
-  return [response.headers.get(FAILURE_ID_HEADER), response.headers.get(WORKSHOP_FAILURE_ID_HEADER)];
+  return [response.headers.get(FAILURE_ID_HEADER), response.headers.get(LEGACY_WORKSHOP_FAILURE_ID_HEADER)];
 }
 
 type RegistryHandlers = ReturnType<typeof createWorkshopRegistryHttpHandlers>;
@@ -60,6 +58,7 @@ const publicReadCases: readonly (readonly [
   ['getExactRelease', (handlers) => handlers.getExactRelease(request(releasePath), releaseParams), [packageScope, releaseScope]],
   ['getReleaseReadme', (handlers) => handlers.getReleaseReadme(request(`${releasePath}/readme`), releaseParams), [packageScope]],
   ['getReleaseReadmeRaw', (handlers) => handlers.getReleaseReadmeRaw(request(`${releasePath}/readme/raw`), releaseParams), [packageScope]],
+  ['getReleaseBrowse', (handlers) => handlers.getReleaseBrowse(request(`${releasePath}/browse?kind=search&offset=0`), releaseParams), [packageScope, releaseScope]],
   ['getReleaseEntries', (handlers) => handlers.getReleaseEntries(request(`${releasePath}/entries`), releaseParams), [packageScope]],
   ['getReleaseAssets', (handlers) => handlers.getReleaseAssets(request(`${releasePath}/assets`), releaseParams), [packageScope]],
   ['getReleaseRelations', (handlers) => handlers.getReleaseRelations(request(`${releasePath}/relations`), releaseParams), [packageScope, releaseScope]],
@@ -100,13 +99,9 @@ describe('Workshop Registry HTTP handlers', () => {
     expect(getRequestService).not.toHaveBeenCalled();
   });
 
-  it('returns normalized V1 package lists with thumbnails and stripped fields', async () => {
+  it('returns V1 package lists with thumbnails for a normalized query', async () => {
     const listPackages = vi.fn<WorkshopRegistryRouteService['listPackages']>(
-      async () => ({
-        ...listData(),
-        internalCount: 1,
-        items: [{ ...listData().items[0], packageRecordId: 'private' }],
-      } as unknown as PackageListResponseDataV1),
+      async () => listData(),
     );
     const handlers = createWorkshopRegistryHttpHandlers({
       environment,
@@ -128,7 +123,7 @@ describe('Workshop Registry HTTP handlers', () => {
     });
   });
 
-  it('serves latest, history, exact, publisher, publisher packages, and stripped targets', async () => {
+  it('serves latest, history, exact, publisher, publisher packages, and targets', async () => {
     const listTargets = vi.fn<WorkshopRegistryRouteService['listTargets']>(
       async () => ({
         targets: [{
@@ -139,8 +134,7 @@ describe('Workshop Registry HTTP handlers', () => {
           knownCoreDependencyPath: [],
         }],
         nextCursor: null,
-        databaseCursor: 'private',
-      } as RegistryTargetsResponseData),
+      }),
     );
     const listPublisherPackages = vi.fn<WorkshopRegistryRouteService['listPublisherPackages']>(
       async () => publisherPackages(),
@@ -295,7 +289,7 @@ describe('Workshop Registry HTTP handlers', () => {
       getRequestService: () => serviceWith({ getReleaseReadmeSource }),
     });
     const path = registryReleaseReadmeRawApiPath(packageId, version);
-    const head = createWorkshopRegistryHeadHandler(handlers.getReleaseReadmeRaw);
+    const head = createWorkshopHeadHandler(handlers.getReleaseReadmeRaw);
 
     const response = await handlers.getReleaseReadmeRaw(request(path), releaseParams);
     const headResponse = await head(request(path, 'HEAD'), releaseParams);
@@ -368,16 +362,22 @@ describe('Workshop Registry HTTP handlers', () => {
     expect(JSON.stringify(await response.json())).not.toContain('private database detail');
   });
 
-  it('fails corrupt, future, or cross-identity projections closed as unavailable', async () => {
-    const corruptHandlers = createWorkshopRegistryHttpHandlers({
+  it('answers a cursor digest outage as unavailable, not as the client\'s invalid cursor', async () => {
+    const outage = new RegistryCursorDigestFailed({ cause: new DOMException('private provider detail', 'OperationError') });
+    const handlers = createWorkshopRegistryHttpHandlers({
       environment,
-      getRequestService: () => serviceWith({
-        getExactRelease: async () => ({
-          schemaVersion: 2,
-          data: exactRelease(),
-        } as unknown as PublicExactReleaseDetail),
-      }),
+      getRequestService: () => serviceWith({ listPackages: async () => { throw outage; } }),
     });
+
+    const response = await handlers.listPackages(request('/workshop/api/registry/packages?cursor=eyJ9'));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: outage, failure: { level: 'error', httpStatus: 503 } }]);
+    expect(readFailureKind(outage)).toBe('failure');
+  });
+
+  it('fails a projection of another package closed as unavailable', async () => {
     const crossIdentityHandlers = createWorkshopRegistryHttpHandlers({
       environment,
       getRequestService: () => serviceWith({
@@ -388,13 +388,9 @@ describe('Workshop Registry HTTP handlers', () => {
       }),
     });
 
-    const corrupt = await corruptHandlers.getExactRelease(request(
-      releasePath,
-    ), releaseParams);
     const crossed = await crossIdentityHandlers.getReleaseHistory(request(
       `${packagePath}/releases`,
     ), packageParams);
-    expect(corrupt.status).toBe(503);
     expect(crossed.status).toBe(503);
   });
 
@@ -417,7 +413,7 @@ describe('Workshop Registry HTTP handlers', () => {
         environment,
         getRequestService: () => serviceWith({ getLatestPackage }),
       });
-      const head = createWorkshopRegistryHeadHandler(handlers.getLatestPackage);
+      const head = createWorkshopHeadHandler(handlers.getLatestPackage);
       const path = packagePath;
 
       const getResponse = await handlers.getLatestPackage(

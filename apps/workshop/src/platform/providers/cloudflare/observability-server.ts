@@ -2,7 +2,8 @@ import { readWorkshopFailureEnvironment, readWorkshopSentryDsn } from '@/platfor
 import 'server-only';
 
 import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
-import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import { readRenderDigest, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';
+import { recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 import {
   isDownstreamRenderCancellation,
   readResponseLifecycle,
@@ -13,7 +14,7 @@ import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
-import { recordedWorkshopFailureId, sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
+import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import {
   configureWorkshopServerObservability,
@@ -54,13 +55,15 @@ function readDiagnosticHeaders(request: Parameters<typeof readWorkshopRequestHea
   }));
 }
 
-function withProviderRequestId(
+/** The Ray ID and path of the request an HTTP owner failed; a shared guard's record then names what it guarded. */
+function withRequestFacts(
   context: WorkshopFailureContext,
   request?: Request,
 ): WorkshopFailureContext {
-  if (context.requestId !== undefined || request === undefined) return context;
-  const requestId = readWorkshopProviderRequestId(request);
-  return requestId === null ? context : { ...context, requestId };
+  if (request === undefined) return context;
+  const requestId = context.requestId ?? readWorkshopProviderRequestId(request) ?? undefined;
+  const endpoint = context.endpoint ?? new URL(request.url).pathname;
+  return { ...context, endpoint, ...(requestId === undefined ? {} : { requestId }) };
 }
 
 export function workshopCloudflareSentryOptions(
@@ -82,7 +85,7 @@ export function registerWorkshopObservability(): void {
     reportWorkshopServerFailure(
       error,
       'cloudflare-worker',
-      withProviderRequestId(context, request),
+      withRequestFacts(context, request),
       readWorkshopFailureEnvironment(
         env as unknown as Readonly<Record<string, string | undefined>>,
       ),
@@ -127,7 +130,7 @@ export function runObservedWorkshopRequest(
  * digest the browser shows to that record's failure ID.
  */
 function linkRenderDigest(error: unknown, renderDigest: string | null, requestId: string | null): void {
-  const failureId = recordedWorkshopFailureId(error);
+  const failureId = recordedFailureId(error);
   if (renderDigest === null || failureId === null) return;
   if (typeof error === 'object' && error !== null && frameworkReportedErrors.has(error)) return;
   try {
@@ -161,6 +164,8 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     operation: 'handle_next_request',
     method: request.method,
     routeType: context.routeType,
+    // The framework knows the page, not the operation: the pattern says whose render failed.
+    route: context.routePath,
     ...(requestId === null ? {} : { requestId }),
     ...(renderDigest === null ? {} : { renderDigest }),
   }, readWorkshopFailureEnvironment(runtimeEnvironment));
@@ -172,7 +177,7 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
   if (!sentryEnabled) return;
   try {
     Sentry.withScope((scope) => {
-      scope.setTag('workshop.failure_id', failure.failureId);
+      scope.setTag(WORKSHOP_FAILURE_TAGS.failureId, failure.failureId);
       scope.setContext('workshop', failure);
       scope.setContext('next_request', {
         path: request.path.split(/[?#]/u, 1)[0],

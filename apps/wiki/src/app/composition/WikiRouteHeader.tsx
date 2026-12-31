@@ -2,14 +2,15 @@
 
 import { publicPathname } from '@daoyuan/i18n/routing';
 
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocalizedHref, useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
-import { ArrowLeft, ArrowUpRight, BookOpen, History, House, Menu, Search, Settings, Sparkles, Store, Trophy, Users } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { ArrowLeft, ArrowUpRight, House, Menu, Search, Settings, Store } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
 import Form from 'next/form';
@@ -18,48 +19,48 @@ import { VERSION_LABELS, versionPath, DEFAULT_VERSION_KEY } from '@daoyuan/conte
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
-import { fortuneIndexPath } from '@/features/fortune/routes';
 import { catalogListPath } from '@/shared/routing/catalog-list-path';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import { RankingsToggle } from '@/shared/shell/RankingsToggle';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
+import { wikiMainNavigation, type WikiMainSection } from '@/shared/shell/main-navigation';
+import { CATALOG_SEARCH_QUERY_PARAM } from '@/shared/search/search-query';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
-import { VersionControl } from '@/features/gallery/components/VersionControl';
 import { messages as galleryMessages } from '@/features/gallery/gallery-client-messages';
-import { GALLERY_SEARCH_MODES, useGallerySearchModes } from '@/features/gallery/use-gallery-filters';
-import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
-
-type WikiRouteSection = 'character' | 'lore' | 'fortune' | 'changelog' | 'rankings';
 
 type WikiRouteHeaderProps = {
+  /** The version control beside the section menu; rankings only. */
+  versionControl?: ReactNode;
+  /** What leads the search field instead of the search icon; rankings only. */
+  searchLead?: ReactNode;
   children?: ReactNode;
 } & (
-  | { version: VersionKey; section: WikiRouteSection; breadcrumbs?: never }
+  | { version: VersionKey; section: WikiMainSection; breadcrumbs?: never }
   | { version?: VersionKey; section: 'lore'; breadcrumbs?: never }
+  /** The Workshop source's home, which is in no section. */
+  | { version?: never; section: null; breadcrumbs?: never }
   | { version?: never; section: 'character'; breadcrumbs: readonly BreadcrumbEntry[] }
 );
-
-type RankingsSearchMode = (typeof GALLERY_SEARCH_MODES)[number]['value'];
 
 type BreadcrumbEntry = {
   label: string;
   href?: string;
 };
 
-export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: pageBreadcrumbs, children }: WikiRouteHeaderProps) {
+export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: pageBreadcrumbs, versionControl, searchLead, children }: WikiRouteHeaderProps) {
   const t = useTranslations(chromeMessages);
   const { openSettings } = useAuth();
   const g = useTranslations(galleryMessages);
   const preferences = useUserPreferencesContext();
   const preferredVersion = preferences?.defaultVersion ?? DEFAULT_VERSION_KEY;
-  // Rankings are a view of the gallery: they follow, and can change, the reader's gallery version.
+  // Rankings are a view of the gallery: they follow the reader's gallery version.
   const isRankings = section === 'rankings';
   const version = (isRankings ? preferences?.defaultVersion : undefined) ?? routeVersion ?? preferredVersion;
-  const searchModes = useGallerySearchModes();
-  const [searchMode, setSearchMode] = useState<RankingsSearchMode>(GALLERY_SEARCH_MODES[0].value);
+  const searchAction = useLocalizedHref(versionPath(version)) as Route;
   const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
@@ -69,50 +70,18 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
     { label: t('characters'), href: galleryHref },
     { label: currentCharacterName(pathname) || VERSION_LABELS[version] },
   ];
-  const mainNavigationItems = [
-    {
-      icon: Users,
-      section: 'character',
-      label: t('characters'),
-      href: galleryHref,
-    },
-    {
-      icon: BookOpen,
-      section: 'lore',
-      label: t('lore'),
-      href: catalogListPath('lore', catalogVersion),
-    },
-    {
-      icon: Sparkles,
-      section: 'fortune',
-      label: t('fortunes'),
-      href: fortuneIndexPath(version),
-    },
-    {
-      icon: Trophy,
-      section: 'rankings',
-      label: t('rankings'),
-      href: '/applause/rankings',
-    },
-    {
-      icon: History,
-      section: 'changelog',
-      label: t('changelog'),
-      href: '/changelog',
-    },
-  ] as const satisfies readonly {
-    icon: typeof Users;
-    section: WikiRouteSection;
-    label: string;
-    href: string;
-  }[];
+  const labels: Readonly<Record<WikiMainSection, string>> = {
+    character: isRankings ? g('characterList') : t('characters'),
+    lore: t('lore'),
+    fortune: t('fortunes'),
+    rankings: t('rankings'),
+    changelog: t('changelog'),
+  };
   // The pressed trophy says where the rankings view is; the section menu stays the gallery's.
   const menuSection = isRankings ? 'character' : section;
-  const menuItems = isRankings
-    ? mainNavigationItems
-      .filter((item) => item.section !== 'rankings')
-      .map((item) => (item.section === 'character' ? { ...item, label: g('characterList') } : item))
-    : mainNavigationItems;
+  const menuItems = wikiMainNavigation(catalogVersion, version)
+    .filter((item) => !isRankings || item.section !== 'rankings')
+    .map((item) => ({ ...item, label: labels[item.section] }));
 
   return (
     <div className={`c-wiki-route-shell${collapsed ? ' c-wiki-route-shell--sidebar-collapsed' : ''}`}>
@@ -122,9 +91,9 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
         {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? t('expandDirectory') : t('collapseDirectory')}
           aria-expanded={!collapsed} aria-controls={`${section}-directory`}
           onClick={() => setCollapsed((value) => !value)}><Menu aria-hidden="true" /></button> : null}
-        {section === 'rankings' ? (
+        {isRankings ? (
           // Rankings are a view of the gallery: Back takes the filter toggle's place and returns there.
-          <WikiMainNavigationLink href={galleryHref} className="c-back-button"
+          <WikiMainNavigationLink href={galleryHref} onClick={returnToEarlierEntry} className="c-back-button"
             aria-label={t('returnToCharacters')} title={t('returnToCharacters')}>
             <ArrowLeft aria-hidden="true" />
           </WikiMainNavigationLink>
@@ -136,7 +105,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           </WikiMainNavigationLink>
         )}
         {/* The rankings view keeps the gallery's bar: its brand, version and search mode. */}
-        <a href="/" className="c-topbar__brand">{t('daoyuan')}{isRankings ? null : ' '}<em>WIKI</em></a>
+        <DocumentLink href="/" className="c-topbar__brand">{t('daoyuan')}{isRankings ? null : ' '}<em>WIKI</em></DocumentLink>
         <TopbarMenu label={menuItems.find((item) => item.section === menuSection)?.label ?? 'WIKI'}>
           <nav aria-label={t('wikiNavigation')}>
             {menuItems.map((item) => (
@@ -147,30 +116,21 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
             ))}
           </nav>
         </TopbarMenu>
-        {isRankings && preferences ? (
-          <div className="c-gallery-topbar__version">
-            <VersionControl version={version} onVersionChange={preferences.setDefaultVersion} />
-          </div>
-        ) : null}
-        <Form action={versionPath(version) as Route} prefetch={false} className="c-topbar__search" role="search">
-          {isRankings
-            ? <SearchModeSwitch<RankingsSearchMode> value={searchMode} onValueChange={setSearchMode} options={searchModes} />
-            : <Search aria-hidden="true" />}
-          {isRankings && searchMode !== GALLERY_SEARCH_MODES[0].value
-            ? <input type="hidden" name="searchMode" value={searchMode} />
-            : null}
+        {versionControl}
+        <Form action={searchAction} prefetch={false} className="c-topbar__search" role="search">
+          {searchLead ?? <Search aria-hidden="true" />}
           {/* Pages without a directory sidebar name the search by its subject alone. */}
-          <input type="search" name="q" aria-label={t('searchCharacters')}
+          <input type="search" name={CATALOG_SEARCH_QUERY_PARAM} aria-label={t('searchCharacters')}
             placeholder={hasSidebar ? t('searchPlaceholder') : t('searchCharacters')} />
         </Form>
         <div className="c-topbar__actions">
           <NotificationBell className="c-topbar__icon" />
-          {section === 'rankings' ? <RankingsToggle href={galleryHref} current /> : null}
+          {isRankings ? <RankingsToggle href={galleryHref} current /> : null}
           <ThemeToggle />
           <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
             <Settings aria-hidden="true" />
           </button>
-          <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={g('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+          <DocumentLink href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={g('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></DocumentLink>
         </div>
       </Topbar>
       {section === 'character' ? <div className="c-header__row c-header__row--breadcrumbs">

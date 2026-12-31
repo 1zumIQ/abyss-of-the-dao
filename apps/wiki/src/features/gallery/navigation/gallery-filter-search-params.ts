@@ -12,13 +12,13 @@ import { AFFILIATIONS } from '@daoyuan/content/character/domain';
 import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
+import { GALLERY_SEARCH_MODE_VALUES } from '@/features/gallery/gallery-search-modes';
 import { commaSeparatedStrings, commaSeparatedWorlds } from '@/shared/character/facet-filter-values';
 
-export const GALLERY_SEARCH_MODE_VALUES = ['keywords', 'fulltext'] as const;
-
-function hasSameMembers(left: readonly string[], right: readonly string[]): boolean {
-  const rightValues = new Set(right);
-  return new Set(left).size === rightValues.size && left.every((value) => rightValues.has(value));
+/** Whether two selections name the same values, whatever their order or repeats. */
+export function hasSameMembers(left: Iterable<string>, right: Iterable<string>): boolean {
+  const [leftValues, rightValues] = [new Set(left), new Set(right)];
+  return leftValues.size === rightValues.size && [...leftValues].every((value) => rightValues.has(value));
 }
 
 function parseFilterQueries(queries: readonly string[], list: typeof commaSeparatedStrings): string[] {
@@ -39,7 +39,8 @@ const filterSet = parseAsFilterSet();
 /**
  * Gallery filter search parameters, in the order a modal background search
  * lists them. The world and package filters select all options when absent,
- * including the ones a Workshop package adds.
+ * including the ones a Workshop package adds. The place filter names locations
+ * of the world map and, when absent, filters by none.
  */
 export const galleryFilterSearchParams = {
   q: parseAsString.withDefault(''),
@@ -49,15 +50,16 @@ export const galleryFilterSearchParams = {
   realm: filterSet.withDefault([...REALM_TIERS]),
   affiliation: filterSet.withDefault([...AFFILIATIONS]),
   [WORKSHOP_LIST_PACKAGE_PARAM]: commaSeparatedStrings,
+  place: commaSeparatedStrings,
   favorites: parseAsBoolean.withDefault(false),
   sort: parseAsStringLiteral(GALLERY_ORDER_MODES).withDefault('discovery'),
 };
 
 type GalleryFilterSearchParams = typeof galleryFilterSearchParams;
-export type GalleryFilterKey = keyof GalleryFilterSearchParams;
+type GalleryFilterKey = keyof GalleryFilterSearchParams;
 export type GalleryFilterValues = inferParserType<GalleryFilterSearchParams>;
 
-export const GALLERY_FILTER_KEYS = Object.keys(galleryFilterSearchParams) as GalleryFilterKey[];
+const GALLERY_FILTER_KEYS = Object.keys(galleryFilterSearchParams) as GalleryFilterKey[];
 
 const GALLERY_FILTER_KEYS_KEPT_ON_RESET = new Set<GalleryFilterKey>(['sort', 'searchMode']);
 

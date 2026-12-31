@@ -3,8 +3,8 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { PageLink, usePageRouter } from '@daoyuan/ui/page-link';
+import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import { ArrowLeft, CalendarDays, Flame, Moon } from 'lucide-react';
 
 import { versionPath } from '@daoyuan/content/versioning';
@@ -16,61 +16,50 @@ import {
 
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 
-import type { RankingsPeriodLatest } from "./RankingsPeriodNav";
+import {
+  rankingsBoardPath,
+  type ApplauseBoardPeriodArchive,
+} from '@/features/rankings/rankings-presentation';
+
+const LATEST_BOARDS = [
+  { kind: 'weekly', label: 'latestWeeklyRankings', icon: Flame },
+  { kind: 'monthly', label: 'latestMonthlyRankings', icon: Moon },
+  { kind: 'yearly', label: 'latestYearlyRankings', icon: CalendarDays },
+] as const;
 
 /** Registers the mobile-shell top bar title, its back button and the board quick-navigation menu. */
-export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest }) {
+export function RankingsMobileChrome({ periods }: { periods: ApplauseBoardPeriodArchive }) {
   const t = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const { defaultVersion } = useUserPreferences();
 
-  const periodItems: MobileShellMenuItem[] = [];
-  if (latest.weekly) {
-    const href = `/applause/rankings/weekly/${latest.weekly}` as Route;
-    periodItems.push({
-      kind: 'action',
-      key: 'weekly',
-      label: t('latestWeeklyRankings'),
-      trailing: latest.weekly,
-      icon: Flame,
-      onSelect: () => router.push(href),
-    });
-  }
-  if (latest.monthly) {
-    const href = `/applause/rankings/monthly/${latest.monthly}` as Route;
-    periodItems.push({
-      kind: 'action',
-      key: 'monthly',
-      label: t('latestMonthlyRankings'),
-      trailing: latest.monthly,
-      icon: Moon,
-      onSelect: () => router.push(href),
-    });
-  }
-  if (latest.yearly) {
-    const href = `/applause/rankings/yearly/${latest.yearly}` as Route;
-    periodItems.push({
-      kind: 'action',
-      key: 'yearly',
-      label: t('latestYearlyRankings'),
-      trailing: latest.yearly,
-      icon: CalendarDays,
-      onSelect: () => router.push(href),
-    });
-  }
+  const periodItems = LATEST_BOARDS.flatMap(({ kind, label, icon }): MobileShellMenuItem[] => {
+    const periodId = periods[kind].at(-1);
+    return periodId
+      ? [{
+          kind: 'action',
+          key: kind,
+          label: t(label),
+          trailing: periodId,
+          icon,
+          onSelect: () => router.push(rankingsBoardPath(kind, periodId)),
+        }]
+      : [];
+  });
 
   return (
     <>
     <MobileShellTopBarBack>
-      <Link
+      <PageLink
         href={versionPath(defaultVersion) as Route}
+        onClick={returnToEarlierEntry}
         prefetch={false}
         className="c-back-button"
         aria-label={t('returnToCharacterCatalog')}
         title={t('returnToCharacterCatalog')}
       >
         <ArrowLeft aria-hidden="true" />
-      </Link>
+      </PageLink>
     </MobileShellTopBarBack>
     <MobileShellChrome
       title={t('rankings')}

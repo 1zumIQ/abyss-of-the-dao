@@ -1,573 +1,116 @@
-import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
-import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
-import { workshopEntryLabelSchema, workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
-import {
-  workshopModalAssetCodecV4,
-} from '@daoyuan/domain/modal-asset';
-import { z } from 'zod';
-
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { codeUnitCut } from '@daoyuan/schema/text';
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
-  WORKSHOP_ENTRY_ORDER_GROUPS,
+  isWorkshopEntityAddition,
   isWorkshopEntityEntry,
   isWorkshopReplacementEntry,
   workshopAddedEntries,
   workshopEntryLabel,
-  workshopEntryOrderGroup,
   workshopReplacementEntries,
-  type WorkshopEntryOrderGroup,
 } from '@daoyuan/domain/entry-content/facts';
-import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
-import {
-  boundedReleaseRelationsSchemaV1,
-  projectBoundedReleaseRelations,
-} from './bounded-release-relations';
-import { projectWorkshopModalAsset, type ReleaseImagesByUrl } from './modal-entry-presentation';
-import {
-  MAX_PUBLIC_RELEASE_ASSET_ITEMS,
-  publicReleaseAddedEntrySchema,
-  publicReleaseAssetSchemaV1,
-  publicReleaseReplacementEntrySchema,
-  publicReleaseReadmeSchemaV1,
-  type PublicReleaseEntry,
-} from './contracts';
-import {
-  releaseDocumentAssetEntries,
-  type ReleaseDocument as ReleaseDocumentWire,
-} from '@daoyuan/domain/registry/release-document';
-import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/snapshot';
+import { createReadmePreviewWithImages, markdownImageUrls } from '@daoyuan/domain/readme-preview';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
+import type { ReleaseDocument, ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
+import { releaseImageIndex } from '@daoyuan/domain/registry/release-managed-images';
 import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
-import type {
-  RegistryAvailablePackageReleaseV1,
-} from '@daoyuan/domain/registry/snapshot';
 
-import { createReadmePreview } from '@daoyuan/domain/readme-preview';
-
-export const CONSUMER_RELEASE_ENTRY_PAGE_ITEMS = 80;
-export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
-export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
-const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
-
-/**
- * Search entry labels/keywords and opening preset text, excluding runtime
- * bodies and assets. A script matches by name only; its code, info and data
- * are bodies. A replacement has no name of its own: it matches by the owner
- * and entry IDs of its target, never by its patch.
- */
-export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return false;
-  const matches = (value: string) => value.toLowerCase().includes(needle);
-  for (const [, entry] of workshopAddedEntries(document.entries)) {
-    if (matches(workshopEntryLabel(entry))) return true;
-    if (isWorkshopEntityEntry(entry)) {
-      const { worldbook } = entry.content;
-      if ([worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
-    }
-  }
-  for (const [, { target }] of replacementEntries(document)) {
-    if (matches(target.packageId) || matches(target.entryId)) return true;
-  }
-  const matchesText = (value: unknown): boolean => {
-    if (typeof value === 'string') return matches(value);
-    return typeof value === 'object' && value !== null && Object.values(value).some(matchesText);
-  };
-  return Object.values(document.openingPresets).some((preset) => {
-    const { values } = preset;
-    const openingText = values.opening?.kind === 'fixed' ? values.opening.text : values.opening?.scene;
-    return matches(preset.displayName)
-      || matchesText(values.protagonist)
-      || matchesText(values.companions)
-      || ('companion' in values && matchesText(values.companion))
-      || matchesText(openingText);
-  });
-}
+import { projectWorkshopModalAsset } from './modal-entry-presentation';
+import {
+  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
+  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
+  CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
+} from './release-content-pages';
+import type { PublicReleaseEntry, PublicReleaseAssetsV1 } from './contracts';
+import {
+  releaseBrowseCodec,
+  releaseBrowseIdentity,
+  type ConsumerReleaseContentV1,
+  type ConsumerReleaseEntryDetail,
+  type ConsumerReleaseContentViewV1,
+  type ReleaseBrowseIdentity,
+  type ReleaseBrowseView,
+} from './release-browse';
 
 const utf8Encoder = new TextEncoder();
 
-/** The kind's release inventory group in signed order: Worldbook/Character, Regex, scripts. */
-function releaseEntryGroupIndex(kind: PublicReleaseEntry['kind']): number {
-  return WORKSHOP_ENTRY_ORDER_GROUPS.indexOf(workshopEntryOrderGroup(kind));
+// Compute each part only on demand. A cache entry has the lifetime of its
+// verified document and holds neither a syntax tree nor an authenticated origin.
+const projections = new WeakMap<ReleaseDocument, {
+  replacements?: ReturnType<typeof workshopReplacementEntries<ReleaseDocumentEntry>>;
+  readmeBytes?: number;
+  preview?: ReturnType<typeof createReadmePreviewWithImages>;
+  search?: readonly string[];
+}>();
+
+function parts(document: ReleaseDocument) {
+  let cached = projections.get(document);
+  if (!cached) {
+    cached = {};
+    if (Object.isFrozen(document)) projections.set(document, cached);
+  }
+  return cached;
+}
+
+function replacementEntries(document: ReleaseDocument) {
+  return parts(document).replacements ??= workshopReplacementEntries(document.entries);
+}
+
+function readmeBytes(document: ReleaseDocument) {
+  return parts(document).readmeBytes ??= document.readme === null ? 0 : utf8Encoder.encode(document.readme).byteLength;
+}
+
+function previewOf(document: ReleaseDocument) {
+  return parts(document).preview ??= createReadmePreviewWithImages(document.readme);
 }
 
 /**
- * Inventory order: the additions in their order groups, each group
- * contiguous by ordinal, then the replacements, which have no slot, by
- * ascending binary entry ID. `fromStart` requires every group to begin at
- * ordinal 0, as the overview preview does; a later page may begin mid-group.
+ * Keep the first occurrence of each searchable value, in inventory order.
+ * Only labels, entity keywords, replacement targets and preset text are
+ * searchable. A script body or a patch must never enter the list.
  */
-function addReleaseEntryOrderIssues(
-  entries: readonly PublicReleaseEntry[],
-  fromStart: boolean,
-  message: string,
-  context: z.RefinementCtx,
-): void {
-  const entryIds = new Set<string>();
-  const nextOrdinal = new Map<WorkshopEntryOrderGroup, number>();
-  let currentGroup = 0;
-  let previousReplacementId: string | null = null;
-  entries.forEach((entry, index) => {
-    if (entryIds.has(entry.entryId)) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'entryId'],
-        message: 'Release entry IDs must be unique',
-      });
-    }
-    entryIds.add(entry.entryId);
-    if (entry.operation === 'replace') {
-      if (previousReplacementId !== null && compareBinaryText(previousReplacementId, entry.entryId) >= 0) {
-        context.addIssue({ code: 'custom', path: [index, 'entryId'], message });
-      }
-      previousReplacementId = entry.entryId;
-      return;
-    }
-    const group = workshopEntryOrderGroup(entry.kind);
-    const groupIndex = releaseEntryGroupIndex(entry.kind);
-    const ordinal = nextOrdinal.get(group);
-    if (
-      previousReplacementId !== null
-      || groupIndex < currentGroup
-      || (ordinal === undefined ? fromStart && entry.ordinal !== 0 : entry.ordinal !== ordinal)
-    ) {
-      context.addIssue({ code: 'custom', path: [index, 'ordinal'], message });
-    }
-    currentGroup = groupIndex;
-    nextOrdinal.set(group, entry.ordinal + 1);
-  });
+function releaseDocumentEntrySearchTexts(document: ReleaseDocument) {
+  const originals = new Map<string, string>();
+  const add = (text: string) => { originals.set(text.toLowerCase(), text); };
+  function addPreset(value: unknown) {
+    if (typeof value === 'string') add(value);
+    else if (typeof value === 'object' && value !== null) Object.values(value).forEach(addPreset);
+  }
+  for (const [, entry] of workshopAddedEntries(document.entries)) {
+    add(workshopEntryLabel(entry));
+    if (!isWorkshopEntityEntry(entry)) continue;
+    const { worldbook } = entry.content;
+    add(worldbook.comment);
+    worldbook.keys.forEach(add);
+    worldbook.secondary_keys.forEach(add);
+  }
+  for (const [, { target }] of replacementEntries(document)) {
+    add(target.packageId);
+    add(target.entryId);
+  }
+  for (const { displayName, values } of Object.values(document.openingPresets)) {
+    add(displayName);
+    addPreset(values.protagonist);
+    addPreset(values.companions);
+    if ('companion' in values) addPreset(values.companion);
+    addPreset(values.opening?.kind === 'fixed' ? values.opening.text : values.opening?.scene);
+  }
+  return originals;
 }
 
-function addReleaseAssetPreviewIssues(
-  assets: readonly Readonly<{ assetId: string }>[],
-  context: z.RefinementCtx,
-): void {
-  assets.forEach((asset, index) => {
-    if (
-      index === 0
-      || compareBinaryText(assets[index - 1].assetId, asset.assetId) < 0
-    ) return;
-    context.addIssue({
-      code: 'custom',
-      path: [index, 'assetId'],
-      message: 'Release asset preview must use ascending asset ID order',
-    });
-  });
-}
-
-function addBoundedProjectionIssues(
-  visibleCount: number,
-  totalCount: number,
-  truncated: boolean,
-  context: z.RefinementCtx,
-): void {
-  if (visibleCount <= totalCount && truncated === (visibleCount < totalCount)) return;
-  context.addIssue({
-    code: 'custom',
-    path: ['truncated'],
-    message: 'Release preview bounds must match its total count',
-  });
-}
-
-
-/**
- * Consumer entry projections include the display name extracted from verified content so inventory lists show
- * meaningful titles. A replacement has no name of its own and is labelled by the entry ID of its target. Published
- * Index bytes remain unchanged.
- */
-const consumerReleaseEntryItemSchemaV1 = z.discriminatedUnion('operation', [
-  publicReleaseAddedEntrySchema.extend({ label: workshopEntryLabelSchema }),
-  publicReleaseReplacementEntrySchema.extend({ label: workshopEntryLabelSchema }),
-]);
-
-const projectedReleaseReadmeSchema = z.object({
-  preview: publicReleaseReadmeSchemaV1.shape.preview,
-  totalByteLength: z.number().int().nonnegative().safe(),
-  truncated: z.boolean(),
-  allowedImageUrls: publicReleaseReadmeSchemaV1.shape.allowedImageUrls,
-}).superRefine((readme, context) => {
-  if (
-    readme.preview === null
-    && (readme.totalByteLength !== 0 || readme.truncated)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['preview'],
-      message: 'A missing README cannot describe truncated source bytes',
-    });
+/** A well-formed locator that selects no page or detail of this release. */
+export class InvalidReleaseBrowseRequest extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The requested page or detail is outside this release', options);
+    this.name = 'InvalidReleaseBrowseRequest';
   }
-  const previewByteLength = readme.preview === null
-    ? 0
-    : utf8Encoder.encode(readme.preview).byteLength;
-  if (
-    previewByteLength <= readme.totalByteLength
-    && readme.truncated === (previewByteLength < readme.totalByteLength)
-  ) return;
-  context.addIssue({
-    code: 'custom',
-    path: ['truncated'],
-    message: 'README preview bounds must match its source byte length',
-  });
-});
-
-const consumerReleaseReadmeSchemaV1 = projectedReleaseReadmeSchema.superRefine((readme, context) => {
-  if (
-    readme.preview !== null
-    && createReadmePreview(readme.preview).previewTruncated
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['preview'],
-      message: 'README preview exceeds its parsed AST node limit',
-    });
-  }
-});
-
-const consumerReleaseEntriesSchemaV1 = z.object({
-  items: z.array(consumerReleaseEntryItemSchemaV1)
-    .max(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS)
-    .superRefine((items, context) => addReleaseEntryOrderIssues(
-      items, true, 'Release entry preview order must remain contiguous', context,
-    )),
-  totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
-  truncated: z.boolean(),
-}).superRefine((projection, context) => {
-  addBoundedProjectionIssues(
-    projection.items.length,
-    projection.totalCount,
-    projection.truncated,
-    context,
-  );
-});
-
-const consumerReleaseAssetsSchemaV1 = z.object({
-  items: z.array(publicReleaseAssetSchemaV1)
-    .max(CONSUMER_RELEASE_ASSET_PAGE_ITEMS)
-    .superRefine(addReleaseAssetPreviewIssues),
-  totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
-  truncated: z.boolean(),
-}).superRefine((projection, context) => {
-  addBoundedProjectionIssues(
-    projection.items.length,
-    projection.totalCount,
-    projection.truncated,
-    context,
-  );
-});
-
-const consumerReleaseStyleItemSchemaV1 = z.object({
-  path: draftStylePathSchemaV1,
-  ordinal: z.number().int().nonnegative().safe(),
-  byteLength: z.number().int().nonnegative().safe(),
-});
-
-function addReleaseStylePageIssues(
-  styles: readonly z.infer<typeof consumerReleaseStyleItemSchemaV1>[],
-  context: z.RefinementCtx,
-): void {
-  const paths = new Set<string>();
-  styles.forEach((style, index) => {
-    if (paths.has(style.path)) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'path'],
-        message: 'Consumer release style paths must be unique',
-      });
-    }
-    paths.add(style.path);
-    if (
-      index > 0
-      && style.ordinal !== styles[index - 1].ordinal + 1
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'ordinal'],
-        message: 'Consumer release styles must preserve styleOrder',
-      });
-    }
-  });
-}
-
-function addReleaseStyleStartOrdinalIssue(
-  styles: readonly z.infer<typeof consumerReleaseStyleItemSchemaV1>[],
-  expectedOrdinal: number,
-  context: z.RefinementCtx,
-): void {
-  if (styles.length === 0 || styles[0].ordinal === expectedOrdinal) return;
-  context.addIssue({
-    code: 'custom',
-    path: ['items', 0, 'ordinal'],
-    message: 'Consumer release styles must start at the requested styleOrder offset',
-  });
-}
-
-const consumerReleaseStylesSchemaV1 = z.object({
-  items: z.array(consumerReleaseStyleItemSchemaV1)
-    .max(CONSUMER_RELEASE_STYLE_PAGE_ITEMS)
-    .superRefine(addReleaseStylePageIssues),
-  totalCount: z.number().int().nonnegative().safe(),
-  truncated: z.boolean(),
-}).superRefine((projection, context) => {
-  addReleaseStyleStartOrdinalIssue(projection.items, 0, context);
-  addBoundedProjectionIssues(
-    projection.items.length,
-    projection.totalCount,
-    projection.truncated,
-    context,
-  );
-});
-
-
-const consumerOpeningPresetSummarySchema = z.object({
-  entryId: entryIdSchema,
-  displayName: workshopNormalizedLabelSchema.max(256),
-  scope: z.enum(['complete', 'partial']),
-});
-
-export const consumerReleaseContentSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  availability: registryReleaseAvailabilitySchemaV1,
-  readme: consumerReleaseReadmeSchemaV1,
-  entries: consumerReleaseEntriesSchemaV1,
-  assets: consumerReleaseAssetsSchemaV1,
-  styles: consumerReleaseStylesSchemaV1,
-  openingPresets: z.array(consumerOpeningPresetSummarySchema).max(OPENING_PRESETS_PER_PACKAGE).optional(),
-  relations: boundedReleaseRelationsSchemaV1,
-});
-
-const projectedReleaseContentSchema = consumerReleaseContentSchemaV1.extend({ readme: projectedReleaseReadmeSchema });
-
-const consumerPageOffsetSchemaV1 = z.number().int().nonnegative().safe();
-/** Client-session request schemas, re-exported across the content-domain boundary. */
-export const consumerReleaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('entries'), offset: consumerPageOffsetSchemaV1.max(RELEASE_DOCUMENT_MAX_ENTRIES) }),
-  z.object({ kind: z.literal('assets'), offset: consumerPageOffsetSchemaV1.max(MAX_PUBLIC_RELEASE_ASSET_ITEMS) }),
-  z.object({ kind: z.literal('styles'), offset: consumerPageOffsetSchemaV1 }),
-  z.object({ kind: z.literal('readme'), offset: consumerPageOffsetSchemaV1 }),
-  z.object({
-    kind: z.literal('entry-detail'),
-    collection: z.literal('opening-presets').optional(),
-    entryId: entryIdSchema,
-    offset: consumerPageOffsetSchemaV1,
-  }),
-  z.object({ kind: z.literal('style-detail'), path: draftStylePathSchemaV1, offset: consumerPageOffsetSchemaV1 }),
-]);
-export type ConsumerReleaseContentViewV1 = Readonly<z.output<typeof consumerReleaseContentViewSchemaV1>>;
-
-const consumerTextPageSchemaV1 = z.object({
-  offset: consumerPageOffsetSchemaV1,
-  source: normalizedTextSchema,
-  totalLength: z.number().int().nonnegative().safe(),
-  totalByteLength: z.number().int().nonnegative().safe(),
-  nextOffset: consumerPageOffsetSchemaV1.nullable(),
-}).superRefine((page, context) => {
-  const byteLength = utf8Encoder.encode(page.source).byteLength;
-  if (byteLength > CONSUMER_RELEASE_TEXT_PAGE_BYTES) {
-    context.addIssue({
-      code: 'custom',
-      path: ['source'],
-      message: 'Consumer release text page exceeds its byte limit',
-    });
-  }
-  if (byteLength > page.totalByteLength) {
-    context.addIssue({
-      code: 'custom',
-      path: ['totalByteLength'],
-      message: 'Consumer release text byte length is inconsistent',
-    });
-  }
-  const expectedNext = page.offset + page.source.length < page.totalLength
-    ? page.offset + page.source.length
-    : null;
-  if (
-    page.offset > page.totalLength
-    || page.offset + page.source.length > page.totalLength
-    || (page.offset < page.totalLength && page.source.length === 0)
-    || page.nextOffset !== expectedNext
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['nextOffset'],
-      message: 'Consumer release text cursor must match its source bounds',
-    });
-  }
-});
-
-function inventoryPageSchema<Item extends z.ZodType>(
-  items: z.ZodArray<Item>,
-  limit: number,
-  totalCount = z.number().int().nonnegative().safe(),
-) {
-  return z.object({
-    packageId: packageIdSchemaV1,
-    version: packageVersionSchema,
-    offset: consumerPageOffsetSchemaV1,
-    items: items.max(limit),
-    totalCount,
-    nextOffset: consumerPageOffsetSchemaV1.nullable(),
-  }).superRefine((page, context) => {
-    const expectedEnd = Math.min(page.offset + limit, page.totalCount);
-    const expectedNext = expectedEnd < page.totalCount ? expectedEnd : null;
-    if (page.offset > page.totalCount || page.items.length !== expectedEnd - page.offset || page.nextOffset !== expectedNext) {
-      context.addIssue({
-        code: 'custom',
-        path: ['nextOffset'],
-        message: 'Consumer release page bounds are inconsistent',
-      });
-    }
-  });
-}
-
-const consumerReleaseEntryPageSchemaV1 = inventoryPageSchema(
-  z.array(consumerReleaseEntryItemSchemaV1).superRefine((items, context) => addReleaseEntryOrderIssues(
-    items, false, 'Consumer release entry page must preserve release order', context,
-  )),
-  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-  z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
-);
-
-const consumerReleaseAssetPageSchemaV1 = inventoryPageSchema(
-  consumerReleaseAssetsSchemaV1.shape.items,
-  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-  z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
-);
-
-export const consumerReleaseStylePageSchemaV1 = inventoryPageSchema(
-  z.array(consumerReleaseStyleItemSchemaV1).superRefine(addReleaseStylePageIssues),
-  CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
-).superRefine((page, context) => {
-  addReleaseStyleStartOrdinalIssue(page.items, page.offset, context);
-});
-
-const consumerReleaseReadmePageSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  page: consumerTextPageSchemaV1.nullable(),
-});
-
-const consumerReleaseEntryDetailCommonShapeV1 = {
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  entryId: entryIdSchema,
-} as const;
-
-const consumerReleaseEntryModalPageSchemaV1 = z.object({
-  ...consumerReleaseEntryDetailCommonShapeV1,
-  presentation: z.literal('modal'),
-  allowedImageUrls: publicReleaseReadmeSchemaV1.shape.allowedImageUrls,
-  asset: workshopModalAssetCodecV4.currentSchema,
-}).superRefine((detail, context) => {
-  const asset = detail.asset.data;
-  for (const [field, expected, actual] of [
-    ['packageId', detail.packageId, asset.packageId],
-    ['version', detail.version, asset.version],
-    ['entryId', detail.entryId, asset.entryId],
-  ] as const) {
-    if (expected === actual) continue;
-    context.addIssue({
-      code: 'custom',
-      path: ['asset', 'data', field],
-      message: 'Modal asset identity must match its consumer projection',
-    });
-  }
-});
-
-const consumerReleaseEntrySourcePageShapeV1 = {
-  ...consumerReleaseEntryDetailCommonShapeV1,
-  presentation: z.literal('source'),
-  kind: publicReleaseAddedEntrySchema.shape.kind,
-  page: consumerTextPageSchemaV1,
-} as const;
-
-/**
- * An entry shown as bounded source text: an addition's body, or a
- * replacement's target and signed edits. The target is
- * restated so a later page of a long patch still names it.
- */
-const consumerReleaseEntrySourcePageSchemaV1 = z.discriminatedUnion('operation', [
-  z.object({ ...consumerReleaseEntrySourcePageShapeV1, operation: z.literal('add') }),
-  z.object({
-    ...consumerReleaseEntrySourcePageShapeV1,
-    operation: z.literal('replace'),
-    target: publicReleaseReplacementEntrySchema.shape.target,
-  }),
-]);
-
-export const consumerReleaseEntryDetailPageSchemaV1 = z.discriminatedUnion(
-  'presentation',
-  [
-    consumerReleaseEntryModalPageSchemaV1,
-    consumerReleaseEntrySourcePageSchemaV1,
-    z.object({
-      ...consumerReleaseEntryDetailCommonShapeV1,
-      presentation: z.literal('opening-preset'),
-      preset: openingPresetContentSchema,
-    }),
-  ],
-);
-
-const consumerReleaseStyleDetailPageSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  path: draftStylePathSchemaV1,
-  page: consumerTextPageSchemaV1,
-});
-
-export type ConsumerReleaseContentV1 = z.infer<
-  typeof consumerReleaseContentSchemaV1
->;
-export type ConsumerReleaseEntryPageV1 = z.infer<
-  typeof consumerReleaseEntryPageSchemaV1
->;
-export type ConsumerReleaseAssetPageV1 = z.infer<
-  typeof consumerReleaseAssetPageSchemaV1
->;
-export type ConsumerReleaseAssetItemV1 = ConsumerReleaseAssetPageV1['items'][number];
-export type ConsumerReleaseStylePageV1 = z.infer<
-  typeof consumerReleaseStylePageSchemaV1
->;
-export type ConsumerReleaseReadmePageV1 = z.infer<
-  typeof consumerReleaseReadmePageSchemaV1
->;
-export type ConsumerReleaseEntryDetailPageV1 = z.infer<
-  typeof consumerReleaseEntryDetailPageSchemaV1
->;
-export type ConsumerReleaseStyleDetailPageV1 = z.infer<
-  typeof consumerReleaseStyleDetailPageSchemaV1
->;
-
-export class ReleaseDocumentPresentationError extends Error {
-  constructor(options?: ErrorOptions, message = 'ReleaseDocument cannot be projected safely') {
-    super(message, options);
-    this.name = 'ReleaseDocumentPresentationError';
-  }
-}
-
-// A session reuses the verified document for the overview, search and every
-// page. Replacement IDs have no signed ordering, so index them once.
-type ReplacementEntries = ReturnType<typeof workshopReplacementEntries<ReleaseDocumentWire['entries'][string]>>;
-const replacementsByDocument = new WeakMap<ReleaseDocumentWire, ReplacementEntries>();
-
-function replacementEntries(document: ReleaseDocumentWire): ReplacementEntries {
-  let entries = replacementsByDocument.get(document);
-  if (!entries) {
-    entries = workshopReplacementEntries(document.entries);
-    replacementsByDocument.set(document, entries);
-  }
-  return entries;
 }
 
 /** Ordinals restart in each signed ordering. Only read entries inside this page. */
 function projectReleaseEntryRange<Item>(
-  document: ReleaseDocumentWire,
+  document: ReleaseDocument,
   offset: number,
   limit: number,
-  project: (row: PublicReleaseEntry, entry: ReleaseDocumentWire['entries'][string]) => Item,
+  project: (row: PublicReleaseEntry, entry: ReleaseDocumentEntry) => Item,
 ) {
   const items: Item[] = [];
   let totalCount = 0;
@@ -579,7 +122,7 @@ function projectReleaseEntryRange<Item>(
     for (let ordinal = start; ordinal < end; ordinal += 1) {
       const entryId = group[ordinal];
       const entry = document.entries[entryId];
-      if (!entry || isWorkshopReplacementEntry(entry)) throw new ReleaseDocumentPresentationError();
+      if (!entry || isWorkshopReplacementEntry(entry)) throw new TypeError('Invalid ReleaseDocument entry ordering');
       items.push(project({ entryId, operation: 'add', kind: entry.type, ordinal, defaultEnabled: entry.defaultEnabled }, entry));
     }
   }
@@ -596,48 +139,44 @@ function projectReleaseEntryRange<Item>(
   return { items, totalCount };
 }
 
-export function projectPublicReleaseEntries(document: ReleaseDocumentWire): PublicReleaseEntry[] {
+export function projectPublicReleaseEntries(document: ReleaseDocument): PublicReleaseEntry[] {
   return projectReleaseEntryRange(document, 0, RELEASE_DOCUMENT_MAX_ENTRIES, row => row).items;
 }
 
-function projectConsumerEntries(document: ReleaseDocumentWire, offset: number) {
+function projectConsumerEntries(document: ReleaseDocument, offset: number) {
   return projectReleaseEntryRange(document, offset, CONSUMER_RELEASE_ENTRY_PAGE_ITEMS, (row, entry) => ({
     ...row, label: isWorkshopReplacementEntry(entry) ? entry.target.entryId : workshopEntryLabel(entry),
   }));
 }
 
-/** Shared by the session's overview, asset pages, image allowlist and public responses. */
+type Images = ReturnType<typeof releaseImageIndex>;
+
+/** Only the legacy inventory exposes blob, path and content metadata. */
 export function projectOrderedReleaseAssets(
   contentBaseUrl: string,
-  document: ReleaseDocumentWire,
-): ConsumerReleaseAssetItemV1[] {
-  const base = registryContentBaseUrlSchema.parse(contentBaseUrl);
-  return releaseDocumentAssetEntries(document)
-    .sort(([left], [right]) => compareBinaryText(left, right))
-    .map(([assetId, asset]) => {
-      const url = new URL(asset.pathname, base).toString();
-      if (url !== `${base}${asset.pathname}`) throw new ReleaseDocumentPresentationError();
-      return {
-        assetId,
-        label: asset.label,
-        path: asset.path,
-        blobId: asset.blobId,
-        sha256: asset.sha256,
-        mimeType: asset.mediaType,
-        width: asset.width,
-        height: asset.height,
-        byteLength: asset.byteLength,
-        url,
-      };
-    });
+  document: ReleaseDocument,
+): PublicReleaseAssetsV1['assets'] {
+  const images = releaseImageIndex(contentBaseUrl, document);
+  return images.ordered().map(([assetId, asset]) => ({
+    assetId,
+    label: asset.label,
+    path: asset.path,
+    blobId: asset.blobId,
+    sha256: asset.sha256,
+    mimeType: asset.mediaType,
+    width: asset.width,
+    height: asset.height,
+    byteLength: asset.byteLength,
+    url: images.url(asset),
+  }));
 }
 
-function projectReleaseStyles(document: ReleaseDocumentWire, offset: number) {
+function projectReleaseStyles(document: ReleaseDocument, offset: number) {
   const order = document.ordering.styleOrder;
   requirePageOffset(offset, order.length);
   const items = order.slice(offset, offset + CONSUMER_RELEASE_STYLE_PAGE_ITEMS).map((path, index) => {
     const source = document.styles[path];
-    if (source === undefined) throw new ReleaseDocumentPresentationError();
+    if (source === undefined) throw new TypeError('Invalid ReleaseDocument style ordering');
     return { path, ordinal: offset + index, byteLength: utf8Encoder.encode(source).byteLength };
   });
   return { items, totalCount: order.length };
@@ -649,62 +188,20 @@ function requirePageOffset(offset: number, totalCount: number): void {
     || offset < 0
     || offset > totalCount
   ) {
-    throw new ReleaseDocumentPresentationError();
+    throw new InvalidReleaseBrowseRequest();
   }
 }
 
-function isUnicodeScalarBoundary(source: string, offset: number): boolean {
-  if (offset <= 0 || offset >= source.length) return true;
-  const previous = source.charCodeAt(offset - 1);
-  const current = source.charCodeAt(offset);
-  return !(
-    previous >= 0xD800
-    && previous <= 0xDBFF
-    && current >= 0xDC00
-    && current <= 0xDFFF
-  );
-}
-
-/** One complete text source that pages are cut from, with its exact UTF-8 length. */
-export type ConsumerReleaseTextSource = Readonly<{ source: string; byteLength: number }>;
-
-/**
- * Supplies the source of one selection of a release. `selection` names its
- * namespace and identifier; `format` produces the source when the reader holds
- * none for it. A session keeps the active selection's source while it pages.
- */
-export type ConsumerReleaseTextSourceReader = (
-  selection: string,
-  format: () => string,
-) => ConsumerReleaseTextSource;
-
-export function measureConsumerReleaseTextSource(source: string): ConsumerReleaseTextSource {
-  return Object.freeze({ source, byteLength: utf8Encoder.encode(source).byteLength });
-}
-
-const formatEverySource: ConsumerReleaseTextSourceReader = (_selection, format) => (
-  measureConsumerReleaseTextSource(format())
-);
-
-/** The inert source of an entry: an addition's content, or a replacement's target and ordered patch. */
-function formatReleaseEntrySource(entry: ReleaseDocumentWire['entries'][string]): string {
-  return JSON.stringify(
-    isWorkshopReplacementEntry(entry) ? workshopReplacementDocument(entry) : entry.content,
-    null,
-    2,
-  );
-}
-
-function projectTextPage({ source, byteLength: totalByteLength }: ConsumerReleaseTextSource, offset: number) {
+function projectTextPage(source: string, totalByteLength: number, offset: number) {
   requirePageOffset(offset, source.length);
-  if (!isUnicodeScalarBoundary(source, offset)) {
-    throw new ReleaseDocumentPresentationError();
+  if (codeUnitCut(source, offset) !== offset) {
+    throw new InvalidReleaseBrowseRequest();
   }
   const remaining = source.slice(offset);
   // encodeInto stops before a partial UTF-8 scalar and reports UTF-16 code units.
-  const read = totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
+  const read = totalByteLength <= MAX_README_PREVIEW_BYTES
     ? remaining.length
-    : utf8Encoder.encodeInto(remaining, new Uint8Array(CONSUMER_RELEASE_TEXT_PAGE_BYTES)).read;
+    : utf8Encoder.encodeInto(remaining, new Uint8Array(MAX_README_PREVIEW_BYTES)).read;
   const pageSource = remaining.slice(0, read);
   const nextOffset = offset + read < source.length ? offset + read : null;
   return {
@@ -716,206 +213,157 @@ function projectTextPage({ source, byteLength: totalByteLength }: ConsumerReleas
   } as const;
 }
 
-function inventoryPage<Item>(
-  packageId: string,
-  version: string,
-  offset: number,
-  { items, totalCount }: Readonly<{ items: readonly Item[]; totalCount: number }>,
-) {
+function inventoryPage<Item>(offset: number, { items, totalCount }: { items: Item[]; totalCount: number }) {
   const end = offset + items.length;
-  return { packageId, version, offset, items, totalCount, nextOffset: end < totalCount ? end : null };
+  return { offset, items, totalCount, nextOffset: end < totalCount ? end : null };
 }
 
-/** Projects one bounded inventory page from an already verified document. */
-export function projectConsumerReleaseEntryPage(
-  packageId: string,
-  version: string,
-  document: ReleaseDocumentWire,
-  offset: number,
-): ConsumerReleaseEntryPageV1 {
-  return consumerReleaseEntryPageSchemaV1.parse(
-    inventoryPage(packageId, version, offset, projectConsumerEntries(document, offset)),
-  );
-}
-
-/** Projects one bounded asset page with its immutable content URL. */
-export function projectConsumerReleaseAssetPage(
-  packageId: string,
-  version: string,
-  assets: readonly ConsumerReleaseAssetItemV1[],
-  offset: number,
-): ConsumerReleaseAssetPageV1 {
-  requirePageOffset(offset, assets.length);
-  const items = assets.slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS);
-  return consumerReleaseAssetPageSchemaV1.parse(inventoryPage(packageId, version, offset, {
-    items, totalCount: assets.length,
-  }));
-}
-
-/** Projects one bounded CSS inventory page in exact styleOrder. */
-export function projectConsumerReleaseStylePage(
-  packageId: string,
-  version: string,
-  document: ReleaseDocumentWire,
-  offset: number,
-): ConsumerReleaseStylePageV1 {
-  return consumerReleaseStylePageSchemaV1.parse(
-    inventoryPage(packageId, version, offset, projectReleaseStyles(document, offset)),
-  );
-}
-
-/** README continuation is raw Markdown text and is rendered as inert text. */
-export function projectConsumerReleaseReadmePage(
-  packageId: string,
-  version: string,
-  document: ReleaseDocumentWire,
-  offset: number,
-  totalByteLength?: number,
-): ConsumerReleaseReadmePageV1 {
-  if (document.readme === null) {
-    if (offset !== 0) throw new ReleaseDocumentPresentationError();
-    return consumerReleaseReadmePageSchemaV1.parse({
-      packageId,
-      version,
-      page: null,
-    });
+/** Share a 1 MiB text budget across lists. Never split a name or a searchable value. */
+function boundedTexts<Item>(items: readonly Item[], offset: number, select: (item: Item) => string) {
+  let bytes = 0;
+  const texts: string[] = [];
+  for (let index = offset; index < items.length; index++) {
+    const text = select(items[index]);
+    bytes += utf8Encoder.encode(JSON.stringify(text)).byteLength + 1;
+    if (texts.length && bytes > 1024 * 1024) break;
+    texts.push(text);
   }
-  return consumerReleaseReadmePageSchemaV1.parse({
-    packageId,
-    version,
-    page: projectTextPage(totalByteLength === undefined
-      ? measureConsumerReleaseTextSource(document.readme)
-      : { source: document.readme, byteLength: totalByteLength }, offset),
-  });
+  return texts;
 }
 
-/**
- * Projects one selected entry. A bounded character/worldbook is emitted once
- * as the shared ModalAsset; Regex, script and oversized entries retain bounded
- * source pages so no multi-megabyte React payload enters the document. Script
- * source is inert JSON text; nothing here or in its renderers executes it. A
- * replacement has no body: its source is its target and ordered patch.
- * `readSource` supplies the formatted source; by default each page formats it.
- */
-export function projectConsumerReleaseEntryDetailPage(
-  imagesByUrl: ReleaseImagesByUrl,
-  packageId: string,
-  version: string,
-  document: ReleaseDocumentWire,
-  entryId: string,
-  offset: number,
-  collection?: 'opening-presets',
-  readSource: ConsumerReleaseTextSourceReader = formatEverySource,
-): ConsumerReleaseEntryDetailPageV1 {
-  // Presets and runtime entries have separate ID namespaces in shipped documents.
+function projectConsumerReleaseEntryPage(document: ReleaseDocument, offset: number) {
+  // Even one valid Regex name can occupy more than 190 KiB. A count
+  // limit alone would let an inventory exceed the browser response budget.
+  const { items, totalCount } = projectConsumerEntries(document, offset);
+  const end = boundedTexts(items, 0, item => item.label).length;
+  return inventoryPage(offset, { items: items.slice(0, end), totalCount });
+}
+
+function projectConsumerReleaseAssetPage(images: Images, offset: number) {
+  const assets = images.ordered();
+  requirePageOffset(offset, assets.length);
+  const items = assets.slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS).map(([assetId, asset]) => ({
+    assetId, label: asset.label, url: images.url(asset), width: asset.width, height: asset.height,
+  }));
+  return inventoryPage(offset, { items, totalCount: assets.length });
+}
+
+function projectConsumerReleaseStylePage(document: ReleaseDocument, offset: number) {
+  return inventoryPage(offset, projectReleaseStyles(document, offset));
+}
+
+/** The public README partition has always allowed the complete, ordered image inventory. */
+export function projectPublicReleaseReadme(contentBaseUrl: string, document: ReleaseDocument) {
+  const { preview, previewTruncated } = previewOf(document);
+  const images = releaseImageIndex(contentBaseUrl, document);
+  return { preview, previewTruncated, allowedImageUrls: images.ordered().map(([, asset]) => images.url(asset)) };
+}
+
+function projectConsumerReleaseReadmePage(contentBaseUrl: string, document: ReleaseDocument, offset: number) {
+  if (document.readme === null) {
+    if (offset !== 0) throw new InvalidReleaseBrowseRequest();
+    return { page: null, allowedImageUrls: [] };
+  }
+  const page = projectTextPage(document.readme, readmeBytes(document), offset);
+  const images = releaseImageIndex(contentBaseUrl, document);
+  const preview = parts(document).preview;
+  const destinations = preview?.preview === page.source ? preview.imageUrls : markdownImageUrls(page.source);
+  return { page, allowedImageUrls: destinations.filter(images.lookup) };
+}
+
+/** Runtime and preset IDs can coincide. Only the selected namespace supplies the body. */
+function projectConsumerReleaseEntryDetail(
+  contentBaseUrl: string,
+  document: ReleaseDocument,
+  { entryId, collection }: Extract<ConsumerReleaseContentViewV1, { kind: 'entry-detail' }>,
+  availability: ReleaseBrowseIdentity['availability'],
+): ConsumerReleaseEntryDetail | null {
   if (collection === 'opening-presets') {
     const preset = document.openingPresets[entryId];
-    if (!preset || offset !== 0) throw new ReleaseDocumentPresentationError();
-    return consumerReleaseEntryDetailPageSchemaV1.parse({
-      packageId, version, entryId, presentation: 'opening-preset', preset,
-    });
+    if (!preset) throw new InvalidReleaseBrowseRequest();
+    return { entryId, presentation: 'opening-preset', preset };
   }
   const entry = document.entries[entryId];
-  if (!entry) throw new ReleaseDocumentPresentationError();
-  const page = projectTextPage(readSource(`entry\u0000${entryId}`, () => formatReleaseEntrySource(entry)), offset);
-  if (isWorkshopReplacementEntry(entry)) {
-    const { target } = entry;
-    return consumerReleaseEntryDetailPageSchemaV1.parse({
-      presentation: 'source',
-      operation: 'replace',
-      packageId,
-      version,
-      entryId,
-      kind: entry.type,
-      target,
-      page,
-    });
+  if (!entry) throw new InvalidReleaseBrowseRequest();
+  if (!isWorkshopEntityAddition(entry)) {
+    return { entryId, presentation: 'entry', entry };
   }
-  if (
-    isWorkshopEntityEntry(entry)
-    && page.totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
-  ) {
-    if (offset !== 0) throw new ReleaseDocumentPresentationError();
-    return consumerReleaseEntryDetailPageSchemaV1.parse({
-      presentation: 'modal',
-      packageId,
-      version,
-      entryId,
-      allowedImageUrls: Array.from(imagesByUrl.keys()),
-      asset: projectWorkshopModalAsset(imagesByUrl, packageId, version, entry, entryId),
-    });
-  }
-  return consumerReleaseEntryDetailPageSchemaV1.parse({
-    presentation: 'source',
-    operation: 'add',
-    packageId,
-    version,
-    entryId,
-    kind: entry.type,
-    page,
-  });
+  // Available entities belong to the embed and its authorized preview route.
+  if (availability !== 'yanked') return null;
+  return {
+    presentation: 'modal',
+    asset: projectWorkshopModalAsset(contentBaseUrl, document, entry, entryId),
+  };
 }
 
-/** Projects only the selected normalized CSS source as a bounded text page. */
-export function projectConsumerReleaseStyleDetailPage(
-  packageId: string,
-  version: string,
-  document: ReleaseDocumentWire,
-  path: string,
-  offset: number,
-  readSource: ConsumerReleaseTextSourceReader = formatEverySource,
-): ConsumerReleaseStyleDetailPageV1 {
-  const parsedPath = draftStylePathSchemaV1.parse(path);
-  const source = document.styles[parsedPath];
-  if (source === undefined) throw new ReleaseDocumentPresentationError();
-  return consumerReleaseStyleDetailPageSchemaV1.parse({
-    packageId,
-    version,
-    path: parsedPath,
-    page: projectTextPage(readSource(`style\u0000${parsedPath}`, () => source), offset),
-  });
+function projectConsumerReleaseStyleDetail(document: ReleaseDocument, path: string) {
+  const css = document.styles[path];
+  if (css === undefined) throw new InvalidReleaseBrowseRequest();
+  return { path, css };
 }
 
-/**
- * Produces the bounded client view from one already verified Index/RD pair.
- * Provider metadata, signing metadata, and install URLs stay inside the
- * Registry session and cannot cross this presentation boundary; immutable
- * asset content URLs are safe to expose because the session already holds
- * the content base URL.
- */
-export function projectConsumerReleaseContent(
-  assets: readonly ConsumerReleaseAssetItemV1[],
-  release: Pick<RegistryAvailablePackageReleaseV1, 'availability'>,
-  document: ReleaseDocumentWire,
-): ConsumerReleaseContentV1 {
-  const { id: packageId, version } = document.package;
-  const entries = projectConsumerEntries(document, 0);
-  const assetItems = assets.slice(0, CONSUMER_RELEASE_ASSET_PAGE_ITEMS);
-  const readmePreview = createReadmePreview(document.readme);
-  const styles = projectReleaseStyles(document, 0);
-
-  return projectedReleaseContentSchema.parse({
-    packageId,
-    version,
-    availability: release.availability,
+/** No relations or install fields: the page's Index projection already supplies them. */
+function projectConsumerReleaseContent(images: Images, document: ReleaseDocument): ConsumerReleaseContentV1 {
+  const { preview, previewTruncated, imageUrls } = previewOf(document);
+  return {
     readme: {
-      preview: readmePreview.preview,
-      totalByteLength: document.readme === null
-        ? 0
-        : utf8Encoder.encode(document.readme).byteLength,
-      truncated: readmePreview.previewTruncated,
-      allowedImageUrls: assets.map(({ url }) => url),
+      preview,
+      totalByteLength: readmeBytes(document),
+      truncated: previewTruncated,
+      allowedImageUrls: imageUrls.filter(images.lookup),
     },
-    entries: { ...entries, truncated: entries.items.length < entries.totalCount },
-    assets: { items: assetItems, totalCount: assets.length, truncated: assetItems.length < assets.length },
-    styles: { ...styles, truncated: styles.items.length < styles.totalCount },
+    entries: projectConsumerReleaseEntryPage(document, 0),
+    assets: projectConsumerReleaseAssetPage(images, 0),
+    styles: projectConsumerReleaseStylePage(document, 0),
     openingPresets: document.ordering.openingPresetOrder.map((entryId) => {
       const { displayName, scope } = document.openingPresets[entryId]!;
       return { entryId, displayName, scope };
     }),
-    relations: projectBoundedReleaseRelations(
-      document.dependencies,
-      document.conflicts,
-    ),
-  });
+  };
+}
+
+// Only multi-page searches keep an index. Keep original string references
+// with their verified release, never a second copy of the normalized text.
+function searchPage(document: ReleaseDocument, offset: number) {
+  const cached = parts(document);
+  const distinct = cached.search ?? releaseDocumentEntrySearchTexts(document);
+  const all = distinct instanceof Map ? [...distinct.keys()] : distinct;
+  requirePageOffset(offset, all.length);
+  const texts = boundedTexts(all, offset, text => cached.search ? text.toLowerCase() : text);
+  const end = offset + texts.length;
+  if (distinct instanceof Map && end < all.length) cached.search = [...distinct.values()];
+  return { offset, texts, nextOffset: end < all.length ? end : null };
+}
+
+function projectView(
+  contentBaseUrl: string, document: ReleaseDocument,
+  availability: ReleaseBrowseIdentity['availability'], request: ConsumerReleaseContentViewV1,
+): ReleaseBrowseView | null {
+  const { kind } = request;
+  switch (kind) {
+    case 'overview': return { kind, projection: projectConsumerReleaseContent(releaseImageIndex(contentBaseUrl, document), document) };
+    case 'entries': return { kind, projection: projectConsumerReleaseEntryPage(document, request.offset) };
+    case 'assets': return { kind, projection: projectConsumerReleaseAssetPage(releaseImageIndex(contentBaseUrl, document), request.offset) };
+    case 'styles': return { kind, projection: projectConsumerReleaseStylePage(document, request.offset) };
+    case 'readme': return { kind, projection: projectConsumerReleaseReadmePage(contentBaseUrl, document, request.offset) };
+    case 'entry-detail': {
+      const projection = projectConsumerReleaseEntryDetail(contentBaseUrl, document, request, availability);
+      return projection && { kind, projection };
+    }
+    case 'style-detail': return { kind, projection: projectConsumerReleaseStyleDetail(document, request.path) };
+    case 'search': return { kind, projection: searchPage(document, request.offset) };
+  }
+}
+
+/** One validated envelope for a first render or an exact HTTP read. */
+export function projectReleaseBrowse(
+  { contentBaseUrl, document, release }: Readonly<{
+    contentBaseUrl: string;
+    document: ReleaseDocument;
+    release: Parameters<typeof releaseBrowseIdentity>[1];
+  }>,
+  request: ConsumerReleaseContentViewV1,
+) {
+  const view = projectView(contentBaseUrl, document, release.availability, request);
+  return view && releaseBrowseCodec.encode({ ...releaseBrowseIdentity(document.package.id, release), view });
 }

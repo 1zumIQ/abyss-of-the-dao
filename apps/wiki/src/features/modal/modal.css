@@ -12,7 +12,6 @@
     var(--modal-content-padding) + var(--modal-header-block-nudge)
   );
   --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
-  --wiki-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
   --modal-canvas: var(--panel-strong);
   border: 0.0625rem solid var(--line-strong);
   border-radius: 0.375rem;
@@ -26,26 +25,19 @@
   border-color: color-mix(in srgb, var(--gold-bright) 52%, transparent);
 }
 
-.c-character-detail-content__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.c-character-modal__media {
-  border-right: 0.0625rem solid var(--wiki-modal-line-soft);
-  background: var(--panel-soft);
-}
-
 .c-character-modal__media [data-image-layer='thumbnail'] {
   z-index: var(--z-local-bg);
 }
 
 .c-character-modal__media [data-image-layer='original'] {
   z-index: var(--z-local-fg);
-  /* Incoming portrait fades in over its thumbnail once decoded. */
-  transition: opacity var(--modal-media-fade-motion);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Fade over a retained thumbnail only. A lone original must paint immediately. */
+  .c-character-modal__media [data-image-layer='thumbnail'] ~ [data-image-layer='original'] {
+    transition: opacity var(--modal-media-fade-motion);
+  }
 }
 
 .c-character-modal__media .c-text-avatar--large {
@@ -53,19 +45,18 @@
 }
 
 /* Reuse the gallery applause capsule with a modal-only action-size variant. */
-.c-character-modal__media > .c-character-applause-pill--modal {
-  /* Share one media-action frame with the portrait controls across breakpoints. */
+.c-character-modal__media .c-character-applause-pill--modal {
+  /* The media's control row places the capsule; the modal's header controls size it. */
   --character-card-applause-button-size: var(--modal-header-control-size, 2.125rem);
   --character-card-applause-icon-size: var(--modal-header-control-icon-size, 1.25rem);
   --character-card-rank-badge-size: calc(var(--character-card-applause-button-size) - 0.25rem);
-  right: var(--portrait-control-edge-inset);
-  bottom: var(--modal-header-controls-offset, 1.125rem);
-  z-index: var(--z-modal-absolute);
+  position: relative;
+  inset: auto;
   block-size: var(--modal-header-control-size, 2.125rem);
   min-block-size: var(--modal-header-control-size, 2.125rem);
 }
 
-.c-character-modal__media > .c-character-applause-pill--modal[data-has-rank="true"] {
+.c-character-modal__media .c-character-applause-pill--modal[data-has-rank="true"] {
   padding-block: 0;
   border: 0;
   box-shadow:
@@ -76,10 +67,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .c-character-modal__media {
-    transition: none;
-  }
-
-  .c-character-modal__media [data-image-layer='original'] {
     transition: none;
   }
 }
@@ -466,7 +453,7 @@ button.c-version-track__node {
 
 .c-version-track__note {
   min-height: 1em;
-  color: var(--text-faint, var(--text-muted));
+  color: var(--text-faint);
   font-size: 0.6875rem;
   line-height: 1;
   white-space: nowrap;
@@ -598,10 +585,6 @@ button.c-version-track__node:focus-visible,
   display: none;
 }
 
-.c-character-modal__action-drawer {
-  display: none;
-}
-
 .c-embed-modal__wiki-link {
   flex: 0 0 auto;
   text-decoration: none;
@@ -614,8 +597,8 @@ button.c-version-track__node:focus-visible,
 .c-character-modal__control-btn {
   --icon-button-size: var(--modal-header-control-size, 2.125rem);
   --icon-button-icon-size: var(--modal-header-control-icon-size, 1.25rem);
+  --icon-button-shadow-opacity: 15%;
   flex: 0 0 auto;
-  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 15%, transparent);
 }
 
 /* Rank logo is artwork, not a chrome-matched icon button. */
@@ -648,19 +631,40 @@ button.c-version-track__node:focus-visible,
   overflow: visible;
 }
 
+/* A phone's further actions: a column of controls that drops below its button. */
+.c-action-drawer {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+}
+
 .c-action-drawer__panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.375rem);
+  inset-inline-end: 0;
+  z-index: var(--z-modal-drawer);
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  transform-origin: top center;
   opacity: 0;
   pointer-events: none;
   transform: translateY(-0.5rem) scale(0.94);
   transition:
     opacity 0.16s ease,
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    transform 0.18s var(--ease-out);
 }
 
 .c-action-drawer__panel[data-open="true"] {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0) scale(1);
+}
+
+.c-action-drawer__panel[data-open="true"] .c-icon-button,
+.c-action-drawer__panel[data-open="true"] .c-favorite-button,
+.c-action-drawer__trigger.is-open {
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
 }
 
 .c-action-drawer__trigger {
@@ -670,12 +674,13 @@ button.c-version-track__node:focus-visible,
 
 .c-action-drawer__icon {
   position: absolute;
+  inset: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transition:
     opacity 0.16s ease,
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    transform 0.18s var(--ease-out);
 }
 
 .c-action-drawer__icon--close {
@@ -693,14 +698,16 @@ button.c-version-track__node:focus-visible,
   transform: rotate(0deg) scale(1);
 }
 
-.c-icon-button.is-share-fragment-active {
+.c-icon-button.is-share-fragment-active,
+.c-lore .c-icon-button.is-share-fragment-active {
   border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
   color: var(--primary-foreground);
   background: var(--gold-bright);
   box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
 }
 
-.c-icon-button.is-share-fragment-active:hover {
+.c-icon-button.is-share-fragment-active:hover,
+.c-lore .c-icon-button.is-share-fragment-active:hover {
   background: var(--gold);
 }
 
@@ -711,7 +718,7 @@ button.c-version-track__node:focus-visible,
 
 /* Header controls squeeze slightly when pressed, on the icon button's own 120ms transform. */
 .c-character-modal__control-btn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 /* A control whose drawer or card is open: gold ink on a gold tint. */

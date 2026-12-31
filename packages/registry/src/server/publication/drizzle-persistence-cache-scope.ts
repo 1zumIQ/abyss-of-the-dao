@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { registryTrustDomainSchema } from '@daoyuan/domain/registry/authority';
 import { packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';

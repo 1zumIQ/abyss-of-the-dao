@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 
@@ -55,7 +55,7 @@ function marked<Value extends { data: object }>(record: Value, path: (data: neve
 }
 
 function identify(value: unknown) {
-  const canonical = requireCanonicalJson(value);
+  const canonical = canonicalizeJson(value);
   return { sha256: createHash('sha256').update(canonical).digest('hex'), payloadBytes: Buffer.byteLength(canonical) };
 }
 
@@ -70,7 +70,7 @@ describe('legacy entry content storage', () => {
     expect(collectLegacyEntryContentMarkers(markedContent)).toHaveLength(1);
     const reconstructed = await reconstructLegacyEntryContentRecord(markedContent, resolver);
 
-    expect(requireCanonicalJson(reconstructed)).toBe(requireCanonicalJson(frozenContentV1));
+    expect(canonicalizeJson(reconstructed)).toBe(canonicalizeJson(frozenContentV1));
   });
 
   it('normalizes marked content to current references without fetching', () => {
@@ -119,10 +119,17 @@ describe('legacy entry content storage', () => {
     expect(frozenRecordHashMatches(markedContent, identify(markedContent).sha256, recorded.sha256)).toBe(true);
     expect(frozenRecordHashMatches(frozenContentV1, identify(markedContent).sha256, recorded.sha256)).toBe(false);
     expect(frozenRecordHashMatches(frozenContentV1, recorded.sha256, recorded.sha256)).toBe(true);
-    await expect(verifyLegacyEntryContentRecord(markedContent, recorded, resolver, identify)).resolves.toBe(true);
+    const read = vi.fn(resolver.read);
+    const verified = await verifyLegacyEntryContentRecord(markedContent, recorded, { read }, identify);
+    expect(await verified?.read(source)).toMatchObject({ content: regexContent });
+    expect(read).toHaveBeenCalledTimes(1);
+    // A release authoring snapshot records its hash alone.
+    const { sha256 } = recorded;
+    expect(await verifyLegacyEntryContentRecord(markedContent, { sha256 }, resolver, identify)).not.toBeNull();
+    expect(await verifyLegacyEntryContentRecord(markedContent, { sha256: 'f'.repeat(64) }, resolver, identify)).toBeNull();
     await expect(verifyLegacyEntryContentRecord(markedContent, recorded, {
       read: async () => ({ contentVersion: 1, type: 'regex', content: { ...regexContent, replaceString: '$2' } }) as never,
-    }, identify)).resolves.toBe(false);
+    }, identify)).resolves.toBeNull();
   });
 });
 

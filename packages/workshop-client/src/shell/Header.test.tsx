@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
 import {
   act,
   fireEvent,
@@ -13,8 +14,9 @@ import {
   AUTH_SESSION_CHANNEL_NAME,
   DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_HOST_SOURCE,
-  decodeDiscordAuthStartRequest,
+  discordAuthStartRequestCodec,
   decodeEmbedCookieProbeRequest,
+  decodeExternalAuthAttemptCreateRequest,
   decodeExternalAuthOpenRequest,
   encodeAuthSessionBroadcast,
   encodeExternalAuthAttemptCreateResponse,
@@ -22,6 +24,7 @@ import {
   encodeExternalAuthHostCapability,
   encodeEmbedCookieProbeResponse,
   getDaoyuanWikiLegalDocument,
+  type ExternalAuthAttemptCreateRequest,
 } from '@daoyuan/auth/contracts';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
@@ -77,12 +80,11 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters, locale
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's account settings dialog, whose catalog isn't exported. */
 const accountCopy = {
-  account: 'Account',
-  settings: 'Settings',
-  signIn: 'Sign in with Discord',
-  signOut: 'Sign out',
+  account: accountSettingsMessages.en.account,
+  settings: accountSettingsMessages.en.settings,
+  signIn: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }),
+  signOut: accountSettingsMessages.en.logout,
 } as const;
 
 const legalDocument = getDaoyuanWikiLegalDocument('en');
@@ -181,12 +183,12 @@ function probeResponse(data: Parameters<typeof encodeEmbedCookieProbeResponse>[0
 }
 
 function captureSubmittedStarts() {
-  const requests: Array<NonNullable<ReturnType<typeof decodeDiscordAuthStartRequest>>> = [];
+  const requests: Array<ReturnType<typeof discordAuthStartRequestCodec.decode>['data']> = [];
   vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
     expect(this.method).toBe('post');
     expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
-    expect(this.target).toBe('_blank');
-    const request = decodeDiscordAuthStartRequest(JSON.parse(String(new FormData(this).get('request'))));
+    expect(this.target).toBe('_self');
+    const request = discordAuthStartRequestCodec.decode(JSON.parse(String(new FormData(this).get('request')))).data;
     if (!request) throw new Error('Expected a current Discord start form');
     requests.push(request);
   });
@@ -196,25 +198,26 @@ function captureSubmittedStarts() {
 const EXTERNAL_ATTEMPT_ID = 'a'.repeat(32);
 const EXTERNAL_BRIDGE_ID = 'b'.repeat(32);
 
-function externalStartUrl() {
-  return `${window.location.origin}/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fworkshop%2Fconfigurations&attemptId=${EXTERNAL_ATTEMPT_ID}`;
+function externalStartUrl(returnTo = '/workshop/configurations') {
+  const query = new URLSearchParams({ surface: 'embed', mode: 'external', returnTo, attemptId: EXTERNAL_ATTEMPT_ID });
+  return `${window.location.origin}/api/auth/discord/start?${query}`;
 }
 
-function externalAttemptResponse() {
+function externalAttemptResponse(returnTo: string) {
   return Response.json(encodeExternalAuthAttemptCreateResponse({
     attemptId: EXTERNAL_ATTEMPT_ID,
     pollSecret: 's'.repeat(43),
     expiresAt: new Date(Date.now() + 300_000).toISOString(),
-    startUrl: externalStartUrl(),
+    startUrl: externalStartUrl(returnTo),
   }), { status: 201 });
 }
 
 /**
- * An embedded Wiki whose native Cookie probe answers `confirm` through
+ * A signed-out Wiki whose native Cookie probe answers `confirm` through
  * `confirmProbe`; the external attempt stays pending.
  */
-function embeddedCookieServer(confirmProbe: () => Response | Promise<Response>) {
-  const server = { confirmedProbes: 0 };
+function signedOutCookieServer(confirmProbe: () => Response | Promise<Response>) {
+  const server = { confirmedProbes: 0, attempts: [] as ExternalAuthAttemptCreateRequest[] };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) === '/api/auth/session') {
       return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
@@ -229,7 +232,12 @@ function embeddedCookieServer(confirmProbe: () => Response | Promise<Response>) 
         return confirmProbe();
       }
     }
-    if (String(input) === '/api/auth/embed/external/attempt') return externalAttemptResponse();
+    if (String(input) === '/api/auth/embed/external/attempt') {
+      const attempt = decodeExternalAuthAttemptCreateRequest(JSON.parse(String(init?.body)));
+      if (!attempt) throw new Error('Expected a current external attempt request');
+      server.attempts.push(attempt);
+      return externalAttemptResponse(attempt.returnTo);
+    }
     if (String(input) === '/api/auth/embed/external/attempt/result') {
       return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'pending' }));
     }
@@ -305,16 +313,6 @@ async function openDesktopNavigation(): Promise<HTMLElement> {
   return screen.getByRole('navigation', { name: t('workshopheader.daoyuanWorkshopMainNavigation') });
 }
 
-async function openMobileNavigation(): Promise<HTMLElement> {
-  fireEvent.click(screen.getByRole('button', { name: t('workshopheader.openNavigationMenu') }));
-  return screen.findByRole('navigation', { name: t('workshopheader.daoyuanWorkshopMobileNavigation') });
-}
-
-const viewports = [
-  { viewport: 'desktop', openNavigation: openDesktopNavigation },
-  { viewport: 'mobile', openNavigation: openMobileNavigation },
-] as const;
-
 async function openSettingsDialog(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole('button', { name: t('workshopheader.settings') }));
   return screen.findByRole('dialog', { name: accountCopy.settings });
@@ -366,10 +364,10 @@ describe('Header', () => {
     });
   });
 
-  describe.each(viewports)('$viewport navigation', ({ openNavigation }) => {
+  describe('section menu', () => {
     it('marks the configuration route current', async () => {
       await act(async () => { renderHeader(); });
-      const navigation = await openNavigation();
+      const navigation = await openDesktopNavigation();
 
       const preview = within(navigation).getByRole('link', { name: 'Local preview' });
       expect(preview).toHaveAttribute('href', '/workshop/configurations');
@@ -380,7 +378,7 @@ describe('Header', () => {
 
     it('opens Administration in the same window outside Tavern', async () => {
       await act(async () => { renderHeader(); });
-      const navigation = await openNavigation();
+      const navigation = await openDesktopNavigation();
 
       const governance = within(navigation).getByRole('link', { name: 'Administration' });
       expect(governance).toHaveAttribute('href', '/workshop/admin/packages');
@@ -391,7 +389,7 @@ describe('Header', () => {
     it('opens Administration in a new window and drops the Wiki exit inside Tavern', async () => {
       embedWindow();
       renderHeader();
-      const navigation = await openNavigation();
+      const navigation = await openDesktopNavigation();
 
       const governance = within(navigation).getByRole('link', {
         name: `Administration${t('workshopheader.opensInANewWindow')}`,
@@ -403,46 +401,21 @@ describe('Header', () => {
     });
   });
 
-  describe('Wiki exit', () => {
-    it('sits in the header actions, outside the desktop section menu', async () => {
-      await act(async () => { renderHeader(); });
-      const navigation = await openDesktopNavigation();
-
-      expect(within(navigation).queryByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
-        .not.toBeInTheDocument();
-      expect(within(screen.getByRole('banner')).getByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
-        .toHaveAttribute('href', '/');
-    });
-
-    it('sits inside the mobile navigation menu', async () => {
-      await act(async () => { renderHeader(); });
-      const navigation = await openMobileNavigation();
-
-      expect(within(navigation).getByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
-        .toHaveAttribute('href', '/');
-    });
-  });
-
-  it('describes the mobile navigation menu and closes it from its close button', async () => {
+  it('keeps the Wiki exit in the header actions, outside the section menu', async () => {
     await act(async () => { renderHeader(); });
-    await openMobileNavigation();
+    const navigation = await openDesktopNavigation();
 
-    const dialog = screen.getByRole('dialog', { name: t('workshopheader.daoyuanWorkshop') });
-    expect(dialog).toHaveAccessibleDescription(
-      t('workshopheader.browsePublishAndManageOfficialDaoyuanDlcAndCommunity'),
-    );
-    fireEvent.click(within(dialog).getByRole('button', { name: t('workshopheader.closeNavigationMenu') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(navigation).queryByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
+      .not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: t('workshopheader.returnToDaoyuanWiki') }))
+      .toHaveAttribute('href', '/');
   });
 
-  it('keeps Settings in the header and the mobile menu inside Tavern', async () => {
+  it('keeps Settings in the header inside Tavern', () => {
     embedWindow();
     renderHeader();
 
     expect(within(screen.getByRole('banner')).getByRole('button', { name: t('workshopheader.settings') }))
-      .toBeInTheDocument();
-    const navigation = await openMobileNavigation();
-    expect(within(navigation).getByRole('button', { name: t('workshopheader.settings') }))
       .toBeInTheDocument();
   });
 
@@ -472,7 +445,7 @@ describe('Header', () => {
       .toHaveAttribute('href', '/');
   });
 
-  it('marks the authoring center current instead of repeating it as a shortcut', async () => {
+  it('marks the authoring center current', async () => {
     mockUsePathname.mockReturnValue('/workshop/dashboard');
     renderHeader();
 
@@ -480,7 +453,6 @@ describe('Header', () => {
 
     expect(within(navigation).getByRole('link', { name: 'Creation center' }))
       .toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByRole('link', { name: 'Creation center' })).toHaveLength(1);
   });
 
   it('marks the governance entry current across administration routes', async () => {
@@ -553,41 +525,41 @@ describe('Header', () => {
     });
   });
 
-  describe('account settings from the mobile navigation', () => {
+  describe('account settings from the mobile menu', () => {
+    async function openSettingsFromMobileMenu(): Promise<void> {
+      await act(async () => { renderWorkshopShell(); });
+      const menu = openMobileShellMenu(screen.getByRole('button', { name: ui('openSettings') }));
+      fireEvent.click(within(menu).getByRole('menuitem', { name: t('workshopmobileshell.accountSettings') }));
+      await screen.findByRole('dialog', { name: accountCopy.settings });
+    }
+
     beforeEach(() => {
       window.history.replaceState(null, '', '/workshop/configurations?entry=entry-1#details');
       sessionServer(false);
     });
 
     it('opens account settings with the legal document', async () => {
-      await act(async () => { renderHeader(); });
-      const navigation = await openMobileNavigation();
+      await openSettingsFromMobileMenu();
 
-      fireEvent.click(within(navigation).getByRole('button', { name: t('workshopheader.settings') }));
-
-      expect(await screen.findByRole('dialog', { name: accountCopy.settings })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: legalDocument.title }))
         .toHaveAttribute('href', legalDocument.href);
     });
 
-    it('starts Discord sign-in with the current page as its return target', async () => {
+    it('signs in beside the current page and names it as the return target', async () => {
       const requests = captureSubmittedStarts();
-      await act(async () => { renderHeader(); });
-      const navigation = await openMobileNavigation();
-      fireEvent.click(within(navigation).getByRole('button', { name: t('workshopheader.settings') }));
-      await screen.findByRole('dialog', { name: accountCopy.settings });
+      const server = signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
+      await openSettingsFromMobileMenu();
 
       acceptLegalConsent();
       fireEvent.click(screen.getByRole('button', { name: accountCopy.signIn }));
 
-      expect(requests).toEqual([expect.objectContaining({
-        surface: 'settings',
-        mode: 'popup',
+      expect(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }))
+        .toBeEnabled();
+      expect(server.attempts).toEqual([{
         returnTo: '/workshop/configurations?entry=entry-1#details',
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      })]);
-      expect(screen.getByRole('button', { name: t('workshopaccountsettingsdialog.authorizationCompleteContinue') }))
-        .toBeEnabled();
+      }]);
+      expect(requests).toEqual([]);
     });
   });
 
@@ -652,7 +624,7 @@ describe('Header', () => {
     }
 
     it('keeps host sign-in disabled until legal consent', async () => {
-      embeddedCookieServer(() => new Promise<Response>(() => undefined));
+      signedOutCookieServer(() => new Promise<Response>(() => undefined));
       await act(async () => { renderHeader(); });
       advertiseExternalHost();
       await openSettingsDialog();
@@ -662,7 +634,7 @@ describe('Header', () => {
 
     it('holds the external host closed while the Cookie probe is pending', async () => {
       const probeAnswered = vi.fn(() => new Promise<Response>(() => undefined));
-      embeddedCookieServer(probeAnswered);
+      signedOutCookieServer(probeAnswered);
 
       await startHostSignIn();
 
@@ -673,7 +645,7 @@ describe('Header', () => {
 
     it('opens the verified external host once the Cookie probe confirms', async () => {
       const requests = captureSubmittedStarts();
-      embeddedCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
+      signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
 
       await startHostSignIn();
 
@@ -688,7 +660,7 @@ describe('Header', () => {
     });
 
     it('refuses host sign-in and resets consent when the Cookie round trip is unavailable', async () => {
-      embeddedCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'unavailable' }));
+      signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip: 'unavailable' }));
 
       await startHostSignIn();
 
@@ -704,7 +676,7 @@ describe('Header', () => {
     it('rechecks the Cookie with fresh consent on the next attempt', async () => {
       const requests = captureSubmittedStarts();
       let cookieRoundTrip: 'available' | 'unavailable' = 'unavailable';
-      const server = embeddedCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip }));
+      const server = signedOutCookieServer(() => probeResponse({ operation: 'confirmed', cookieRoundTrip }));
       await startHostSignIn();
       await screen.findByRole('alert');
 

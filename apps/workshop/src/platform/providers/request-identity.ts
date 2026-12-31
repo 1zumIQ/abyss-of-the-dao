@@ -23,6 +23,7 @@ export function readWorkshopRequestHeader(
     const first: unknown = entry[0];
     return typeof first === 'string' ? first : null;
   } catch {
+    // The identity only labels a report; a header source that cannot be read leaves the label out.
     return null;
   }
 }

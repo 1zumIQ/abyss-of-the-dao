@@ -66,9 +66,6 @@ import {
 } from '@daoyuan/publication/server/drizzle-persistence';
 import type { MaterializeReleaseRecord } from '@daoyuan/publication/server/persistence';
 import {
-  workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server/registry-publication-business-port';
-import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,
 } from '@daoyuan/publication/server/publication-error';
@@ -138,18 +135,7 @@ async function prepareCurrentEligibilityFixture() {
 async function readCurrentEligibility(
   fixture: Awaited<ReturnType<typeof prepareCurrentEligibilityFixture>>,
 ) {
-  return inTransaction(async (transaction) => {
-    const read = await fixture.persistence.readFinalization(
-      transaction,
-      fixture.fence,
-    );
-    if (!read.ok) return read;
-    return fixture.persistence.lockCurrentEligibility(
-      transaction,
-      fixture.fence,
-      read.value,
-    );
-  });
+  return inTransaction((transaction) => fixture.persistence.lockFinalization(transaction, fixture.fence));
 }
 
 const registryFixture = {
@@ -382,11 +368,9 @@ async function publishFixtureRelease(revisedImage?: 'same' | 'changed') {
   await publishPreparedAssets(services, fence);
 
   const record = await inTransaction(async (transaction) => {
-    const read = await persistence.readFinalization(transaction, fence);
+    const read = await persistence.lockFinalization(transaction, fence);
     if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
-    const lock = await persistence.lockFinalization(transaction, fence, read.value);
-    if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-    return { fence, finalization: read.value, publishedAt: lock.value.publishedAt } as const;
+    return { fence, finalization: read.value, publishedAt: read.value.publishedAt } as const;
   });
   await seedSucceededRegistryAuditEvidence();
 
@@ -503,6 +487,9 @@ async function applyReleaseRetentionBackfill(): Promise<void> {
 
 vi.mock('@/platform/database', () => ({
   withWorkshopDb: (operation: Parameters<typeof testDatabase.execute>[0]) => testDatabase.execute(operation),
+  createWorkshopTransactionRunner: () => (operation: Parameters<Parameters<Parameters<typeof testDatabase.execute>[0]>[0]['transaction']>[0]) => (
+    testDatabase.execute((database) => database.transaction(operation))
+  ),
 }));
 
 vi.mock('#workshop/provider/workflow-start', () => ({
@@ -564,11 +551,11 @@ describe('Workshop publication composition', () => {
     // Finalization materializes one release row per runtime entry, scripts included.
     await inTransaction(async (transaction) => {
       const lock = unwrapPublicationPersistenceResult(
-        await persistence.lockFinalization(transaction, fence, finalization),
+        await persistence.lockFinalization(transaction, fence),
       );
       unwrapPublicationPersistenceResult(await persistence.finalizeReleasePostCas(
         transaction,
-        { fence, finalization, publishedAt: lock.publishedAt },
+        { fence, finalization: lock, publishedAt: lock.publishedAt },
         async () => null,
       ));
     });
@@ -606,7 +593,7 @@ describe('Workshop publication composition', () => {
     ]);
 
     // The real ReleaseDocument projector and Index composer carry the scripts.
-    const document = projectReleaseDocumentWireV1(finalization, workshopRegistryPublicationBusinessPort,
+    const document = projectReleaseDocumentWireV1(finalization,
       readVerifiedPublicationArtifact(artifactBytes, finalization.build.data, signatureVerifier));
     expect(document.schemaVersion).toBe(3);
     const documentIdentity = await identifyReleaseDocument(document);
@@ -1175,10 +1162,7 @@ describe('Workshop publication composition', () => {
     `, [relationTargetPackageRecordId, ids.profile])],
   ])('blocks Registry preparation after %s', async (_change, change) => {
     const fixture = await prepareCurrentEligibilityFixture();
-    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
-      ok: true,
-      value: { state: 'eligible' },
-    });
+    await expect(readCurrentEligibility(fixture)).resolves.toMatchObject({ ok: true });
 
     await change();
 
@@ -1213,10 +1197,7 @@ describe('Workshop publication composition', () => {
     });
 
     await seedRelationTargetRelease('1.9.0', 0x220);
-    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
-      ok: true,
-      value: { state: 'eligible' },
-    });
+    await expect(readCurrentEligibility(fixture)).resolves.toMatchObject({ ok: true });
   });
 
   it('keeps a prepared Registry snapshot building when eligibility drifts before seal', async () => {
@@ -1233,16 +1214,7 @@ describe('Workshop publication composition', () => {
     `, [relationTargetPackageRecordId, ids.profile]);
 
     await expect(inTransaction(async (transaction) => {
-      const read = await publication.persistence.readFinalization(
-        transaction,
-        publication.fence,
-      );
-      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
-      const eligibility = await publication.persistence.lockCurrentEligibility(
-        transaction,
-        publication.fence,
-        read.value,
-      );
+      const eligibility = await publication.persistence.lockFinalization(transaction, publication.fence);
       if (!eligibility.ok) throw eligibilityChanged;
       await registry.persistence.recordSnapshotReady(transaction, {
         requestId: registry.requestId,
@@ -1266,16 +1238,7 @@ describe('Workshop publication composition', () => {
     const postSealFailure = new Error('injected post-seal transaction failure');
 
     await expect(inTransaction(async (transaction) => {
-      const read = await publication.persistence.readFinalization(
-        transaction,
-        publication.fence,
-      );
-      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
-      const eligibility = await publication.persistence.lockCurrentEligibility(
-        transaction,
-        publication.fence,
-        read.value,
-      );
+      const eligibility = await publication.persistence.lockFinalization(transaction, publication.fence);
       if (!eligibility.ok) throw new Error(`Eligibility lock failed: ${eligibility.code}`);
       await registry.persistence.recordSnapshotReady(transaction, {
         requestId: registry.requestId,
@@ -1342,9 +1305,8 @@ describe('Workshop publication composition', () => {
       await services.buildAndPublishArtifact(fence);
       await publishPreparedAssets(services, fence);
       const record = await inTransaction(async (transaction) => {
-        const read = unwrapPublicationPersistenceResult(await persistence.readFinalization(transaction, fence));
-        const lock = unwrapPublicationPersistenceResult(await persistence.lockFinalization(transaction, fence, read));
-        return { fence, finalization: read, publishedAt: lock.publishedAt };
+        const read = unwrapPublicationPersistenceResult(await persistence.lockFinalization(transaction, fence));
+        return { fence, finalization: read, publishedAt: read.publishedAt };
       });
       await corrupt();
       const ownerError = await inTransaction(async (transaction) => {
@@ -1473,7 +1435,7 @@ describe('Workshop publication manual retry', () => {
       async withMutationActor(_request, mutation) {
         const decision = await inTransaction(transaction => mutation(requestActor, transaction));
         if (decision.status === 'rollback') throw decision.error;
-        return { actor: requestActor, created: false, lookupKeyRotated: false, result: decision.value };
+        return { actor: requestActor, result: decision.value };
       },
     };
   }

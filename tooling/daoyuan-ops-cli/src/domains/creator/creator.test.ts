@@ -75,7 +75,7 @@ const releaseDocumentBytes = new TextEncoder().encode('{"release":"document"}');
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const artifactIdentity = { sha256: sha256(artifactBytes), byteLength: artifactBytes.byteLength, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE };
 
-type Stage = 'draft' | 'awaiting_review' | 'approved' | 'published';
+type Stage = 'draft' | 'awaiting_review' | 'rejected' | 'approved' | 'published';
 
 /** A fake Workshop and Registry for one Creator package, recording every request. */
 function workshop() {
@@ -602,6 +602,17 @@ describe('creator release', () => {
     });
     expect(steps.filter(({ status }) => status === 'skipped').map(({ name }) => name)).toEqual(['update-draft', 'validate-draft', 'submit-draft']);
     expect(fake.writes().map(({ url }) => new URL(url).pathname.split('/').at(-1))).toEqual(['decisions']);
+  });
+
+  it.each([false, true])('refuses a rejected draft with apply=%s, whatever it holds', async (apply) => {
+    const fake = workshop();
+    fake.state.stage = 'rejected';
+    fake.state.content = { ...regex };
+    const { context } = await run();
+    await expect(runPromise(release.run({ ...input, apply }, context))).rejects.toMatchObject({
+      status: 'failed', message: expect.stringContaining(`Submission ${ids.submission} was rejected`),
+    });
+    expect(fake.writes()).toEqual([]);
   });
 
   it('refuses to continue a submitted draft whose content is not the artifact', async () => {

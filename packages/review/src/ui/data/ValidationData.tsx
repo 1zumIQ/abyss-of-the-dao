@@ -37,11 +37,7 @@ export function ValidationData({
   catalog_changed: translateCopy("stalereasonlabels.dependencyDirectoryUpdated"),
 });
   const hasFindings = validation.findingCount > 0;
-  const findings = useReviewSectionPage(
-    submissionId,
-    'validation',
-    hasFindings,
-  );
+  const findings = useReviewSectionPage(submissionId, 'validation', { enabled: hasFindings });
   const { evidence, summary } = validation;
 
   return (
@@ -63,29 +59,11 @@ export function ValidationData({
               ? `${translateCopy("reviewvalidationdata.sinceSubmission", { value1: evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join(locale === 'zh' ? '、' : ', ') })} `
               : ''}
             {translateCopy("reviewvalidationdata.thisReportPreservesValidationResultsAtSubmissionApprovalAnd")}</p>
-        ) : (
-          <p className="c-workshop-notice" data-tone="neutral">
-            {translateCopy("reviewvalidationdata.thisReportPreservesValidationResultsAtSubmissionApprovalAnd")}</p>
-        )}
-
-        <dl className="c-stats">
-          <div className="c-stat">
-            <dt className="c-stat__label">{translateCopy("reviewvalidationdata.error")}</dt>
-            <dd className="c-stat__value">{summary.errorCount}</dd>
-          </div>
-          <div className="c-stat">
-            <dt className="c-stat__label">{translateCopy("reviewvalidationdata.warning")}</dt>
-            <dd className="c-stat__value">{summary.warningCount}</dd>
-          </div>
-          <div className="c-stat">
-            <dt className="c-stat__label">{translateCopy("reviewvalidationdata.information")}</dt>
-            <dd className="c-stat__value">{summary.infoCount}</dd>
-          </div>
-          <div className="c-stat">
-            <dt className="c-stat__label">{translateCopy("reviewvalidationdata.ruleSetVersion")}</dt>
-            <dd className="c-stat__value"><code className="c-mono">{validation.rulesetVersion}</code></dd>
-          </div>
-        </dl>
+        ) : null}
+        <p className="c-review-validation__note">
+          {evidence.isStale ? null : `${translateCopy("reviewvalidationdata.thisReportPreservesValidationResultsAtSubmissionApprovalAnd")} `}
+          {translateCopy("reviewvalidationdata.ruleSetVersion")} <code className="c-mono">{validation.rulesetVersion}</code>
+        </p>
 
         {validation.findingCount === 0 ? (
           <p className="c-empty-note">{translateCopy("reviewvalidationdata.theReportHasNoValidationFindings")}</p>

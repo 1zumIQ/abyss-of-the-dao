@@ -1,48 +1,61 @@
-'use client';
-
-import { useMemo, type ComponentProps } from 'react';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useMemo, type ComponentType, type ReactNode } from 'react';
 import { Markdown, type MarkdownProps, type MarkdownRemarkPlugins } from '@daoyuan/ui/markdown';
-import { uiMessages } from '@daoyuan/ui/messages';
-import styles from './template-markdown.module.css';
+import {
+  TemplateBranch,
+  TemplateCode,
+  TemplateCondition,
+  TemplateIncludes,
+  TemplateIndent,
+  TemplateInlineBranch,
+  TemplateOutput,
+} from './template-elements';
 
-function TemplateCodeBlock({ children, node, ...props }: ComponentProps<'pre'> & {
-  node?: { children: { type: string; properties?: { className?: unknown } }[] };
-}) {
-  const t = useTranslations(uiMessages);
-  const classes = node?.children.find((child) => child.type === 'element')?.properties?.className;
-  const label = Array.isArray(classes) && classes.includes('language-ejs-template') ? t('ejsTemplateCode')
-    : Array.isArray(classes) && classes.includes('language-tavern-template') ? t('tavernTemplateDirectives') : null;
-  const code = <pre {...props}>{children}</pre>;
-  return label ? (
-    <details className={styles.disclosure}>
-      <summary className={styles.summary}>
-        <span>{label}</span><span className={styles.hint}>{t('tavernTemplateHint')}</span>
-      </summary>
-      {code}
-    </details>
-  ) : code;
+/** What Markdown gives an element beside its own properties. The syntax node stays here: a server render would send it to the browser. */
+type SyntaxProps = { node?: unknown; children?: ReactNode };
+
+function withoutNode<Props extends object>(Element: ComponentType<Props>) {
+  return function TemplateElement({ node: _node, ...props }: Props & SyntaxProps) {
+    return <Element {...props as unknown as Props} />;
+  };
 }
 
-/** Render game content with template controls folded and the surface's link and image policy intact. */
+/** The elements a prepared template's plugin makes of its nodes. */
+const templateComponents = {
+  'template-code': ({ node: _node, children: _children, ...props }: { source: string } & SyntaxProps) => <TemplateCode {...props} />,
+  'template-output': withoutNode(TemplateOutput),
+  'template-condition': withoutNode(TemplateCondition),
+  'template-branch': withoutNode(TemplateBranch),
+  'template-inline-branch': withoutNode(TemplateInlineBranch),
+  'template-indent': withoutNode(TemplateIndent),
+  'template-includes': withoutNode(TemplateIncludes),
+  'template-include': ({ node: _node, name, ...props }: { name: string } & SyntaxProps) => <li {...props}><span>{name}</span></li>,
+} satisfies Record<`template-${string}`, (props: never) => ReactNode>;
+
+/** Gives back the source with plugins for its template code, or without any when it has none. */
+type PrepareTemplateSource = (source: string) => { source: string; remarkPlugins: MarkdownRemarkPlugins };
+
+/** Render game content with its template code in view and the surface's link and image policy intact. */
 export function TemplateMarkdown({
   prepareSource,
   source,
+  className,
   components,
   remarkPlugins = [],
   skipHtml = true,
   ...props
 }: Omit<MarkdownProps, 'skipHtml'> & {
   skipHtml?: boolean;
-  prepareSource: (source: string) => { source: string; remarkPlugins: MarkdownRemarkPlugins };
+  prepareSource: PrepareTemplateSource;
 }) {
   const prepared = useMemo(() => prepareSource(source), [prepareSource, source]);
+  const outline = prepared.remarkPlugins.length > 0 ? 'c-template-outline' : undefined;
   return (
     <Markdown
       {...props}
+      className={[className, outline].filter(Boolean).join(' ')}
       skipHtml={skipHtml}
       source={prepared.source}
-      components={{ ...components, pre: TemplateCodeBlock }}
+      components={{ ...components, ...templateComponents }}
       remarkPlugins={[...prepared.remarkPlugins, ...remarkPlugins]}
     />
   );

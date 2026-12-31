@@ -1,6 +1,7 @@
+import { commitDirectSwitch, commitProposalAction, pinRelease } from '../../testing/proposal-actions';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { localCardSnapshot } from '../../testing/card';
-import { currentTavernSnapshot, tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, currentTavernSnapshot, tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   projectTavernOriginalToWorkshopEntryContent,
@@ -40,20 +41,14 @@ import {
   deepFreezeLocalPreviewValue,
 } from '@daoyuan/previewer/domain/actual-state';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
-  executeLocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
-  synchronizeLocalPreviewPackageContentSwitchesV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
-import {
-  createLocalSnapshotFromWorkshopTavern,
-} from '@daoyuan/previewer/domain/tavern-local-snapshot';
 import { evaluateLocalPreviewVerdictV1 } from '@daoyuan/previewer/domain/verdict';
 import { localPreviewReplacementTargetKey } from '@daoyuan/previewer/domain/replacements';
 import {
@@ -208,7 +203,7 @@ function releaseFixture(
   documentSha256: string,
   pathSegment: string,
   publishedAt: string,
-  contentVersion: 1 | 2 | 4,
+  contentVersion: 1 | 2 | 4 | 5,
 ) {
   const { id: packageId, version, displayName } = wire.package;
   const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, wire);
@@ -251,7 +246,9 @@ function releaseFixture(
   return { exactRelease, hydrated, indexPackage };
 }
 
-function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = false) {
+function entityReleaseFixture(kind: 'worldbook' | 'character', extra?: 'script' | 'mvuScope') {
+  const withScript = extra === 'script';
+  const scoped = extra === 'mvuScope';
   const images = [{
     url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
     theme: 'default',
@@ -264,7 +261,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
   }];
   const document = releaseDocumentWireSchemaV3.parse({
     schemaVersion: 3,
-    contentVersion: 2,
+    contentVersion: scoped ? 5 : 2,
     openingPresets: {},
     package: {
       type: 'dlc',
@@ -285,9 +282,11 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
     entries: {
       [CHARACTER_ENTRY_ID]: {
         type: kind,
+        ...(scoped && { operation: 'add' }),
         defaultEnabled: true,
         content: {
           displayName: CHARACTER_DISPLAY_NAME,
+          ...(scoped && { mvuScope: 'plot' }),
           worldbook: characterWorldbookSource(),
           images,
         },
@@ -341,7 +340,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
     },
   });
   return releaseFixture(
-    document, CHARACTER_DOCUMENT_HASH, 'character-name-fixture', '2026-08-17T00:00:00.000Z', withScript ? 2 : 1,
+    document, CHARACTER_DOCUMENT_HASH, 'character-name-fixture', '2026-08-17T00:00:00.000Z', scoped ? 5 : withScript ? 2 : 1,
   );
 }
 
@@ -417,6 +416,7 @@ function bodyReleaseFixture() {
 function installationWithEntityName(
   kind: 'worldbook' | 'character',
   displayName: string,
+  packageDisplayName = CHARACTER_PACKAGE_DISPLAY_NAME,
 ): WorkshopTavernInstallationSummaryV1 {
   return {
     installationId: '01890d57-02d8-4cc1-98a1-123456789999',
@@ -429,7 +429,7 @@ function installationWithEntityName(
     planHash: 'f'.repeat(64),
     packages: [{
       packageId: CHARACTER_PACKAGE_ID,
-      displayName: CHARACTER_PACKAGE_DISPLAY_NAME,
+      displayName: packageDisplayName,
       installationOwnership: 'manual',
       version: CHARACTER_VERSION,
       artifactSha256: CHARACTER_ARTIFACT_HASH,
@@ -485,8 +485,6 @@ function entityPackageContentState(
       artifactSha256Prefix: CHARACTER_ARTIFACT_HASH.slice(0, 16),
       artifactSha256: CHARACTER_ARTIFACT_HASH,
       status: 'available',
-      analysisMode: 'full',
-      entryVerification: 'release-document-required',
       entries: [{
         entryId: CHARACTER_ENTRY_ID,
         sources: [{ kind: 'worldbook', sourceIndex: 0 }],
@@ -512,6 +510,7 @@ function fixture(
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null = null,
   observation: 'custom' | 'source' = 'custom',
   entityRelease: ReturnType<typeof entityReleaseFixture> | null = null,
+  installedTitle?: string,
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `legacy-${index}`)
@@ -592,7 +591,7 @@ function fixture(
             uid: 12,
             ...projectWorkshopDymodWorldbookToTavernV1(
               entityDefinition.content.worldbook,
-              formatWorkshopManagedEntryMarkerV1({
+              installedTitle ?? formatWorkshopManagedEntryMarkerV1({
                 title: entityDefinition.content.displayName,
                 packageType: 'dlc',
                 packageId: installedEntityPackage.packageId,
@@ -607,12 +606,11 @@ function fixture(
         }],
     regexes: capturedPoolRegexes(currentRegexes),
   });
-  const binding = poolBinding(snapshot, manifest, currentRegexes, addressable);
+  const binding = poolBinding(manifest, currentRegexes, addressable);
   const recognition: InstalledPackageRecognitionV1 =
     installedEntityPackage === undefined || installedEntityEntry === undefined
-      ? { markerCount: 0, releases: [] }
+      ? { releases: [] }
       : {
-          markerCount: 1,
           releases: [{
             packageId: installedEntityPackage.packageId,
             version: installedEntityPackage.version,
@@ -620,8 +618,6 @@ function fixture(
               installedEntityPackage.artifactSha256.slice(0, 16),
             artifactSha256: installedEntityPackage.artifactSha256,
             status: 'available',
-            analysisMode: 'full',
-            entryVerification: 'release-document-required',
             entries: [{
               entryId: installedEntityEntry.entryId,
               sources: [{ kind: 'worldbook', sourceIndex: 0 }],
@@ -660,7 +656,6 @@ function fixture(
 
 /** The exact binding of the pool card: each slot found at its capture index, unless unaddressable. */
 function poolBinding(
-  snapshot: LocalSnapshotV1,
   manifest: CardManifestData,
   currentRegexes: readonly WorkshopTavernRegexV1[],
   addressable = true,
@@ -670,10 +665,8 @@ function poolBinding(
 ): LocalCardManifestBindingV1 {
   return {
     status: 'exact',
-    coverage: snapshot.coverage,
     coreVersion: manifest.coreVersion,
     cardManifestHash: `sha256:${'c'.repeat(64)}`,
-    matchedNameKind: 'formal',
     manifest,
     entries: POOL_SOURCE_ENTRY_IDS.map((entryId, index) => (
       !addressable && index === 0
@@ -728,7 +721,7 @@ function actionPorts(
 }
 
 const noReplacements = {
-  proposed: null, comparisons: new Map(), observed: new Map(), restores: new Set<string>(),
+  proposed: null, comparisons: new Map(), observed: new Map(), restores: new Set<string>(), resets: new Map(), restorable: new Set<string>(),
   plan: { status: 'planned', replacements: [] },
 } as const;
 
@@ -782,15 +775,15 @@ function planInput(
 async function entityPlanInput(
   kind: 'worldbook' | 'character',
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null,
-  withScript = false,
+  extra?: 'script' | 'mvuScope',
+  installedTitle?: string,
 ) {
-  const release = entityReleaseFixture(kind, withScript);
-  const input = fixture(true, installation, 'source', release);
+  const release = entityReleaseFixture(kind, extra);
+  const input = fixture(true, installation, 'source', release, installedTitle);
   const baseline = createLocalPreviewProposalStateV1(input.actual);
   const proposal = installation === null
-    ? await executeLocalPreviewProposalActionV1(baseline, {
-        actionId: 'select-entity-release',
-        action: { kind: 'select-exact-release', release: release.exactRelease },
+    ? await commitProposalAction(baseline, {
+        action: pinRelease(release.exactRelease),
         ...actionPorts([release.exactRelease]),
       })
     : baseline;
@@ -833,7 +826,7 @@ function recognizedBodyRelease(entries: InstalledPackageRecognitionV1['releases'
   return {
     packageId: BODY_PACKAGE_ID, version: BODY_VERSION,
     artifactSha256Prefix: BODY_ARTIFACT_HASH.slice(0, 16), artifactSha256: BODY_ARTIFACT_HASH,
-    status: 'available', analysisMode: 'full', entryVerification: 'release-document-required',
+    status: 'available',
     entries, diagnostics: [],
   } as const;
 }
@@ -982,7 +975,6 @@ function bodyPlanScenario(
     entries: recognitionRelease.entries.filter(({ entryId }) => !missingEntries.includes(entryId)),
   };
   const recognition: InstalledPackageRecognitionV1 = {
-    markerCount: physicalRelease.entries.length,
     releases: physicalRelease.entries.length === 0 ? [] : [physicalRelease],
   };
   const closure: HydratedReleaseDocumentClosureV1 = {
@@ -997,7 +989,6 @@ function bodyPlanScenario(
   const manifest = base.manifest;
   const binding: LocalCardManifestBindingV1 = {
     ...base.binding,
-    coverage: snapshot.coverage,
   };
   const actual = createLocalPreviewActualStateV1({
     snapshot,
@@ -1007,30 +998,20 @@ function bodyPlanScenario(
   });
   const proposal = missingEntries.length > 0 || unrecordedRegex !== null
     ? createLocalPreviewProposalStateV1(actual)
-    : applyLocalPreviewDirectSwitchActionV1(
+    : commitDirectSwitch(
     createLocalPreviewProposalStateV1(actual),
     {
-      actionId: 'toggle-package-entry-with-modified-bodies',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'package', id: BODY_PACKAGE_ID },
-        entryId: BODY_WORLDBOOK_ENTRY_ID,
-        enabled: false,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'package', id: BODY_PACKAGE_ID },
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+      enabled: false,
     },
   );
-  const packageProposal = proposal.packages.find(({ id }) => id === BODY_PACKAGE_ID);
-  if (packageProposal === undefined) {
-    throw new TypeError('Expected installed body package proposal');
-  }
-  const packageContent = synchronizeLocalPreviewPackageContentSwitchesV1(
-    createLocalPreviewPackageContentStateV1({
-      snapshot,
-      recognition: physicalRelease,
-      release: release.hydrated,
-    }),
-    packageProposal.entries.map(({ entryId, enabled }) => ({ entryId, enabled })),
-  );
+  const packageContent = createLocalPreviewPackageContentStateV1({
+    snapshot,
+    recognition: physicalRelease,
+    release: release.hydrated,
+  });
   const input = planInput({
     snapshot,
     manifest,
@@ -1139,7 +1120,6 @@ function unmanagedMarkerSourceScenario(
       : [])],
   });
   const recognition: InstalledPackageRecognitionV1 = {
-    markerCount: 1,
     releases: [recognizedBodyRelease([{
         entryId,
         sources: [{
@@ -1210,8 +1190,7 @@ async function unmanagedRegexRemovalScenario(yanked = false) {
     sources: [{ kind: 'regex', sourceIndex: base.currentRegexes.length }],
   }]);
   const recognition: InstalledPackageRecognitionV1 = {
-    markerCount: 1,
-    releases: [yanked ? { ...recognized, status: 'yanked', analysisMode: 'history-diagnostic-only' } : recognized],
+    releases: [yanked ? { ...recognized, status: 'yanked' } : recognized],
   };
   const closure: HydratedReleaseDocumentClosureV1 = {
     ...completeClosure(),
@@ -1224,7 +1203,6 @@ async function unmanagedRegexRemovalScenario(yanked = false) {
   };
   const binding: LocalCardManifestBindingV1 = {
     ...base.binding,
-    coverage: snapshot.coverage,
   };
   const actual = createLocalPreviewActualStateV1({
     snapshot,
@@ -1232,10 +1210,9 @@ async function unmanagedRegexRemovalScenario(yanked = false) {
     recognition,
     closure,
   });
-  const proposal = await executeLocalPreviewProposalActionV1(
+  const proposal = await commitProposalAction(
     createLocalPreviewProposalStateV1(actual),
     {
-      actionId: 'remove-unmanaged-regex-package',
       action: { kind: 'remove-package', packageId: BODY_PACKAGE_ID },
       ...actionPorts(),
     },
@@ -1420,8 +1397,8 @@ function poolScenario(options: Readonly<{
     installation: options.installedDlc ? ledgerWithReplacements([dlc], declarations) : null,
     regexes: capturedPoolRegexes(currentRegexes),
   });
-  const binding = poolBinding(snapshot, base.manifest, currentRegexes, true, base.sourceRegexes);
-  const recognition: InstalledPackageRecognitionV1 = { markerCount: 0, releases: [] };
+  const binding = poolBinding(base.manifest, currentRegexes, true, base.sourceRegexes);
+  const recognition: InstalledPackageRecognitionV1 = { releases: [] };
   const closure: HydratedReleaseDocumentClosureV1 = {
     ...completeClosure(),
     releases: [dlc.hydrated],
@@ -1527,10 +1504,9 @@ async function packageTargetPlan(
   const scenario = poolScenario({ slots: 'original' });
   const releases = packageTargetReleases(patches);
   const selected = order.map((key) => releases[key]);
-  const proposal = await executeLocalPreviewProposalActionV1(
+  const proposal = await commitProposalAction(
     createLocalPreviewProposalStateV1(scenario.actual),
     {
-      actionId: `install-${order.join('-')}`,
       action: {
         kind: 'package-batch',
         actions: selected.map(({ exactRelease }) => ({
@@ -1549,11 +1525,10 @@ describe('Workshop Tavern built-in switch plan', () => {
   it('applies an unrelated package while leaving an unavailable built-in entry untouched', async () => {
     const release = entityReleaseFixture('worldbook');
     const base = fixture(false, null, 'source', release);
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(base.actual),
       {
-        actionId: 'install-with-unrelated-unavailable-builtins',
-        action: { kind: 'select-exact-release', release: release.exactRelease },
+        action: pinRelease(release.exactRelease),
         ...actionPorts([release.exactRelease]),
       },
     );
@@ -1580,16 +1555,13 @@ describe('Workshop Tavern built-in switch plan', () => {
 
   it('plans a built-in Regex switch alone, with its captured identity and no body', () => {
     const input = fixture(true, null, 'custom');
-    const proposal = applyLocalPreviewDirectSwitchActionV1(
+    const proposal = commitDirectSwitch(
       createLocalPreviewProposalStateV1(input.actual),
       {
-        actionId: 'enable-first-slot',
-        action: {
-          kind: 'set-entry-enabled',
-          owner: { kind: 'core', id: 'daoyuan.core' },
-          entryId: POOL_SOURCE_ENTRY_IDS[1]!,
-          enabled: !input.currentRegexes[1]!.enabled,
-        },
+        kind: 'set-entry-enabled',
+        owner: { kind: 'core', id: 'daoyuan.core' },
+        entryId: POOL_SOURCE_ENTRY_IDS[1]!,
+        enabled: !input.currentRegexes[1]!.enabled,
       },
     );
 
@@ -1629,10 +1601,9 @@ describe('Workshop Tavern built-in switch plan', () => {
 describe('Workshop Tavern in-place replacement plan', () => {
   it('installs the eight-patch character-pool DLC with zero physical additions', async () => {
     const scenario = poolScenario();
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
-        actionId: 'install-character-pool-dlc',
         action: { kind: 'add-package', packageType: 'dlc', packageId: DLC_PACKAGE_ID },
         ...actionPorts(),
       },
@@ -1705,10 +1676,9 @@ describe('Workshop Tavern in-place replacement plan', () => {
 
   it('names the recorded and the final core version when the card was replaced', async () => {
     const scenario = poolScenario({ installedDlc: true, slots: 'original', recordedCoreVersion: '5.1.0' });
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
-        actionId: 'remove-character-pool-dlc-after-card-replacement',
         action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
         ...actionPorts([]),
       },
@@ -1725,10 +1695,9 @@ describe('Workshop Tavern in-place replacement plan', () => {
 
   it('restores each original when the last provider leaves while the core stays', async () => {
     const scenario = poolScenario({ installedDlc: true });
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
-        actionId: 'remove-character-pool-dlc',
         action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
         ...actionPorts([]),
       },
@@ -1833,8 +1802,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const actual = createLocalPreviewActualStateV1({ ...scenario, closure: gap, replacements: null });
     // An unverified external installation must never also be inferred from the legacy slot bodies.
     expect(actual.core?.installedBuiltinDlcs ?? []).not.toContain(DLC_PACKAGE_ID);
-    const proposal = await executeLocalPreviewProposalActionV1(createLocalPreviewProposalStateV1(actual), {
-      actionId: 'remove-withdrawn-dlc',
+    const proposal = await commitProposalAction(createLocalPreviewProposalStateV1(actual), {
       action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
       ...actionPorts([]),
     });
@@ -1884,14 +1852,13 @@ describe('Workshop Tavern in-place replacement plan', () => {
       }]),
       regexes: capturedPoolRegexes(base.currentRegexes),
     });
-    const binding = poolBinding(snapshot, base.manifest, base.currentRegexes);
-    const recognition: InstalledPackageRecognitionV1 = { markerCount: 0, releases: [] };
+    const binding = poolBinding(base.manifest, base.currentRegexes);
+    const recognition: InstalledPackageRecognitionV1 = { releases: [] };
     const closure = { ...completeClosure(), releases: [releases.owner.hydrated, releases.b.hydrated] };
     const actual = createLocalPreviewActualStateV1({ snapshot, binding, recognition, closure });
-    const proposal = await executeLocalPreviewProposalActionV1(
+    const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual),
       {
-        actionId: 'remove-provider',
         action: { kind: 'remove-package', packageId: PROVIDER_B_PACKAGE_ID },
         ...actionPorts([]),
       },
@@ -1987,12 +1954,12 @@ describe('Workshop Tavern in-place replacement plan', () => {
       },
       regexes: capturedPoolRegexes(base.currentRegexes),
     });
-    const binding = poolBinding(snapshot, base.manifest, base.currentRegexes);
+    const binding = poolBinding(base.manifest, base.currentRegexes);
     const closure = { ...completeClosure(), releases: [ineligible.hydrated] };
     const actual = createLocalPreviewActualStateV1({
       snapshot,
       binding,
-      recognition: { markerCount: 0, releases: [] },
+      recognition: { releases: [] },
       closure,
     });
 
@@ -2070,6 +2037,12 @@ describe('Workshop Tavern package apply plan', () => {
       expectedTransfers: 1,
     },
     {
+      label: 'Package name changed',
+      kind: 'worldbook',
+      installation: installationWithEntityName('worldbook', CHARACTER_DISPLAY_NAME, 'Stale package'),
+      expectedTransfers: 1,
+    },
+    {
       label: 'Worldbook metadata is exact',
       kind: 'worldbook',
       installation: installationWithEntityName(
@@ -2106,6 +2079,31 @@ describe('Workshop Tavern package apply plan', () => {
       expect(result.releaseDocuments).toHaveLength(expectedTransfers);
     },
   );
+
+  const entityTitle = '[DLC][Character name fixture][1.0.0][Reviewed Character]';
+  it.each([
+    { kind: 'worldbook', scoped: true, title: `${entityTitle}[mvu_plot]`, transfers: 0 },
+    { kind: 'character', scoped: true, title: `${entityTitle}[mvu_plot]`, transfers: 0 },
+    { kind: 'worldbook', scoped: true, title: entityTitle, transfers: 1 },
+    { kind: 'character', scoped: true, title: `${entityTitle}[mvu_update]`, transfers: 1 },
+    { kind: 'worldbook', scoped: false, title: `${entityTitle}[mvu_plot]`, transfers: 1 },
+    { kind: 'character', scoped: true, title: 'Local rename[mvu_plot]', transfers: 1 },
+  ] as const)('plans $transfers transfers for $kind scoped=$scoped titled $title', async ({ kind, scoped, title, transfers }) => {
+    const scenario = await entityPlanInput(
+      kind, installationWithEntityName(kind, CHARACTER_DISPLAY_NAME), scoped ? 'mvuScope' : undefined, title,
+    );
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[
+        `${CHARACTER_PACKAGE_ID}\u0000${CHARACTER_VERSION}`,
+        entityPackageContentState(scenario.release),
+      ]]),
+    });
+    expect(result.plan.target.packages[0]).toMatchObject({
+      contentVersion: scoped ? 5 : 2, entries: [{ kind, body: { mode: 'preserve-current' } }],
+    });
+    expect(result.releaseDocuments).toHaveLength(transfers);
+  });
 
   it('preserves modified Worldbook and Regex bodies during an enabled-only apply', () => {
     const scenario = bodyPlanScenario();
@@ -2161,7 +2159,6 @@ describe('Workshop Tavern package apply plan', () => {
     expect(sourceRejection({
       ...scenario.input,
       recognition: {
-        markerCount: 1,
         releases: [{
           ...recognized,
           diagnostics: [{
@@ -2174,7 +2171,6 @@ describe('Workshop Tavern package apply plan', () => {
     expect(sourceRejection({
       ...scenario.input,
       recognition: {
-        markerCount: 2,
         releases: [{
           ...recognized,
           entries: [...recognized.entries, {
@@ -2263,7 +2259,7 @@ describe('Workshop Tavern package apply plan', () => {
       scenario.packageContent,
       { kind: 'restore-entry-original', entryId: BODY_WORLDBOOK_ENTRY_ID },
     )]]);
-    const reportFailure = () => null;
+    const reportFailure = () => '01890d57-02d8-4cc1-98a1-123456789302';
     const projections = new WorkshopPreviewProjectionMemo();
     const state = {
       ...input,
@@ -2329,7 +2325,6 @@ describe('Workshop Tavern package apply plan', () => {
     const scenario = bodyPlanScenario();
     const physicalRelease = scenario.input.recognition.releases[0]!;
     const recognition = {
-      markerCount: 1,
       releases: [{
         ...physicalRelease,
         entries: physicalRelease.entries.filter(
@@ -2542,7 +2537,7 @@ describe('Workshop Tavern package apply plan', () => {
           diagnostics: [{ code: 'installation-recovery-required' }],
         },
       },
-      recognition: { markerCount: 0, releases: [] },
+      recognition: { releases: [] },
       packageContent: new Map(),
     });
 
@@ -2610,7 +2605,7 @@ describe('Workshop Tavern package apply plan', () => {
         packages: [release.indexPackage],
       } as RegistryIndex,
       snapshot,
-      recognition: { markerCount: 0, releases: [] },
+      recognition: { releases: [] },
       evidenceClosure: closure,
       removePackageIds: [CHARACTER_PACKAGE_ID],
     });
@@ -2719,13 +2714,10 @@ describe('Workshop Tavern package apply plan', () => {
         }],
       } as RegistryIndex,
       recognition: {
-        markerCount: 1,
         releases: [{
           ...recognized,
           status: 'withdrawn',
           artifactSha256: BODY_ARTIFACT_HASH,
-          analysisMode: 'history-diagnostic-only',
-          entryVerification: 'unverified-withdrawn',
           entries: variant === 'missing-entry' ? recognized.entries.slice(0, 1) : recognized.entries,
         }, ...(variant === 'other-version' ? [{ ...recognized, version: '9.0.0' }] : [])],
       },
@@ -2943,7 +2935,6 @@ function structuralCorePlan(
     coverage: snapshot.coverage,
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
-    matchedNameKind: 'formal',
     manifest,
     entries: [{
       entryId: PEACH_ENTRY_ID,
@@ -3006,7 +2997,7 @@ function structuralCorePlan(
       };
     }
   }
-  const recognition = { markerCount: 0, releases: [] } as const;
+  const recognition = { releases: [] } as const;
   const closure = completeClosure();
   const actual = createLocalPreviewActualStateV1({
     snapshot,
@@ -3020,26 +3011,19 @@ function structuralCorePlan(
     [REGEX_ENTRY_ID, regexEnabled],
   ] as const) {
     if (enabled) continue;
-    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, {
-      actionId: `disable-${entryId === PEACH_ENTRY_ID ? 'peach' : 'regex'}`,
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'core', id: CORE_ID },
-        entryId,
-        enabled: false,
-      },
+    proposal = commitDirectSwitch(proposal, {
+      kind: 'set-entry-enabled',
+      owner: { kind: 'core', id: CORE_ID },
+      entryId,
+      enabled: false,
     });
   }
   if (options.groupAction !== undefined) {
-    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, {
-      actionId: `group-${options.groupAction}`,
-      action: { kind: 'apply-entry-group', groupId: PEACH_GROUP_ID, action: options.groupAction },
-    });
+    proposal = commitDirectSwitch(proposal, { kind: 'apply-entry-group', groupId: PEACH_GROUP_ID, action: options.groupAction });
   }
   if (options.mixedScriptMembers && options.scriptEnabled !== undefined) {
-    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, { actionId: 'change-readable-script',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: CORE_ID },
-        entryId: 'daoyuan.script.readable', enabled: options.scriptEnabled } });
+    proposal = commitDirectSwitch(proposal, { kind: 'set-entry-enabled', owner: { kind: 'core', id: CORE_ID },
+      entryId: 'daoyuan.script.readable', enabled: options.scriptEnabled });
   } else if (options.scriptEnabled === false) {
     // Construct the proposed input so rejection is tested at the Worker boundary.
     proposal = { ...proposal, core: { ...proposal.core!, entries: proposal.core!.entries.map((entry) => (
@@ -3061,7 +3045,7 @@ function structuralCorePlan(
     replacements: noReplacements,
     requestId: 'request_0123456789',
     snapshotId: SNAPSHOT_ID,
-    sessionRevision: proposal.sessionRevision,
+    sessionRevision: 0,
     descriptor: {
       trustDomain: 'preview',
       generation: '1',
@@ -3732,7 +3716,7 @@ describe('Workshop Tavern apply plan failure evidence', () => {
 
 describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
   async function firstScriptInstall(hostInstallsScripts: boolean, unreadableScript = false) {
-    const scenario = await entityPlanInput('worldbook', null, true);
+    const scenario = await entityPlanInput('worldbook', null, 'script');
     const snapshot = scenario.input.snapshot;
     return {
       ...scenario.input,

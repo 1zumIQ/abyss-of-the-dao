@@ -1,10 +1,12 @@
 import { v4 as uuidv4 } from 'uuid';
+import * as z from 'zod';
 import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@daoyuan/auth/external-auth-host';
 import { isRegionalDenialConfirmed, probeRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { ccText, CreatorError, type CreatorMessageKey } from '../i18n';
 import { creatorFailureOf, type CreatorFailure } from '../diagnostics';
+import { OpeningDirectoryError } from './failure';
 import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
 import {
   encodeOpeningDirectoryBridgeMessage,
@@ -16,6 +18,7 @@ import {
   openingDirectorySchemaV1,
   type OpeningDirectoryV1,
 } from '@daoyuan/domain/opening/directory';
+import { parseHttpOrigin } from '@daoyuan/schema/origin';
 
 export type OpeningDirectoryClientState = Readonly<{
   status: 'idle' | 'loading' | 'ready' | 'access-required' | 'error';
@@ -42,6 +45,9 @@ const errorMessages: Record<OpeningDirectoryErrorCode, CreatorMessageKey> = {
 const HANDSHAKE_TIMEOUT_MS = 12_000;
 const DIRECTORY_TIMEOUT_MS = 45_000;
 const restrictedMessage: CreatorMessageKey = 'Workshop presets are unavailable on this network. Switch networks and retry.';
+
+/** What every bridge version says about the request it answers. */
+const bridgeAnswerSchema = z.object({ data: z.object({ nonce: z.string(), requestId: z.string() }) });
 
 type PendingRequest = {
   requestId: string;
@@ -71,11 +77,7 @@ export function createOpeningDirectoryClient({
 }>): OpeningDirectoryClient {
   const timers = chosenTimers ?? systemTimers;
   const probeTimers = chosenTimers === undefined ? {} : { timers: chosenTimers };
-  const originUrl = new URL(workshopOrigin);
-  if (!['https:', 'http:'].includes(originUrl.protocol)
-    || originUrl.origin !== workshopOrigin || originUrl.username || originUrl.password) {
-    throw new TypeError('Workshop origin is invalid');
-  }
+  if (parseHttpOrigin(workshopOrigin) === null) throw new TypeError('Workshop origin is invalid');
   let container: HTMLElement | undefined;
   let frame: HTMLIFrameElement | undefined;
   let nonce: string | undefined;
@@ -127,10 +129,12 @@ export function createOpeningDirectoryClient({
       ...(evidence.httpStatus === undefined ? [] : [`HTTP ${evidence.httpStatus}`]),
       ...(evidence.failureId ? [`Workshop failure ID ${evidence.failureId}`] : []),
       ...(evidence.retryAfterSeconds === undefined ? [] : [`retry after ${evidence.retryAfterSeconds}s`])];
-    const error = new CreatorError(key, undefined, `${code === 'unavailable'
-      ? `The preset directory is unavailable (${workshopOrigin}). Check the Workshop address or try again later.` : key} Evidence: ${facts.join(', ')}.`,
-    cause === undefined ? undefined : { cause });
-    // Access prompts are expected outcomes; other failures keep copyable evidence.
+    const diagnostic = `${code === 'unavailable'
+      ? `The preset directory is unavailable (${workshopOrigin}). Check the Workshop address or try again later.` : key} Evidence: ${facts.join(', ')}.`;
+    // Access prompts and a denied region are expected outcomes the user settles.
+    const error = accessRequired || evidence.regionalDenial
+      ? new CreatorError(key, undefined, diagnostic)
+      : new OpeningDirectoryError(code, key, diagnostic, { cause, failureId: evidence.failureId });
     const failure = accessRequired ? undefined
       : creatorFailureOf(error, key, { operation: 'load-directory', outcome: 'draft-unchanged', subject: { workshopOrigin } });
     publish({ directory: accessRequired || evidence.regionalDenial ? null : state.directory,
@@ -196,6 +200,13 @@ export function createOpeningDirectoryClient({
     return promise;
   }
 
+  /** Whether a message this version cannot read is still the frame's answer to the current request. */
+  function answersPending(message: unknown): boolean {
+    const answer = bridgeAnswerSchema.safeParse(message);
+    return answer.success && pending !== null
+      && answer.data.data.nonce === pending.sentNonce && answer.data.data.requestId === pending.requestId;
+  }
+
   function onMessage(event: MessageEvent<unknown>) {
     if (!frame?.contentWindow || event.origin !== workshopOrigin || event.source !== frame.contentWindow) return;
     if (decodeEmbedRegionUnavailableMessage(event.data)?.route === 'opening-presets') {
@@ -204,7 +215,11 @@ export function createOpeningDirectoryClient({
       return;
     }
     const message = openingDirectoryBridgeMessageSchemaV1.safeParse(event.data);
-    if (!message.success) return;
+    if (!message.success) {
+      // The frame also speaks the authentication protocol, so only an answer to this request fails it.
+      if (answersPending(event.data)) fail('incompatible', { reason: 'response-body', handshake: 'ready' }, message.error);
+      return;
+    }
     const data = message.data.data;
     if (data.type === 'ready') {
       externalAuthBridge ??= createExternalAuthHostBridge({

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { sameCharacterScriptsIgnoringRuntimeState } from './owner-host';
 import {
   createTavernHelperHostFixture,
   type TavernHelperHostFixtureOptions,
@@ -70,6 +71,18 @@ describe('Workshop Tavern character script synchronization', () => {
       await held;
       await expect(capture()).resolves.toMatchObject({ synchronized: true, unusableItems: [{ position: 1 }] });
     } finally { release(); await host.helper.settle(); }
+  });
+
+  it('compares a script beyond the observation limits without its runtime state, but with its code and switch', () => {
+    const content = `/*${'x'.repeat(WORKSHOP_CONTENT_LIMITS.text)}*/`;
+    const captured = [script(id, { content })];
+    const same = (fields: Record<string, unknown>) => (
+      sameCharacterScriptsIgnoringRuntimeState([script(id, { content, ...fields })], captured)
+    );
+    expect(same({ data: { tick: 1 }, info: 'started', button: { enabled: true, buttons: [{ name: 'Open', visible: true }] } })).toBe(true);
+    expect(same({ content: `${content} ` })).toBe(false);
+    expect(same({ enabled: false })).toBe(false);
+    expect(same({ button: { enabled: false, buttons: [] } })).toBe(false);
   });
 
   it('reports a switch Helper has not saved yet as its only difference', async () => {

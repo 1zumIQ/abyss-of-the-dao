@@ -43,7 +43,7 @@ test.beforeAll(async () => {
 });
 
 function setupHost() {
-  const state = { primary: 'Book A' as string | null, publications: 0, registrations: 0, notices: [] as string[] };
+  const state = { primary: 'Book A' as string | null, publications: 0, registrations: 0, errors: [] as string[], warnings: [] as string[] };
   type Command = { name: string; callback(): string };
   const commands: Record<string, Command> = {};
   type Listener = (...args: unknown[]) => void;
@@ -79,7 +79,10 @@ function setupHost() {
         setCurrentCharLorebooks() {}, getButtonEvent: () => 'button-' + id,
         eventOn: events.on, eventRemoveListener: events.removeListener,
         initializeGlobal(key: string, value: unknown) { Reflect.set(window, key, value); state.publications++; },
-        toastr: { error(message: string) { state.notices.push(message); } },
+        toastr: {
+          error(message: string) { state.errors.push(message); },
+          warning(message: string) { state.warnings.push(message); },
+        },
       });
       const script = frame.document.createElement('script');
       script.type = 'module';
@@ -201,7 +204,10 @@ for (const departing of ['global-runner', 'character-runner']) {
     await mount(page, 'global-runner');
     await mount(page, 'character-runner');
     await page.evaluate(() => window.fixture.add('conflict', true));
-    await expect.poll(() => page.evaluate(() => window.fixture.state.notices)).not.toEqual([]);
+    await expect.poll(() => page.evaluate(() => window.fixture.state.warnings)).toEqual([
+      tavernText("The startup script and loaded Workshop have different versions. Check global and character scripts, keep the intended version and channel, save your work, and refresh the Tavern page."),
+    ]);
+    expect(await page.evaluate(() => window.fixture.state.errors)).toEqual([]);
     await page.evaluate((id) => document.getElementById(id)!.remove(), departing);
     await page.evaluate(() => window.fixture.command());
     await expect(page.locator('iframe[title="DaoYuan Workshop"]')).toHaveCount(1);
@@ -229,7 +235,7 @@ for (const [failure, respond] of controllerLoadFailures) {
   test(`fails the controller step at once when ${failure} fails`, async ({ page }) => {
     await page.route('**/daoyuan-workshop-controller.js', respond);
     await page.evaluate(() => window.fixture.add('character-runner', false));
-    await expect.poll(() => page.evaluate(() => window.fixture.state.notices))
+    await expect.poll(() => page.evaluate(() => window.fixture.state.errors))
       .toEqual([expect.stringContaining(loadFailureNotice)]);
     expect(await page.evaluate(() => window.fixture.state.publications)).toBe(0);
   });
@@ -256,7 +262,7 @@ test('hands a pending parent import’s load failure to a live runner after its 
     });
     await expect.poll(() => page.evaluate(() => window.fixture.activeListeners())).toBe(1);
     finish();
-    await expect.poll(() => page.evaluate(() => window.fixture.state.notices))
+    await expect.poll(() => page.evaluate(() => window.fixture.state.errors))
       .toEqual([expect.stringContaining(loadFailureNotice)]);
     expect(await page.evaluate(() => window.fixture.state.publications)).toBe(0);
     expect(imports).toBe(1);
@@ -289,7 +295,8 @@ test('hands a pending parent import to a live runner after its initiating iframe
     finish();
     await expect.poll(() => page.evaluate(() => window.fixture.state.publications)).toBe(1);
     expect(await page.evaluate(async () => (await window.DaoyuanWorkshopAPI.getEntry()).data.entries)).toEqual([]);
-    expect(await page.evaluate(() => window.fixture.state.notices)).toEqual([]);
+    expect(await page.evaluate(() => window.fixture.state.errors)).toEqual([]);
+    expect(await page.evaluate(() => window.fixture.state.warnings)).toEqual([]);
     expect(imports).toBe(1);
   } finally {
     finish();

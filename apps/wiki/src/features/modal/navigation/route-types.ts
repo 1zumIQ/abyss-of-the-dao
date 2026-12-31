@@ -1,20 +1,3 @@
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
-import type { VersionKey } from '@daoyuan/content/versioning';
-
-type CharacterModalTarget = {
-  kind: 'character';
-  version: VersionKey;
-  name: string;
-};
-
-type LoreModalTarget = {
-  kind: 'lore';
-  version: VersionKey;
-  entry: Pick<LoreRecord, 'id' | 'category' | 'title'>;
-};
-
-export type RouteModalTarget = CharacterModalTarget | LoreModalTarget;
-
 export type ScopedModalRouteTarget = {
   href: import('next').Route;
   displayPath?: import('next').Route;

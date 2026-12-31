@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { initializeDaoyuanApplauseWidget } from './index';
-import { installApplauseSurfaceRuntime } from '../runtime';
+import { DEFAULT_APPLAUSE_APP_ORIGIN, installApplauseSurfaceRuntime } from '../runtime';
 
 // Native iframe destruction is covered by the cross-zone browser suite.
 // This holds parent installation to exercise the earlier bootstrap lifetime.
@@ -28,7 +28,7 @@ it.each([false, true])('ends parent installation on disposal, including after re
   }
   window.dispatchEvent(new window.PageTransitionEvent('pagehide'));
   await expect(initialized).resolves.toBeUndefined();
-  installApplauseSurfaceRuntime(parent);
+  installApplauseSurfaceRuntime(parent, DEFAULT_APPLAUSE_APP_ORIGIN);
   timers.advance(4_000);
   expect(customElements.get('daoyuan-applause')).toBeUndefined();
   expect(timers.pending()).toBe(0);

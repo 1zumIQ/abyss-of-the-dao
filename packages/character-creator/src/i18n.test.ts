@@ -17,7 +17,7 @@ describe('character creator failure messages', () => {
     const error = new CreatorError('The active character or chat is temporarily unavailable or changed. Wait for the chat to reload or reopen the creator.',
       undefined, 'Changed fields: /target (chatState.characterId unavailable).');
     const message = render(error);
-    expect(message).toContain(locale === 'en' ? 'reload or reopen the creator' : '重新载入或重新打开创建器');
+    expect(message).toBe(ccText(error.key));
     expect(message).not.toContain('Changed fields');
   });
 
@@ -36,6 +36,11 @@ describe('character creator failure messages', () => {
     const message = render(new CreatorError('Use a supported DaoYuan character card ({versions}).', { versions: 'v5.2／v5.3' }));
     expect(message).toContain('v5.2／v5.3');
     expect(message).toContain(locale === 'en' ? 'character card' : '角色卡');
+  });
+
+  it.each(['en', 'zh'] as const)('states the enforced opening text limit in %s', (locale) => {
+    creatorLocale.value = locale;
+    expect(render(new OpeningRuleError('openingTextTooLong'))).toContain('65,536');
   });
 
   it.each(['en', 'zh'] as const)('localizes opening rule codes and hides unexpected errors in %s', (locale) => {

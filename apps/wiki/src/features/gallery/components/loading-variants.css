@@ -1,8 +1,3 @@
-.c-filter-group--loading {
-  display: grid;
-  gap: 0.625rem;
-}
-
 .c-gallery-loading__summary-lines {
   display: grid;
   gap: 0.375rem;
@@ -17,13 +12,6 @@
 .c-skeleton--card-applause {
   width: var(--character-card-applause-button-size);
   height: var(--character-card-applause-button-size);
-  border-radius: var(--radius-full);
-}
-
-/* Placeholder for the flame and previous-week top label on the featured row. */
-.c-skeleton--featured-label {
-  width: 5.5rem;
-  height: 0.875rem;
   border-radius: var(--radius-full);
 }
 
@@ -58,40 +46,31 @@
   border-radius: var(--radius-full);
 }
 
-.c-skeleton--icon-button {
-  width: var(--icon-button-size, 2.125rem);
-  height: var(--icon-button-size, 2.125rem);
-  border-radius: var(--radius-full);
-}
-
 .c-skeleton--quick-toggle {
   width: 1.5rem;
   height: 1.5rem;
   border-radius: var(--radius-full);
 }
 
-.c-skeleton--group-title {
-  width: 7rem;
-  height: 0.95rem;
+.c-skeleton--filter-count {
+  width: 5rem;
+  height: 1.625rem;
 }
 
-.c-skeleton--tiny-action {
-  width: 1.25rem;
-  height: 1.25rem;
+.c-skeleton--filter-status {
+  width: 4.5rem;
+  height: 0.8125rem;
 }
 
-.c-skeleton--option {
-  width: 4.25rem;
-  height: 1.875rem;
-  border-radius: 0.3125rem;
+.c-skeleton--filter-title {
+  width: 2.5rem;
+  height: 1rem;
 }
 
-.c-skeleton--option-long {
-  width: 5.5rem;
-}
-
-.c-skeleton--option-short {
-  width: 3.5rem;
+.c-skeleton--filter-option {
+  width: 100%;
+  height: 2.25rem;
+  border-radius: var(--radius-md);
 }
 
 .c-skeleton--card-title {
@@ -102,17 +81,4 @@
 .c-skeleton--affiliation {
   width: 4.25rem;
   height: 0.85rem;
-}
-
-.c-skeleton--line {
-  width: 100%;
-  height: 0.75rem;
-}
-
-.c-skeleton--line-medium {
-  width: 78%;
-}
-
-.c-skeleton--line-short {
-  width: 56%;
 }

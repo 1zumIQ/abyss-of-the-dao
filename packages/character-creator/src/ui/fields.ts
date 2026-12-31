@@ -1,9 +1,5 @@
 import { ccText } from '../i18n';
-import {
-  OPENING_LINE_MAX_LENGTH,
-  OPENING_NAME_MAX_LENGTH,
-  OPENING_PARAGRAPH_MAX_LENGTH,
-} from '@daoyuan/domain/opening/contracts';
+import { OPENING_PARAGRAPH_MAX_LENGTH, companionFieldsSchema, openingFieldMaxLength } from '@daoyuan/domain/opening/contracts';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 
 /** The four editing steps; the overview sits beside them instead of being a step. */
@@ -19,15 +15,18 @@ export const modeDescriptions = {
   get normal() { return ccText('Roll spirit roots and fortunes using the original rules. Companions are unavailable.'); },
   get hard() { return ccText('Start as a mortal: up to 3 spirit root rolls and 5 fortune rolls. Companions are unavailable.'); },
 } as const;
+const companionField = <Key extends keyof typeof companionFieldsSchema.shape>(key: Key, label: () => string) => {
+  const max = openingFieldMaxLength(companionFieldsSchema.shape[key]);
+  return { key, get label() { return label(); }, max, multiline: max >= OPENING_PARAGRAPH_MAX_LENGTH };
+};
+/** Order and labels; the schema owns each limit, and a paragraph-sized field gets a text area. */
 export const companionFields = [
-  { key: 'name', get label() { return ccText('Name'); }, max: OPENING_NAME_MAX_LENGTH }, { key: 'gender', get label() { return ccText('Gender'); }, max: OPENING_LINE_MAX_LENGTH },
-  { key: 'race', get label() { return ccText('Race'); }, max: OPENING_LINE_MAX_LENGTH }, { key: 'realm', get label() { return ccText('Realm'); }, max: OPENING_LINE_MAX_LENGTH },
-  { key: 'age', get label() { return ccText('Age'); }, max: OPENING_LINE_MAX_LENGTH }, { key: 'personality', get label() { return ccText('Personality'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
-  { key: 'appearance', get label() { return ccText('Appearance'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
-  { key: 'clothing', get label() { return ccText('Clothing'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
-  { key: 'abilities', get label() { return ccText('Abilities'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
-  { key: 'backstory', get label() { return ccText('Backstory'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
-] as const;
+  companionField('name', () => ccText('Name')), companionField('gender', () => ccText('Gender')),
+  companionField('race', () => ccText('Race')), companionField('realm', () => ccText('Realm')),
+  companionField('age', () => ccText('Age')), companionField('personality', () => ccText('Personality')),
+  companionField('appearance', () => ccText('Appearance')), companionField('clothing', () => ccText('Clothing')),
+  companionField('abilities', () => ccText('Abilities')), companionField('backstory', () => ccText('Backstory')),
+];
 export const atomicLabels: Partial<Record<AtomicField, string>> = {
   get protagonist() { return ccText('Character profile'); }, get ['protagonist.name']() { return ccText('Name'); }, get ['protagonist.gender']() { return ccText('Gender'); },
   get ['protagonist.race']() { return ccText('Race'); }, get ['protagonist.appearance']() { return ccText('Appearance'); }, get ['protagonist.identity']() { return ccText('Identity'); },

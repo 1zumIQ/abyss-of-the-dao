@@ -6,15 +6,14 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 import { useNotificationMenuItem, useNotificationUnreadCount } from '@daoyuan/notifications/ui/notification-center';
 
-import { BookOpen, History, Settings, Sparkles, Store, Users } from 'lucide-react';
+import { Settings, Store } from 'lucide-react';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
-import { catalogListPath } from '@/shared/routing/catalog-list-path';
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import { isWorkshopWikiPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import {
   MobileShell,
@@ -25,20 +24,26 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useRouteModalBackgroundPath } from '@/features/modal/navigation/RouteModalCoordinator';
 import { parseModalRoutePath } from '@/features/modal/navigation/route-path';
-import { fortuneIndexPath } from '@/features/fortune/routes';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
+import { wikiMainNavigation, type WikiMainSection } from '@/shared/shell/main-navigation';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
-
-const selectRouteModalBackgroundPath = (status: RouteModalStatus) => status.routeModalBackgroundPath;
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <WikiMainNavigationLink href={href as Route} {...props} />;
 }
 
-type WikiMobileSection = 'character' | 'lore' | 'fortune' | 'changelog';
+/** The sections with a tab. Rankings open from the gallery and light none. */
+const SECTION_TABS = {
+  character: { key: 'characters' },
+  lore: { key: 'lore' },
+  fortune: { key: 'fortunes' },
+  rankings: undefined,
+  changelog: { key: 'changelog' },
+} as const satisfies Record<WikiMainSection, { key: string } | undefined>;
 
+type WikiMobileSection = Exclude<WikiMainSection, 'rankings'>;
 
 function resolveWikiMobileSection(pathname: string): WikiMobileSection | undefined {
   const segments = pathname.split('/').filter(Boolean);
@@ -65,7 +70,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const notificationMenuItem = useNotificationMenuItem();
   const notificationUnreadCount = useNotificationUnreadCount();
 
-  const routeModalBackgroundPath = useRouteModalStatus(selectRouteModalBackgroundPath);
+  const routeModalBackgroundPath = useRouteModalBackgroundPath();
 
   // The chrome names the page: under a route modal that is the page the modal
   // was opened over, not the modal's target, which the URL names meanwhile. A
@@ -78,8 +83,9 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const section = resolveWikiMobileSection(wikiPathname);
   // Rankings keep the character section's chrome, but no tab claims them.
   const onRankings = wikiPathname.split('/').filter(Boolean)[0] === 'applause';
-  // Inside the Workshop source, the character and Lore tabs stay in it.
-  const inWorkshop = workshopRouteKindOfPath(wikiPathname) !== null;
+  // Inside the Workshop source, the character and Lore tabs stay in it; its home is in neither.
+  const inWorkshop = isWorkshopWikiPath(wikiPathname);
+  const hasChrome = section !== undefined || inWorkshop;
   const version: VersionKey = useMemo(() => {
     const firstSegment = wikiPathname.split('/').filter(Boolean)[0];
     return normalizeVersionKey(firstSegment) ?? defaultVersion;
@@ -87,34 +93,16 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
 
   const catalogVersion = inWorkshop ? null : version;
   const tabs = useMemo<readonly MobileShellTab[]>(() => [
-    {
-      key: 'characters',
-      label: t('characters'),
-      icon: Users,
-      href: catalogListPath('character', catalogVersion),
-      active: section === 'character' && !onRankings,
-    },
-    {
-      key: 'lore',
-      label: t('lore'),
-      icon: BookOpen,
-      href: catalogListPath('lore', catalogVersion),
-      active: section === 'lore',
-    },
-    {
-      key: 'fortunes',
-      label: t('fortunes'),
-      icon: Sparkles,
-      href: fortuneIndexPath(version),
-      active: section === 'fortune',
-    },
-    {
-      key: 'changelog',
-      label: t('changelog'),
-      icon: History,
-      href: '/changelog',
-      active: section === 'changelog',
-    },
+    ...wikiMainNavigation(catalogVersion, version).flatMap((item) => {
+      const tab = SECTION_TABS[item.section];
+      return tab === undefined ? [] : [{
+        key: tab.key,
+        label: t(tab.key),
+        icon: item.icon,
+        href: item.href,
+        active: section === item.section && !onRankings,
+      }];
+    }),
     {
       key: 'workshop',
       standalone: true,
@@ -142,12 +130,12 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       tabs={tabs}
       brand={t('brand')}
       brandMarkSrc="/daoyuan-logo.png"
-      title={section ? t(section === 'character' ? 'characters' : section === 'fortune' ? 'fortunes' : section) : t('catalog')}
-      scrollToTop={section !== undefined}
+      title={section ? t(SECTION_TABS[section].key) : t('catalog')}
+      scrollToTop={hasChrome}
       menuFooterItems={menuFooterItems}
       menuBadgeCount={notificationUnreadCount}
       linkComponent={WikiMobileShellLink}
-      hideChrome={section === undefined}
+      hideChrome={!hasChrome}
       navigationLabel={t('mobileNavigation')}
     >
       {children}

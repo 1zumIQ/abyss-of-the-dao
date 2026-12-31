@@ -1,10 +1,12 @@
 import 'server-only';
 
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 
 import { portStep, withLent } from '@daoyuan/effect-kit/ports';
 import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
+  isAuthenticWorkshopImageError,
   WorkshopImageError,
   type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
@@ -97,6 +99,29 @@ export function runCommittedImageMutation<Transaction, Result>(
     ),
     ({ actor, transaction }) => mutation(actor, transaction),
   );
+}
+
+/** Another request already settled the intent; its own outcome stands. */
+export function isConcurrentIntentSettlement(error: unknown): boolean {
+  return isAuthenticWorkshopImageError(error)
+    && (error.code === 'UPLOAD_INTENT_NOT_FOUND' || error.code === 'UPLOAD_INTENT_STATE_CONFLICT');
+}
+
+/**
+ * Settles an upload intent once `work` on it fails, a bug included, then fails
+ * as `work` did. A settlement that fails leaves the intent open, so that
+ * failure is the outcome, and the run keeps the work's own failure beside it.
+ */
+export function settleAfterFailure<Value>(
+  work: Effect.Effect<Value, unknown>,
+  settle: (error: unknown) => Effect.Effect<void, unknown>,
+): Effect.Effect<Value, unknown> {
+  return Effect.catchCause(work, (cause) => (Cause.hasInterruptsOnly(cause)
+    ? Effect.failCause(cause)
+    : Effect.suspend(() => settle(Cause.squash(cause))).pipe(
+        Effect.catchCause((settlement) => Effect.failCause(Cause.combine(settlement, cause))),
+        Effect.andThen(Effect.failCause(cause)),
+      )));
 }
 
 export type WorkshopImageIdGenerator = () => string;

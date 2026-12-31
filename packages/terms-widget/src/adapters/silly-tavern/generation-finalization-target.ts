@@ -1,25 +1,14 @@
 import type { GenerationEndedSignal } from './tavern-event-bridge';
 
-type GenerationFinalizationSource =
-  | 'active-stream'
-  | 'event-hint'
-  | 'end-exclusive-hint';
-
 type GenerationFinalizationTarget<TRoot> = {
   messageId: number;
   root: TRoot;
-  source: GenerationFinalizationSource;
 };
 
 type GenerationFinalizationTargetOptions<TRoot> = {
   signal: GenerationEndedSignal;
   activeMessageId?: number;
   resolveRoot(messageId: number): TRoot | undefined;
-};
-
-type Candidate = {
-  messageId: number;
-  source: GenerationFinalizationSource;
 };
 
 /**
@@ -35,10 +24,10 @@ type Candidate = {
 export function resolveGenerationFinalizationTarget<TRoot>(
   options: GenerationFinalizationTargetOptions<TRoot>,
 ): GenerationFinalizationTarget<TRoot> | undefined {
-  for (const candidate of finalizationCandidates(options.signal, options.activeMessageId)) {
-    const root = options.resolveRoot(candidate.messageId);
+  for (const messageId of finalizationCandidates(options.signal, options.activeMessageId)) {
+    const root = options.resolveRoot(messageId);
     if (root !== undefined) {
-      return { ...candidate, root };
+      return { messageId, root };
     }
   }
   return undefined;
@@ -47,32 +36,16 @@ export function resolveGenerationFinalizationTarget<TRoot>(
 function finalizationCandidates(
   signal: GenerationEndedSignal,
   activeMessageId: number | undefined,
-): Candidate[] {
+): number[] {
   const messageIdHint = normalizeHostMessageId(signal.messageIdHint);
-  const candidates: Candidate[] = [];
-  const seen = new Set<number>();
-  const add = (messageId: number | undefined, source: GenerationFinalizationSource): void => {
-    if (messageId === undefined || !Number.isInteger(messageId) || seen.has(messageId)) {
-      return;
-    }
-    seen.add(messageId);
-    candidates.push({ messageId, source });
-  };
-
   if (messageIdHint === undefined) {
-    add(activeMessageId, 'active-stream');
-    return candidates;
+    return activeMessageId !== undefined && Number.isInteger(activeMessageId) ? [activeMessageId] : [];
   }
 
   // Prefer the host's exact id when it resolves to a live eligible root. For
   // current SillyTavern `chat.length`, that id is end-exclusive and therefore
   // has no root; the next candidate then resolves the actual final message.
-  add(messageIdHint, 'event-hint');
-  if (messageIdHint > 0) {
-    add(messageIdHint - 1, 'end-exclusive-hint');
-  }
-
-  return candidates;
+  return messageIdHint > 0 ? [messageIdHint, messageIdHint - 1] : [messageIdHint];
 }
 
 function normalizeHostMessageId(value: number | undefined): number | undefined {

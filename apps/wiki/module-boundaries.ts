@@ -11,6 +11,8 @@ export default {
       id: 'platform.applause',
       entryFile: 'apps/wiki/src/platform/applause/index.ts',
       runtimeKind: 'server',
+      // The Worker entry dispatches the weekly cron without the storage and Auth clients of the index.
+      additionalEntryFiles: ['apps/wiki/src/platform/applause/cron-revalidate.ts'],
     },
     {
       id: 'platform.sharing.server',
@@ -18,7 +20,7 @@ export default {
       runtimeKind: 'server',
       additionalEntryFiles: [
         'apps/wiki/src/platform/sharing/og.ts',
-        'apps/wiki/src/platform/sharing/og-assets.ts',
+        'apps/wiki/src/platform/sharing/subject-reads.ts',
       ],
     },
     {
@@ -27,7 +29,7 @@ export default {
       runtimeKind: 'server',
       additionalEntryFiles: [
         'apps/wiki/src/platform/publishing/server/agent-markdown-routes.ts',
-        'apps/wiki/src/platform/publishing/server/agent-markdown-paths.ts',
+        'apps/wiki/src/platform/publishing/server/page-metadata.ts',
         'apps/wiki/src/platform/publishing/server/discovery-headers.ts',
         'apps/wiki/src/platform/publishing/server/agent-knowledge.ts',
       ],
@@ -40,10 +42,10 @@ export default {
     },
     {
       id: 'platform.publishing.config',
-      entryFile: 'apps/wiki/src/platform/publishing/config/agent-friendly.mjs',
+      entryFile: 'apps/wiki/src/platform/publishing/config/agent-friendly.ts',
       runtimeKind: 'browser-safe',
       additionalEntryFiles: [
-        'apps/wiki/src/platform/publishing/config/public-discovery-cache.mjs',
+        'apps/wiki/src/platform/publishing/config/public-discovery-cache.ts',
       ],
     },
     {
@@ -52,25 +54,23 @@ export default {
       runtimeKind: 'client',
       singleFile: true,
     },
-    { id: 'platform.publishing.negotiated-routes', entryFile: 'apps/wiki/src/platform/publishing/negotiated-routes.ts', runtimeKind: 'browser-safe', singleFile: true },
+    { id: 'platform.publishing.markdown-pages', entryFile: 'apps/wiki/src/platform/publishing/markdown-pages.ts', runtimeKind: 'browser-safe', singleFile: true },
     {
       id: 'platform.catalog',
       entryFile: 'apps/wiki/src/platform/catalog/index.ts',
       runtimeKind: 'server',
       // The Worker entry opens each request's pin scope and answers unusable
-      // published bytes; the request-error hook records them; the Modal
-      // projection applies the version rule to its pinned catalog.
+      // published bytes; the request-error hook records them.
       additionalEntryFiles: [
-        'apps/wiki/src/platform/catalog/listed-versions.ts',
         'apps/wiki/src/platform/catalog/request-error.ts',
         'apps/wiki/src/platform/catalog/unavailable.ts',
       ],
     },
     { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.assets', entryFile: 'apps/wiki/src/platform/assets/config.ts', runtimeKind: 'browser-safe' },
-    { id: 'platform.fonts', entryFile: 'apps/wiki/src/platform/fonts/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image', entryFile: 'apps/wiki/src/platform/image/index.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.image.client', entryFile: 'apps/wiki/src/platform/image/client/index.tsx', runtimeKind: 'client' },
+    { id: 'platform.zones', entryFile: 'apps/wiki/src/platform/zones/loopback-origin.ts', runtimeKind: 'browser-safe' },
     // package.json `imports` names the provider entries.
     {
       id: 'platform.providers.server',
@@ -91,9 +91,7 @@ export default {
     { id: 'shared.testing.image-adapter', sourceRoot: 'apps/wiki/src/shared/testing/catalog-image-adapter.tsx', runtimeKind: 'client' },
     { id: 'shared.testing', sourceRoot: 'apps/wiki/src/shared/testing', runtimeKind: 'build' },
     { id: 'shared.styles', sourceRoot: 'apps/wiki/src/shared/styles', runtimeKind: 'browser-safe' },
-    { id: 'platform.sharing.assets', sourceRoot: 'apps/wiki/src/platform/sharing/assets', runtimeKind: 'browser-safe' },
   ],
-  srcTopLevelRoots: ['apps/wiki/src/app', 'apps/wiki/src/features', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],
   strictSourceRoots: ['apps/wiki/src/platform'],
   acyclicModuleRoots: ['apps/wiki/src/features'],
   retiredSourceRoots: [

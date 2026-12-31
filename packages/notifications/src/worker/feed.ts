@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   ADMIN_SENDER_LIMIT,
@@ -20,8 +20,6 @@ import {
   retractNotificationsRequestCodec,
   retractNotificationsResultCodec,
   adminNotificationCodec,
-  adminNotificationListCodec,
-  createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
   editNotificationCommandCodec,
@@ -36,6 +34,7 @@ import {
   type RetractNotificationsRequest,
   type NotificationContent,
   type NotificationDetailResponse,
+  type NotificationFeedFrame,
   type NotificationFeedPage,
   type NotificationFeedRequest,
   type NotificationPoll,
@@ -84,15 +83,19 @@ const ADDED_COLUMNS = Object.freeze([
   ['dismissed', 'INTEGER'],
 ] as const);
 
+/** The recipient's marks as one read state, to show and to filter by; NULL while none reached the feed. */
+const READ_STATE = `CASE
+  WHEN read_stage IS NULL OR dismissed IS NULL THEN NULL
+  WHEN dismissed = 1 THEN 'dismissed' WHEN read_stage > 0 THEN 'read' ELSE 'unread' END`;
+
 /** A notice row joined with its sender, as the administration lists read it. */
-const ADMIN_COLUMNS = `${ROW_COLUMNS}, batch_id, recipient_discord_id, read_stage, dismissed,
+const ADMIN_COLUMNS = `${ROW_COLUMNS}, batch_id, recipient_discord_id, ${READ_STATE} AS read_state,
   senders.key AS sender_key, senders.kind AS sender_kind, senders.name AS sender_name, senders.username AS sender_username`;
 const ADMIN_SOURCE = 'notifications LEFT JOIN senders ON senders.key = notifications.sender';
 type AdminColumns = RowColumns & Readonly<{
   batch_id: string | null;
   recipient_discord_id: string | null;
-  read_stage: number | null;
-  dismissed: number | null;
+  read_state: AdminMessageReadState | null;
   sender_key: string | null;
   sender_kind: string | null;
   sender_name: string | null;
@@ -110,19 +113,18 @@ function senderOf(row: AdminColumns): NotificationSender | null {
     : toSender({ key: row.sender_key, kind: row.sender_kind, name: row.sender_name, username: row.sender_username });
 }
 
-function readStateOf(row: AdminColumns): AdminMessageReadState | null {
-  if (row.read_stage === null || row.dismissed === null) return null;
-  return row.dismissed === 1 ? 'dismissed' : row.read_stage > 0 ? 'read' : 'unread';
-}
-
 /** Messages one retraction removes before it answers; the caller repeats it for the rest. */
 const RETRACT_BATCH_LIMIT = 500;
+
+function audienceOf(columns: Pick<RowColumns, 'recipient'>): NotificationRow['audience'] {
+  return columns.recipient === null ? 'global' : 'personal';
+}
 
 function toRow(columns: RowColumns): NotificationRow {
   return {
     id: columns.id,
     title: columns.title,
-    audience: columns.recipient === null ? 'global' : 'personal',
+    audience: audienceOf(columns),
     pollCount: columns.poll_count,
     publishedAt: columns.published_at,
     closesAt: columns.closes_at,
@@ -138,14 +140,20 @@ function toContent(stored: StoredNotification): NotificationContent {
   return { title: stored.title, body: stored.body, polls: readPolls(stored), closesAt: stored.closes_at };
 }
 
-function toAdmin(stored: StoredNotification): AdminNotification {
+/** What the administration view and a reader's detail both show, apart from the polls. */
+function noticeOf(stored: StoredNotification): Omit<AdminNotification, 'polls' | 'publishedAt'> {
   return {
-    ...toContent(stored),
     id: stored.id,
-    audience: stored.recipient === null ? 'global' : 'personal',
-    publishedAt: stored.published_at,
+    title: stored.title,
+    body: stored.body,
+    closesAt: stored.closes_at,
+    audience: audienceOf(stored),
     contentRevision: stored.revision,
   };
+}
+
+function toAdmin(stored: StoredNotification): AdminNotification {
+  return { ...noticeOf(stored), polls: readPolls(stored), publishedAt: stored.published_at };
 }
 
 /** A LIKE pattern matching the text anywhere, with its wildcards escaped by a backslash. */
@@ -175,7 +183,8 @@ export function notificationAccountKey(environment: NotificationEnvironment, dis
  * decision goes through `visibleRow`, so a personal notice never reaches a
  * connection of another account.
  */
-export class NotificationFeed extends NotificationSocketObject<NotificationEnvironment, NotificationFeedRequest> {
+export class NotificationFeed extends NotificationSocketObject<NotificationEnvironment, NotificationFeedRequest, NotificationFeedFrame> {
+  protected override readonly channel = 'feed';
   protected override readonly requestSchema = notificationFeedRequestSchema;
 
   constructor(context: DurableObjectState, environment: NotificationEnvironment) {
@@ -241,14 +250,14 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     return [accountTag(connection.account)];
   }
 
-  protected override hello(connection: NotificationConnection): NotificationFeedPage {
-    return this.page(connection.account, NOTIFICATION_WINDOW_SIZE, null);
+  protected override hello({ account }: NotificationConnection): Extract<NotificationFeedFrame, { type: 'hello' }> {
+    return { type: 'hello', ...this.page(account, NOTIFICATION_WINDOW_SIZE, null) };
   }
 
   protected override handle(request: NotificationFeedRequest, connection: NotificationConnection): unknown {
     const { account } = connection;
     switch (request.op) {
-      case 'snapshot': return this.hello(connection);
+      case 'snapshot': return this.page(account, NOTIFICATION_WINDOW_SIZE, null);
       case 'page': return this.page(account, NOTIFICATION_PAGE_SIZE, request.before);
       case 'detail': {
         const stored = this.visibleRow(request.notificationId, account);
@@ -332,13 +341,8 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       voterCount: voters.get(poll.id) ?? 0,
     }));
     return {
-      id: stored.id,
-      title: stored.title,
-      body: stored.body,
-      closesAt: stored.closes_at,
+      ...noticeOf(stored),
       polls: pollDetails,
-      audience: stored.recipient === null ? 'global' : 'personal',
-      contentRevision: stored.revision,
       participatedPolls: pollDetails.filter((poll) => poll.selectedOptionIds.length > 0).length,
     };
   }
@@ -370,33 +374,15 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       }
       return this.detail(stored, polls, account);
     });
-    this.broadcast(
-      JSON.stringify({ type: 'voted', id, participatedPolls: details.participatedPolls }),
-      accountTag(account),
-    );
+    this.broadcast({ type: 'voted', id, participatedPolls: details.participatedPolls }, accountTag(account));
     return details;
   }
 
-  private announce(frame: object, recipient: string | null): void {
-    this.broadcast(JSON.stringify(frame), recipient === null ? undefined : accountTag(recipient));
+  private announce(frame: NotificationFeedFrame, recipient: string | null): void {
+    this.broadcast(frame, recipient === null ? undefined : accountTag(recipient));
   }
 
-  /** Administration RPC. Commands and results are versioned across independent deployments. */
-  adminList(page: number): unknown {
-    const offset = page * NOTIFICATION_PAGE_SIZE;
-    const rows = this.ctx.storage.sql.exec<RowColumns>(
-      `SELECT ${ROW_COLUMNS} FROM notifications ORDER BY sort_at DESC, id DESC LIMIT ? OFFSET ?`,
-      NOTIFICATION_PAGE_SIZE + 1, offset,
-    ).toArray();
-    return adminNotificationListCodec.encode({
-      items: rows.slice(0, NOTIFICATION_PAGE_SIZE).map((row) => {
-        const { id, title, audience } = toRow(row);
-        return { id, title, audience };
-      }),
-      page,
-      hasMore: rows.length > NOTIFICATION_PAGE_SIZE,
-    });
-  }
+  // Administration RPC. Commands and results are versioned across independent deployments.
 
   /**
    * Site-wide notices by publication time, so an open poll no longer rises above newer
@@ -445,7 +431,7 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
           recipientDiscordId: row.recipient_discord_id,
           sender: senderOf(row),
           batchId: row.batch_id,
-          read: readStateOf(row),
+          read: row.read_state,
         })),
         now,
         tabs: this.adminTabs(),
@@ -475,9 +461,7 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     if (selection.sender !== null) { clauses.push('sender = ?'); bindings.push(selection.sender); }
     const window = NOTIFICATION_ADMIN_SENT_WINDOWS[selection.sent];
     if (window !== null) { clauses.push('published_at >= ?'); bindings.push(now - window); }
-    if (selection.read === 'unread') clauses.push('read_stage = 0 AND dismissed = 0');
-    if (selection.read === 'read') clauses.push('read_stage > 0 AND dismissed = 0');
-    if (selection.read === 'dismissed') clauses.push('dismissed = 1');
+    if (selection.read !== 'any') { clauses.push(`${READ_STATE} = ?`); bindings.push(selection.read); }
     return { clauses, bindings };
   }
 
@@ -536,11 +520,15 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       const { data: request } = notificationSendRequestCodec.decode(rawRequest);
       const sql = this.ctx.storage.sql;
       const sent = () => {
-        const rows = sql.exec<StoredNotification>(
-          'SELECT * FROM notifications WHERE batch_id = ? ORDER BY published_at, id', request.batchId,
-        ).toArray();
-        const first = rows[0];
-        return first ? notificationSendResultCodec.encode({ batchId: request.batchId, count: rows.length, first: toAdmin(first) }) : null;
+        // Each copy stores its own body and polls, so only the first copy is read whole.
+        const { count } = sql.exec<Readonly<{ count: number }>>(
+          'SELECT COUNT(*) AS count FROM notifications WHERE batch_id = ?', request.batchId,
+        ).one();
+        if (count === 0) return null;
+        const first = sql.exec<StoredNotification>(
+          'SELECT * FROM notifications WHERE batch_id = ? ORDER BY id LIMIT 1', request.batchId,
+        ).one();
+        return notificationSendResultCodec.encode({ batchId: request.batchId, count, first: toAdmin(first) });
       };
       const existing = sent();
       if (existing) return existing;
@@ -560,24 +548,20 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
         );
         const polls = storedPollsCodec.encodeJson(request.polls);
         return recipients.map((discordId) => {
-          const id = crypto.randomUUID();
           const recipient = discordId === null ? null : notificationAccountKey(this.env, discordId);
           // A personal copy starts unread; an announcement has no single reader to track.
           const mark = discordId === null ? null : 0;
-          sql.exec(
+          return sql.exec<RowColumns>(
             `INSERT INTO notifications (id, recipient, title, body, polls, poll_count, published_at, closes_at, sort_at, revision,
                sender, batch_id, recipient_discord_id, read_stage, dismissed)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
-            id, recipient, request.title, request.body, polls, request.polls.length, now, request.closesAt, request.closesAt ?? now,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+             RETURNING ${ROW_COLUMNS}`,
+            crypto.randomUUID(), recipient, request.title, request.body, polls, request.polls.length, now, request.closesAt, request.closesAt ?? now,
             request.sender.key, request.batchId, discordId, mark, mark,
-          );
-          return id;
+          ).one();
         });
       });
-      for (const id of created) {
-        const stored = this.stored(id)!;
-        this.announce({ type: 'upsert', row: toRow(stored) }, stored.recipient);
-      }
+      for (const row of created) this.announce({ type: 'upsert', row: toRow(row) }, row.recipient);
       return sent();
     });
   }
@@ -602,10 +586,7 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       ).toArray();
       const retracting = rows.slice(0, RETRACT_BATCH_LIMIT);
       this.ctx.storage.transactionSync(() => {
-        for (const { id } of retracting) {
-          sql.exec('DELETE FROM ballot_selections WHERE notification_id = ?', id);
-          sql.exec('DELETE FROM notifications WHERE id = ?', id);
-        }
+        for (const { id } of retracting) this.deleteNotice(id);
       });
       for (const { id, recipient } of retracting) this.announce({ type: 'remove', id }, recipient);
       return retractNotificationsResultCodec.encode({ retracted: retracting.length, remaining: rows.length > RETRACT_BATCH_LIMIT });
@@ -634,32 +615,41 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     const weekAgo = now - NOTIFICATION_ADMIN_SENT_WINDOWS['7d'];
-    const rows = sql.exec<SenderColumns & Readonly<{ paused: number; last_week: number; last_sent: number | null; tracked: number; read: number }>>(
-      `SELECT key, kind, name, username, paused,
-         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND published_at >= ?) AS last_week,
-         (SELECT MAX(published_at) FROM notifications WHERE sender = senders.key) AS last_sent,
-         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND read_stage IS NOT NULL) AS tracked,
-         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND (read_stage > 0 OR dismissed = 1)) AS read
-       FROM senders ORDER BY name, key LIMIT ?`,
+    // Announcements count toward the latest send, but only personal messages have recipients and read marks.
+    // The sender index finds the latest personal batch. Only that batch needs its recipients counted.
+    const rows = sql.exec<SenderColumns & Readonly<{
+      paused: number; last_week: number; last_sent: number | null; tracked: number; read: number;
+    } & ({ batch_id: null } | { batch_id: string; batch_count: number; sent_at: number })>>(
+      `WITH activity AS (
+         SELECT sender, MAX(published_at) AS last_sent,
+           COUNT(*) FILTER (WHERE recipient IS NOT NULL AND published_at >= ?) AS last_week,
+           COUNT(*) FILTER (WHERE recipient IS NOT NULL AND read_stage IS NOT NULL) AS tracked,
+           COUNT(*) FILTER (WHERE recipient IS NOT NULL AND ${READ_STATE} IN ('read', 'dismissed')) AS read
+         FROM notifications WHERE sender IS NOT NULL GROUP BY sender
+       )
+       SELECT key, kind, name, username, paused, last_sent, COALESCE(last_week, 0) AS last_week,
+         COALESCE(tracked, 0) AS tracked, COALESCE(read, 0) AS read,
+         latest.batch_id, latest.published_at AS sent_at,
+         (SELECT COUNT(*) FROM notifications WHERE batch_id = latest.batch_id
+           AND sender = senders.key AND recipient IS NOT NULL) AS batch_count
+       FROM senders
+       LEFT JOIN activity ON activity.sender = senders.key
+       LEFT JOIN notifications AS latest ON latest.id = (
+         SELECT id FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND batch_id IS NOT NULL
+         ORDER BY published_at DESC, batch_id LIMIT 1
+       )
+       ORDER BY name, key LIMIT ?`,
       weekAgo, ADMIN_SENDER_LIMIT,
     ).toArray();
     return {
-      items: rows.map((row) => {
-        const batch = sql.exec<Readonly<{ batch_id: string; count: number; sent_at: number }>>(
-          `SELECT batch_id, COUNT(*) AS count, MAX(published_at) AS sent_at FROM notifications
-           WHERE sender = ? AND recipient IS NOT NULL AND batch_id IS NOT NULL
-           GROUP BY batch_id ORDER BY sent_at DESC LIMIT 1`,
-          row.key,
-        ).toArray()[0];
-        return {
-          sender: toSender(row),
-          paused: row.paused === 1,
-          lastWeek: row.last_week,
-          lastSentAt: row.last_sent,
-          read: { read: row.read, tracked: row.tracked },
-          lastBatch: batch ? { batchId: batch.batch_id, count: batch.count, sentAt: batch.sent_at } : null,
-        };
-      }),
+      items: rows.map((row) => ({
+        sender: toSender(row),
+        paused: row.paused === 1,
+        lastWeek: row.last_week,
+        lastSentAt: row.last_sent,
+        read: { read: row.read, tracked: row.tracked },
+        lastBatch: row.batch_id === null ? null : { batchId: row.batch_id, count: row.batch_count, sentAt: row.sent_at },
+      })),
       now,
       tabs: this.adminTabs(),
     };
@@ -669,29 +659,6 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     return this.adminResult('admin_get', id, () => {
       const stored = this.stored(id);
       if (!stored) throw new NotificationDomainError('NOT_FOUND');
-      return adminNotificationCodec.encode(toAdmin(stored));
-    });
-  }
-
-  /** The admin form keeps one ID per create intent, so a retry returns the first result. */
-  adminCreate(rawCommand: unknown): unknown {
-    return this.adminResult('admin_create', undefined, () => {
-      const { data: command } = createNotificationCommandCodec.decode(rawCommand);
-      const existing = this.stored(command.notificationId);
-      if (existing) return adminNotificationCodec.encode(toAdmin(existing));
-      const now = Date.now();
-      assertInitialNotificationDeadline(command, now);
-      const recipient = command.audience.type === 'global'
-        ? null
-        : notificationAccountKey(this.env, command.audience.recipientDiscordId);
-      this.ctx.storage.sql.exec(
-        `INSERT INTO notifications (id, recipient, title, body, polls, poll_count, published_at, closes_at, sort_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        command.notificationId, recipient, command.title, command.body, storedPollsCodec.encodeJson(command.polls),
-        command.polls.length, now, command.closesAt, command.closesAt ?? now,
-      );
-      const stored = this.stored(command.notificationId)!;
-      this.announce({ type: 'upsert', row: toRow(stored) }, recipient);
       return adminNotificationCodec.encode(toAdmin(stored));
     });
   }
@@ -724,13 +691,16 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
       // A retry after a lost response finds the work already done.
       if (!stored) return deleteNotificationResultCodec.encode({ id });
       if (command.expectedContentRevision !== stored.revision) throw new NotificationDomainError('CONTENT_REVISION_CONFLICT');
-      this.ctx.storage.transactionSync(() => {
-        this.ctx.storage.sql.exec('DELETE FROM ballot_selections WHERE notification_id = ?', id);
-        this.ctx.storage.sql.exec('DELETE FROM notifications WHERE id = ?', id);
-      });
+      this.ctx.storage.transactionSync(() => this.deleteNotice(id));
       this.announce({ type: 'remove', id }, stored.recipient);
       return deleteNotificationResultCodec.encode({ id });
     });
+  }
+
+  /** Removes a notice with its ballots; the caller owns the transaction and announces it afterwards. */
+  private deleteNotice(id: string): void {
+    this.ctx.storage.sql.exec('DELETE FROM ballot_selections WHERE notification_id = ?', id);
+    this.ctx.storage.sql.exec('DELETE FROM notifications WHERE id = ?', id);
   }
 
   /** Expected rejections are results; anything else is logged here and rethrown to the caller. */

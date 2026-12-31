@@ -9,18 +9,19 @@ import {
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
 } from '@daoyuan/review/domain';
+import type { WorkshopQuerySource } from '@/app/workshop/_lib/query';
 import { parseWorkshopList } from '@/app/workshop/api/_lib/query';
 
 export function parseWorkshopReviewDecisionsQuery(
-  request: Request,
+  source: WorkshopQuerySource,
 ): ListReviewDecisionsQueryV1 | null {
-  return parseWorkshopList(request, listReviewDecisionsQuerySchemaV1, ['packageType'],
+  return parseWorkshopList(source, listReviewDecisionsQuerySchemaV1, ['packageType'],
     { version: WorkshopReviewProtocolSchemaVersion, cursor: reviewDecisionsCursorSchemaV1 });
 }
 
 export function parseWorkshopReviewQueueQuery(
-  request: Request,
+  source: WorkshopQuerySource,
 ): ListReviewQueueQueryV1 | null {
-  return parseWorkshopList(request, listReviewQueueQuerySchemaV1, ['packageType', 'lane'],
+  return parseWorkshopList(source, listReviewQueueQuerySchemaV1, ['packageType', 'lane'],
     { version: WorkshopReviewProtocolSchemaVersion, cursor: reviewQueueCursorSchemaV1 });
 }

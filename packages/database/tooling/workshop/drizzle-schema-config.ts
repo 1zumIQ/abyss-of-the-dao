@@ -1,7 +1,7 @@
 import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { workshopMigrationsFolder } from './migration-contract';
+import { workshopMigrationJournalTable, workshopMigrationsFolder } from './migration-contract';
 
 /**
  * drizzle-kit configuration of the Workshop schema and its migration history.
@@ -15,8 +15,8 @@ export const workshopDrizzleSchemaConfig = Object.freeze({
   strict: true,
   verbose: true,
   migrations: {
-    table: '__workshop_migrations',
-    schema: 'drizzle',
+    table: workshopMigrationJournalTable.migrationsTable,
+    schema: workshopMigrationJournalTable.migrationsSchema,
     prefix: 'timestamp' as const,
   },
 });

@@ -4,7 +4,7 @@ import { CardManifestData } from '@daoyuan/workshop-administration/ui/data/CardM
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { parseCardManifestCoreVersion } from '../_lib/query';
+import { parseCardManifestCoreVersion } from '@/app/workshop/_lib/governance-query';
 
 export default function CardManifestAdministrationPage({
   searchParams,

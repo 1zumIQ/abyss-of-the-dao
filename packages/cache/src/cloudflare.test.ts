@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createCloudflareRuntimeCache } from '@daoyuan/cache/cloudflare';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-run';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,7 +47,13 @@ describe('Cloudflare runtime cache', () => {
       },
     });
     const cache = createCloudflareRuntimeCache('https://runtime-cache.daoyuan.invalid');
-    await expect(cache.get('key')).rejects.toThrow(SyntaxError);
-    await expect(cache.set('key', {}, { ttl: 11 })).rejects.toThrow('cache write failed');
+    const [read, write] = await Promise.all([
+      cache.get('key').catch((error: unknown) => error),
+      cache.set('key', {}, { ttl: 11 }).catch((error: unknown) => error),
+    ]);
+    expect(read).toBeInstanceOf(SyntaxError);
+    expect(readFailureSpans(read)).toEqual(['cache.read-runtime']);
+    expect(write).toMatchObject({ message: 'cache write failed' });
+    expect(readFailureSpans(write)).toEqual(['cache.write-runtime']);
   });
 });

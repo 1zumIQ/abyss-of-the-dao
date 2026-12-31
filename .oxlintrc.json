@@ -48,6 +48,7 @@
     "typescript/triple-slash-reference": "error",
     "daoyuan-boundaries/path-imports": "error",
     "daoyuan-effect/no-barrel-import": "error",
+    "daoyuan-effect/no-zod-named": "error",
     "daoyuan-effect/no-patched-time": "error"
   },
   "overrides": [
@@ -57,7 +58,8 @@
         "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "apps/check-ip/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-        "apps/notification-worker/**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
+        "apps/notification-worker/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/og-worker/**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
       ],
       "env": {
         "browser": true,
@@ -157,9 +159,7 @@
         "packages/*/testing/**/*.{ts,tsx,mts,cts}",
         "packages/*/src/**/*.{ts,tsx,mts,cts}",
         "packages/data/generated/**/*.{ts,mts,cts}",
-        "tooling/verification/**/*.{ts,mts,cts}",
-        "tooling/dev/**/*.{ts,mts,cts}",
-        "tooling/{app-manifest,build-analysis,cli,daoyuan-ops-cli,data-operations,response-store,workers-builds}/**/*.{ts,mts,cts}",
+        "tooling/*/**/*.{ts,mts,cts}",
         "e2e/**/*.{ts,mts,cts}",
         "playwright.config.ts"
       ],
@@ -247,6 +247,7 @@
         "packages/*/testing/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "packages/*/generated/**/*.{js,mjs,ts,mts,cts}",
+        "packages/config/*.ts",
         "tooling/*/**/*.{js,mjs,ts,mts,cts}"
       ],
       "excludeFiles": [
@@ -256,7 +257,9 @@
       "rules": {
         "preserve-caught-error": "error",
         "daoyuan-errors/error-options": "error",
-        "daoyuan-errors/no-silent-swallow": "error",
+        "daoyuan-errors/no-silent-swallow": ["error", { "baseline": false }],
+        "daoyuan-errors/no-defect-as-failure": ["error", { "baseline": false }],
+        "daoyuan-errors/map-error-keeps-cause": "error",
         "daoyuan-errors/explained-effect-discard": "error"
       }
     },

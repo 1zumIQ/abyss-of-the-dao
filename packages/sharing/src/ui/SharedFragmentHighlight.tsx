@@ -2,24 +2,34 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
-import { useSharingClient } from '@daoyuan/sharing/client';
+import { Button } from '@daoyuan/ui/button';
+import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
+
+const SharedMessageDismissContext = createContext<number | undefined>(undefined);
+
+/**
+ * Closes the shared comments below it whenever `signal` changes. A context,
+ * because a prop through a Markdown component map would give the map a new
+ * identity and remount every link in the body.
+ */
+export function SharedMessageDismissProvider({ signal, children }: { signal: number | undefined; children: ReactNode }) {
+  return <SharedMessageDismissContext value={signal}>{children}</SharedMessageDismissContext>;
+}
 
 export function SharedFragmentHighlight({
   children,
   message,
-  dismissSignal,
   withCommentButton,
 }: {
   children: ReactNode;
   message?: string;
-  dismissSignal?: number;
   withCommentButton: boolean;
 }) {
   const t = useTranslations(messages);
-  const { ButtonComponent: Button } = useSharingClient();
+  const dismissSignal = useContext(SharedMessageDismissContext);
   const [isMessageOpen, setIsMessageOpen] = useState(false);
   const [popoverStyle, setPopoverStyle] = useState<CSSProperties | undefined>();
   const [popoverPlacement, setPopoverPlacement] = useState<'top' | 'bottom'>('top');
@@ -44,7 +54,7 @@ export function SharedFragmentHighlight({
 
       const buttonRect = button.getBoundingClientRect();
       const popoverRect = popover.getBoundingClientRect();
-      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const rootFontSize = getRootFontSize();
       const margin = rootFontSize * 0.75;
       const gap = rootFontSize * 0.5;
       const viewport = window.visualViewport;

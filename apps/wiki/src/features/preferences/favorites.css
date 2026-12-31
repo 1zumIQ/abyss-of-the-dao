@@ -122,6 +122,7 @@
   background: transparent;
   box-shadow: none;
   transform: none;
+  transition-duration: var(--motion-press);
 }
 
 .c-favorite-button--bookmark.is-active,
@@ -234,7 +235,7 @@
   stroke: currentColor;
   stroke-width: 1.75;
   transition:
-    color 140ms var(--ease-out, ease-out),
+    color 140ms var(--ease-out),
     transform 260ms var(--ease-spring);
 }
 

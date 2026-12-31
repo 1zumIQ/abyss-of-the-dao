@@ -9,19 +9,19 @@ import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/conten
 import type { WorkshopReleasedReplacementEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchFailure } from '@daoyuan/domain/entry-patch';
 import {
+  WORKSHOP_REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS,
   WORKSHOP_REVIEW_REPLACEMENT_ISSUE_MAX_ITEMS,
   type ReviewReplacementEffectTransport,
   type ReviewReplacementFailureTransport,
 } from '@daoyuan/review/domain';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export type { ReviewReplacementOriginal, ReviewReplacementOriginalRequest, ReviewReplacementOriginalReader };
 
-const FAILURE_MESSAGE_MAX_CHARS = 512;
-
 function boundedMessage(message: string): string {
-  return message.length <= FAILURE_MESSAGE_MAX_CHARS ? message : message.slice(0, FAILURE_MESSAGE_MAX_CHARS);
+  return message.slice(0, WORKSHOP_REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS);
 }
 
 function projectFailure(failure: WorkshopEntryPatchFailure): ReviewReplacementFailureTransport {
@@ -68,8 +68,16 @@ export const readReviewReplacementEffect = Effect.fn('review.read-replacement-ef
     submissionId: request.submissionId,
     target: entry.target,
   })).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catch(() => Effect.succeed<ReviewReplacementOriginal>({ status: 'unavailable' })),
+    Effect.catch((error) => {
+      // A read that fails is not an original that does not exist: the reviewer sees the same state, operators see why.
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'review',
+        operation: 'read_replacement_original',
+        workItemId: request.submissionId,
+      });
+      return Effect.succeed<ReviewReplacementOriginal>({ status: 'unavailable' });
+    }),
   );
   if (original.status !== 'available') return unavailable;
   const result = evaluateSubmissionReplacement(entry, original);

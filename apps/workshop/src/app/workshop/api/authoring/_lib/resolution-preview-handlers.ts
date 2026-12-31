@@ -36,8 +36,8 @@ export function createWorkshopAuthoringResolutionPreviewHttpHandlers(
         result,
       ),
       mapError: caught => caught instanceof WorkshopDraftResolutionPreviewError
-        ? workshopAuthoringHttpFailure('DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE', 422)
-        : workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503),
+        ? workshopAuthoringHttpFailure('DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE')
+        : workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE'),
     }),
   });
 }

@@ -70,6 +70,17 @@ arrives during or after that readback, a session or deferred-bridge change, or a
 failure starts a fresh read. Starting the readback clears invalidations that
 predate it; later ones stay pending.
 
+A content read that times out or loses its transfer gets one more read in the
+same attempt, through a fresh scope, so every waiting directory shares it. Any
+other failure, and a second one, keeps its outcome and notice. No host event
+follows a host that merely recovers. After the page receives a snapshot, the
+host therefore compares it with the chat content of that session, once a content
+read still running has settled. It requests one ordinary refresh of the same
+target when the content read failed, when the snapshot passes the ownership and
+installation checks that refused the content, or when the snapshot holds a
+Worldbook the content read did not find. Content that lacks nothing starts no
+read, and a newer attempt ends the comparison.
+
 ## Host operations entry
 
 `@daoyuan/tavern-runtime/host-operations` is the managed entry. Its import closure
@@ -303,3 +314,36 @@ Its copyable diagnostic carries the same trace, the host reason and the host
 evidence, so a pasted report matches the console line. Terms Widget passes no
 reporter: its install, loader and Preview failures keep their console warnings
 and diagnostics, and endings stay silent.
+
+### Degradation notices
+
+A surface that goes on with less is no failed operation, so it does not report.
+It writes one console warning with a fixed `reason` and bounded facts: counts,
+kinds and field names, never entry, card or book names. `createDegradationNotices`
+repeats a topic only when its facts change, because content is read again on every
+chat and World Info change. It covers directories, the image index, the character
+pool and optional Regex scopes. Two directory states also show a toast, because
+each needs a different step from the user: a host without the World Info hook
+cannot isolate the original directories, and a changed card, installation or
+directory entry cannot be filtered. An installation whose entries are invalid is
+a failure, reported when its reason changes.
+
+Work that goes on after a failed item, such as a global reset or the scan of every
+card's links, counts each failed step and reason in a `FailureTally`. The first
+failure is the cause of the final error, and `failedSteps` lists them all.
+
+### Correlation without a trace
+
+Reports, copied details and Sentry share the root's trace ID, and an action's
+reports share its Workshop action ID across the MessagePort. Two callers cannot
+carry either:
+
+- signed EJS templates call `directories.*()` and receive text or `null`. They
+  show their own notice for `null`; the reason is the Tavern page's console
+  warning for the same read;
+- a bridge installed by an earlier Scripts release answers without attribution.
+  Its failure keeps the calling operation's trace and states an unclassified
+  reason rather than a guessed one.
+
+Tavern installs no tracer. `Effect.fn` names appear in a report as the failed
+stage and are not exported as spans.

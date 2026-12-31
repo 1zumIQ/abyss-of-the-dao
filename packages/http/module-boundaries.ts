@@ -9,8 +9,8 @@ export default {
   },
   allowedEdges: {
     'http.browser-write': ['http.origins'],
+    'http.ingress-rate-limit': ['effect-kit.ports', 'monitoring.failure-reference', 'monitoring.repeated-failures'],
     'http.request-body': ['effect-kit.ports'],
   },
-  srcTopLevelRoots: ['packages/http/src'],
   strictSourceRoots: ['packages/http/src'],
 } satisfies WorkspaceBoundaries;

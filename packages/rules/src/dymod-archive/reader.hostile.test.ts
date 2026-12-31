@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE } from '@daoyuan/domain/normalized-image';
 import {
   Uint8ArrayReader,
@@ -86,7 +86,7 @@ async function writeRawZip(
 }
 
 function canonicalManifestBytes(manifest: DymodManifestWire): Uint8Array {
-  return encoder.encode(requireCanonicalJson(manifest));
+  return encoder.encode(canonicalizeJson(manifest));
 }
 
 function rawEntriesFromBuilt(
@@ -358,12 +358,12 @@ describe('hostile Dymod bytes and closure', () => {
   });
 
   it('rejects non-JCS, BOM, duplicate-key, and future-version manifests', async () => {
-    const canonical = requireCanonicalJson(built.manifest);
+    const canonical = canonicalizeJson(built.manifest);
     const hostileManifestBytes = [
       encoder.encode(JSON.stringify(built.manifest, null, 2)),
       Uint8Array.from([0xef, 0xbb, 0xbf, ...encoder.encode(canonical)]),
       encoder.encode(canonical.replace('"schemaVersion":4', '"schemaVersion":4,"schemaVersion":4')),
-      encoder.encode(requireCanonicalJson({ ...built.manifest, schemaVersion: 5 })),
+      encoder.encode(canonicalizeJson({ ...built.manifest, schemaVersion: 5 })),
     ];
     for (const manifestBytes of hostileManifestBytes) {
       const bytes = await writeRawZip([
@@ -376,6 +376,19 @@ describe('hostile Dymod bytes and closure', () => {
         }),
       );
     }
+  });
+
+  it('refuses an own __proto__ relation key as an invalid manifest, never as a dropped member', async () => {
+    const hostile = canonicalizeJson(built.manifest)
+      .replace('"dependencies":{', '"dependencies":{"__proto__":"^1.0.0",');
+    const bytes = await writeRawZip([
+      { path: 'manifest.json', bytes: encoder.encode(hostile) },
+      ...rawEntriesFromBuilt(built).slice(1),
+    ]);
+    await expect(readDymodArchive(bytes, acceptingReadOptions(fixture))).rejects.toMatchObject({
+      code: 'MANIFEST_INVALID',
+      cause: { issues: [expect.objectContaining({ path: ['payload', 'dependencies', '__proto__'] })] },
+    });
   });
 
   it('verifies the historical signature before reading corrupt payload bytes', async () => {
@@ -572,11 +585,11 @@ describe('historical V1 archive reachability', () => {
     }));
     const input = { schemaVersion: 1 as const, payload: { ...payload, entries, ordering: oldOrdering } };
     const manifest = await fixture.options.manifestSigner.sign(input);
-    const manifestBytes = encoder.encode(requireCanonicalJson(manifest));
+    const manifestBytes = encoder.encode(canonicalizeJson(manifest));
     const archiveBytes = await writeRawZip([{ path: 'manifest.json', bytes: manifestBytes }, ...built.files.map(({ path, bytes }) => ({ path, bytes }))]);
     const verified = await readDymodArchive(archiveBytes, fixture.options);
     expect(verified.manifest.schemaVersion).toBe(1);
-    expect(encoder.encode(requireCanonicalJson(verified.manifest))).toEqual(manifestBytes);
+    expect(encoder.encode(canonicalizeJson(verified.manifest))).toEqual(manifestBytes);
     expect(verified.files.map(({ path }) => path)).toEqual(built.files.map(({ path }) => path));
   });
 });

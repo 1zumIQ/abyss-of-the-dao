@@ -2,7 +2,6 @@ import 'server-only';
 
 import { revalidatePath } from 'next/cache';
 import { secretsEqual } from '@daoyuan/crypto/secret';
-import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import * as Effect from 'effect/Effect';
@@ -12,7 +11,6 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 export const APPLAUSE_CRON_TOKEN_ENV = 'APPLAUSE_CRON_TOKEN';
 export const APPLAUSE_CRON_TOKEN_HEADER = 'x-applause-cron-token';
 export const APPLAUSE_CRON_ROUTE_PATH = '/api/cron/applause-revalidate';
-const DEFAULT_WIKI_ORIGIN = 'https://daoyuan.mayuworld.com';
 
 /**
  * The weekly cron is a private trigger: without the deployment var it is
@@ -33,7 +31,7 @@ export function isAuthorizedCronRequest(
   return header !== null && secretsEqual(header, token);
 }
 
-export function buildWeeklyCronRequest(origin: string, token: string): Request {
+function buildWeeklyCronRequest(origin: string, token: string): Request {
   return new Request(`${origin}${APPLAUSE_CRON_ROUTE_PATH}`, {
     method: 'POST',
     headers: {
@@ -41,11 +39,6 @@ export function buildWeeklyCronRequest(origin: string, token: string): Request {
     },
     redirect: 'manual',
   });
-}
-
-function wikiCronOrigin(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  const siteUrl = env.NEXT_PUBLIC_SITE_URL?.trim();
-  return siteUrl ?? DEFAULT_WIKI_ORIGIN;
 }
 
 export type WeeklyCronDispatchResult =
@@ -99,7 +92,6 @@ function reportWeeklyCronFailure(
       redirected: response.redirected,
       redirectPath: redirectPathname(response),
     }),
-    ...readRuntimeFailureFacts(error),
   }, error);
 }
 
@@ -110,6 +102,8 @@ function reportWeeklyCronFailure(
  * route executes inside a request context (edge purge included).
  */
 export function dispatchWeeklyCronRevalidation(
+  /** The Worker's internal origin; the request never leaves the Worker. */
+  origin: string,
   dispatch: (request: Request) => Promise<Response>,
   options: WeeklyCronDispatchOptions = {},
 ): Promise<WeeklyCronDispatchResult> {
@@ -122,7 +116,7 @@ export function dispatchWeeklyCronRevalidation(
       });
       return { dispatched: false };
     }
-    const request = buildWeeklyCronRequest(wikiCronOrigin(options.env), token);
+    const request = buildWeeklyCronRequest(origin, token);
     const response = yield* portStep(() => dispatch(request)).pipe(
       Effect.tapError((error) => Effect.sync(() => reportWeeklyCronFailure('dispatch', options, error))),
     );
@@ -145,8 +139,8 @@ export function dispatchWeeklyCronRevalidation(
  * Invalidates both locales of the Gallery page route (whose previous-week Top N
  * changes at the Beijing Monday boundary) and every page of the rankings
  * subtree, whose layout-scoped tag each of them carries without a layout file.
- * Matching cached pages regenerate on demand; closed periods render
- * identical content and simply re-fill.
+ * Every historical board also renders the latest period links and archive.
+ * Those change even on a board whose counts are final.
  */
 export function revalidateWeeklyApplausePages(): number {
   revalidatePath('/[locale]/(route-modal)/[version]/(gallery)', 'page');

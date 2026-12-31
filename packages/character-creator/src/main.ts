@@ -3,7 +3,8 @@ import { createCharacterCreatorHost } from './host/character-creator-host';
 import { createOpeningDirectoryClient } from './directory/client';
 import type { CharacterCreatorOptions } from './composables/use-character-creator';
 import CharacterCreatorApp from './ui/CharacterCreatorApp.vue';
-import { ccText, creatorMessageOf } from './i18n';
+import { creatorFailureOf } from './diagnostics';
+import { ccText } from './i18n';
 import { connectCharacterCreatorTheme } from './host/theme';
 import '@daoyuan/ui/tokens.css';
 import '@daoyuan/ui/segmented.css';
@@ -47,8 +48,10 @@ export async function bootstrapCharacterCreator(
       unsubscribe?.(); active?.dispose(); active = undefined;
       element!.textContent = ccText('Restoring the current chat draft…');
       void mountCurrentChat().catch((error: unknown) => {
-        const message = creatorMessageOf(error, 'Could not restore the current chat. Reopen the creator.');
-        element!.textContent = ccText(message.key, message.params);
+        // The session reads the draft itself and keeps a storage failure, so this is the panel's own.
+        const failure = creatorFailureOf(error, 'Could not restore the current chat. Reopen the creator.',
+          { operation: 'restore-chat', outcome: 'draft-unchanged' });
+        element!.textContent = ccText(failure.key, failure.params);
       });
     });
     // Book upkeep of a completed opening never delays the panel, and never rejects.

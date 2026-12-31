@@ -24,6 +24,5 @@ export default {
   entryFamilies: {
     'schema-entry-family': ['redis.config'],
   },
-  srcTopLevelRoots: ['packages/redis/src'],
   strictSourceRoots: ['packages/redis/src'],
 } satisfies WorkspaceBoundaries;

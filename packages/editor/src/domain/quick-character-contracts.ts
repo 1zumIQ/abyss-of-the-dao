@@ -1,5 +1,5 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { characterAuthoringNameSchema } from '@daoyuan/domain/mod-content/character-name';

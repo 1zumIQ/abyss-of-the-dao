@@ -1,6 +1,6 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { modalMessages as sharedModalMessages } from '@daoyuan/modal/messages';
-import { act, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,10 +8,11 @@ import { messages as loreMessages } from '@/features/lore/messages';
 import { messages as navigationMessages } from '@/features/lore/navigation-messages';
 import { messages as modalMessages } from '@/features/modal/messages';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
-import { WorkshopLoreEntryPage } from '@/features/lore/WorkshopLoreEntryPage';
-import type { LoreEntrySource } from '@/features/lore/lore-source';
+import { RenderedWorkshopLorePage } from '@/tooling/testing/rendered-entries';
+import type { LoreEntrySource } from '@/features/lore/lore-entry';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
 import {
   TEMPLATE_PACKAGE_ID,
@@ -20,7 +21,7 @@ import {
   workshopLore,
 } from '@/shared/testing/workshop-datasets';
 
-import { LoreModalShell } from './LoreModalShell';
+import { LoreEntryModal } from './LoreEntryModal';
 
 type Catalog = Parameters<typeof translate>[0];
 const catalog = <M extends Catalog>(messages: M) => (
@@ -28,7 +29,9 @@ const catalog = <M extends Catalog>(messages: M) => (
 );
 const tl = catalog(loreMessages);
 const tw = catalog(workshopMessages);
-const readEntry = translate(sharedModalMessages, 'en', 'readEntry');
+const ts = catalog(sharedModalMessages);
+const tm = catalog(modalMessages);
+const readEntry = ts('readEntry');
 const loreEntryNavigation = translate(navigationMessages, 'en', 'loreEntryNavigation');
 
 const router = vi.hoisted(() => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
@@ -82,15 +85,15 @@ const linkingSource: LoreEntrySource = {
   },
 };
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
-const packageListHref = `/lore/workshop?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
+const packageListHref = `/vws/lore?package=${encodeURIComponent(TEMPLATE_PACKAGE_ID)}`;
 const workshopPageHref = '/workshop/packages/dlc%3Adaoyuan.template_character';
 
-async function render(element: ReactElement) {
+async function render(element: ReactElement, shareLanding?: WikiShare) {
   await act(async () => {
     renderElement(
       <TestImageAdapterProvider>
         <UserPreferencesProvider initialVersion="v55">
-          <ModalInteractionProvider>{element}</ModalInteractionProvider>
+          <ModalInteractionProvider initialState={{ shareLanding }}>{element}</ModalInteractionProvider>
         </UserPreferencesProvider>
       </TestImageAdapterProvider>,
     );
@@ -109,28 +112,25 @@ function factValue(container: HTMLElement, label: string) {
   return within(container).getAllByRole('definition')[index]!;
 }
 
-/**
- * The entry's facts: aliases first, then the keywords that say more than the
- * title and aliases, then the summary, which is the only fact.
- */
-function expectFacts(container: HTMLElement) {
+/** The entry's keywords: aliases first, then those that say more than the title and aliases. */
+function expectKeywords(container: HTMLElement) {
   const keywords = within(container).getByRole('list', { name: tl('entryKeywordCount', { count: 2 }) });
   expect(within(keywords).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['The Sect', 'cloud']);
-  expect(factLabels(container)).toEqual([tw('summary')]);
-  expect(factValue(container, tw('summary'))).toHaveTextContent('A sect above the clouds.');
 }
 
 /**
  * The provenance is no part of the facts: the entry's info action opens it,
- * in a popover outside the container.
+ * in a popover outside the container. A Modal keeps the description there
+ * too; a page shows it itself.
  */
-function expectProvenance(container: HTMLElement, newTab: boolean) {
-  expect(factLabels(container)).not.toContain(tw('package'));
-  fireEvent.click(within(container).getAllByRole('button', { name: tw('entryInfo') })[0]);
-  const info = screen.getByRole('dialog', { name: tw('entryInfo') });
-  expect(factLabels(info)).toEqual([tw('package'), tw('sourceRelease')]);
-  expect(factValue(info, tw('package'))).toHaveTextContent('Template Characters');
-  expect(factValue(info, tw('sourceRelease'))).toHaveTextContent('1.2.0');
+async function expectProvenance(container: HTMLElement, { newTab, description }: { newTab: boolean; description: string | null }) {
+  expect(factLabels(container)).not.toContain(ts('entryWork'));
+  await act(async () => { fireEvent.click(within(container).getByRole('button', { name: ts('entryInfo') })); });
+  const info = screen.getByRole('dialog', { name: ts('entryInfo') });
+  expect(factLabels(info)).toEqual([...(description ? [ts('entryDescription')] : []), ts('entryWork'), ts('entryRelease')]);
+  if (description) expect(factValue(info, ts('entryDescription'))).toHaveTextContent(description);
+  expect(factValue(info, ts('entryWork'))).toHaveTextContent('Template Characters');
+  expect(factValue(info, ts('entryRelease'))).toHaveTextContent('1.2.0');
   const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
   const workshopLink = within(info).getByRole('link', { name: tw('openInWorkshop') });
   expect(packageLink).toHaveAttribute('href', packageListHref);
@@ -148,93 +148,151 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
 
 describe('the Lore Modal of a Workshop Lore entry', () => {
-  it('shows the Workshop and category badges, the keys, the provenance and the body', async () => {
-    await render(<LoreModalShell source={source} surface="default" />);
+  it('shows the Workshop and category badges, the keys and the body, with the summary in its info', async () => {
+    await render(<LoreEntryModal source={source} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     expect(within(dialog).getByText(tw('workshopRelease', { p0: '1.2.0' }))).toBeInTheDocument();
     expect(within(dialog).getByText('Factions')).toBeInTheDocument();
-    expectFacts(dialog);
+    expectKeywords(dialog);
+    expect(within(dialog).queryByText(skySect.summary)).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
     expect(within(dialog).getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
-    expectProvenance(dialog, false);
+    await expectProvenance(dialog, { newTab: false, description: skySect.summary });
     expect(within(dialog).getByText('floats')).toBeInTheDocument();
   });
 
-  it('preserves CommonMark indentation in published entries', async () => {
-    const body = '    @@if getvar("地点")\n    # Example';
+  it('preserves CommonMark indentation in published entries without template code', async () => {
+    const body = '    getvar("地点")\n    # Example';
     const workshop = { ...source.workshop, document: { ...skySect, body } };
-    await render(<LoreModalShell source={{ kind: 'workshop', workshop }} surface="default" />);
+    await render(<LoreEntryModal source={{ kind: 'workshop', workshop }} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
-    expect(within(dialog).getByRole('code').textContent).toBe('@@if getvar("地点")\n# Example\n');
+    expect(within(dialog).getByRole('code').textContent).toBe('getvar("地点")\n# Example\n');
+  });
+
+  it('shows a recipient the message and passage shared from it, and no other entry\'s', async () => {
+    const share = { kind: 'wiki-entry', entryKind: 'lore', entryId: skySect.id, message: 'Look here' } as const;
+    await render(<LoreEntryModal source={source} surface="default" share={share} />, share);
+    expect(screen.getByText('Look here')).toBeInTheDocument();
+    cleanup();
+
+    await render(<LoreEntryModal source={source} surface="default" share={{ ...share, fragment: 'floats' }} />, { ...share, fragment: 'floats' });
+    fireEvent.click(screen.getByRole('button', { name: readEntry }));
+    expect(screen.getByRole('mark')).toHaveTextContent('floats');
+    expect(screen.queryByText('Look here')).not.toBeInTheDocument();
+    cleanup();
+
+    await render(<LoreEntryModal source={source} surface="default" share={{ ...share, entryId: cloudCityId }} />, { ...share, entryId: cloudCityId });
+    expect(screen.queryByText('Look here')).not.toBeInTheDocument();
   });
 
   it('closes to the Workshop Lore list without history', async () => {
-    await render(<LoreModalShell source={source} surface="default" />);
+    await render(<LoreEntryModal source={source} surface="default" />);
 
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'Sky Sect' }), { key: 'Escape' });
-    expect(router.replace).toHaveBeenCalledWith('/lore/workshop');
+    expect(router.replace).toHaveBeenCalledWith('/vws/lore');
   });
 
   it('links its Wiki page and opens Wiki and Workshop pages in a new tab from an embed', async () => {
-    await render(<LoreModalShell source={source} surface="embed" />);
+    await render(<LoreEntryModal source={source} surface="embed" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
-    expect(within(dialog).getAllByRole('link', { name: translate(modalMessages, 'en', 'openInWiki') })[0])
-      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(2)}`);
-    expectProvenance(dialog, true);
+    expect(within(dialog).getAllByRole('link', { name: tm('openInWiki') })[0])
+      .toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(2)}`);
+    await expectProvenance(dialog, { newTab: true, description: skySect.summary });
   });
 
   it('links the names of its package\'s other entries and opens them as linked Modals', async () => {
-    await render(<LoreModalShell source={linkingSource} surface="default" />);
+    await render(<LoreEntryModal source={linkingSource} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
-    expect(within(dialog).getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
+    expect(within(dialog).getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(1)}`);
     const cloudCity = within(dialog).getByRole('link', { name: 'Cloud City' });
-    expect(cloudCity).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+    expect(cloudCity).toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(3)}`);
     fireEvent.click(cloudCity);
-    expect(router.push).toHaveBeenLastCalledWith(`/lore/workshop/${workshopEntryUuid(3)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(router.push).toHaveBeenLastCalledWith(`/vws/lore/${workshopEntryUuid(3)}`, MODAL_NAVIGATION_OPTIONS);
+  });
+});
+
+describe('the bar of a Workshop Lore entry on a phone', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined,
+    }));
+  });
+
+  it('folds the Wiki link and share into one menu beside the info action', async () => {
+    await render(<LoreEntryModal source={source} surface="embed" />);
+    const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
+    expect(within(dialog).getByRole('button', { name: ts('entryInfo') })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('link', { name: tm('openInWiki') })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: tm('moreActions') }));
+
+    expect(within(dialog).getByRole('link', { name: tm('openInWiki') })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: tm('share') }));
+    expect(within(dialog).getByRole('button', { name: tm('moreActions') })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows share itself when it is the only further action', async () => {
+    await render(<LoreEntryModal source={source} surface="default" />);
+    const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
+    expect(within(dialog).getByRole('button', { name: tm('share') })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: tm('moreActions') })).not.toBeInTheDocument();
+  });
+});
+
+describe('the package of a Workshop Lore entry', () => {
+  it('shows its cover in the entry info', async () => {
+    const packageCover = { url: 'https://images.example/cover.webp', blurDataURL: 'data:image/webp;base64,AAAA' };
+    await render(<LoreEntryModal source={{ ...source, workshop: { ...source.workshop, packageCover } }} surface="default" />);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sky Sect' })).getByRole('button', { name: ts('entryInfo') }));
+
+    const work = factValue(screen.getByRole('dialog', { name: ts('entryInfo') }), ts('entryWork'));
+    expect(within(work).getByAltText('')).toHaveAttribute('src', expect.stringContaining('cover.webp'));
   });
 });
 
 describe('the Lore entry page of a Workshop Lore entry', () => {
   it('shows its summary, badges, facts and body once, with no steps between entries', async () => {
-    await render(<WorkshopLoreEntryPage workshop={source.workshop} />);
+    await render(<RenderedWorkshopLorePage workshop={source.workshop} />);
 
     expect(screen.getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
     // The summary is a fact of the grid alone; the hero names no line.
-    const summary = factValue(document.body, tw('summary'));
+    const summary = factValue(document.body, ts('entryDescription'));
     expect(screen.getAllByText('A sect above the clouds.').every((line) => summary.contains(line))).toBe(true);
     expect(screen.getAllByText(tw('workshopRelease', { p0: '1.2.0' }))).toHaveLength(1);
     expect(screen.getAllByText('Factions')).toHaveLength(1);
-    expectFacts(document.body);
-    expectProvenance(document.body, false);
+    expectKeywords(document.body);
+    expect(factLabels(document.body)).toEqual([ts('entryDescription')]);
+    await expectProvenance(document.body, { newTab: false, description: null });
     expect(screen.getByText('floats')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: loreEntryNavigation })).not.toBeInTheDocument();
   });
 
   it('steps to its neighbours in its category of the Workshop Lore list', async () => {
     const cloudCity = { id: cloudCityId, packageId: TEMPLATE_PACKAGE_ID, category: 'Factions', title: 'Cloud City', keys: [] };
-    await render(<WorkshopLoreEntryPage workshop={source.workshop} nextEntry={cloudCity} />);
+    await render(<RenderedWorkshopLorePage workshop={source.workshop} nextEntry={cloudCity} />);
 
     const navigation = screen.getByRole('navigation', { name: loreEntryNavigation });
     expect(within(navigation).getByRole('link', { name: /Cloud City/u }))
-      .toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+      .toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(3)}`);
     expect(within(navigation).queryAllByRole('link')).toHaveLength(1);
   });
 
   it('links the names of its package\'s other entries to their pages', async () => {
-    await render(<WorkshopLoreEntryPage workshop={linkingSource.workshop} />);
+    await render(<RenderedWorkshopLorePage workshop={linkingSource.workshop} />);
 
-    expect(screen.getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
-    expect(screen.getByRole('link', { name: 'Cloud City' })).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);
+    expect(screen.getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(1)}`);
+    expect(screen.getByRole('link', { name: 'Cloud City' })).toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(3)}`);
   });
 });

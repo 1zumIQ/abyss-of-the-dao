@@ -9,7 +9,10 @@ import type {
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  collectFailureReports,
+  enabledWorkshopEnvironment as enabledEnvironment,
   expectPrivateNoStore,
+  fromForeignOrigin,
   jsonMutationRequest,
   unobservedParams,
   workshopRequest as request,
@@ -21,9 +24,6 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const mutationId = '0198a111-2222-7333-8444-555555555551';
 const packageRecordId = '0198a111-2222-7333-8444-555555555552';
 const occurredAt = '2026-07-19T04:00:00.000Z';
-const enabledEnvironment = Object.freeze({
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-});
 const allowPrimarySession = vi.fn(async () => undefined);
 const transaction = Object.freeze({ name: 'transaction' });
 const adminActor: WorkshopActor = {
@@ -124,19 +124,24 @@ function handlersFor(
   administration: Service,
   options: Readonly<{
     readActor?: () => Promise<WorkshopActor | null>;
-    evaluate?: () => { ok: true } | { ok: false; reason: 'ORIGIN_FORBIDDEN' };
+    /** Opens a second transaction, which only a mutation needs. */
+    runInTransaction?: <Result>(operation: (value: object) => Promise<Result>) => Promise<Result>;
     environment?: Readonly<Record<string, string>>;
     requirePrimarySession?: () => Promise<undefined>;
   }> = {},
 ): Handlers {
+  const readActor = options.readActor ?? (async () => adminActor);
   return createWorkshopPublisherAdminHttpHandlers({
-    requestIdentity: { readActor: options.readActor ?? (async () => adminActor) },
-    runInTransaction: <Result>(operation: (value: object) => Promise<Result>) => (
-      operation(transaction)
-    ),
+    requestIdentity: {
+      readActor,
+      withExistingActor: async (_request, callback) => {
+        const actor = await readActor();
+        return actor && { actor, result: await callback(actor, transaction) };
+      },
+    },
+    runInTransaction: options.runInTransaction ?? ((operation) => operation(transaction)),
     administration,
     requirePrimarySession: options.requirePrimarySession ?? allowPrimarySession,
-    mutationBoundary: { evaluate: options.evaluate ?? (() => ({ ok: true })) },
     environment: options.environment ?? enabledEnvironment,
   });
 }
@@ -198,16 +203,15 @@ const mutationHandlerCases: readonly HandlerCase[] = [
 describe.each([...readHandlerCases, ...mutationHandlerCases])(
   'Workshop publisher administration %s zone gate',
   (_name, buildRequest, call) => {
-    it('applies the zone gate before session, origin, identity, or input reads', async () => {
+    it('applies the zone gate before session, identity, or input reads', async () => {
       const service = createService();
       const readActor = vi.fn(async () => adminActor);
-      const evaluate = vi.fn(() => ({ ok: true as const }));
       const requirePrimarySession = vi.fn(async () => undefined);
       const params = unobservedParams();
       const value = buildRequest();
 
       const response = await call(
-        handlersFor(service, { readActor, evaluate, requirePrimarySession, environment: {} }),
+        handlersFor(service, { readActor, requirePrimarySession, environment: {} }),
         value,
         params,
       );
@@ -216,7 +220,6 @@ describe.each([...readHandlerCases, ...mutationHandlerCases])(
       expect(value.bodyUsed).toBe(false);
       expect(params.then).not.toHaveBeenCalled();
       expect(requirePrimarySession).not.toHaveBeenCalled();
-      expect(evaluate).not.toHaveBeenCalled();
       expect(readActor).not.toHaveBeenCalled();
     });
   },
@@ -228,13 +231,9 @@ describe.each(mutationHandlerCases)(
     it('fails mutation origin checks closed before consuming or dispatching the body', async () => {
       const service = createService();
       const params = unobservedParams();
-      const value = buildRequest();
+      const value = fromForeignOrigin(buildRequest());
 
-      const response = await call(
-        handlersFor(service, { evaluate: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }) }),
-        value,
-        params,
-      );
+      const response = await call(handlersFor(service), value, params);
 
       expect(response.status).toBe(404);
       expect(value.bodyUsed).toBe(false);
@@ -243,8 +242,41 @@ describe.each(mutationHandlerCases)(
       expect(service.grantRole).not.toHaveBeenCalled();
       expect(service.revokeRole).not.toHaveBeenCalled();
     });
+
+    it('reports a site origin no mutation can pass and answers unavailable', async () => {
+      const reports = collectFailureReports();
+      const service = createService();
+      const { PUBLIC_SITE_ORIGIN: _origin, ...environment } = enabledEnvironment;
+
+      const response = await call(handlersFor(service, { environment }), buildRequest(), unobservedParams());
+
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+      expect(reports).toMatchObject([{ subsystem: 'administration', httpStatus: 503, error: { classification: 'configuration' } }]);
+    });
   },
 );
+
+describe.each(readHandlerCases)('Workshop publisher administration %s read', (_name, buildRequest, call) => {
+  it('reads on the snapshot that read its actor, without a second transaction', async () => {
+    const response = await call(handlersFor(createService(), {
+      runInTransaction: async () => { throw new Error('A read opened a second transaction'); },
+    }), buildRequest(), publisherParams());
+
+    expect(response.status).toBe(200);
+  });
+
+  it('is forbidden for a session without a provisioned profile', async () => {
+    const response = await call(
+      handlersFor(createService(), { readActor: async () => null }),
+      buildRequest(),
+      publisherParams(),
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ data: { code: 'FORBIDDEN' } });
+  });
+});
 
 describe('Workshop publisher administration HTTP handlers', () => {
   it('validates strict role commands and returns private no-store V1 responses', async () => {
@@ -308,20 +340,6 @@ describe('Workshop publisher administration HTTP handlers', () => {
 
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toMatchObject({ data: { code } });
-  });
-
-  it('returns 403 when the primary session has no provisioned profile', async () => {
-    const service = createService();
-
-    const response = await handlersFor(service, { readActor: async () => null }).listPublishers(
-      request('/workshop/api/admin/publishers?limit=10'),
-    );
-
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toMatchObject({
-      data: { code: 'FORBIDDEN' },
-    });
-    expect(service.listPublishers).not.toHaveBeenCalled();
   });
 
   it('exposes a publisher\'s works with their cursor and moderation state', async () => {

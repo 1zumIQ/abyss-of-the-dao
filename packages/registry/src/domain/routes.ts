@@ -1,10 +1,11 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
-import { packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { packageIdSchemaV1, packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
 const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
 const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;
+
+export const registryOpeningDirectoryApiPath = `${WORKSHOP_REGISTRY_API_ROOT}/opening-directory` as const;
 
 function encodeSegment(value: string): string {
   return encodeURIComponent(value);
@@ -26,7 +27,7 @@ function registryPackagesApiPath(): string {
   return `${WORKSHOP_REGISTRY_API_ROOT}/packages`;
 }
 
-function registryPackageApiPath(rawPackageId: string): string {
+export function registryPackageApiPath(rawPackageId: string): string {
   return `${registryPackagesApiPath()}/${encodeSegment(packageId(rawPackageId))}`;
 }
 
@@ -34,7 +35,7 @@ export function registryReleaseHistoryApiPath(rawPackageId: string): string {
   return `${registryPackageApiPath(rawPackageId)}/releases`;
 }
 
-function registryExactReleaseApiPath(
+export function registryExactReleaseApiPath(
   rawPackageId: string,
   rawVersion: string,
 ): string {

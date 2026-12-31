@@ -66,7 +66,7 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
 }
 
 /**
- * Suspense fallback for directory routes whose URL state suspends during prerendering. It renders the same chrome
+ * Loading fallback of a client navigation to a directory route. It renders the same chrome
  * around the pending loader, so the sidebar and banner are in place from the first frame and the loading region
  * never starts full-width and then shrinks when the client page takes over.
  */

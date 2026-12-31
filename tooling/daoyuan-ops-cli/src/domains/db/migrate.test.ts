@@ -26,9 +26,9 @@ describe('pendingMigrations', () => {
   });
 
   it('fails on a journal ahead of or diverged from the repository lineage', () => {
-    expect(() => pendingMigrations('preview', plan, { entryCount: 4, waterline: { hash: 'x' } })).toThrow('journal is ahead');
+    expect(() => pendingMigrations('preview', plan, { entryCount: 4, waterline: { hash: 'x' } })).toThrow(/journal is ahead.*records 4, the repository has 3/u);
     expect(() => pendingMigrations('preview', plan, { entryCount: 2, waterline: { hash: 'a-hash' } }))
-      .toThrow('waterline does not match');
+      .toThrow(/waterline does not match.*at migration 2 \(b\)/u);
   });
 });
 

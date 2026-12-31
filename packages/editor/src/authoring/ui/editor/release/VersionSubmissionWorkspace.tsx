@@ -1,19 +1,26 @@
 'use client';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, withAuthoringFailureUpload, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import {
+  presentAuthoringFailureNotice,
+  presentAuthoringValidationFailure,
+  presentWorkshopAuthoringFailure,
+  workshopAuthoringFailureDetails,
+  type AuthoringFailureNotice,
+  settleAuthoringFailures,
+} from '../../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { Badge } from '@daoyuan/ui/badge';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { Fragment, useLayoutEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
@@ -52,6 +59,7 @@ import {
 import {
   useDraftDiffProjection,
 } from '../data/release-data';
+import { stageStepStates, type StageStepState } from '../../stage-progress';
 import {
   isAuthoringValidationCurrent,
   isAuthoringValidationRunActive,
@@ -97,8 +105,10 @@ function committedValidationOutcome(
   before: DraftSectionRead<ReleaseWorkflowValue>,
 ): DraftStructuralMutationResult | null {
   const run = read.value.validation;
-  const otherReleaseStateUnchanged = canonicalizeJson({ ...read.value, validation: null })
-    === canonicalizeJson({ ...before.value, validation: null });
+  const otherReleaseStateUnchanged = canonicalJsonEquals(
+    { ...read.value, validation: null },
+    { ...before.value, validation: null },
+  );
   return read.revision === before.revision
     && otherReleaseStateUnchanged
     && run?.purpose === 'draft_gate'
@@ -148,7 +158,11 @@ export function releaseValidationView(
     return view(t('validationstatus.running'), 'outline', t('releasevalidation.checksTheWholeDraft'));
   }
   if (validation.status === 'failed') {
-    return view(t('validationstatus.validationInterrupted'), 'warning', t('releasevalidation.didNotFinish'));
+    return view(
+      t('validationstatus.validationInterrupted'),
+      'warning',
+      presentAuthoringValidationFailure(validation.failure.code, locale),
+    );
   }
   if (validation.purpose === 'submission_evidence') {
     return validation.summary.gate === 'passed'
@@ -191,7 +205,7 @@ function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1, locale: 
 }
 
 /* Publication steps: edit → review → publish. */
-type ReleaseStepState = 'done' | 'current' | 'failed' | 'todo';
+type ReleaseStepState = Exclude<StageStepState, 'pending'> | 'todo';
 
 export interface ReleaseStep {
   readonly id: 'edit' | 'review' | 'publish';
@@ -200,52 +214,51 @@ export interface ReleaseStep {
   readonly status: string;
 }
 
-export interface ReleaseStepsInput {
-  readonly submission: WorkshopAuthoringEditorReadModelV1['submission'];
-  readonly rejection: WorkshopAuthoringEditorReadModelV1['rejection'];
-  readonly publication: WorkshopAuthoringEditorReadModelV1['publication'];
-}
-
 export function releaseSteps(
-  input: ReleaseStepsInput,
+  { stage, rejection }: Pick<WorkshopAuthoringEditorReadModelV1, 'stage' | 'rejection'>,
   locale: Locale = DEFAULT_LOCALE,
 ): readonly ReleaseStep[] {
   const t = (key: keyof typeof messages.en) => translate(messages, locale, key);
-  const { submission, rejection, publication } = input;
-  const left = submission !== null || rejection !== null || publication !== null;
-  const edit: ReleaseStep = left
-    ? { id: 'edit', label: t('releasestep.edit'), state: 'done', status: t('releasestep.done') }
-    : { id: 'edit', label: t('releasestep.edit'), state: 'current', status: t('releasestep.inProgress') };
-  const reviewBase = { id: 'review', label: t('reviewstep.review') } as const;
-  const review: ReleaseStep = rejection
-    ? { ...reviewBase, state: 'failed', status: t('releasestep.rejected') }
-    : publication
-      ? { ...reviewBase, state: 'done', status: t('reviewstep.reviewApproved') }
-      : submission
-        ? { ...reviewBase, state: 'current', status: t('releasestep.inProgress') }
-        : { ...reviewBase, state: 'todo', status: t('publishstep.notStarted') };
-  const publishBase = { id: 'publish', label: t('publishstep.publish') } as const;
-  const publish: ReleaseStep = !publication
-    ? { ...publishBase, state: 'todo', status: t('publishstep.notStarted') }
-    : publication.status === 'pending' || publication.status === 'running'
-      ? { ...publishBase, state: 'current', status: t('releasestep.inProgress') }
-      : publication.status === 'failed'
-        ? { ...publishBase, state: 'failed', status: t('validationstatus.validationFailed') }
-        : { ...publishBase, state: 'done', status: t('statusCopy.published') };
-  return [edit, review, publish];
+  const step = (
+    id: ReleaseStep['id'],
+    state: StageStepState,
+    copy: Readonly<{ label: string; done: string; failed?: string }>,
+  ): ReleaseStep => ({
+    id,
+    label: copy.label,
+    state: state === 'pending' ? 'todo' : state,
+    status: {
+      pending: t('publishstep.notStarted'),
+      current: t('releasestep.inProgress'),
+      done: copy.done,
+      failed: copy.failed ?? '',
+    }[state],
+  });
+  const [edit, review, publish] = stageStepStates(stage);
+  // A revision keeps showing the rejection it answers, whatever its own stage.
+  return [
+    step('edit', rejection ? 'done' : edit, { label: t('releasestep.edit'), done: t('releasestep.done') }),
+    step('review', rejection ? 'failed' : review, {
+      label: t('reviewstep.review'), done: t('reviewstep.reviewApproved'), failed: t('releasestep.rejected'),
+    }),
+    step('publish', publish, {
+      label: t('publishstep.publish'), done: t('statusCopy.published'), failed: t('validationstatus.validationFailed'),
+    }),
+  ];
 }
 
 /** Validation and submission outcomes appear in the section title's status slot. */
-type ReleaseNotice = Readonly<{
-  text: FailureMessage;
-} & (
-  | { tone: 'success' }
+type ReleaseNotice = Readonly<
+  | { tone: 'success'; text: FailureMessage }
   | {
       tone: 'error';
+      text: FailureMessage;
       /** The copyable report; absent for local checks, which stay plain messages. */
       details: WorkshopFailureDetailsData | null;
     }
-)>;
+  /** A submission whose validation could not finish, so nothing was submitted. */
+  | { tone: 'error'; validationFailure: string; details: WorkshopFailureDetailsData }
+>;
 
 function IssuesIcon() {
   return (
@@ -277,14 +290,16 @@ export function VersionSubmissionWorkspace({
 }: VersionSubmissionWorkspaceProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const { mutate } = useSWRConfig();
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const {
     applyReleaseCommand,
     editor: lifecycleEditor,
+    publicationReadFailure,
     refreshEditor,
     replaceEditor,
+    retryPublicationRead,
   } = useDraftEditorLifecycle();
   useLayoutEffect(() => {
     replaceEditor(routeEditor);
@@ -324,20 +339,6 @@ export function VersionSubmissionWorkspace({
     }
   }
 
-  function releaseFailureDetails(error: unknown, operation: 'validate_draft' | 'submit_draft'): WorkshopFailureDetailsData {
-    const failure = getWorkshopAuthoringFailureDetails(error);
-    const snapshot = releaseController.readSnapshot();
-    const matchesFailure = (snapshot.state === 'error' || snapshot.state === 'conflict')
-      && failure.failureId === snapshot.failureId;
-    return withAuthoringFailureUpload({
-      ...failure,
-      code: matchesFailure ? snapshot.code ?? failure.code : failure.code,
-      operation: matchesFailure
-        ? snapshot.operation ?? operation
-        : operation,
-    }, error);
-  }
-
   function validate() {
     return runPromise(Effect.gen(function* () {
       setPending('validation');
@@ -349,11 +350,11 @@ export function VersionSubmissionWorkspace({
           return { revision: nextRun.revision };
         })), undefined, committedValidationOutcome));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
-            details: releaseFailureDetails(error, 'validate_draft'),
+            details: workshopAuthoringFailureDetails(error, 'validate_draft') ?? { operation: 'validate_draft', error },
             text: { error, fallbackKey: "versionsubmissionworkspace.fullValidationCouldNotBeStarted" },
           });
         })),
@@ -376,7 +377,8 @@ export function VersionSubmissionWorkspace({
             outcome.outcome === 'validation_failed'
             && outcome.validation.status === 'failed'
           ) {
-            setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, details: { code: outcome.validation.failure.code, operation: 'submit_draft' } });
+            const { code } = outcome.validation.failure;
+            setNotice({ tone: 'error', validationFailure: code, details: { code, operation: 'submit_draft' } });
           }
           if (outcome.outcome === 'submitted') {
             setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
@@ -384,11 +386,11 @@ export function VersionSubmissionWorkspace({
           return { revision: outcome.validation.revision };
         }))));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
-            details: releaseFailureDetails(error, 'submit_draft'),
+            details: workshopAuthoringFailureDetails(error, 'submit_draft') ?? { operation: 'submit_draft', error },
             text: { error, fallbackKey: "versionsubmissionworkspace.reviewSubmissionFailed" },
           });
         })),
@@ -408,7 +410,7 @@ export function VersionSubmissionWorkspace({
         revalidateAuthoringDashboard();
         router.push(authoringDashboardPath);
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
@@ -435,7 +437,7 @@ export function VersionSubmissionWorkspace({
           ),
         ));
       }).pipe(
-        Effect.catchDefect(Effect.fail),
+        settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setNotice({
             tone: 'error',
@@ -459,11 +461,7 @@ export function VersionSubmissionWorkspace({
   const validating = pending === 'validation' || validationRunning;
   const submitDisabled = !editor.permissions.canSubmit || submissionLocked || !submitReady;
   const submitted = editor.submission !== null;
-  const steps = releaseSteps({
-    submission: editor.submission,
-    rejection: editor.rejection,
-    publication: editor.publication,
-  }, locale);
+  const steps = releaseSteps(editor, locale);
   const validationView = releaseValidationView(
     validationState.validation,
     validationState.validationUnavailable,
@@ -471,7 +469,14 @@ export function VersionSubmissionWorkspace({
     locale,
   );
   const releaseNote = releaseDescription(editor, locale);
-  const noticeMessage = presentAuthoringFailureNotice(notice?.text ?? null, messages, locale);
+  const noticeMessage = notice !== null && 'validationFailure' in notice
+    ? translateCopy("versionsubmissionworkspace.nothingWasSubmitted", {
+        value1: presentAuthoringValidationFailure(notice.validationFailure, locale),
+      })
+    : presentAuthoringFailureNotice(notice?.text ?? null, messages, locale);
+  const publicationReadDetails = publicationReadFailure === null
+    ? null
+    : workshopAuthoringFailureDetails(publicationReadFailure.error, 'get_editor_shell');
   const diff = diffState.data?.diff ?? null;
   const currentVersion = diff?.currentPackage.version
     ?? editor.submission?.version
@@ -525,7 +530,6 @@ export function VersionSubmissionWorkspace({
             <ReleaseChanges
               baseVersion={baseVersion}
               diffState={diffState}
-              draftId={editor.draft.draftId}
               projectionRevision={projectionRevision}
             />
           </div>
@@ -551,9 +555,22 @@ export function VersionSubmissionWorkspace({
               </ol>
               {releaseNote ? <p className="c-hint" role="note">{releaseNote}</p> : null}
               {editor.publication?.failure ? (
-                <p className="c-workshop-notice" data-tone="warning" role="alert">
-                  {presentPublicationFailure(editor.publication.failure, locale)}
-                </p>
+                <div className="c-workshop-notice" data-tone="warning" role="alert">
+                  <span>{presentPublicationFailure(editor.publication.failure, locale)}</span>
+                  <FailureDetails compact operation="publication" code={editor.publication.failure.code} stage={editor.publication.failure.classification} />
+                </div>
+              ) : null}
+              {publicationReadFailure ? (
+                <div className="c-workshop-notice c-validation__poll" data-tone="warning" role="alert">
+                  <span>
+                    {translateCopy("versionsubmissionworkspace.publicationStatusCouldNotBeRefreshed")}
+                    {presentWorkshopAuthoringFailure(publicationReadFailure.error, undefined, locale)}
+                  </span>
+                  {publicationReadDetails ? <FailureDetails {...publicationReadDetails} /> : null}
+                  <Button onClick={retryPublicationRead} size="sm" type="button" variant="link">
+                    {translateCopy("commonrelationshortcut.retry")}
+                  </Button>
+                </div>
               ) : null}
               <div className="c-validation">
                 <div className="c-validation__head">
@@ -564,7 +581,7 @@ export function VersionSubmissionWorkspace({
                 {pollFailure ? (
                   <div className="c-workshop-notice c-validation__poll" data-tone="warning" role="alert">
                     <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
-                    <FailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
+                    <FailureDetails {...validationState.pollFailureDetails} />
                     <Button onClick={validationState.retryPoll} size="sm" type="button" variant="link">
                       {translateCopy("commonrelationshortcut.retry")}
                     </Button>

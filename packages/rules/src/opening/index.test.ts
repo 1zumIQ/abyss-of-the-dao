@@ -3,6 +3,7 @@ import {
   applyOpeningAtom,
   applyOpeningPreset,
   switchOpeningMode,
+  OPENING_SHARED_PROFILE_FIELDS,
   validateOpeningStart,
 } from './index';
 import {
@@ -79,6 +80,13 @@ describe('opening draft application', () => {
     expect(result.draft.opening).toEqual({ kind: 'fixed', text: '山门初见。' });
     expect(result.previous?.opening).toEqual({ kind: 'generated', scene: '' });
   });
+  it('keeps the current draft when selecting the same opening with reordered properties', () => {
+    const current = createOpeningDraft();
+    current.opening = { text: '山门初见。', kind: 'fixed' };
+    const result = applyOpeningAtom(current, 'opening', { kind: 'fixed', text: '山门初见。' });
+    expect(result.draft).toBe(current);
+    expect(result.previous).toBeNull();
+  });
 });
 
 describe('mode and start rules', () => {
@@ -98,6 +106,19 @@ describe('mode and start rules', () => {
     draft.random.spiritRootRolls = 1;
     draft.random.spiritRootResult = '凡品 · 金灵根 (杂乱不堪，四/五灵根混杂)';
     expect(validateOpeningStart(draft)).toEqual([]);
+  });
+});
+
+describe('live draft text', () => {
+  it('names the profile field whose text cannot be stored', () => {
+    const draft = createOpeningDraft();
+    draft.protagonist.name = '林青';
+    expect(validateOpeningStart(draft)).toEqual([]);
+    draft.protagonist.gender = '女\ud800';
+    expect(validateOpeningStart(draft)).toEqual([{ field: 'protagonist.gender', code: 'malformedText' }]);
+  });
+  it('lets a protagonist and a companion exchange exactly the profile fields both have', () => {
+    expect([...OPENING_SHARED_PROFILE_FIELDS].sort()).toEqual(['appearance', 'gender', 'name', 'race', 'realm']);
   });
 });
 

@@ -8,10 +8,11 @@ import {
   parseWikiDatasetKey,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
-  wikiEntryDocumentCodec,
+  wikiEntryFromStorage,
+  wikiStoredEntryCodec,
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
-import { applauseCharacterIdOfEntry } from '@daoyuan/content/wiki-dataset/identity';
+import { builtinWikiEntryNumber } from '@daoyuan/content/wiki-dataset/identity';
 import {
   createDatasetCatalogSource,
   createPinnedCatalogSource,
@@ -19,14 +20,8 @@ import {
   WikiDatasetNotListedError,
   WikiDatasetUnavailableError,
 } from '@daoyuan/data/dataset-reader';
-import {
-  generatedCatalogSource,
-  loadDatasetCharacter,
-  loadDatasetIndex,
-  loadLoreEntry,
-  loadLoreIndex,
-} from '@daoyuan/data/server';
-import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
+import { findCharacterByName, type CatalogSource } from '@daoyuan/data/server/catalog';
 import {
   createMemoryWikiDatasetStore as createMemoryStore,
   listProducedWikiDatasets as listed,
@@ -62,9 +57,9 @@ function dataset(version: string): ProducedBuiltinWikiDataset {
 function documentOf(produced: ProducedBuiltinWikiDataset, id: string) {
   const entry = manifestOf(produced).entries.find((candidate) => candidate.id === id);
   const value = produced.resources.find(({ key }) => key === wikiDatasetKeys.entry(entry?.document ?? ''))?.value;
-  const decoded = wikiEntryDocumentCodec.safeDecodeJson(value ?? '');
+  const decoded = wikiStoredEntryCodec.safeDecodeJson(value ?? '');
   if (!decoded.success) throw new Error(`${produced.datasetId} has no document for ${id}`);
-  return decoded.data.data;
+  return wikiEntryFromStorage(decoded.data.data);
 }
 
 beforeAll(async () => {
@@ -111,7 +106,7 @@ describe('produceBuiltinWikiDatasets', () => {
       expect(new Set(produced.resources.map(({ key }) => key))).toEqual(reached);
       for (const { document } of manifest.entries) {
         const value = produced.resources.find(({ key }) => key === wikiDatasetKeys.entry(document))?.value;
-        expect(wikiEntryDocumentCodec.safeDecodeJson(value ?? '').success).toBe(true);
+        expect(wikiStoredEntryCodec.currentSchema.safeParse(JSON.parse(value ?? 'null')).success).toBe(true);
       }
     }
   });
@@ -122,7 +117,7 @@ describe('produceBuiltinWikiDatasets', () => {
       const manifest = manifestOf(produced);
       expect(manifest.presentation).toEqual({ kind: 'builtin', version: produced.version });
       expect(manifest.resources.map(({ name }) => name)).toEqual([
-        'changelog', 'dataset-index', 'fortune-index', 'lore-index', 'search-manifest', 'term-summaries',
+        'changelog', 'dataset-index', 'fortune-index', 'gallery', 'lore-index', 'search-manifest', 'term-summaries',
       ]);
       expect(manifest.search.map(({ scope, kind }) => `${scope}.${kind}`)).toEqual([
         'characters.documents', 'characters.orama',
@@ -136,8 +131,8 @@ describe('produceBuiltinWikiDatasets', () => {
 
   it('carries one entry per generated character and Lore entry', async () => {
     for (const produced of datasets) {
-      const index = await loadDatasetIndex(produced.version);
-      const lore = await loadLoreIndex(produced.version);
+      const index = await generatedCatalogSource.loadDatasetIndex(produced.version);
+      const lore = await generatedCatalogSource.loadLoreIndex(produced.version);
       const entries = manifestOf(produced).entries;
       expect(entries.filter(({ kind }) => kind === 'character')).toHaveLength(index.stats.characterCount);
       expect(entries.filter(({ kind }) => kind === 'lore')).toHaveLength(lore.stats.loreCount);
@@ -152,29 +147,20 @@ describe('produceBuiltinWikiDatasets', () => {
     expect(character).toMatchObject({ kind: 'character', builtin: { id: 241 } });
   });
 
-  it('maps only character entries to their permanent applause identity', () => {
+  it('numbers every character by its permanent applause identity', () => {
     for (const produced of datasets) {
-      for (const entry of manifestOf(produced).entries) {
-        const characterId = applauseCharacterIdOfEntry(entry);
-        if (entry.kind === 'lore') {
-          expect(characterId).toBeNull();
-        } else {
-          expect(getActiveApplauseCharacterById(characterId ?? Number.NaN)?.name).toBe(entry.title);
-        }
+      for (const entry of manifestOf(produced).entries.filter(({ kind }) => kind === 'character')) {
+        expect(getActiveApplauseCharacterById(builtinWikiEntryNumber(entry.id) ?? Number.NaN)?.name).toBe(entry.title);
       }
     }
-    const [lore241] = manifestOf(dataset('v51')).entries.filter(({ id }) => id === 'wiki:241');
-    const [character241] = manifestOf(dataset('v52')).entries.filter(({ id }) => id === 'wiki:241');
-    expect(lore241 && applauseCharacterIdOfEntry(lore241)).toBeNull();
-    expect(character241 && applauseCharacterIdOfEntry(character241)).toBe(241);
   });
 
   it('holds the complete generated record and its builtin source', async () => {
     const produced = dataset('v55');
-    const { characters } = await loadDatasetIndex('v55');
+    const { characters } = await generatedCatalogSource.loadDatasetIndex('v55');
     const characterId = characters[0]!.id;
     const character = documentOf(produced, `wiki:${characterId}`);
-    const record = (await loadDatasetCharacter('v55', characterId)).character;
+    const record = (await generatedCatalogSource.loadDatasetCharacter('v55', characterId)).character;
     expect(character).toMatchObject({
       kind: 'character',
       title: record.name,
@@ -186,8 +172,8 @@ describe('produceBuiltinWikiDatasets', () => {
     expect(character.kind === 'character' && character.builtin).toEqual(record);
     expect(character.summary).not.toBe('');
 
-    const { entries } = await loadLoreIndex('v55');
-    const loreRecord = (await loadLoreEntry('v55', entries[0]!.id)).entry;
+    const { entries } = await generatedCatalogSource.loadLoreIndex('v55');
+    const loreRecord = (await generatedCatalogSource.loadLoreEntry('v55', entries[0]!.id)).entry;
     const lore = documentOf(produced, `wiki:${loreRecord.id}`);
     expect(lore).toMatchObject({ kind: 'lore', title: loreRecord.title.trim(), category: loreRecord.category });
     expect(lore.kind === 'lore' && lore.builtin).toEqual(loreRecord);
@@ -206,6 +192,20 @@ describe('Dataset catalog source over the produced Datasets', () => {
     const memory = createMemoryStore(producedValues());
     memory.publish(listed(produced));
     datasetSource = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+  });
+
+  it('reads the published gallery without opening character documents', async () => {
+    const memory = createMemoryStore(producedValues());
+    memory.publish(listed(produced));
+    const source = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+    const cards = await source.loadGalleryCharacters('v57');
+    const index = await generatedCatalogSource.loadDatasetIndex('v57');
+    expect(cards?.map(({ id }) => id)).toEqual(index.characters.map(({ id }) => id));
+    expect(cards?.find(({ name }) => name === '林若悠')).toMatchObject({
+      portrait: { url: expect.stringMatching(/^https:/u) },
+      cardSummary: expect.any(String),
+    });
+    expect(memory.reads.some((key) => key.startsWith(wikiDatasetKeys.entryPrefix))).toBe(false);
   });
 
   it('equals the generated source for every registered version', async () => {
@@ -243,6 +243,31 @@ describe('Dataset catalog source over the produced Datasets', () => {
     await expect(fromCatalog.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!))
       .resolves.toEqual(await generatedCatalogSource.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!));
     await expect(fromDataset.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!)).rejects.toBeInstanceOf(WikiDatasetNotListedError);
+  });
+
+  it('reads each published value once in a request whose metadata and page resolve one route', async () => {
+    const memory = createMemoryStore(producedValues());
+    memory.publish(listed(produced));
+    const loads = new Map<string, Promise<unknown>>();
+    const source = createDatasetCatalogSource(createWikiDatasetReader({
+      store: memory,
+      request: <T>(key: string, load: () => Promise<T>) => {
+        if (!loads.has(key)) loads.set(key, load());
+        return loads.get(key) as Promise<T>;
+      },
+    }));
+
+    const [metadata, page] = await Promise.all([
+      findCharacterByName(source, 'v51', '林若悠'),
+      findCharacterByName(source, 'v51', '玉灵宫圣女'),
+      source.loadDatasetIndex('v51'),
+    ]);
+
+    expect(metadata?.name).toBe('林若悠');
+    expect(page).toEqual(metadata);
+    expect(memory.pointerReads).toBe(1);
+    expect(memory.reads.filter((key) => key.startsWith('wiki:entry:'))).toHaveLength(1);
+    expect(new Set(memory.reads).size).toBe(memory.reads.length);
   });
 
   it('keeps the generated loaders\' missing-entry semantics', async () => {

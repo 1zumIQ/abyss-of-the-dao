@@ -10,27 +10,7 @@ import {
   type RealmTier,
 } from './contracts';
 
-export const XUANTIAN_REALM_TIERS = [
-  '凡人',
-  '炼气期',
-  '筑基期',
-  '金丹期',
-  '元婴期',
-  '化神期',
-  '炼虚期',
-  '合体期',
-  '大乘期',
-  '渡劫期',
-] as const satisfies readonly RealmTier[];
-
-export const IMMORTAL_REALM_TIERS = [
-  '真仙境',
-  '金仙境',
-  '玄仙境',
-  '仙帝境',
-  '半步超脱境',
-  '超脱境',
-] as const satisfies readonly RealmTier[];
+export { IMMORTAL_REALM_TIERS, XUANTIAN_REALM_TIERS } from './contracts';
 
 export const XUANTIAN_AFFILIATIONS = [
   '广寒宫', '蜀山剑门', '昆仑道门', '大雷音寺',
@@ -65,10 +45,19 @@ export function characterNavigationEntry({ id, name, aliases }: CharacterNavigat
   return { id, name, aliases: [...aliases] };
 }
 
-export const CHARACTER_DATA_SCHEMA_VERSION = 4 as const;
+/**
+ * The character a name or alias from a route names in one version. An alias
+ * never takes a character's canonical name, even if it occurs earlier.
+ */
+export function findCharacterByNameOrAlias<Character extends CharacterLinkEntry>(
+  characters: readonly Character[],
+  name: string,
+): Character | undefined {
+  return characters.find((entry) => entry.name === name)
+    ?? characters.find((entry) => entry.aliases.includes(name));
+}
 
 export interface CharacterData {
-  schemaVersion: typeof CHARACTER_DATA_SCHEMA_VERSION;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: z.output<typeof characterStatsSchema>;
@@ -122,12 +111,14 @@ export function displayRealmLabel(realm: string | undefined, realmTier: string):
   return label || realmTier;
 }
 
+/** The factions an affiliation text names, in order; repeats are kept. */
+export function splitAffiliations(text: string): string[] {
+  return text.split(/[、,，;；/／+]/).map((item) => item.trim()).filter(Boolean);
+}
+
 export function characterAffiliations(character: Pick<CharacterRecord, 'affiliation' | 'affiliations'>): string[] {
   if (character.affiliations?.length) return character.affiliations;
-  return character.affiliation
-    .split(/[、,，;；/／+]/)
-    .map((item) => item.trim())
-    .filter(Boolean);
+  return splitAffiliations(character.affiliation);
 }
 
 export function realmSortWeight(realm: RealmTier): number {

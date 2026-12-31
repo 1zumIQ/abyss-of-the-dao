@@ -1,5 +1,6 @@
-import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './projection-schema';
 import type { LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
+import { localPreviewRelationTargetKind } from '@daoyuan/previewer/domain';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import {
@@ -9,9 +10,9 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import {
+  compactText,
+  localPreviewViewModelNodeId,
   localPreviewViewModelNodeLabel,
-  localPreviewViewModelRelationTargetKind,
-  type LocalPreviewViewModelNodeLabelV1,
 } from './shared';
 
 type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
@@ -24,45 +25,34 @@ type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
 export type LocalPreviewResolutionExplanationV1 =
   LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['explanations'][number];
 export type LocalPreviewResolutionExplanationListV1 = Extract<LocalPreviewResolutionExplanationV1, { kind: 'required' }>['versions'];
-export type LocalPreviewResolutionExplanationNodeV1 = LocalPreviewViewModelNodeLabelV1;
-
-function compactText(value: string, maximum: number): string {
-  if (maximum <= 0) return '';
-  if (value.length <= maximum) return value;
-  const prefixMaximum = Math.max(0, maximum - 1);
-  let prefixEnd = prefixMaximum;
-  if (
-    prefixEnd > 0
-    && value.charCodeAt(prefixEnd - 1) >= 0xD800
-    && value.charCodeAt(prefixEnd - 1) <= 0xDBFF
-  ) {
-    prefixEnd -= 1;
-  }
-  return `${value.slice(0, prefixEnd)}…`;
-}
+export type LocalPreviewResolutionExplanationNodeV1 = Extract<LocalPreviewResolutionExplanationV1, { kind: 'required' }>['node'];
 
 function compactFact(value: string): string {
   return compactText(value, localPreviewResolutionExplanationFactMaxLengthV1);
 }
 
-function nodeLabel(
-  nodeId: string,
+function explanationNode(
+  id: string,
   versions: readonly string[],
   hardPinVersion: string | undefined,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): LocalPreviewResolutionExplanationNodeV1 {
+  const kind = localPreviewRelationTargetKind(id);
   const label = localPreviewViewModelNodeLabel(
-    localPreviewViewModelRelationTargetKind(nodeId),
-    nodeId,
+    kind,
+    id,
     hardPinVersion ?? versions[0] ?? null,
     registryIndex,
   );
-  return label.kind === 'named'
-    ? {
-        kind: 'named',
-        name: compactText(label.name, localPreviewResolutionExplanationNameMaxLengthV1),
-      }
-    : label;
+  return {
+    nodeId: localPreviewViewModelNodeId(kind, id),
+    label: label.kind === 'named'
+      ? {
+          kind: 'named',
+          name: compactText(label.name, localPreviewResolutionExplanationNameMaxLengthV1),
+        }
+      : label,
+  };
 }
 
 function factList(values: readonly string[]): LocalPreviewResolutionExplanationListV1 {
@@ -81,7 +71,7 @@ function explanationForReason(
   hardPinVersions: ReadonlyMap<string, string>,
 ): LocalPreviewResolutionExplanationV1 {
   const node = (nodeId: string, reasonVersions: readonly string[]) => (
-    nodeLabel(nodeId, reasonVersions, hardPinVersions.get(nodeId), input.registryIndex)
+    explanationNode(nodeId, reasonVersions, hardPinVersions.get(nodeId), input.registryIndex)
   );
   if (reason.kind === 'presence') {
     if (reason.requirement === 'hard-pin') {

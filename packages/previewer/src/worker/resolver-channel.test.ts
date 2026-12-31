@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LocalPreviewSolverFailureError,
-  type LocalPreviewSolverKernelV1,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { type LocalPreviewSolverInputV1 } from '@daoyuan/previewer/domain/resolver/wire';
 
@@ -40,7 +39,9 @@ type Listener = (event: Event) => void;
  * structured clones, and an error the resolver raises reaches its owner the
  * way browsers deliver it, as an ErrorEvent whose `error` is null.
  */
-function createResolverChannel(kernel: LocalPreviewSolverKernelV1, options: Readonly<{
+type ResolverWorkerKernel = Parameters<typeof attachWorkshopResolverWorker>[1];
+
+function createResolverChannel(kernel: ResolverWorkerKernel, options: Readonly<{
   alterRequest?: (message: unknown) => unknown;
   failReplies?: boolean;
 }> = {}) {
@@ -92,9 +93,8 @@ function createResolverChannel(kernel: LocalPreviewSolverKernelV1, options: Read
   return createTerminableLocalPreviewSolverKernelV1({ workerFactory: () => worker });
 }
 
-const resolvedKernel: LocalPreviewSolverKernelV1 = {
-  solve: async () => ({ status: 'resolved' }),
-  memoryByteLength: () => 65_536,
+const resolvedKernel: ResolverWorkerKernel = {
+  solveJson: async () => '{"status":"resolved"}',
 };
 
 function failure(solve: Promise<unknown>): Promise<LocalPreviewSolverFailureError> {
@@ -113,8 +113,7 @@ describe('Local Preview nested resolver channel', () => {
       cause: { handle: () => undefined },
     }), { name: 'RuntimeError' });
     const subject = createResolverChannel({
-      solve: async () => { throw trap; },
-      memoryByteLength: () => null,
+      solveJson: async () => { throw trap; },
     });
 
     const error = await failure(subject.solve(solverInput));
@@ -136,7 +135,7 @@ describe('Local Preview nested resolver channel', () => {
     const subject = createResolverChannel(resolvedKernel, {
       alterRequest: (message) => {
         const request = message as Record<string, unknown>;
-        return { ...request, input: { schemaVersion: 99 } };
+        return { ...request, input: null };
       },
     });
 
@@ -196,9 +195,13 @@ describe('Local Preview nested resolver channel', () => {
   });
 
   it('still resolves a solve whose request and reply cross intact', async () => {
-    const subject = createResolverChannel(resolvedKernel);
+    const subject = createResolverChannel({
+      solveJson: async (input) => {
+        expect(JSON.parse(input)).toEqual(solverInput);
+        return '{"status":"resolved"}';
+      },
+    });
     await expect(subject.solve(solverInput)).resolves.toEqual({ status: 'resolved' });
-    expect(subject.memoryByteLength()).toBe(65_536);
     subject.dispose?.();
   });
 });

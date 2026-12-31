@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { buildVersionTermLinks } from '@daoyuan/content/terms/domain';
 
-import { MarkdownSection } from '@daoyuan/term-popover/markdown';
+import { RenderedSection } from './__fixtures__/RenderedSection';
 
 import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 
@@ -35,9 +35,8 @@ const body = [
 function renderedTermLinks(value: string, linkSources: typeof sources) {
   const links = buildVersionTermLinks('v52', linkSources);
   const view = render(
-    <MarkdownSection
+    <RenderedSection
       value={value}
-      characterNames={[]}
       excludeNames={['林若悠']}
       characterLinks={links.characters}
       loreLinks={links.lore}
@@ -70,9 +69,8 @@ describe('version term link sources in a rendered body', () => {
     const narrowed = versionTermLinkSourcesInBody('v52', value, sources);
     const links = buildVersionTermLinks('v52', narrowed);
     const view = render(
-      <MarkdownSection
+      <RenderedSection
         value={value}
-        characterNames={[]}
         excludeNames={[]}
         characterLinks={links.characters}
         loreLinks={links.lore}

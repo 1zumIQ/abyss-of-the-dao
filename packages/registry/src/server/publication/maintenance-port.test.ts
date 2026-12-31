@@ -5,9 +5,6 @@ import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type { RegistryPublicationContext } from './publication-context';
 import {
-  workshopRegistryPublicationBusinessPort,
-} from '@daoyuan/publication/server/registry-publication-business-port';
-import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import type { WorkshopBlobPlatformPort, WorkshopRegistryCurrentPointerStorePort } from '@daoyuan/blob/workshop';
@@ -44,6 +41,7 @@ function requestFixture(input: Readonly<{
 }>): RegistryPublicationRequestRead {
   const envelope = input.sourceEnvelope ?? sourceEnvelope();
   const source = registrySnapshotPublicationSourceCodec.decode(envelope).data;
+  if (source.kind === 'release_published') throw new Error('Expected a maintenance source');
   const failureEnvelope = input.status === 'failed'
     ? registryPublicationFailureCodec.encode({
         code: 'MAINTENANCE_TEST_FAILURE',
@@ -123,7 +121,6 @@ function createService(input: Readonly<{
     signingKeys,
     trustedPublicKeys,
     contentBaseUrl: 'https://workshop-content.example/',
-    publicationBusiness: workshopRegistryPublicationBusinessPort,
     loadCardManifests: async () => [],
     generateId: () => RETRY_ID,
   });
@@ -186,7 +183,6 @@ describe('Registry maintenance durable request preparation', () => {
           status: 'pending',
           sourceEnvelope: preparation.sourceEnvelope,
         }),
-        releaseDocumentObject: null,
       }),
     );
     const service = createService({
@@ -246,7 +242,6 @@ describe('Registry maintenance durable request preparation', () => {
           status: 'failed',
           retryable: false,
         }),
-        releaseDocumentObject: null,
       }),
     );
     const service = createService({ requests: new Map(), prepareRequest });

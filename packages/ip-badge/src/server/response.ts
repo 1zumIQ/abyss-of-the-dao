@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { makeBadge } from 'badge-maker';
-import { DEFAULT_LOCALE, defineMessages, parseLocale, translate } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, defineMessages, localeFromLanguageTag, translate } from '@daoyuan/i18n/core';
 
 import {
   describeClientNetworkFailure,
@@ -65,8 +65,8 @@ export function createIpBadgeResponse(request: Request): Response {
 }
 
 function renderIpBadgeResponse(request: Request): Response {
-  const language = request.headers.get('accept-language')?.split(',')[0]?.split(';')[0];
-  const locale = parseLocale(language?.trim().toLowerCase().split('-')[0]) ?? DEFAULT_LOCALE;
+  const language = request.headers.get('accept-language')?.split(',')[0]?.split(';')[0]?.trim();
+  const locale = localeFromLanguageTag(language) ?? DEFAULT_LOCALE;
   const network = resolveClientNetwork(request, locale);
   const isCnIp = network?.countryCode === 'CN';
 

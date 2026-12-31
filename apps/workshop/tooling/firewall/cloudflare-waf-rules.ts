@@ -1,4 +1,4 @@
-import { previewOrigin } from '@daoyuan/cli/target';
+import { targetSiteHost, type Target } from '@daoyuan/cli/target';
 import {
   CLOUDFLARE_WAF_PHASES,
   createCloudflareWafPlanner,
@@ -6,9 +6,9 @@ import {
 } from '@daoyuan/cloudflare-waf/rules';
 
 const hosts = {
-  preview: new URL(previewOrigin()).hostname,
-  production: 'daoyuan.mayuworld.com',
-} as const;
+  preview: targetSiteHost('preview'),
+  production: targetSiteHost('production'),
+};
 const artifactPath = '(http.request.uri.path strict wildcard '
   + '"/workshop/api/registry/packages/*/releases/*/artifact" or '
   + 'http.request.uri.path strict wildcard '
@@ -20,7 +20,7 @@ export const CLOUDFLARE_WAF_EMERGENCY_RULE_REF = {
 } as const;
 
 export function desiredCloudflareWafEmergencyRule(
-  environment: keyof typeof hosts,
+  environment: Target,
   enabled: boolean,
 ): CloudflareWafDesiredRule {
   const label = environment === 'preview' ? 'Preview' : 'Production';

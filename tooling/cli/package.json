@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./artifact-writer": "./src/artifact-writer.ts",
+    "./cloudflare-api": "./src/cloudflare-api.ts",
     "./command": "./src/command.ts",
     "./sentry": "./src/sentry.ts",
     "./failure": "./src/failure.ts",
@@ -21,6 +23,7 @@
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "dotenv": "catalog:",
     "effect": "catalog:",
     "sentry": "catalog:",

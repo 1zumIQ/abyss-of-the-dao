@@ -14,6 +14,9 @@ export const AGENT_TRUSTED_ROOT = '/workspace/trusted';
  */
 export const AGENT_WORKSPACE_READ_TOOLS: readonly string[] = Object.freeze(['read', 'ls', 'find', 'grep']);
 
+/** Think's JavaScript tool, separate from the command container. */
+export const AGENT_EXEC_TOOL = 'exec';
+
 /** A normalized relative path, which cannot leave the directory it is joined to. */
 export function agentWorkspaceRelativePath(path: string): string {
   const parts = path.split('/');

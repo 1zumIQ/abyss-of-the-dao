@@ -5,7 +5,6 @@ import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
 import { WIKI_CATALOG_PROJECTION_REVISION_HEADER, WIKI_CATALOG_RESPONSE_MAX_BYTES } from '@/shared/catalog/projection-contracts';
 import {
   isRetryableWikiCatalogDataError,
-  requestWikiCatalogAssetData,
   requestWikiCatalogData,
   WikiCatalogDataError,
 } from './http';
@@ -55,36 +54,6 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     );
   });
 
-  it('uses the fingerprinted URL as static cache identity without hashing the body', async () => {
-    const source = JSON.stringify(fortuneDescriptionsCodec.encode({
-      ...DATA_IDENTITY,
-      descriptions: [{ id: 1, description: '大吉' }],
-    }));
-    vi.stubGlobal('crypto', undefined);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(source, {
-      headers: { 'Content-Type': 'application/json' },
-    })));
-
-    await expect(requestWikiCatalogAssetData(
-      `/catalog.${REVISION.slice('sha256:'.length)}.json`,
-      fortuneDescriptionsCodec,
-      IDENTITY,
-    )).resolves.toMatchObject(DATA_IDENTITY);
-
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(
-      fortuneDescriptionsCodec.encode({
-        ...DATA_IDENTITY,
-        sourceVersion: 'v51',
-        descriptions: [],
-      }),
-    )));
-    await expect(requestWikiCatalogAssetData(
-      `/catalog.${REVISION.slice('sha256:'.length)}.json`,
-      fortuneDescriptionsCodec,
-      IDENTITY,
-    )).rejects.toMatchObject({ kind: 'identity', status: 200 });
-  });
-
   it('classifies network, HTTP, decode, and identity failures', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => {
       throw new TypeError('offline');
@@ -93,7 +62,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'network', status: null });
+    )).rejects.toMatchObject({ kind: 'network', reason: 'request-failed', stage: 'transport', status: null });
 
     const interruptedBody = new ReadableStream({
       start(controller) {
@@ -110,6 +79,8 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     );
     await expect(interruptedRequest).rejects.toMatchObject({
       kind: 'network',
+      reason: 'response-interrupted',
+      stage: 'response',
       status: 200,
     });
     await expect(interruptedRequest).rejects.toSatisfy(
@@ -205,7 +176,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'decode', status: 200, workload: {
+    )).rejects.toMatchObject({ reason: 'response-too-large', kind: 'decode', status: 200, workload: {
       declaredResponseBytes: WIKI_CATALOG_RESPONSE_MAX_BYTES + 1,
       responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
     } });
@@ -217,19 +188,19 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'decode', status: 200, workload: {
+    )).rejects.toMatchObject({ reason: 'response-too-large', kind: 'decode', status: 200, workload: {
       responseBytes: WIKI_CATALOG_RESPONSE_MAX_BYTES + 1,
       responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
     } });
   });
 
-  it.each([requestWikiCatalogData, requestWikiCatalogAssetData])('retains response size without contents when JSON decoding fails', async (request) => {
+  it('retains response size without contents when JSON decoding fails', async () => {
     const source = '{"description":"诊断内容"';
     const responseBytes = new TextEncoder().encode(source).byteLength;
     vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(source, {
       headers: { 'Content-Length': String(responseBytes) },
     }))));
-    const error: unknown = await request('/catalog', fortuneDescriptionsCodec, IDENTITY).catch((failure: unknown) => failure);
+    const error: unknown = await requestWikiCatalogData('/catalog', fortuneDescriptionsCodec, IDENTITY).catch((failure: unknown) => failure);
     expect(error).toMatchObject({
       kind: 'decode', cause: expect.any(SyntaxError),
       workload: { declaredResponseBytes: responseBytes, responseBytes, responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES },
@@ -240,17 +211,17 @@ describe('Wiki catalog client-data HTTP boundary', () => {
   it.each([
     ['HTTP', () => new Response(null, { status: 503 }), 'http'],
     ['decode', () => Response.json({ value: 'invalid' }), 'decode'],
-  ])('keeps the server diagnostic ID and Ray ID of a failed %s asset read', async (_case, respond, kind) => {
+  ])('keeps the server diagnostic ID and Ray ID of a failed %s read', async (_case, respond, kind) => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     const rayId = '8f2a1b3c4d5e6f70-SJC';
     vi.stubGlobal('fetch', vi.fn(async () => {
-      const response = respond();
+      const response = withRevision(respond());
       response.headers.set(FAILURE_ID_HEADER, failureId);
       response.headers.set(RAY_ID_HEADER, rayId);
       return response;
     }));
 
-    await expect(requestWikiCatalogAssetData(
+    await expect(requestWikiCatalogData(
       `/catalog.${REVISION.slice('sha256:'.length)}.json`,
       fortuneDescriptionsCodec,
       IDENTITY,
@@ -258,26 +229,27 @@ describe('Wiki catalog client-data HTTP boundary', () => {
   });
 
   it('exposes a stable typed error for feature-level recovery UI', () => {
-    const error = new WikiCatalogDataError('identity', 'mismatch', 200);
+    const error = new WikiCatalogDataError('identity-mismatch', 'mismatch', 200);
     expect(error).toMatchObject({
       name: 'WikiCatalogDataError',
       kind: 'identity',
+      reason: 'identity-mismatch',
       status: 200,
       message: 'mismatch',
     });
 
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('network', 'offline'),
+      new WikiCatalogDataError('request-failed', 'offline'),
     )).toBe(true);
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('http', 'unavailable', 503),
+      new WikiCatalogDataError('http-status', 'unavailable', 503),
     )).toBe(true);
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('http', 'missing', 404),
+      new WikiCatalogDataError('http-status', 'missing', 404),
     )).toBe(false);
     expect(isRetryableWikiCatalogDataError(error)).toBe(false);
     expect(isRetryableWikiCatalogDataError(
-      new WikiCatalogDataError('decode', 'invalid', 200),
+      new WikiCatalogDataError('response-not-json', 'invalid', 200),
     )).toBe(false);
   });
 });

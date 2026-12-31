@@ -37,7 +37,8 @@ import {
   jsSafePositiveIntegerCheck,
   storedEntryResourceKindCheck,
 } from './shared';
-import { WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS } from './validation-limits';
+
+const WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS = 3 * 60;
 
 export const workshopValidationSnapshots = pgTable('workshop_validation_snapshots', {
   snapshotId: uuid('snapshot_id').primaryKey(),

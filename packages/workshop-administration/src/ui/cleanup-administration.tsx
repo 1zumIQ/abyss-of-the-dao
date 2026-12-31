@@ -25,6 +25,7 @@ import {
   packageReleaseGovernanceRoute,
   publisherAdministrationDetailRoute,
 } from '@daoyuan/workshop-administration/routes';
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { AdministrationIdentity } from './administration-list';
@@ -37,9 +38,12 @@ type CleanupItem = Omit<
   | Omit<WorkshopPublicationCleanupItemV2, 'cleanupBatchId'>
   | Omit<WorkshopScriptReviewReportCleanupItemV2, 'packageRecordId'>;
 
-type CleanupLane = 'uploads' | 'privateObjects' | 'publications' | 'scriptReviewReports';
-
 /** The lanes in the order the summary and the page show them. */
+export const CLEANUP_LANES = ['uploads', 'publications', 'privateObjects', 'scriptReviewReports'] as const;
+
+export type CleanupLane = (typeof CLEANUP_LANES)[number];
+
+/** Each lane's section, which its summary card links to. */
 const cleanupLaneIds = {
   uploads: 'cleanup-uploads',
   publications: 'cleanup-publications',
@@ -84,7 +88,7 @@ export function CleanupLaneSummary({
   const titles = useCleanupLaneTitles();
   return (
     <nav aria-label={translateCopy("cleanuplanes.label")} className="c-admin-lanes">
-      {(Object.keys(cleanupLaneIds) as CleanupLane[]).map((lane) => {
+      {CLEANUP_LANES.map((lane) => {
         const page = lanes[lane];
         const oldest = page ? Math.max(0, ...page.items.map((item) => item.overdueMilliseconds)) : 0;
         // A lane that records failures counts the failing items; the others say how late the oldest is.
@@ -125,6 +129,7 @@ function CleanupRow({
   itemTitle,
   onReadModelChanged,
   pathname,
+  reprocessReport,
   reprocessResponseSchema,
   stateLabels,
 }: Readonly<{
@@ -134,6 +139,7 @@ function CleanupRow({
   itemTitle: string;
   onReadModelChanged?: () => void | Promise<unknown>;
   pathname: string;
+  reprocessReport: WorkshopRequestReport;
   reprocessResponseSchema: CleanupReprocessResponseSchema;
   stateLabels: Readonly<Record<string, string>>;
 }>) {
@@ -180,6 +186,7 @@ function CleanupRow({
             latestFailureAt={failure?.latestFailureAt ?? null}
             onReadModelChanged={onReadModelChanged}
             pathname={pathname}
+            report={reprocessReport}
             responseSchema={reprocessResponseSchema}
             scheduling={item.scheduling}
             targetLabel={workName === null
@@ -241,6 +248,7 @@ function CleanupSection({
   onReadModelChanged,
   pager,
   pathnameFor,
+  reprocessReport,
   reprocessResponseSchema,
   resourceKey,
   stateLabels,
@@ -255,6 +263,7 @@ function CleanupSection({
   onReadModelChanged?: () => void | Promise<unknown>;
   pager?: ReactNode;
   pathnameFor: (item: CleanupItem) => string;
+  reprocessReport: WorkshopRequestReport;
   reprocessResponseSchema: CleanupReprocessResponseSchema;
   resourceKey: (item: CleanupItem) => string;
   stateLabels: Readonly<Record<string, string>>;
@@ -300,6 +309,7 @@ function CleanupSection({
                     key={resourceKey(item)}
                     onReadModelChanged={onReadModelChanged}
                     pathname={pathnameFor(item)}
+                    reprocessReport={reprocessReport}
                     reprocessResponseSchema={reprocessResponseSchema}
                     stateLabels={stateLabels}
                   />
@@ -350,6 +360,7 @@ export function UploadCleanupSection({
           (item as WorkshopUploadCleanupItemV1).uploadIntentId,
         )}/reprocess`
       )}
+      reprocessReport={{ subsystem: 'administration', operation: 'reprocess_upload_cleanup' }}
       reprocessResponseSchema={workshopUploadCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (item as WorkshopUploadCleanupItemV1).uploadIntentId}
       stateLabels={uploadStateLabels}
@@ -391,6 +402,7 @@ export function PrivateObjectCleanupSection({
           (item as WorkshopPrivateObjectCleanupItemV2).privateObjectId,
         )}/reprocess`
       )}
+      reprocessReport={{ subsystem: 'administration', operation: 'reprocess_private_object_cleanup' }}
       reprocessResponseSchema={workshopPrivateObjectCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (
         (item as WorkshopPrivateObjectCleanupItemV2).privateObjectId
@@ -434,6 +446,7 @@ export function PublicationCleanupSection({
           (item as WorkshopPublicationCleanupItemV2).cleanupBatchId,
         )}/reprocess`
       )}
+      reprocessReport={{ subsystem: 'administration', operation: 'reprocess_publication_cleanup' }}
       reprocessResponseSchema={workshopPublicationCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (
         (item as WorkshopPublicationCleanupItemV2).cleanupBatchId
@@ -476,6 +489,7 @@ export function ScriptReviewReportCleanupSection({
           (item as WorkshopScriptReviewReportCleanupItemV2).packageRecordId,
         )}/reprocess`
       )}
+      reprocessReport={{ subsystem: 'administration', operation: 'reprocess_script_review_report_cleanup' }}
       reprocessResponseSchema={workshopScriptReviewReportCleanupReprocessResponseCodec.decodedSchema}
       resourceKey={(item) => (
         (item as WorkshopScriptReviewReportCleanupItemV2).packageRecordId

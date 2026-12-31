@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,8 +40,7 @@ function renderRouteError(error: Error) {
 }
 
 async function openDiagnostics(): Promise<void> {
-  // The shared diagnostics catalog is private to @daoyuan/ui.
-  fireEvent.click(await screen.findByText('Diagnostics', { selector: 'summary' }));
+  fireEvent.click(await screen.findByText(diagnosticsMessages.en.diagnostics, { selector: 'summary' }));
 }
 
 beforeEach(() => {
@@ -73,25 +73,25 @@ describe('Workshop route error reporting', () => {
   });
 
   it('sends no browser event for a server-rendered failure and says it is recorded', async () => {
-    const reporter = vi.fn(async () => true as const);
+    const reporter = vi.fn(async () => 'accepted' as const);
     setWorkshopClientRemoteReporter(reporter);
     renderRouteError(serverRenderedError());
 
     await openDiagnostics();
-    fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' }));
+    fireEvent.click(await screen.findByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically }));
 
     expect(await screen.findByText(/already recorded/iu)).toBeTruthy();
     expect(reporter).not.toHaveBeenCalled();
   });
 
   it('reports a server failure that arrives without its digest under a browser ID', async () => {
-    const reporter = vi.fn(async () => true as const);
+    const reporter = vi.fn(async () => 'accepted' as const);
     setWorkshopClientRemoteReporter(reporter);
     renderRouteError(digestlessServerError());
 
     await openDiagnostics();
     expect(await screen.findByText(/Diagnostic ID: [0-9a-f-]{36}/u)).toBeTruthy();
-    fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' }));
+    fireEvent.click(await screen.findByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically }));
 
     await vi.waitFor(() => expect(reporter).toHaveBeenCalledTimes(1));
   });

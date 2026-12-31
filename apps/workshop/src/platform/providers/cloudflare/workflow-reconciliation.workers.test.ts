@@ -61,6 +61,7 @@ vi.mock('@daoyuan/wiki-authoring/server/generation-runs', () => ({
 }));
 vi.mock('@/platform/database', () => ({
   withWorkshopDb: async (operation: (database: unknown) => unknown) => operation({}),
+  createWorkshopTransactionRunner: () => async (operation: (transaction: unknown) => unknown) => operation({}),
 }));
 
 const unlimited = new AbortController().signal;
@@ -296,6 +297,10 @@ it.each([
 
   expect(wikiSettlements()).toEqual([{ runId: wikiRunId, lane: 1, reason, inactiveSince: cutoff }]);
   expect(release).toHaveBeenCalledExactlyOnceWith(`${wikiRunId}-1`);
+  // A recovery decided by a failed lookup keeps that failure on record.
+  expect(mocks.report.mock.calls.map(([, { level, operation }]) => ({ level, operation }))).toEqual(
+    status === 'lookup failure' ? [{ level: 'warning', operation: 'read_workflow_status' }] : [],
+  );
 });
 
 it('reports what a lane it settled spent, once its Agent answers, before releasing the Agent', async () => {

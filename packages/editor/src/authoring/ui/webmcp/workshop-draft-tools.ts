@@ -1,62 +1,13 @@
 'use client';
-import {
-  readWikiAgentKnowledge,
-  searchWikiAgentKnowledge,
-} from '@daoyuan/publishing/agent-knowledge/client';
 import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
-import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
-
-import {
-  deleteAsset,
-  deleteCover,
-  getAssets,
-  getStyle,
-  getStyleList,
-  renameAsset,
-} from '../api/assets';
-import { getBasicSection } from '../api/basic';
-import {
-  convertEntry,
-  createEntry,
-  deleteEntry,
-  getEntry,
-  getEntryList,
-  getEntrySource,
-  importEntries,
-  reorderEntries,
-  updateEntry,
-  updateEntryMetadata,
-} from '../api/entries';
-import { getEditorShell } from '../api/editor-shell';
-import { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
-import { getReadmeSection } from '../api/readme';
-import {
-  getReplacementOriginal,
-  listReplacementTargets,
-} from '../api/replacements';
-import {
-  getDraftResolutionPreview,
-  getRelationsSection,
-  saveRelationsSection,
-  searchRegistryTargets,
-} from '../api/relations';
-import {
-  getDraftDiff,
-  getValidationRun,
-  startValidation,
-  submitDraft,
-} from '../api/release';
-import { getValidationFindings } from '../api/validation-findings';
+import { defaultWorkshopDraftToolApi, type WorkshopDraftToolApi } from './draft-tool-api';
 import type { DraftReleaseCommandResult } from '../state/release-command';
 import type { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
 import {
   type CurrentDraftSectionBinding,
   type DraftToolRuntime,
-  type WorkshopDraftToolApi,
 } from './draft-tool-runtime';
 import { createEntriesTool } from './entries-tools';
 import { createAuthoringGuideTool } from './authoring-guide-tool';
@@ -69,47 +20,6 @@ import {
 import { createAssetsTools } from './assets-tools';
 import { createOpeningPresetsTool } from './opening-presets-tools';
 import { createDependenciesTool } from './dependencies-tool';
-
-const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
-  getEditorShell,
-  getBasicSection,
-  getRelationsSection,
-  saveRelationsSection,
-  getReadmeSection,
-  getOpeningPresets,
-  saveOpeningPresets,
-  getEntryList,
-  getEntry,
-  getStyleList,
-  getStyle,
-  getAssets,
-  getDraftDiff,
-  getValidationRun,
-  getValidationFindings,
-  searchRegistryTargets,
-  getDraftResolutionPreview,
-  createEntry,
-  importEntries,
-  updateEntry,
-  updateEntryMetadata,
-  getEntrySource,
-  convertEntry,
-  deleteEntry,
-  reorderEntries,
-  getReplacementOriginal,
-  listReplacementTargets,
-  renameAsset,
-  deleteAsset,
-  deleteCover,
-  startValidation,
-  submitDraft,
-  searchWikiKnowledge: (input, signal) => runPromise(
-    awaitPort(searchWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
-  ),
-  readWikiKnowledge: (input, signal) => runPromise(
-    awaitPort(readWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
-  ),
-};
 
 export interface CreateWorkshopDraftToolsOptions {
   coordinator: DraftMutationCoordinator;
@@ -167,4 +77,4 @@ export function createWorkshopDraftTools(
 }
 
 export type { CurrentDraftSectionBinding } from './draft-tool-contracts';
-export type { WorkshopDraftToolApi } from './draft-tool-runtime';
+export type { WorkshopDraftToolApi } from './draft-tool-api';

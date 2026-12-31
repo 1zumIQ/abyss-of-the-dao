@@ -3,7 +3,7 @@ import {
   AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  decodeDpopAttemptCreateResponse,
+  dpopAttemptCreateResponseCodec,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 
@@ -47,9 +47,13 @@ function createRequest(body: unknown = ATTEMPT, attested = true): Request {
   });
 }
 
+function brokenBody(cause: Error): ReadableStream {
+  return new ReadableStream({ start(controller) { controller.error(cause); } });
+}
+
 describe('/api/auth/dpop/attempt', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', 'https://daoyuan.mayuworld.com');
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
@@ -63,7 +67,7 @@ describe('/api/auth/dpop/attempt', () => {
 
   it('creates a no-store bound attempt without exposing policy controls in its URL', async () => {
     const response = await POST(createRequest());
-    const decoded = decodeDpopAttemptCreateResponse(await response.json());
+    const decoded = dpopAttemptCreateResponseCodec.decode(await response.json()).data;
 
     expect(response.status).toBe(201);
     expect(response.headers.get('cache-control')).toContain('no-store');
@@ -90,6 +94,45 @@ describe('/api/auth/dpop/attempt', () => {
     }))).status).toBe(400);
     expect((await POST(createRequest(ATTEMPT, false))).status).toBe(403);
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('answers every body it cannot accept with the same opaque 400 and no report', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const attested = { Origin: 'https://daoyuan.mayuworld.com', 'Sec-Fetch-Site': 'same-origin' };
+    const send = (body: BodyInit, contentType = 'application/json') => POST(new Request(ROUTE_URL, {
+      method: 'POST', headers: { ...attested, 'Content-Type': contentType }, body, duplex: 'half',
+    } as RequestInit));
+    const responses = await Promise.all([
+      send('{oops'),
+      send(JSON.stringify('x'.repeat(8_192))),
+      send(JSON.stringify(ATTEMPT), 'text/plain'),
+      // workerd's error for a client that closed its connection mid-body.
+      send(brokenBody(Object.assign(new Error('Network connection lost.'), { retryable: true }))),
+    ]);
+    const answers = await Promise.all(responses.map(async (response) => ({
+      status: response.status, headers: [...response.headers], body: await response.text(),
+    })));
+
+    expect(answers[0]!.status).toBe(400);
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('reports a body this server could not read as a failure, not as a malformed request', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const response = await POST(new Request(ROUTE_URL, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://daoyuan.mayuworld.com', 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+      },
+      body: brokenBody(new TypeError('stream is broken')),
+      duplex: 'half',
+    } as RequestInit));
+
+    expect(response.status).toBe(503);
+    const record = JSON.parse(String(errors.mock.calls[0]![0]));
+    expect(record).toMatchObject({ stage: 'parse_request', failureId: response.headers.get(AUTH_FAILURE_ID_HEADER) });
+    expect(JSON.stringify(record)).toContain('read-failed');
   });
 
   it('reports an unavailable attempt store with its original error and fixed stage', async () => {

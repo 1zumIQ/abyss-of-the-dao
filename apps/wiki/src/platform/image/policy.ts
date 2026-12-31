@@ -1,18 +1,14 @@
+import { CATALOG_IMAGE_NAMESPACE } from '@daoyuan/content/images/limits';
+import {
+  WORKSHOP_PACKAGE_IMAGE_PATHNAME_PATTERN,
+  WORKSHOP_RELEASE_IMAGE_PATHNAME_PATTERN,
+} from '@daoyuan/content/workshop-identity/release-pathname-grammar';
 import {
   buildCloudflareImageUrl,
   CLOUDFLARE_IMAGE_SOURCE_PREFIX,
 } from '@daoyuan/ui/image/cloudflare';
 
-export {
-  CLOUDFLARE_IMAGE_DEVICE_WIDTHS as WIKI_IMAGE_DEVICE_WIDTHS,
-  CLOUDFLARE_IMAGE_WIDTHS as WIKI_IMAGE_WIDTHS,
-  CLOUDFLARE_IMAGE_QUALITY as WIKI_IMAGE_QUALITY,
-  CLOUDFLARE_IMAGE_ROUTE as WIKI_CLOUDFLARE_IMAGE_ROUTE,
-  CLOUDFLARE_IMAGE_SOURCE_PREFIX as WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX,
-  normalizeCloudflareImageWidth as normalizeWikiImageWidth,
-} from '@daoyuan/ui/image/cloudflare';
-
-const WIKI_CATALOG_IMAGE_PATH_PREFIX = '/characters/images/v1/';
+const WIKI_CATALOG_IMAGE_PATH_PREFIX = `/${CATALOG_IMAGE_NAMESPACE}/`;
 
 const IMMUTABLE_CATALOG_IMAGE_FILENAME_PATTERN = /^.+\.image\.[a-f0-9]{10}\.webp$/u;
 
@@ -37,13 +33,13 @@ function decodeCatalogImageFilename(filename: string): string | null {
 }
 
 /**
- * A published Workshop image: its immutable pathname, keyed by its release or,
- * for newer releases, shared by its package. The image endpoint validates the
- * complete identity before any I/O; this only decides whether a URL is worth
- * sending there. OG derivatives are JPEGs for crawlers and are served from the
- * Workshop origin as they are.
+ * Whether a store-relative pathname is a published Workshop image, keyed by its
+ * release or shared by its package. OG derivatives are JPEGs for crawlers and
+ * are served from the Workshop origin as they are.
  */
-const WORKSHOP_RELEASE_IMAGE_PATH_PATTERN = /^\/packages\/[0-9a-f-]{36}\/(?:releases\/[0-9]+\.[0-9]+\.[0-9]+\/)?assets\/[0-9a-f]{64}\.webp$/u;
+function isWorkshopImagePathname(pathname: string): boolean {
+  return WORKSHOP_PACKAGE_IMAGE_PATHNAME_PATTERN.test(pathname) || WORKSHOP_RELEASE_IMAGE_PATHNAME_PATTERN.test(pathname);
+}
 
 export function resolveCloudflareWikiImageSource(src: string): string | null {
   let source: URL;
@@ -53,7 +49,7 @@ export function resolveCloudflareWikiImageSource(src: string): string | null {
     return null;
   }
   if (source.username || source.password || source.search || source.hash) return null;
-  if (source.protocol === 'https:' && WORKSHOP_RELEASE_IMAGE_PATH_PATTERN.test(source.pathname)) {
+  if (source.protocol === 'https:' && isWorkshopImagePathname(source.pathname.slice(1))) {
     return `${CLOUDFLARE_IMAGE_SOURCE_PREFIX}${source.pathname.slice(1)}`;
   }
   const filename = source.pathname.slice(WIKI_CATALOG_IMAGE_PATH_PREFIX.length);
@@ -69,7 +65,7 @@ export function resolveCloudflareWikiImageSource(src: string): string | null {
 
 function isWorkshopImageSource(source: string): boolean {
   return source.startsWith(CLOUDFLARE_IMAGE_SOURCE_PREFIX)
-    && WORKSHOP_RELEASE_IMAGE_PATH_PATTERN.test(`/${source.slice(CLOUDFLARE_IMAGE_SOURCE_PREFIX.length)}`);
+    && isWorkshopImagePathname(source.slice(CLOUDFLARE_IMAGE_SOURCE_PREFIX.length));
 }
 
 export function catalogImagePathFromCloudflareSource(source: string): string | null {

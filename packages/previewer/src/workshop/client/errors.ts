@@ -1,14 +1,15 @@
 'use client';
 
+import type { RegistryPreviewClosureBudgetUsageV1 } from '@daoyuan/domain/registry/snapshot';
 import type {
   WorkshopTavernFailureDiagnostic,
-  WorkshopTavernFailureEvidenceV3,
+  WorkshopTavernFailureEvidence,
   WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 
 import type { WorkshopPreviewImportStage } from '@daoyuan/previewer/domain/errors';
 
-import type { WorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/protocol';
+import type { WorkshopPreviewIncompleteCheck, WorkshopPreviewWorkerFailure } from '@daoyuan/previewer/worker/protocol';
 import type {
   WorkshopLocalPreviewDetailErrorCode,
 } from '@daoyuan/previewer/worker/detail-protocol';
@@ -18,6 +19,8 @@ import type {
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
 const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
   'browser-capabilities': 'BROWSER_CAPABILITIES_MISSING',
@@ -49,26 +52,16 @@ type WorkshopPreviewBootstrapErrorOptions = Readonly<{
   missingCapabilities?: readonly string[];
 }>;
 
-const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
-  // The engine will not gain features on retry; only an update or another browser helps.
-  'browser-capabilities': false,
-  'session-module-load': true,
-  'session-create': true,
-  'worker-construction': true,
-  'worker-load': true,
-  'worker-runtime': true,
-  'worker-communication': true,
-  'registry-load': true,
-  'worker-bootstrap': true,
-} satisfies Record<WorkshopPreviewBootstrapStage, boolean>);
-
 /**
  * Privacy-safe client bootstrap diagnostic. Raw causes remain in the browser
  * realm for Console inspection; only stable Worker failure identity crosses
  * realm and protocol boundaries.
  */
 export class WorkshopPreviewBootstrapError extends Error {
+  readonly _tag = 'WorkshopPreviewBootstrapError' as const;
   readonly code: WorkshopPreviewBootstrapFailureCode;
+  /** What the Registry or the browser lacked; absent when the stage alone says what failed. */
+  declare readonly reason?: string;
   readonly retryable: boolean;
   readonly workerFailure: WorkshopPreviewWorkerFailure | null;
   readonly registryFailureReason: WorkshopRegistrySnapshotFailureReason | null;
@@ -86,10 +79,14 @@ export class WorkshopPreviewBootstrapError extends Error {
     );
     this.name = 'WorkshopPreviewBootstrapError';
     this.code = WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES[stage];
-    this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];
+    // The engine will not gain features on retry; only an update or another browser helps.
+    this.retryable = stage !== 'browser-capabilities';
     this.workerFailure = options.workerFailure ?? null;
     this.registryFailureReason = options.registryFailureReason ?? null;
     this.missingCapabilities = Object.freeze([...(options.missingCapabilities ?? [])]);
+    // A diagnostic label admits no spaces or commas.
+    const reason = this.registryFailureReason ?? this.missingCapabilities.join(':');
+    if (reason !== '') this.reason = reason;
     this.failureId = options.failureId ?? options.workerFailure?.failureId ?? null;
     this.reportedByServer = options.reportedByServer ?? false;
   }
@@ -105,6 +102,7 @@ export class WorkshopPreviewActionSupersededError extends Error {
 }
 
 export class WorkshopPreviewSessionTerminatedError extends Error {
+  readonly _tag = 'WorkshopPreviewSessionTerminatedError' as const;
   readonly code = 'WORKSHOP_PREVIEW_SESSION_TERMINATED' as const;
 
   constructor(options?: ErrorOptions) {
@@ -163,13 +161,15 @@ type WorkshopPrivateArtifactReadErrorOptions = ErrorOptions & Readonly<{
 }>;
 
 export class WorkshopPrivateArtifactReadError extends Error {
+  readonly _tag = 'WorkshopPrivateArtifactReadError' as const;
   readonly status: number | null;
   readonly reportedByServer: boolean;
   failureId: string | null;
   readonly retryAfterMilliseconds: number | null;
   readonly detail: WorkshopPrivateArtifactReadErrorOptions['detail'];
   diagnostic: WorkshopPrivateArtifactReadErrorOptions['diagnostic'];
-  readonly code = 'WORKSHOP_PRIVATE_ARTIFACT_READ_FAILED' as const;
+  /** The step and the check that failed, such as `WORKSHOP_PRIVATE_ARTIFACT_CAPABILITY_BYTE_LENGTH`. */
+  readonly code: `WORKSHOP_PRIVATE_ARTIFACT_${string}`;
 
   constructor(
     readonly reason: WorkshopPrivateArtifactReadFailureReason =
@@ -184,16 +184,49 @@ export class WorkshopPrivateArtifactReadError extends Error {
     this.failureId = options.failureId ?? null;
     this.retryAfterMilliseconds = options.retryAfterMilliseconds ?? null;
     this.detail = options.detail;
+    this.code = `WORKSHOP_PRIVATE_ARTIFACT_${stage.toUpperCase()}_${
+      (options.detail ?? reason).toUpperCase().replaceAll('-', '_')}`;
     this.diagnostic = options.diagnostic;
     this.name = 'WorkshopPrivateArtifactReadError';
   }
+}
+
+/** What a failed download reports, wherever it is reported: the facts it states and the response status. */
+export function projectWorkshopPrivateArtifactFailure(error: WorkshopPrivateArtifactReadError): SanitizedWorkshopError {
+  return {
+    ...projectWorkshopError(error),
+    phase: error.stage,
+    ...(error.detail === undefined ? {} : { classification: error.detail }),
+    ...(error.status !== null && error.status >= 100 && error.status <= 599
+      ? { providerStatus: error.status } : {}),
+  };
 }
 
 export function isReportableWorkshopPrivateArtifactFailure(error: WorkshopPrivateArtifactReadError): boolean {
   return error.reason === 'temporarily-unavailable' || error.reason === 'verification-failed';
 }
 
+/**
+ * What the page knows of the host side of a failed action. Both are absent
+ * when no action was created or no host was connected, never guessed.
+ */
+type WorkshopTavernHostIdentity = Readonly<{
+  /** The action the page sent, which the Tavern runtime's reports share. */
+  actionId?: string | undefined;
+  /** The Scripts release the connected Tavern runtime announced. */
+  hostRelease?: string | undefined;
+}>;
+
+/** Own fields, only when known, so the reported event's error context carries them too. */
+function assignHostIdentity(error: object, { actionId, hostRelease }: WorkshopTavernHostIdentity): void {
+  Object.assign(error, {
+    ...(actionId === undefined ? {} : { actionId }),
+    ...(hostRelease === undefined ? {} : { hostRelease }),
+  });
+}
+
 export class WorkshopTavernBridgeActionError extends Error {
+  readonly _tag = 'WorkshopTavernBridgeActionError' as const;
   readonly code = 'WORKSHOP_TAVERN_BRIDGE_ACTION_FAILED' as const;
 
   constructor(
@@ -210,12 +243,15 @@ export class WorkshopTavernBridgeActionError extends Error {
      * The Tavern runtime's host failure evidence. Null when it is
      * unavailable: a v1-v7 host, or no terminal arrived from the host.
      */
-    readonly evidence: WorkshopTavernFailureEvidenceV3 | null = null,
-    options?: ErrorOptions,
+    readonly evidence: WorkshopTavernFailureEvidence | null = null,
+    options?: ErrorOptions & Pick<WorkshopTavernHostIdentity, 'hostRelease'>,
   ) {
     super('Workshop Tavern controller action failed', options);
     this.name = 'WorkshopTavernBridgeActionError';
+    assignHostIdentity(this, { hostRelease: options?.hostRelease });
   }
+
+  declare readonly hostRelease?: string;
 }
 
 /**
@@ -225,7 +261,7 @@ export class WorkshopTavernBridgeActionError extends Error {
  */
 export function workshopTavernApplyCompletion(
   error: WorkshopTavernBridgeActionError,
-): Extract<NonNullable<WorkshopTavernFailureEvidenceV3['persistence']>, { status: 'recorded' }> | null {
+): Extract<NonNullable<WorkshopTavernFailureEvidence['persistence']>, { status: 'recorded' }> | null {
   const persistence = error.evidence?.persistence;
   if (persistence?.status !== 'recorded') return null;
   const wrote = persistence.completion !== 'not-submitted';
@@ -260,6 +296,12 @@ export type WorkshopTavernBridgeOperation =
   | 'prepare-global-reset'
   | 'apply-maintenance';
 
+/** The operations a host accepts only once it announced installation maintenance. */
+export type WorkshopTavernMaintenanceOperation = Exclude<
+  WorkshopTavernBridgeOperation,
+  'capture' | 'prepare' | 'apply' | 'cancel'
+>;
+
 /** The operations that may write to Tavern once the controller admits them. */
 export function isWorkshopTavernMutationOperation(
   operation: WorkshopTavernBridgeOperation | null,
@@ -268,11 +310,14 @@ export function isWorkshopTavernMutationOperation(
 }
 
 /**
- * `unsupported`: the connected host never announced the capability the
- * operation needs, so the frame did not send it.
+ * `unavailable`: no host is connected. `module-load-failed`: this page could
+ * not load its own bridge, so it never looked for a host. `unsupported`: the
+ * connected host never announced the capability the operation needs, so the
+ * frame did not send it.
  */
 export type WorkshopTavernBridgeTransportFailure =
   | 'unavailable'
+  | 'module-load-failed'
   | 'timeout'
   | 'not-delivered'
   | 'unsupported';
@@ -284,6 +329,8 @@ export type WorkshopTavernTransportDiagnostic = Readonly<{
     | 'artifact-download' | 'controller-prepare';
   durationMs: number;
   budgetMs?: number;
+  /** Time through postMessage returning. This does not acknowledge delivery. */
+  dispatchMs?: number;
 }>;
 
 /**
@@ -293,6 +340,7 @@ export type WorkshopTavernTransportDiagnostic = Readonly<{
  * apply-engine failure.
  */
 export class WorkshopTavernBridgeTransportError extends Error {
+  readonly _tag = 'WorkshopTavernBridgeTransportError' as const;
   readonly code = 'WORKSHOP_TAVERN_BRIDGE_TRANSPORT_FAILED' as const;
 
   constructor(
@@ -300,27 +348,37 @@ export class WorkshopTavernBridgeTransportError extends Error {
     readonly reason: WorkshopTavernBridgeTransportFailure,
     cause?: unknown,
     readonly diagnostic?: WorkshopTavernTransportDiagnostic,
+    host: WorkshopTavernHostIdentity = {},
   ) {
     super(
       'Workshop Tavern transport failed',
       cause === undefined ? undefined : { cause },
     );
     this.name = 'WorkshopTavernBridgeTransportError';
+    assignHostIdentity(this, host);
   }
+
+  declare readonly actionId?: string;
+  declare readonly hostRelease?: string;
 }
 
 export class WorkshopTavernSessionTerminatedError extends Error {
+  readonly _tag = 'WorkshopTavernSessionTerminatedError' as const;
   readonly code = 'WORKSHOP_TAVERN_SESSION_TERMINATED' as const;
   /** The action still awaiting its result when the session ended, if any. */
   readonly interruptedOperation: WorkshopTavernBridgeOperation | null;
 
-  constructor(options?: ErrorOptions & Readonly<{
+  constructor(options?: ErrorOptions & WorkshopTavernHostIdentity & Readonly<{
     interruptedOperation?: WorkshopTavernBridgeOperation;
   }>) {
     super('Workshop Tavern session has ended', options);
     this.name = 'WorkshopTavernSessionTerminatedError';
     this.interruptedOperation = options?.interruptedOperation ?? null;
+    assignHostIdentity(this, options ?? {});
   }
+
+  declare readonly actionId?: string;
+  declare readonly hostRelease?: string;
 }
 
 /** Local operation context; the original error keeps its identity and cause. */
@@ -342,13 +400,17 @@ export type WorkshopPreviewActionWorkload = Readonly<{
     graphNodeCount: number;
     graphEdgeCount: number;
     packageCount: number;
-    closure?: Readonly<{ releases: number; entries: number; releaseDocumentBytes: number }>;
+    closure?: RegistryPreviewClosureBudgetUsageV1;
   }>;
 }>;
 
+/** States the Worker's own diagnosis of the failed action, not that an action failed. */
 export class WorkshopPreviewWorkerActionError extends Error {
+  readonly _tag = 'WorkshopPreviewWorkerActionError' as const;
   failureId: string | null;
-  readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
+  readonly code: string;
+  declare readonly reason?: string;
+  declare readonly stage?: string;
 
   constructor(
     readonly failure: WorkshopPreviewWorkerFailure,
@@ -358,10 +420,43 @@ export class WorkshopPreviewWorkerActionError extends Error {
     super('Workshop preview check could not be completed', options);
     this.name = 'WorkshopPreviewWorkerActionError';
     this.failureId = failure.failureId ?? null;
+    this.code = failure.diagnostic?.code
+      ?? (failure.category === 'input' ? failure.reason : undefined)
+      ?? failure.code;
+    const reason = failure.crypto?.reason ?? (failure.category === 'action' ? failure.reason : undefined);
+    const stage = failure.diagnostic?.stage
+      ?? (failure.category === 'input' ? failure.resourceViolation?.stage : undefined)
+      ?? failure.stage;
+    if (reason !== undefined) this.reason = reason;
+    if (stage !== null) this.stage = stage;
+  }
+}
+
+/** A check the Worker's code could not finish; its preview state stays usable. */
+export class WorkshopPreviewIncompleteCheckError extends Error {
+  readonly _tag = 'WorkshopPreviewIncompleteCheckError' as const;
+  readonly code = 'WORKSHOP_PREVIEW_CHECK_INCOMPLETE' as const;
+
+  constructor(readonly reason: WorkshopPreviewIncompleteCheck['reason'], options?: ErrorOptions) {
+    super('Workshop preview check stayed incomplete', options);
+    this.name = 'WorkshopPreviewIncompleteCheckError';
+  }
+}
+
+/** A Tavern step the page refused before sending it: the preview it was offered for is gone. */
+export class WorkshopTavernActionOutdatedError extends Error {
+  readonly _tag = 'WorkshopTavernActionOutdatedError' as const;
+  readonly code = 'WORKSHOP_TAVERN_ACTION_OUTDATED' as const;
+
+  constructor(readonly reason: 'snapshot-missing' | 'preview-changed', options?: ErrorOptions) {
+    super(`Workshop Tavern action no longer matches the preview: ${reason}`, options);
+    this.name = 'WorkshopTavernActionOutdatedError';
   }
 }
 
 export class WorkshopPreviewWorkerProtocolError extends Error {
+  readonly _tag = 'WorkshopPreviewWorkerProtocolError' as const;
+  readonly stage = 'worker-communication' as const;
   readonly code = 'WORKSHOP_PREVIEW_WORKER_PROTOCOL_INVALID' as const;
 
   constructor(options?: ErrorOptions) {
@@ -376,6 +471,7 @@ export type WorkshopPreviewWorkerRuntimeStage =
   | 'worker-communication';
 
 export class WorkshopPreviewWorkerRuntimeError extends Error {
+  readonly _tag = 'WorkshopPreviewWorkerRuntimeError' as const;
   readonly code = 'WORKSHOP_PREVIEW_WORKER_RUNTIME_FAILED' as const;
   readonly retryable = true;
 
@@ -394,6 +490,18 @@ type WorkshopTavernApplyWorkerError = Extract<
   { type: 'error' }
 >;
 
+/** A failure the bridge itself raised, before or after the host answered. */
+type WorkshopTavernBridgeError =
+  | WorkshopTavernBridgeActionError
+  | WorkshopTavernBridgeTransportError
+  | WorkshopTavernSessionTerminatedError;
+
+export function isWorkshopTavernBridgeError(error: unknown): error is WorkshopTavernBridgeError {
+  return error instanceof WorkshopTavernBridgeActionError
+    || error instanceof WorkshopTavernBridgeTransportError
+    || error instanceof WorkshopTavernSessionTerminatedError;
+}
+
 /**
  * The Worker's apply-plan rejection in the page realm. `subject` and
  * `evidence` are own fields, so Local Preview UI, copied diagnostics and the
@@ -409,6 +517,8 @@ export class WorkshopTavernApplyPlanError extends Error {
   readonly evidenceOmission: NonNullable<WorkshopTavernApplyWorkerError['evidenceOmission']> | null;
   /** The Worker's own record of an unexpected failure; null for an expected rejection. */
   readonly failureId: string | null;
+  /** The rejection's reason, else the code that says why no plan was drafted. */
+  readonly reason: string;
 
   constructor(
     readonly workerCode: WorkshopTavernApplyWorkerError['code'],
@@ -422,6 +532,7 @@ export class WorkshopTavernApplyPlanError extends Error {
   ) {
     super('Workshop Tavern apply plan could not be created', options);
     this.name = 'WorkshopTavernApplyPlanError';
+    this.reason = workerReason ?? workerCode;
     this.failureId = options?.failureId ?? null;
     this.subject = options?.subject ?? null;
     this.evidence = options?.evidence ?? null;
@@ -430,7 +541,9 @@ export class WorkshopTavernApplyPlanError extends Error {
 }
 
 export class WorkshopLocalPreviewDetailError extends Error {
+  readonly _tag = 'WorkshopLocalPreviewDetailError' as const;
   readonly code = 'WORKSHOP_LOCAL_PREVIEW_DETAIL_FAILED' as const;
+  readonly reason: WorkshopLocalPreviewDetailErrorCode;
   /** The diagnostic ID of this failure's records, when it was reported. */
   failureId: string | null;
 
@@ -440,6 +553,7 @@ export class WorkshopLocalPreviewDetailError extends Error {
   ) {
     super('Workshop local preview detail could not be loaded', options);
     this.name = 'WorkshopLocalPreviewDetailError';
+    this.reason = workerCode;
     this.failureId = options?.failureId ?? null;
   }
 }

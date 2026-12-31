@@ -5,14 +5,19 @@ import {
   openingDirectoryReleasesOf,
   type OpeningDirectoryRelease,
 } from '@daoyuan/domain/opening/directory-projection';
-import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
+import {
+  identifyOpeningDirectory,
+  openingDirectoryMatchesReleases,
+  openingDirectorySourceMatches,
+  selectOpeningDirectoryReleases,
+  type VerifiedOpeningDirectoryV1,
+} from '@daoyuan/domain/registry/opening-directory';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryIndexProjectionChange } from '@daoyuan/registry/domain/index-projection-change';
 import { releaseDocumentLinkageUnchangedV1, verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import * as Effect from 'effect/Effect';
-import * as Result from 'effect/Result';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 type OpeningDirectoryLocator = NonNullable<RegistryIndex['openingDirectory']>;
 type SelectedOpeningRelease = ReturnType<typeof selectOpeningDirectoryReleases>[number];
@@ -66,27 +71,14 @@ const reusableSources = Effect.fn('registry.publication.reusable-sources')(funct
   // projection change that alters output for already-published ReleaseDocuments
   // must bump the directory writer version, which makes this read return null.
   const slices = openingDirectoryReleasesOf(directory.wire);
-  for (const { pkg, release } of candidates) {
-    const slice = slices.get(pkg.packageId);
-    if (
-      slice?.version === release.version
-      && slice.displayName === release.displayName
-      && slice.openingPresetOrder.length === release.counts.openingPresets
-    ) reused.set(pkg.packageId, slice);
+  for (const candidate of candidates) {
+    const slice = slices.get(candidate.pkg.packageId);
+    if (slice && openingDirectorySourceMatches(slice, slice.openingPresetOrder.length, candidate)) {
+      reused.set(slice.packageId, slice);
+    }
   }
   return reused;
 });
-
-/** True when every selected source has exactly its slice in `directory`, and nothing else does. */
-function directoryMatchesSources(directory: VerifiedOpeningDirectoryV1, selected: readonly SelectedOpeningRelease[]): boolean {
-  const slices = openingDirectoryReleasesOf(directory.wire);
-  return slices.size === selected.length && selected.every(({ pkg, release }) => {
-    const slice = slices.get(pkg.packageId);
-    return slice?.version === release.version
-      && slice.displayName === release.displayName
-      && slice.openingPresetOrder.length === release.counts.openingPresets;
-  });
-}
 
 /**
  * The directory the previous Index pins, when the overlay changed no source,
@@ -107,7 +99,7 @@ const unchangedDirectory = Effect.fn('registry.publication.unchanged-opening-dir
   // Null for a missing, damaged or other-version directory: the writer
   // format may have changed, so it is rebuilt below.
   const directory = yield* awaitPort(previous.readOpeningDirectory(locator));
-  return directory !== null && directoryMatchesSources(directory, selected) ? directory : null;
+  return directory !== null && openingDirectoryMatchesReleases(directory.wire, selected) ? directory : null;
 });
 
 /** Resolves only each package's currently visible release, under its pinned Index identity. */
@@ -140,12 +132,12 @@ export const composeRegistryOpeningDirectory = Effect.fn('registry.publication.c
     // Finish all reads before propagating a failure; never emit a partial directory.
     const batch = yield* Effect.forEach(
       pending.slice(offset, end),
-      ({ pkg, release }) => Effect.result(Effect.gen(function* () {
+      ({ pkg, release }) => Effect.exit(Effect.gen(function* () {
         const bytes = input.incoming?.packageId === pkg.packageId && input.incoming.version === release.version
           ? input.incoming.bytes
-          : yield* awaitPort(input.readReleaseDocument(release.releaseDocument.pathname));
-        const { wire: document } = yield* awaitPort(
-          verifyReleaseDocumentBytesAgainstIndexReleaseV1(pkg, release.version, bytes),
+          : yield* portStep(() => input.readReleaseDocument(release.releaseDocument.pathname));
+        const { wire: document } = yield* portStep(
+          () => verifyReleaseDocumentBytesAgainstIndexReleaseV1(pkg, release.version, bytes),
         );
         return {
           packageId: pkg.packageId,
@@ -154,13 +146,10 @@ export const composeRegistryOpeningDirectory = Effect.fn('registry.publication.c
           openingPresets: document.openingPresets,
           openingPresetOrder: document.ordering.openingPresetOrder,
         };
-      }).pipe(Effect.catchDefect(Effect.fail))),
+      })),
       { concurrency: 'unbounded' },
     );
-    for (const result of batch) {
-      if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
-      releases.push(result.success);
-    }
+    for (const read of batch) releases.push(yield* read);
     offset = end;
   }
   // Always rebuild, so reused and read sources yield self-consistent bytes.

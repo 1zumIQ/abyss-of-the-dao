@@ -1,13 +1,15 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
@@ -37,10 +39,10 @@ const RETRY = t('cleanupreprocessaction.reprocess');
 const CONFIRM_RETRY = t('cleanupreprocessaction.confirmReprocessing');
 const SCHEDULED = t('cleanupreprocessaction.registered');
 const REPORT_LANE = t('scriptreviewreportcleanupsection.scriptAnalysisReportCleanup');
-/** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
 const diagnosticsCopy = {
-  summary: 'Diagnostics',
-  copy: { en: 'Copy diagnostics', zh: '复制诊断信息' },
+  summary: diagnosticsMessages.en.diagnostics,
+  sendAutomatically: diagnosticsUploadMessages.en.sendAutomatically,
+  copy: { en: diagnosticsMessages.en.copyDiagnostics, zh: diagnosticsMessages.zh.copyDiagnostics },
 } as const;
 
 const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
@@ -147,7 +149,7 @@ describe('ScriptReviewReportCleanupSection', () => {
         schemaVersion: 1,
         data: { code: 'CLEANUP_STATE_CONFLICT', message: 'Private cleanup diagnostic' },
       }), { status: 409, headers: { 'X-Workshop-Failure-Id': failureId } }));
-      render(<LocaleProvider initialLocale="en"><DiagnosticsUploadAvailability available={canReport}>
+      render(<LocaleProvider><DiagnosticsUploadAvailability available={canReport}>
         <ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />
       </DiagnosticsUploadAvailability></LocaleProvider>);
       await retry();
@@ -229,17 +231,17 @@ describe('ScriptReviewReportCleanupSection', () => {
         schemaVersion: 1,
         data: { code: 'SERVICE_UNAVAILABLE', message: 'Private cleanup diagnostic' },
       }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } }));
-      render(<LocaleProvider initialLocale="en"><DiagnosticsUploadAvailability available>
+      render(<LocaleProvider><DiagnosticsUploadAvailability available>
         <ScriptReviewReportCleanupSection items={[item]} />
       </DiagnosticsUploadAvailability></LocaleProvider>);
       await retry();
       fireEvent.click(await screen.findByText(diagnosticsCopy.summary, { selector: 'summary' }));
       expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary }));
+      fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.sendAutomatically }));
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
-      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_cleanup' });
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_script_review_report_cleanup' });
     });
   });
 
@@ -249,7 +251,7 @@ describe('ScriptReviewReportCleanupSection', () => {
         result: 'reprocessing_scheduled', view: null,
       }),
     )));
-    const onReadModelChanged = vi.fn(async () => { throw new Error('Refresh unavailable'); });
+    const onReadModelChanged = vi.fn(async () => { throw workshopDataMismatch('refresh unavailable', { subsystem: 'administration', operation: 'list_packages' }); });
     render(<ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />);
 
     await retry();
@@ -257,7 +259,7 @@ describe('ScriptReviewReportCleanupSection', () => {
     expect(await screen.findByText(t('cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe')))
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: SCHEDULED })).toBeDisabled();
-    expect(screen.queryByText(diagnosticsCopy.summary)).not.toBeInTheDocument();
+    expect(screen.getByText(diagnosticsCopy.summary)).toBeInTheDocument();
     expect(fetchMutation).toHaveBeenCalledOnce();
   });
 
@@ -367,7 +369,7 @@ describe('cleanup item owners', () => {
   });
 
   it('names the item in the viewer\'s language', () => {
-    render(<LocaleProvider initialLocale="en"><UploadCleanupSection items={[upload]} /></LocaleProvider>);
+    render(<LocaleProvider><UploadCleanupSection items={[upload]} /></LocaleProvider>);
     act(() => { setClientLocale('zh'); });
 
     expect(within(uploadRow()).getByText(tZh('cleanupkind.upload'))).toBeInTheDocument();

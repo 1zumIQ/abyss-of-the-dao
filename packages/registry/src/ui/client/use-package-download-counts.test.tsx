@@ -27,9 +27,7 @@ function registrySession(): WorkshopConsumerRegistryContextValue {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    readOnly: false,
-    consumerRegistry: { query: vi.fn() },
-    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
   };
@@ -137,6 +135,23 @@ describe('package download count hooks', () => {
   });
 
   describe('public endpoint failures', () => {
+    it('carries a failed package’s retry deadline across new search matches', async () => {
+      endpoint.reply(() => new Response(null, { status: 503 }));
+      const view = renderHook(({ ids }) => usePackageDownloadCounts(ids), {
+        wrapper: createWrapper(), initialProps: { ids: [alpha] },
+      });
+      await waitFor(() => expect(view.result.current.failed).toBe(true));
+      await clock.advance(600);
+      view.rerender({ ids: [alpha, beta] });
+      await waitFor(() => expect(view.result.current.counts?.get(beta)).toBe(4));
+      expect(endpoint.requested()).toEqual([[alpha], [beta]]);
+
+      await clock.advance(400);
+
+      await waitFor(() => expect(view.result.current.counts?.get(alpha)).toBe(4));
+      expect(endpoint.requested()).toEqual([[alpha], [beta], [alpha]]);
+    });
+
     it('retries a 503 twice, each after its Retry-After delay, then stops', async () => {
       endpoint.always(() => new Response(null, { status: 503, headers: { 'Retry-After': '4' } }));
       const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
@@ -146,6 +161,7 @@ describe('package download count hooks', () => {
       expect(await nextRetry()).toBe(4_000);
       await clock.advance(3_999);
       expect(view.result.current.failed).toBe(true);
+      expect(view.result.current.failure).toMatchObject({ operation: 'get_package_counts', httpStatus: 503 });
       expect(endpoint.requests).toHaveLength(1);
       await clock.advance(1);
       await waitFor(() => expect(endpoint.requests).toHaveLength(2));
@@ -180,6 +196,19 @@ describe('package download count hooks', () => {
       expect(view.result.current.counts?.get(alpha)).toBe(4);
       expect(view.result.current.failed).toBe(false);
     });
+  });
+
+  it('reports a retry in progress until it answers', async () => {
+    const answer = deferResponse();
+    endpoint.reply(() => new Response(null, { status: 404 }), () => answer.promise);
+    const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
+    await waitFor(() => expect(view.result.current).toMatchObject({ failed: true, retrying: false }));
+
+    await act(async () => { view.result.current.retry(); });
+    expect(view.result.current).toMatchObject({ failed: true, retrying: true });
+    answer.resolve(countResponse([alpha]));
+
+    await waitFor(() => expect(view.result.current).toMatchObject({ failed: false, retrying: false }));
   });
 
   describe('shared reads', () => {
@@ -265,6 +294,18 @@ describe('package download count hooks', () => {
       expect(endpoint.requested().slice(3)).toEqual([failedBatch]);
       expect(view.result.current.counts?.size).toBe(packageIds.length - 1);
     });
+
+    it('keeps a non-retryable batch out of another batch’s automatic retry', async () => {
+      endpoint.reply(() => new Response(null, { status: 404 }), () => new Response(null, { status: 503 }));
+      const view = renderHook(() => usePackageDownloadCounts([...firstBatch, omitted]), { wrapper: createWrapper() });
+      await readsSettled(0);
+
+      await clock.advance(1_000);
+
+      await waitFor(() => expect(view.result.current.counts?.get(omitted)).toBe(4));
+      expect(endpoint.requested()).toEqual([firstBatch, [omitted], [omitted]]);
+      expect(view.result.current.failure?.httpStatus).toBe(404);
+    });
   });
 
   describe('packages the current Registry no longer lists', () => {
@@ -280,6 +321,24 @@ describe('package download count hooks', () => {
   });
 
   describe.each(['focus', 'online'])('on %s', (event) => {
+    it('resumes a transient failure after the automatic retry budget is exhausted', async () => {
+      const busy: Reply = () => new Response(null, { status: 503 });
+      endpoint.reply(busy, busy, busy);
+      const view = renderHook(() => usePackageDownloadCount(alpha), { wrapper: createWrapper() });
+      await readsSettled(0);
+      await clock.advance(1_000);
+      await readsSettled(1);
+      await clock.advance(2_000);
+      await readsSettled(2);
+      expect(view.result.current).toBeNull();
+      expect(endpoint.requests).toHaveLength(3);
+
+      window.dispatchEvent(new Event(event));
+
+      await waitFor(() => expect(view.result.current).toBe(4));
+      expect(endpoint.requests).toHaveLength(4);
+    });
+
     /** Alpha is read, then beta 10 seconds later; counts stay fresh for five minutes. */
     async function renderStaggeredCounts() {
       const view = renderHook(({ ids }) => usePackageDownloadCounts(ids), {

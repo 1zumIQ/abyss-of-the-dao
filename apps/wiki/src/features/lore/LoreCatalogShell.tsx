@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { Button } from '@daoyuan/ui/button';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
-import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { CATALOG_SEARCH_QUERY_PARAM, readCatalogSearchQuery, withCatalogSearchQuery } from '@/shared/search/search-query';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { LoreDirectory, LoreMobileControls } from "./LoreDirectory";
@@ -29,6 +29,7 @@ import { LoreShellNavigationContext } from './lore-shell-navigation';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { createCatalogSearchRanker } from '@daoyuan/search/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
+import { usePreloadSearchMarks } from '@/shared/terms/use-preload-search-marks';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 import {
   isLoreShellPath,
@@ -65,7 +66,7 @@ export function LoreCatalogShell({
   const locationSearch = useCatalogLocationSearch();
   const searchAvailable = useLoreSearchAvailable(source);
   const query = useMemo(
-    () => (searchAvailable ? readLoreSearchQuery(locationSearch) : ''),
+    () => (searchAvailable ? readCatalogSearchQuery(locationSearch) : ''),
     [locationSearch, searchAvailable],
   );
   const setQuery = useCallback((value: string) => {
@@ -75,6 +76,7 @@ export function LoreCatalogShell({
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const isSearching = Boolean(normalizedQuery);
+  usePreloadSearchMarks(isSearching);
   const indexedEntries = useMemo(
     () => groups.flatMap((group) => group.entries),
     [groups],
@@ -281,14 +283,14 @@ function followLoreAnchorClick(
 ) {
   const target = regionAnchorClickTarget(event);
   if (!target) return;
-  const { anchor, url } = target;
-  if (!isLoreShellPath(source, url.pathname)) return;
+  const { anchor, url, pathname } = target;
+  if (!isLoreShellPath(source, pathname)) return;
 
-  if (query.trim() && !url.searchParams.has(LORE_SEARCH_QUERY_PARAM)) {
-    anchor.setAttribute('href', withLoreSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
+  if (query.trim() && !url.searchParams.has(CATALOG_SEARCH_QUERY_PARAM)) {
+    anchor.setAttribute('href', withCatalogSearchQuery(`${url.pathname}${url.search}${url.hash}`, query));
   }
   const href = anchor.getAttribute('href')!;
-  if (source.kind === 'workshop' && url.pathname === workshopListPath('lore')) {
+  if (source.kind === 'workshop' && pathname === workshopListPath('lore')) {
     event.preventDefault();
     openWorkshopLoreHref(href, 'push');
     return;

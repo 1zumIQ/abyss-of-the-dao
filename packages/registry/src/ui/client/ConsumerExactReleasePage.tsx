@@ -5,6 +5,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useMemo } from 'react';
 
+import type { PublicThumbnailV1 } from '@daoyuan/registry/domain/contracts';
 import { workshopDirectoryPath } from '@daoyuan/registry/domain/presentation';
 import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
@@ -15,10 +16,15 @@ import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projectio
 
 export function ConsumerExactReleasePage({
   initialProjection,
+  initialContent,
+  initialCover,
   packageId,
   version,
 }: Readonly<{
   initialProjection: unknown | null;
+  initialContent?: unknown;
+  /** The package's cover as the server read it; absent when no server read the page. */
+  initialCover?: PublicThumbnailV1 | null;
   packageId: string;
   version: string;
 }>) {
@@ -26,6 +32,7 @@ export function ConsumerExactReleasePage({
   const {
     ExactReleaseAction,
     RegistryStatus,
+    ShareAction,
   } = useConsumerRegistryActions().slots;
   const query = useMemo(() => ({
     kind: 'exact-release' as const,
@@ -38,14 +45,14 @@ export function ConsumerExactReleasePage({
     routeKey: `release:${packageId}@${version}`,
   });
   const downloadCount = usePackageDownloadCount(packageId);
-  const cover = usePackageCover(packageId);
+  const cover = usePackageCover(packageId, initialCover);
   const page = pinned.projection;
   if (page === null) {
     return (
       <ConsumerMissingContent
         checking={pinned.status === 'loading'}
         failureReason={pinned.failureReason}
-        failureId={pinned.failureId}
+        failure={pinned.failure}
         onRetry={pinned.retry}
         unavailable={pinned.unavailable}
       />
@@ -58,15 +65,23 @@ export function ConsumerExactReleasePage({
       <div className="l-container">
         <RegistryStatus
           failureReason={pinned.failureReason}
-          failureId={pinned.failureId}
+          failure={pinned.failure}
           interactive={pinned.interactive}
           onRetry={pinned.retry}
           status={pinned.status}
         />
       </div>
       <ReleaseView
+        initialContent={initialContent}
         cover={cover}
         downloadCount={downloadCount}
+        links={ShareAction === undefined ? null : (
+          <ShareAction
+            packageId={page.release.packageId}
+            version={page.release.version}
+            title={`${page.release.displayName} v${page.release.version}`}
+          />
+        )}
         release={page.release}
         history={page.history}
         isLatest={isLatest}

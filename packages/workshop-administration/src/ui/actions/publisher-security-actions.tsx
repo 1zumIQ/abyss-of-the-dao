@@ -33,6 +33,7 @@ import { useManagementNavigationAccess } from '../administration-navigation';
 import { roleLabel, statusLabel } from '../format';
 import {
   buildPublisherAdministrationMutation,
+  publisherAdministrationReport,
   type PublisherAdministrationOperation,
 } from './commands';
 import { AdministrationNotice } from './administration-notice';
@@ -220,6 +221,7 @@ function usePublisherAdministrationAction({
   const sharedCopy = useTranslations(sharedMessages);
   const operation = slotOperation(slot, publisher);
   const policy = operationPolicy(operation, publisher, locale);
+  const report = publisherAdministrationReport(operation);
   const {
     changeOpen,
     error,
@@ -236,8 +238,8 @@ function usePublisherAdministrationAction({
       reloadFailed: selectMessage(messages, "publishersecurityactionsform.actionRecordedButTheLatestAccountStateCouldNot"),
     },
     disabled,
-    failureOperation: 'administration_publisher',
     onReadModelChanged,
+    report,
     request: (reason) => ({
       intent: {
         operation,
@@ -248,7 +250,7 @@ function usePublisherAdministrationAction({
         status: publisher.status,
       },
       send: (mutationId) => sendWorkshopMutation({
-        report: { subsystem: 'administration', operation: 'change_publisher_security' },
+        report,
         ...buildPublisherAdministrationMutation({ mutationId, operation, publisher, reason }),
         operationLabel: translateCopy("publishersecurityactionsform.publisherStateOrPermissionChange"),
         responseSchema: workshopPublisherAdminMutationResponseSchemaV1,

@@ -7,7 +7,7 @@ import {
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
 import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const TERM_INDEX_SCHEMA_VERSION = 3 as const;
 
@@ -83,7 +83,6 @@ const persistedTermIndexSchema = z.discriminatedUnion('schemaVersion', [
   termIndexV3Schema,
 ]);
 
-export type TermKind = z.infer<typeof termRecordSchema>['kind'];
 export type TermRecord = z.infer<typeof termRecordSchema>;
 export type TermIndex = z.infer<typeof termIndexDataSchema>;
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
-  hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
   type WorkshopJsonParseOptions,
 } from './http';
 
@@ -38,7 +38,7 @@ describe('Workshop shared HTTP request parsing', () => {
     await expect(parseJson(
       jsonRequest(JSON.stringify({ value: 'valid', extra: true })),
       bodySchema,
-    )).resolves.toEqual({ ok: false, code: 'INVALID_REQUEST', status: 400 });
+    )).resolves.toEqual({ ok: false, code: 'INVALID_REQUEST' });
   });
 
   it('enforces content type, identity encoding, and the shared 64 KiB limit', async () => {
@@ -48,7 +48,6 @@ describe('Workshop shared HTTP request parsing', () => {
     )).resolves.toEqual({
       ok: false,
       code: 'UNSUPPORTED_MEDIA_TYPE',
-      status: 415,
     });
     await expect(parseJson(
       jsonRequest('{"value":"valid"}', { 'Content-Encoding': 'gzip' }),
@@ -56,7 +55,6 @@ describe('Workshop shared HTTP request parsing', () => {
     )).resolves.toEqual({
       ok: false,
       code: 'UNSUPPORTED_MEDIA_TYPE',
-      status: 415,
     });
     await expect(parseJson(
       jsonRequest(JSON.stringify({ value: 'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES) })),
@@ -64,7 +62,6 @@ describe('Workshop shared HTTP request parsing', () => {
     )).resolves.toEqual({
       ok: false,
       code: 'PAYLOAD_TOO_LARGE',
-      status: 413,
     });
   });
 
@@ -91,7 +88,6 @@ describe('Workshop shared HTTP request parsing', () => {
     await expect(parseJson(request, bodySchema)).resolves.toEqual({
       ok: false,
       code: 'PAYLOAD_TOO_LARGE',
-      status: 413,
     });
     expect(request.bodyUsed).toBe(true);
     expect(cancelled).toBe(true);
@@ -119,7 +115,6 @@ describe('Workshop shared HTTP request parsing', () => {
     )).resolves.toEqual({
       ok: false,
       code: 'PAYLOAD_TOO_LARGE',
-      status: 413,
     });
     expect(contentLengthRejected.bodyUsed).toBe(false);
 
@@ -130,7 +125,6 @@ describe('Workshop shared HTTP request parsing', () => {
     )).resolves.toEqual({
       ok: false,
       code: 'PAYLOAD_TOO_LARGE',
-      status: 413,
     });
 
     await expect(parseJson(
@@ -155,12 +149,34 @@ describe('Workshop shared HTTP request parsing', () => {
     expect(request.bodyUsed).toBe(false);
   });
 
-  it('rejects every query parameter, including an empty-valued key', () => {
-    expect(hasNoQueryParameters(
-      new Request('https://daoyuan.example/workshop/api/example'),
-    )).toBe(true);
-    expect(hasNoQueryParameters(
-      new Request('https://daoyuan.example/workshop/api/example?unexpected='),
-    )).toBe(false);
+  it('answers malformed JSON as invalid input but leaves a body the runtime fails to read as a failure', async () => {
+    const lost = new TypeError('Network connection lost.');
+    const failing = new Request('https://daoyuan.example/workshop/api/example', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: new ReadableStream<Uint8Array>({ pull(controller) { controller.error(lost); } }),
+      duplex: 'half',
+    } as RequestInit & Readonly<{ duplex: 'half' }>);
+
+    await expect(parseJson(jsonRequest('{"value":'), bodySchema))
+      .resolves.toEqual({ ok: false, code: 'INVALID_REQUEST' });
+    await expect(parseJson(failing, bodySchema)).rejects.toBe(lost);
+  });
+
+  it('leaves a schema that throws while validating as a defect, not invalid input', async () => {
+    const broken = new RangeError('refinement broke');
+    const throwing = z.object({ value: z.string() }).superRefine(() => { throw broken; });
+
+    await expect(parseJson(jsonRequest(JSON.stringify({ value: 'valid' })), throwing)).rejects.toBe(broken);
+  });
+
+  it('reads invalid route parameters as null but keeps the framework\'s failure to provide them', async () => {
+    const schema = z.strictObject({ packageId: z.string().regex(/^[a-z]+$/u) });
+    const unavailable = new TypeError('params unavailable');
+
+    await expect(runPromise(readWorkshopRouteParameters(Promise.resolve({ packageId: 'Not Valid' }), schema))).resolves.toBeNull();
+    await expect(runPromise(readWorkshopRouteParameters(Promise.resolve({ packageId: 'valid' }), schema)))
+      .resolves.toEqual({ packageId: 'valid' });
+    await expect(runPromise(readWorkshopRouteParameters(Promise.reject(unavailable), schema))).rejects.toBe(unavailable);
   });
 });

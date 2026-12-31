@@ -2,7 +2,7 @@ import { StateEffect, StateField, type EditorState, type Extension, type Range }
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { diffTextLines, markedParts, type LineDiffBlock } from '@daoyuan/ui/line-diff/model';
+import { diffTextBlocks, markedParts, type LineDiffBlock } from '@daoyuan/ui/line-diff/model';
 
 /** How long a removed-lines panel stays open after the pointer leaves it or its mark. */
 const CLOSE_DELAY_MS = 160;
@@ -234,7 +234,7 @@ function openable(blocks: readonly LineDiffBlock[], open: number | null): number
 }
 
 function diffState(base: string, state: EditorState, open: number | null): DiffState {
-  const { blocks } = diffTextLines(base, state.doc.toString());
+  const blocks = diffTextBlocks(base, state.doc.toString());
   const kept = openable(blocks, open);
   return { blocks, open: kept, decorations: decorate(state, blocks, kept) };
 }

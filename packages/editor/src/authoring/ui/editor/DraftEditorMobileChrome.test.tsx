@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 
+import { stubNavigationHistory } from '@daoyuan/config/testing/next-navigation';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
 import {
   MobileShell,
@@ -15,6 +17,7 @@ import {
   DraftRevisionConflictError,
   useDraftSection,
 } from '../state';
+import { DraftMutationRequestError } from '../failures';
 import { messages as authoringMessages } from '../messages';
 import { DraftEditorMobileChrome } from './DraftEditorMobileChrome';
 import { messages } from './messages';
@@ -66,7 +69,7 @@ function EditableSectionProbe() {
   );
 }
 
-function renderChrome({ editable = false }: { editable?: boolean } = {}) {
+function renderChrome({ editable = false, locale = 'en' }: { editable?: boolean; locale?: Locale } = {}) {
   return render(
     <DraftEditorProvider draftId="draft-1" revision={1}>
       <MobileShell
@@ -82,18 +85,32 @@ function renderChrome({ editable = false }: { editable?: boolean } = {}) {
         {editable ? <EditableSectionProbe /> : null}
       </MobileShell>
     </DraftEditorProvider>,
+    { wrapper: ({ children }) => <LocaleProvider initialLocale={locale} localizesLinks>{children}</LocaleProvider> },
   );
 }
 
-async function openEditorMenu() {
+async function openEditorMenu(locale: Locale = 'en') {
   fireEvent.pointerDown(
-    screen.getByRole('button', { name: translate(uiMessages, 'en', 'openSettings') }),
+    screen.getByRole('button', { name: translate(uiMessages, locale, 'openSettings') }),
     { button: 0, ctrlKey: false },
   );
   return screen.findByRole('menu');
 }
 
+function holdNextSave() {
+  let finish!: () => void;
+  mockSave.mockImplementationOnce(() => new Promise((resolve) => {
+    finish = () => resolve({ revision: 2, changed: true });
+  }));
+  return () => act(async () => finish());
+}
+
 describe('DraftEditorMobileChrome', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     mockUsePathname.mockReturnValue('/workshop/drafts/draft-1/basic');
     mockPrefetch.mockClear();
@@ -124,14 +141,35 @@ describe('DraftEditorMobileChrome', () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme'));
   });
 
+  it('returns to the filtered creation center in the editor language after saving', async () => {
+    const editor = '/workshop/zh/drafts/draft-1/basic';
+    const go = stubNavigationHistory([
+      '/workshop/zh/dashboard?query=sect&offset=40',
+      '/workshop/zh/drafts/draft-1/entries',
+      editor,
+    ]);
+    const finishSave = holdNextSave();
+    mockUsePathname.mockReturnValue(editor);
+    renderChrome({ editable: true, locale: 'zh' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
+    const menu = await openEditorMenu('zh');
+    fireEvent.click(within(menu).getByRole('menuitem', {
+      name: translate(messages, 'zh', 'drafteditormobilechrome.returnToCreationCenter'),
+    }));
+
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith({ text: 'changed' }, 1));
+    expect(go).not.toHaveBeenCalled();
+    await finishSave();
+    await waitFor(() => expect(go).toHaveBeenCalledWith(-2));
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['the creation center', backToDashboard, '/workshop/dashboard'],
     ['README', readme, '/workshop/drafts/draft-1/readme'],
   ])('saves pending edits before navigating to %s', async (_destinationName, label, destination) => {
-    let finishSave: ((result: { revision: number; changed: boolean }) => void) | undefined;
-    mockSave.mockImplementationOnce(() => new Promise((resolve) => {
-      finishSave = resolve;
-    }));
+    const finishSave = holdNextSave();
     renderChrome({ editable: true });
 
     fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
@@ -141,7 +179,7 @@ describe('DraftEditorMobileChrome', () => {
     await waitFor(() => expect(mockSave).toHaveBeenCalledOnce());
     expect(mockPush).not.toHaveBeenCalled();
 
-    await act(async () => finishSave?.({ revision: 2, changed: true }));
+    await finishSave();
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith(destination));
   });
 
@@ -174,7 +212,7 @@ describe('DraftEditorMobileChrome', () => {
 
   describe('when saving fails', () => {
     async function navigateWithFailedSave() {
-      mockSave.mockRejectedValueOnce(new Error('save unavailable'));
+      mockSave.mockRejectedValueOnce(new DraftMutationRequestError('save unavailable'));
       renderChrome({ editable: true });
       fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
       const menu = await openEditorMenu();

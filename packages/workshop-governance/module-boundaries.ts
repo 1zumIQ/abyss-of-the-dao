@@ -19,7 +19,6 @@ export default {
   },
   allowedEdges: {
     'workshop-governance.moderation.server': [
-      'content.workshop-identity',
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.entry-content.facts',
@@ -52,6 +51,7 @@ export default {
       'schema.base64',
       'schema.discord-avatar',
       'schema.versioned-envelope',
+      'schema.workshop-runtime-environment',
       'shared-auth.contracts',
       'shared-auth.principal-server',
       'shared-auth.session-config',
@@ -75,6 +75,5 @@ export default {
       'shared-auth.contracts',
     ],
   },
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

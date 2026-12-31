@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { captureException, getClient, withScope } from '@sentry/browser';
 import type { Client, Envelope, ErrorEvent, Event, Scope, TransportMakeRequestResponse } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,7 +16,14 @@ import {
   ERROR_REPORTING_STORAGE_KEY,
   writeErrorReportingPreference,
 } from '@daoyuan/monitoring/error-reporting-preference';
-import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry-event';
+
+vi.mock('@sentry/browser', async (importActual) => ({
+  ...await importActual<typeof import('@sentry/browser')>(),
+  captureException: vi.fn(),
+  getClient: vi.fn(),
+  withScope: vi.fn(),
+}));
 
 function envelope(event: ErrorEvent, attachment?: string): Envelope {
   return [{}, [
@@ -174,12 +182,14 @@ describe('browser Sentry delivery confirmation', () => {
   it('reports each failure in its own annotated scope and resolves its delivery', async () => {
     const sdk = createClient();
     const scope = { setTag: vi.fn() };
-    const captureException = vi.fn(() => 'captured');
-    const report = createConsentedSentryFailureReporter<{ failureId: string }>({
-      getClient: () => sdk.client,
-      withScope: (callback) => callback(scope as unknown as Scope),
-      captureException,
-    }, (annotated, failure) => { annotated.setTag('app.failure_id', failure.failureId); });
+    vi.mocked(captureException).mockReturnValue('captured');
+    vi.mocked(getClient).mockReturnValue(sdk.client as Client);
+    vi.mocked(withScope).mockImplementation(((callback: (current: Scope) => unknown) => (
+      callback(scope as unknown as Scope)
+    )) as typeof withScope);
+    const report = createConsentedSentryFailureReporter<{ failureId: string }>(
+      (annotated, failure) => { annotated.setTag('app.failure_id', failure.failureId); },
+    );
     const error = new Error('render failed');
 
     const delivery = report({ failureId: 'failure-1' }, error);

@@ -9,10 +9,12 @@ describe('Wiki gallery data', () => {
     vi.stubEnv('KV_REST_API_URL', undefined);
     vi.stubEnv('KV_REST_API_TOKEN', undefined);
     vi.stubEnv('CONSUMER_SUBJECT_HMAC_SECRET', undefined);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const data = await loadVersionGalleryData('v51');
 
     expect(data.source).toEqual({ kind: 'builtin', version: 'v51' });
     expect(data.characters.length).toBeGreaterThan(0);
     expect(data.featuredTop).toEqual({ state: 'unavailable' });
+    expect(warnings).toHaveBeenCalledOnce();
   });
 });

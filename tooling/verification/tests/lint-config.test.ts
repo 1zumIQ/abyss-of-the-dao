@@ -5,8 +5,8 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { workspacePatterns } from '../lint-baseline/baseline.mjs';
-import { composeOxlintConfig, readWorkspaceOverrides, withOxlintConfig, workspaceOf } from '../lint-config/oxlint.mjs';
+import { composeOxlintConfig, readWorkspaceOverrides, withOxlintConfig } from '../lint-config/oxlint.mjs';
+import { readWorkspacePatterns, workspaceOf } from '../workspace-dirs.mjs';
 
 const repositoryRoot = path.resolve('.');
 const oxlint = path.resolve('tooling/verification/node_modules/.bin/oxlint');
@@ -96,7 +96,7 @@ describe('workspace Oxlint overrides', () => {
 
   it('names the workspace that contains a path, the directory itself included', () => {
     const root = fixtureRepo({});
-    const patterns = workspacePatterns(root);
+    const patterns = readWorkspacePatterns(root);
 
     expect(workspaceOf('packages/finished', root, patterns)).toBe('packages/finished');
     expect(workspaceOf('packages/finished/src/a.ts', root, patterns)).toBe('packages/finished');
@@ -146,7 +146,7 @@ describe('workspace Oxlint overrides', () => {
 describe('the shared Oxlint configuration', () => {
   type Override = { files: string[]; rules?: Record<string, unknown> };
   const shared = JSON.parse(readFileSync(path.join(repositoryRoot, '.oxlintrc.json'), 'utf8')) as { overrides: Override[] };
-  const patterns = workspacePatterns(repositoryRoot);
+  const patterns = readWorkspacePatterns(repositoryRoot);
   // The literal segments before a glob's first wildcard name the workspace it is confined to, if any.
   const confinedTo = (glob: string) => {
     const segments = glob.split('/');
@@ -197,12 +197,17 @@ describe('the shared Oxlint configuration', () => {
     expect(widened, 'Fix the code, or switch the rules off for the one file that cannot use Effect').toEqual([]);
   });
 
-  it('keeps no baseline for the finished Effect rules', () => {
+  it('keeps no baseline for the finished rules', () => {
+    const finishedRules = shared.overrides.flatMap(({ rules = {} }) => Object.entries(rules)
+      .filter(([, setting]) => Array.isArray(setting) && (setting[1] as { baseline?: boolean } | undefined)?.baseline === false)
+      .map(([rule]) => rule));
+    expect(finishedRules).toEqual(expect.arrayContaining(['daoyuan-errors/no-defect-as-failure', 'daoyuan-errors/no-silent-swallow']));
+
     const recorded = workspaces.flatMap((dir) => {
       const file = path.join(repositoryRoot, dir, 'lint-baseline.json');
       if (!existsSync(file)) return [];
       const baseline = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-      return Object.keys(baseline).filter((rule) => effectRules.includes(rule)).map((rule) => `${dir}: ${rule}`);
+      return Object.keys(baseline).filter((rule) => finishedRules.includes(rule)).map((rule) => `${dir}: ${rule}`);
     });
 
     expect(recorded).toEqual([]);

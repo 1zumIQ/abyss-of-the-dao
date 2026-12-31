@@ -21,8 +21,10 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
+import { reportScriptReviewStageFailure, ScriptReviewStageIncident } from './stage-incident';
+import { readScriptReviewStageSources, type ScriptReviewSubjectReader } from './script-sources';
 import {
+  SCRIPT_REVIEW_DERIVED_VIEW_MISSING,
   SCRIPT_REVIEW_STAGE_BUDGET_MS,
   scriptReviewStageFailed as failed,
   type ScriptReviewDerivedView,
@@ -76,7 +78,6 @@ const FAILURES = {
   versionMismatch: failed('TOOL_VERSION_MISMATCH', true, 'The analysis Sandbox runs unexpected tool versions'),
   stageTimeout: failed('SANDBOX_STAGE_TIMEOUT', false, 'The analysis tools ran out of time for this submission'),
   tooManyViews: failed('WEBCRACK_TOO_MANY_VIEWS', false, 'webcrack unpacked more modules than the analysis covers'),
-  derivedViewMissing: failed('DERIVED_VIEW_MISSING', true, 'A webcrack output view is missing from the review workspace'),
 } as const;
 
 function tooManyFindings(stage: ScriptReviewToolStage): Failed {
@@ -126,7 +127,7 @@ function webcrackViewId(index: number): string {
  * failed. Source is always read from the verified frozen Submission;
  * derived code lives only in the attempt's review workspace.
  */
-export function createScriptReviewToolStages<Transaction>(options: ScriptReviewSourceReader<Transaction> & Readonly<{
+export function createScriptReviewToolStages<Transaction>(options: ScriptReviewSubjectReader<Transaction> & Readonly<{
   openSandbox: (input: ScriptReviewStageInput, stage: ScriptReviewToolStage) => ScriptReviewSandbox;
   derivedViews: ScriptReviewDerivedViewStore;
   now?: () => number;
@@ -159,8 +160,14 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
         const result = yield* portStep(() => sandbox.run(job, Math.min(budgetMs, remaining)));
         if (result.kind === 'unavailable') return FAILURES.sandboxUnavailable;
         if (result.kind === 'timed_out') return toolFailure(job.operation, 'timed_out', subject);
+        const incident = (reason: string, options?: ConstructorParameters<typeof ScriptReviewStageIncident>[2]) => (
+          new ScriptReviewStageIncident(job.operation, reason, options)
+        );
         // A runner that exits without a result crashed, for example out of memory.
-        if (result.exitCode !== 0) return toolFailure(job.operation, 'tool_failed', subject);
+        if (result.exitCode !== 0) {
+          reportScriptReviewStageFailure(incident('exited', { exitCode: result.exitCode }), input);
+          return toolFailure(job.operation, 'tool_failed', subject);
+        }
         // An unreadable result, or one of another protocol version from an
         // image this Worker was not deployed with, fails: the core retries the step.
         if (job.operation === 'scan' && Buffer.byteLength(result.stdout, 'utf8') > MAX_SCAN_STDOUT_BYTES) {
@@ -168,14 +175,18 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
         }
         const { data: output } = yield* Effect.try({
           try: () => scriptReviewRunnerOutputCodec.decodeJson(result.stdout),
-          catch: (cause) => cause,
+          catch: (cause) => incident('output_malformed', { cause }),
         });
         if (!output.ok) {
-          if (output.reason === 'job_rejected') return yield* Effect.fail(new Error('The Script Review runner rejected the job'));
+          if (output.reason === 'job_rejected') return yield* Effect.fail(incident('job_rejected'));
+          if (output.reason === 'tool_failed') reportScriptReviewStageFailure(incident('tool_failed'), input);
           return toolFailure(job.operation, output.reason, subject);
         }
-        if (output.operation !== job.operation) return yield* Effect.fail(new Error('The Script Review runner answered another operation'));
-        if (output.version !== TOOL_VERSIONS.get(tool)) return FAILURES.versionMismatch;
+        if (output.operation !== job.operation) return yield* Effect.fail(incident('operation_mismatch'));
+        if (output.version !== TOOL_VERSIONS.get(tool)) {
+          reportScriptReviewStageFailure(incident('version_mismatch'), input);
+          return FAILURES.versionMismatch;
+        }
         return { outcome: 'succeeded', output: output as JobOutput<typeof job.operation> } as const;
       });
       return yield* body(scripts, run).pipe(Effect.ensuring(Effect.orDie(portStep(() => sandbox.release()))));
@@ -268,7 +279,7 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
           }
           for (const view of views) {
             const code = yield* portStep(() => options.derivedViews.read(view));
-            if (code === null) return FAILURES.derivedViewMissing;
+            if (code === null) return SCRIPT_REVIEW_DERIVED_VIEW_MISSING;
             const scanned = yield* run({ operation: 'scan', code }, { entryId, view: `${view.derivedViewId} view` });
             if (scanned.outcome === 'failed') return scanned;
             const scannedView: ScriptReviewScannedView = {

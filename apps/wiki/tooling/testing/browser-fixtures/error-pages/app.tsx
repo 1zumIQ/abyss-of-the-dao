@@ -1,24 +1,19 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SWRConfig } from 'swr';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import GlobalError from '@/app/global-error';
 import ShareError from '@/app/[locale]/(route-modal)/share/error';
-import EmbedError from '@/app/[locale]/embed/error';
+import EmbedError from '@/app/(embed)/[locale]/embed/error';
 import PageNotFound from '@/app/[locale]/not-found';
 import VersionNotFound from '@/app/[locale]/[version]/not-found';
 import CharacterNotFound from '@/app/[locale]/[version]/characters/[name]/not-found';
 import ShareNotFound from '@/app/[locale]/(route-modal)/share/not-found';
-import EmbedNotFound from '@/app/[locale]/embed/not-found';
+import EmbedNotFound from '@/app/(embed)/[locale]/embed/not-found';
 import { LoreSearchResultsPage } from '@/features/lore/LoreDirectoryPages';
 import { builtinLoreSource } from '@/features/lore/lore-source';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
-import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
-import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
-import { WikiCatalogDataError } from '@/shared/catalog/http';
-import { publicWikiRoute } from "@/shared/routing/public-route";
 import { cases, type WikiErrorCaseId } from './cases';
 
 const parameters = new URLSearchParams(window.location.search);
@@ -29,52 +24,6 @@ document.title = `${selectedCase.label} · Wiki error page fixture`;
 setClientLocale(locale);
 
 const fixtureError = new Error('Wiki error page preview');
-const digest = 'a'.repeat(64);
-const identity = {
-  sourceVersion: DEFAULT_VERSION_KEY,
-  revision: `sha256:${digest}` as const,
-};
-const characterAsset = {
-  pathname: `/api/v1/catalog/modal/builtin-characters/${DEFAULT_VERSION_KEY}/2.${digest}.json`,
-  identity,
-};
-const linksAsset = {
-  pathname: `/api/v1/catalog/modal/links/${'d'.repeat(64)}/${DEFAULT_VERSION_KEY}.${digest}.json`,
-  identity,
-};
-const modalAssetFailure = new WikiCatalogDataError('http', 'Preview asset unavailable', 503);
-const modalCache = new Map([
-  [characterAsset.pathname, { error: modalAssetFailure }],
-  [linksAsset.pathname, { error: modalAssetFailure }],
-]);
-const modalConfiguration = {
-  provider: () => modalCache,
-  revalidateOnMount: false,
-  shouldRetryOnError: false,
-  isPaused: () => true,
-};
-
-function CharacterModalFailure() {
-  return (
-    <SWRConfig value={modalConfiguration}>
-      <ModalInteractionProvider initialState={{
-        suppressDisplayPathSync: true,
-        closeToPath: publicWikiRoute('/'),
-        closeStrategy: 'replace',
-      }}>
-        <ModalCharacterRouteView
-          version={DEFAULT_VERSION_KEY}
-          data={{
-            kind: 'found',
-            canonicalName: 'Preview character',
-            characterAsset,
-            linksAsset,
-          }}
-        />
-      </ModalInteractionProvider>
-    </SWRConfig>
-  );
-}
 
 function renderCase(id: WikiErrorCaseId, reportAction: (action: string) => void): ReactNode {
   const retry = () => reportAction('Retry');
@@ -129,8 +78,6 @@ function renderCase(id: WikiErrorCaseId, reportAction: (action: string) => void)
           </section>
         </main>
       );
-    case 'wiki-character-modal-error':
-      return <CharacterModalFailure />;
   }
 }
 

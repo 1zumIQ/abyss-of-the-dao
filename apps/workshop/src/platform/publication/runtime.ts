@@ -4,7 +4,7 @@ import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
 import { verifyNormalizedPublicationImage } from '#workshop/provider/publication-image-verifier';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner } from '@/platform/database';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
   WorkshopPublicationWorkflowStepService,
@@ -30,10 +30,7 @@ function createWorkshopPublicationWorkflowStepRuntime(
 
   return createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff),
-    runTransaction: (operation) => withWorkshopDb(
-      (workshopDatabase) => workshopDatabase.transaction(operation),
-      environment,
-    ),
+    runTransaction: createWorkshopTransactionRunner(environment),
     blobPlatform: createWorkshopBlobPlatform(blob),
     crypto: createPublicationCryptoPort(signing),
     verifyImage: verifyNormalizedPublicationImage,

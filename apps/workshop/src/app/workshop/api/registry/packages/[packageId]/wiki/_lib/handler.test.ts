@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   wikiPackagePublicationApiPath,
   wikiPackagePublicationCodec,
-} from '@/app/workshop/_lib/wiki-package-publication';
+} from '@daoyuan/domain/wiki-package-publication';
 
-import { createWorkshopRegistryHeadHandler } from '../../../../_lib/head';
+import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 import { createWikiPackagePublicationHttpHandler } from './handler';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.wiki_pack`;
@@ -53,6 +53,7 @@ describe('Wiki package publication HTTP handler', () => {
     const response = await fixture.get(request(path), Promise.resolve({ packageId }));
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=60');
     expect(response.headers.get('cache-tag')).toBeNull();
@@ -74,7 +75,7 @@ describe('Wiki package publication HTTP handler', () => {
 
   it('projects HEAD from the same GET semantics without a body', async () => {
     const fixture = createFixture();
-    const head = createWorkshopRegistryHeadHandler(fixture.get);
+    const head = createWorkshopHeadHandler(fixture.get);
     const response = await head(request(path, { method: 'HEAD' }), Promise.resolve({ packageId }));
 
     expect(response.status).toBe(200);

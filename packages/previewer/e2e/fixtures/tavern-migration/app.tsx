@@ -8,6 +8,7 @@ import { ArrowRightLeft } from 'lucide-react';
 import type {
   WorkshopTavernInstallationInspectionV1,
   WorkshopTavernInstallationRecordV1,
+  WorkshopTavernMaintenanceRepairV1,
 } from '@daoyuan/domain/tavern';
 import { LocaleProvider, useTranslations } from '@daoyuan/i18n/react';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
@@ -15,18 +16,17 @@ import { Button } from '@daoyuan/ui/button';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type {
-  WorkshopTavernBridgeClient,
   WorkshopTavernBridgeState,
   WorkshopTavernMutationTerminal,
 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { createWorkshopTavernMaintenanceStore } from '../../../src/workshop/maintenance/maintenance-store';
-import { tavernMigrationMessages } from '../../../src/workshop/maintenance/messages';
+import { tavernMigrationSectionMessages } from '../../../src/workshop/maintenance/section-messages';
 import { TavernMigrationSection } from '../../../src/workshop/maintenance/TavernMigrationSection';
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-const SCENARIOS = ['healthy', 'broken', 'ambiguous', 'migrate', 'replace', 'unreadable', 'unsupported', 'connecting'] as const;
-type Scenario = typeof SCENARIOS[number];
+const SCENARIOS = ['healthy', 'broken', 'ambiguous', 'migrate', 'replace', 'shared', 'unreadable', 'unsupported', 'connecting'] as const;
+export type Scenario = typeof SCENARIOS[number];
 
 const SCENARIO_LABELS: Readonly<Record<Scenario, string>> = {
   healthy: 'Healthy card',
@@ -34,6 +34,7 @@ const SCENARIO_LABELS: Readonly<Record<Scenario, string>> = {
   ambiguous: 'Two books claim this card',
   migrate: 'New card version to migrate',
   replace: 'Copy alongside this card\u2019s installation',
+  shared: 'Books other cards link',
   unreadable: 'Unreadable book',
   unsupported: 'Old Tavern script',
   connecting: 'Still connecting',
@@ -198,6 +199,13 @@ function initialInspection(scenario: Scenario): WorkshopTavernInstallationInspec
         }),
         DETACHED,
       ], { currentCard: { displayName: 'Lin Yue (v52)', managedHandle: null, ownershipBlocked: false } });
+    case 'shared': {
+      const bound = record('current-0001');
+      return inspection([bound, ...Array.from({ length: 24 }, (_, index) => record(`123e4567-e89b-42d3-a456-4266141740${String(index).padStart(2, '0')}`, {
+        owner: { relation: 'current', displayName: 'Lin Yue', linkedByCurrentCard: true, linkingCardCount: 2 },
+        actions: [],
+      })), OTHER_CARD], { currentCard: { displayName: 'Lin Yue', managedHandle: bound.handle, ownershipBlocked: false } });
+    }
     case 'unreadable':
       return inspection([
         record('current-0001', { diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' } }),
@@ -231,16 +239,16 @@ function createFixtureStore(scenario: Scenario) {
         releaseId: 'fixture-release',
         generation: 1,
         dismissible: true,
-        ...(scenario === 'unsupported' ? {} : { installationMaintenance: true }),
+        ...(scenario === 'unsupported' ? {} : { installationMaintenance: true, installationReset: true, installationGlobalReset: true }),
       };
   let current = initialInspection(scenario);
-  let prepared: readonly { op: string; handle: string }[] = [];
+  let prepared: readonly WorkshopTavernMaintenanceRepairV1[] = [];
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
-  const fakeBridge = {
+  return createWorkshopTavernMaintenanceStore({
     getSnapshot: () => bridgeState,
     subscribe: () => () => undefined,
     subscribeCancellations: () => () => undefined,
-    subscribeMutationTerminals: (listener: (terminal: WorkshopTavernMutationTerminal) => void) => {
+    subscribeMutationTerminals: (listener) => {
       terminals.add(listener);
       return () => terminals.delete(listener);
     },
@@ -249,10 +257,10 @@ function createFixtureStore(scenario: Scenario) {
       current = { ...current, inspectionId: inspection([]).inspectionId };
       return current;
     },
-    prepareMaintenance: async (inspectionId: string, repairs: readonly { op: string; handle: string }[]) => {
+    prepareMaintenance: async (inspectionId, repairs) => {
       await delay(400);
       prepared = repairs;
-      const count = (op: string) => repairs.filter((repair) => repair.op === op).length;
+      const count = (op: WorkshopTavernMaintenanceRepairV1['op']) => repairs.filter((repair) => repair.op === op).length;
       return {
         inspectionId,
         previewId: 'preview_fixture0001',
@@ -260,11 +268,27 @@ function createFixtureStore(scenario: Scenario) {
         summary: { bind: count('bind'), unbind: count('unbind'), detach: count('detach'), delete: count('delete') },
       };
     },
-    applyMaintenance: async (
-      previewId: string,
-      _planHash: string,
-      onState?: (state: { state: 'preflight' | 'mutating' | 'verifying' }) => void,
-    ) => {
+    prepareReset: async (inspectionId) => {
+      await delay(400);
+      const deleted = current.records.filter(({ owner, status }) => owner.relation === 'current' && status === 'bound' && owner.linkingCardCount === 1);
+      return {
+        inspectionId,
+        previewId: 'preview_fixture0002',
+        planHash: 'd'.repeat(64),
+        summary: {
+          worldbooks: deleted.length, worldbookNames: deleted.map(({ worldbookName }) => worldbookName),
+          coreWorldbookEntries: 2, coreRegexes: 0, coreScripts: 0, exclusiveRegexes: 1, exclusiveScripts: 1, coreRestoreAvailable: true,
+        },
+      };
+    },
+    prepareGlobalReset: async () => ({
+      previewId: 'preview_fixture0003',
+      planHash: 'e'.repeat(64),
+      summary: {
+        characters: 2, worldbooks: current.records.length, regexes: 1, scripts: 1, unrecognized: 0, retained: 0, failures: 0,
+      },
+    }),
+    applyMaintenance: async (previewId, _planHash, onState) => {
       for (const phase of ['preflight', 'mutating', 'verifying'] as const) {
         onState?.({ state: phase });
         await delay(700);
@@ -274,8 +298,7 @@ function createFixtureStore(scenario: Scenario) {
         : healthy();
       return { previewId, inspection: current };
     },
-  };
-  return createWorkshopTavernMaintenanceStore(fakeBridge as unknown as WorkshopTavernBridgeClient);
+  });
 }
 
 const router = createFixtureAppRouter('tavern-migration-fixture');
@@ -324,7 +347,7 @@ function App() {
   const [scenario, setScenario] = useState(initialScenario);
   // A fresh store per selection, and per Reset, so a repaired scenario replays from its start.
   const [fixture, setFixture] = useState(() => ({ run: 0, store: createFixtureStore(initialScenario) }));
-  const t = useTranslations(tavernMigrationMessages);
+  const t = useTranslations(tavernMigrationSectionMessages);
 
   function selectScenario(next: Scenario) {
     setScenario(next);

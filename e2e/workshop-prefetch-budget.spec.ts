@@ -1,5 +1,15 @@
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
+import { notificationMessages } from '@daoyuan/notifications/ui/messages';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
+import { registryMessages } from '@daoyuan/registry/messages';
+import { application, siteNavigation } from '@daoyuan/workshop/testing/messages';
+import { messages as workshopShellMessages } from '@daoyuan/workshop-client/shell/messages';
+import { copy } from './fixtures/copy';
 import { waitForSettledPage } from './fixtures/settle';
+
+const registry = copy(registryMessages);
+const preview = copy(localPreviewMessages);
+const notifications = copy(notificationMessages)('notifications');
 
 type RscRequest = {
   pathname: string;
@@ -28,17 +38,21 @@ test.describe('production Workshop navigation prefetch budget', { tag: '@product
     const requests = captureNavigationRscRequests(page);
 
     await page.goto('/workshop/');
-    await expect(page.getByRole('heading', { name: /^(?:DaoYuan Workshop )?Public directory$/u })).toBeVisible();
+    await expect(page.getByRole('heading', { name: registry('public_directory') })).toBeVisible();
     await expect(page.getByRole('button', {
-      name: /^Notifications/u, includeHidden: true,
+      name: notifications, includeHidden: true,
     })).toBeEnabled();
     // Observe the hydrated, idle navigation without intent before testing hover.
     await waitForSettledPage(page);
 
     expect(requests).toEqual([]);
 
-    const tabBar = page.getByRole('navigation', { name: 'DaoYuan Workshop tab navigation' });
-    const target = tabBar.getByRole('link', { name: "Local configuration" });
+    const tabBar = page.getByRole('navigation', {
+      name: copy(workshopShellMessages)('workshopmobileshell.daoyuanWorkshopTabNavigation'),
+    });
+    const target = tabBar.getByRole('link', {
+      name: copy(siteNavigation)('sitenavigation.localConfigurationTab'), exact: true,
+    });
     const fullTargetResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
       const headers = response.request().headers();
@@ -63,7 +77,7 @@ test.describe('production Workshop navigation prefetch budget', { tag: '@product
     await target.click();
     await expect(page).toHaveURL(/\/workshop\/configurations$/u);
     await expect(
-      page.getByRole('region', { name: 'Configuration', exact: true }),
+      page.getByRole('region', { name: copy(application)('localpreviewpageheader.configuration'), exact: true }),
     ).toBeVisible();
 
     // Clicking reuses the full RSC completed on hover without another full request.
@@ -81,10 +95,10 @@ test.describe('production Workshop navigation prefetch budget', { tag: '@product
     const requests = captureNavigationRscRequests(page);
 
     await page.goto('/workshop/');
-    const dock = page.getByRole('region', { name: "Preview" });
-    const target = dock.getByRole('link', { name: "Full preview" });
+    const dock = page.getByRole('region', { name: preview('preview') });
+    const target = dock.getByRole('link', { name: preview('view_full_preview') });
     await expect(target).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Notifications/u })).toBeEnabled();
+    await expect(page.getByRole('button', { name: notifications })).toBeEnabled();
     await waitForSettledPage(page);
 
     expect(requests).toEqual([]);
@@ -115,7 +129,7 @@ test.describe('production Workshop navigation prefetch budget', { tag: '@product
     const requests = captureNavigationRscRequests(page);
     await page.goto('/workshop/');
 
-    const cards = page.getByRole('region', { name: 'Public content' }).getByRole('article');
+    const cards = page.getByRole('region', { name: registry('public_content') }).getByRole('article');
     await expect.poll(() => cards.count()).toBeGreaterThanOrEqual(3);
     const links = cards.getByRole('heading').getByRole('link');
     const packageRequests = () => requests.filter(({ pathname }) =>

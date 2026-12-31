@@ -5,7 +5,7 @@ import { crc32, inflateSync } from 'node:zlib';
 
 import { extractDaoYuanCoreVersion } from '@daoyuan/content/versioning/core-version';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Reads a supplied character card (a SillyTavern PNG or its exact JSON)
@@ -135,6 +135,7 @@ function readTextChunk(chunk: RawChunk): Readonly<{ keyword: string; text: strin
     const text = rest.subarray(translatedEnd + 1);
     return { keyword, text: (compressed ? inflateSync(text) : Buffer.from(text)).toString('utf8') };
   } catch {
+    // A chunk that does not inflate is unreadable, which the card reader lists as a problem.
     return null;
   }
 }

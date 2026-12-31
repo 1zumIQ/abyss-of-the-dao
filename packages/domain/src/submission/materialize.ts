@@ -10,7 +10,7 @@ import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { createDymodPayloadSizeCheck } from '@daoyuan/domain/dymod/payload-limits';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
-import { z } from 'zod';
+import * as z from 'zod';
 import { materializedAuthoringDraftDataSchema, type MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonByteLength } from '@daoyuan/schema/canonical-json';
 

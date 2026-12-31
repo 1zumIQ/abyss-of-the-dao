@@ -1,61 +1,69 @@
 import 'server-only';
 
 import type { Metadata } from 'next';
-import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
-import { workshopEntryMarkdownPath } from '@daoyuan/publishing/paths';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
-import { absoluteAgentUrl } from '@/platform/publishing/server/agent-markdown-paths';
+import { workshopEntryPath, workshopListPath, WORKSHOP_WIKI_PATH } from '@daoyuan/content/wiki-dataset/routes';
+import { ogImagePath } from '@daoyuan/sharing/domain';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { messages as loreMessages } from '@/features/lore/messages';
 
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import type { WorkshopEntrySubject } from '@/platform/catalog/workshop-datasets';
 
 import { workshopListTitle } from './breadcrumbs';
 import { messages } from './messages';
 
+/** The Workshop source's home: its title, introduction and localized addresses. */
+export function workshopHomeMetadata(locale: Locale): Metadata {
+  return workshopPageMetadata(
+    WORKSHOP_WIKI_PATH,
+    translate(messages, locale, 'workshopHome'),
+    translate(messages, locale, 'homeIntroduction'),
+    locale,
+  );
+}
+
 /** A Workshop list page: its title, introduction and localized addresses, which no query string varies. */
 export function workshopListMetadata(kind: WikiEntryKind, locale: Locale): Metadata {
-  const title = formatWikiTitle(workshopListTitle(locale, kind));
-  const description = kind === 'character'
-    ? translate(messages, locale, 'charactersIntroduction')
-    : translate(loreMessages, locale, 'workshopLoreIntroduction');
-  const page = localizedPageMetadata(workshopListPath(kind), locale);
+  return workshopPageMetadata(
+    workshopListPath(kind),
+    workshopListTitle(locale, kind),
+    kind === 'character'
+      ? translate(messages, locale, 'charactersIntroduction')
+      : translate(loreMessages, locale, 'workshopLoreIntroduction'),
+    locale,
+  );
+}
+
+function workshopPageMetadata(path: string, heading: string, description: string, locale: Locale): Metadata {
+  const title = formatWikiTitle(heading);
+  const page = localizedPageMetadata(path, locale);
   return {
+    ...page,
     title,
     description,
-    alternates: page.alternates,
     openGraph: { ...page.openGraph, title, description },
   };
 }
 
 /**
  * A Workshop detail page in `locale`: the entry's summary as its
- * description, its localized addresses and, when agent-friendly publishing is
- * enabled, its Markdown representation.
+ * description, its localized addresses and image and, when agent-friendly publishing
+ * is enabled, its Markdown representation.
  */
-export function workshopEntryMetadata({ document, packageTitle }: WorkshopEntryView, locale: Locale): Metadata {
-  const page = localizedPageMetadata(
-    workshopEntryPath(document.kind, document.id),
-    locale,
-    isAgentFriendlyEnabled(process.env)
-      ? { 'text/markdown': absoluteAgentUrl(workshopEntryMarkdownPath(document.kind, document.id)) }
-      : undefined,
-  );
-  const description = document.summary || undefined;
-  const og = document.images[0]?.og;
+export function workshopEntryMetadata({ document, workshopPackage }: WorkshopEntrySubject, locale: Locale): Metadata {
   const socialTitle = formatWikiTitle(document.title);
+  const page = localizedPageMetadata(workshopEntryPath(document.kind, document.id), locale, {
+    path: ogImagePath({ kind: 'wiki-entry', entryKind: document.kind, entryId: document.id }),
+    alt: socialTitle,
+  });
+  const description = document.summary || undefined;
 
   return {
-    title: formatWikiTitle(document.title, packageTitle),
+    ...page,
+    title: formatWikiTitle(document.title, workshopPackage.title),
     description,
-    alternates: page.alternates,
-    openGraph: {
-      ...page.openGraph,
-      title: socialTitle,
-      description,
-      ...(og ? { images: [{ url: og.url, width: og.width, height: og.height, alt: document.title }] } : {}),
-    },
+    openGraph: { ...page.openGraph, title: socialTitle, description },
   };
 }

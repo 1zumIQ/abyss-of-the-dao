@@ -1,7 +1,7 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inCli } from '../../kernel/operation';
 
@@ -13,6 +13,8 @@ export const reviewAnalysisViewTokenFlag = z.string().min(1).max(256).regex(/^[A
   .describe('Script Review viewToken from the report actually reviewed');
 const note = z.string().min(1).max(2_000).optional().describe('Approval note');
 const reason = z.string().min(1).max(4_000).describe('Rejection reason');
+
+export { note as approvalNoteFlag, submissionId as submissionIdFlag };
 
 export const WORKSHOP_PUBLICATION_WAIT_MAX_SECONDS = 900;
 

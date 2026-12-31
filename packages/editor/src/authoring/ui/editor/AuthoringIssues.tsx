@@ -21,10 +21,10 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
-import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, workshopDataMismatch, type WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { getValidationFindings } from '../api/validation-findings';
-import { presentWorkshopAuthoringFailure } from '../api/request';
+import { authoring, presentWorkshopAuthoringFailure } from '../api/request';
 import { workshopAuthoringFailureDetails } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import * as Effect from 'effect/Effect';
@@ -32,7 +32,6 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useDraftCommittedValidationRun, useDraftCoordinatorSelector } from '../state';
 import {
-  authoringValidationFromRun,
   isAuthoringValidationCurrent,
   isAuthoringValidationRunActive,
   type AuthoringValidationView,
@@ -67,8 +66,12 @@ export type AuthoringIssuesContextValue = Readonly<{
   nextOffset: number | null;
   totalFindings: number;
   loadingMore: boolean;
+  /** Human-readable message when a page of findings could not be read; null while every read page is shown. */
   loadError: string | null;
+  loadErrorDetails: WorkshopFailureDetailsData | null;
   loadMoreFindings: () => Promise<void>;
+  /** Reads the findings page that failed again. */
+  retryFindings: () => void;
 }>;
 
 const AuthoringIssuesContext = createContext<AuthoringIssuesContextValue | null>(null);
@@ -187,7 +190,7 @@ export function AuthoringIssuesProvider({
       observedEditor: editor,
       observedCommittedRun: committedRun,
       value: newCommittedRun && editor.validationUnavailable
-        ? laterValidation(fromEditor, authoringValidationFromRun(newCommittedRun.run).validation)
+        ? laterValidation(fromEditor, newCommittedRun.run)
         : fromEditor,
     });
   } else if (newCommittedRun) {
@@ -195,21 +198,14 @@ export function AuthoringIssuesProvider({
       ...validationState,
       observedEditor: editor,
       observedCommittedRun: committedRun,
-      value: laterValidation(
-        validationState.value,
-        authoringValidationFromRun(newCommittedRun.run).validation,
-      ),
+      value: laterValidation(validationState.value, newCommittedRun.run),
     });
   }
   const validation = validationState.value;
   const validationUnavailable = validation === null && editor.validationUnavailable;
   const validationRunId = validation?.validationRunId;
   const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
-    const result = authoringValidationFromRun(run);
-    setValidationState((current) => ({
-      ...current,
-      value: result.validation,
-    }));
+    setValidationState((current) => ({ ...current, value: run }));
   }, []);
   // Polling is derived behavior of the owned validation view: while the
   // draft's own run is queued or running, keep adopting fresh run states so
@@ -229,7 +225,7 @@ export function AuthoringIssuesProvider({
       )
     : null;
   const pollFailureDetails = useMemo(() => validationPoll.stopped
-    ? workshopAuthoringFailureDetails(validationPoll.error, 'read_validation_run')
+    ? workshopAuthoringFailureDetails(validationPoll.error, 'get_validation_run')
     : null, [validationPoll.error, validationPoll.stopped]);
   const findingsState = useSWRInfinite<
     WorkshopAuthoringValidationFindingsPageV1,
@@ -243,6 +239,7 @@ export function AuthoringIssuesProvider({
       if (
         !validationRunId
         || validation?.status !== 'completed'
+        || validation.summary.errorCount + validation.summary.warningCount + validation.summary.infoCount === 0
         || previous?.nextOffset === null
       ) {
         return null;
@@ -256,15 +253,14 @@ export function AuthoringIssuesProvider({
     (key) => runPromise(Effect.gen(function* () {
       const offset = key[5];
       if (typeof offset !== 'number') {
-        throw new WorkshopDataError('decode', translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"));
+        return yield* Effect.fail(workshopDataMismatch(translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"), authoring('get_validation_findings')));
       }
       const page = yield* awaitPort(getValidationFindings(editor.draft.draftId, offset));
       if (page.validationRunId !== validationRunId) {
-        throw new WorkshopDataError(
-          'decode',
+        return yield* Effect.fail(workshopDataMismatch(
           translate(messages, 'en', "authoringissuesprovider.theValidationReportHasChangedViewTheLatestIssues"),
-          200,
-        );
+          authoring('get_validation_findings'),
+        ));
       }
       return page;
     })),
@@ -291,6 +287,12 @@ export function AuthoringIssuesProvider({
   const loadError = findingsState.error
     ? presentWorkshopAuthoringFailure(findingsState.error, translateCopy("authoringissuesprovider.validationIssuesCouldNotBeLoaded"), locale)
     : null;
+  const loadErrorDetails = useMemo(() => findingsState.error
+    ? workshopAuthoringFailureDetails(findingsState.error, 'get_validation_findings')
+    : null, [findingsState.error]);
+  const mutateFindings = findingsState.mutate;
+  // SWR keeps a failed read as `error` and never rejects here.
+  const retryFindings = useCallback(() => { void mutateFindings(); }, [mutateFindings]);
   const validationCurrent = isAuthoringValidationCurrent(validation, revision)
     && findingsPages?.every(
       (page) => page.validationRunId === validationRunId,
@@ -338,16 +340,20 @@ export function AuthoringIssuesProvider({
     totalFindings,
     loadingMore,
     loadError,
+    loadErrorDetails,
     loadMoreFindings,
+    retryFindings,
   }), [
     findings,
     issues,
     loadError,
+    loadErrorDetails,
     loadMoreFindings,
     loadingMore,
     nextOffset,
     pollFailure,
     pollFailureDetails,
+    retryFindings,
     totalFindings,
     validation,
     validationPoll.retry,

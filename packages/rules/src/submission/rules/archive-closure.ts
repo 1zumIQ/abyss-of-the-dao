@@ -3,10 +3,10 @@ import 'server-only';
 import { defineRule } from '@daoyuan/rule-engine/engine';
 import { isExactWorkshopOrder, workshopEntryOrders } from '@daoyuan/domain/entry-content';
 import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   assetLocator,

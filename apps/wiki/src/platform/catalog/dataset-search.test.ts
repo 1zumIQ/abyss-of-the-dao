@@ -3,10 +3,10 @@
 import { createHash, webcrypto } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { wikiCatalogCodec, wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
-import { WORKSHOP_SEARCH_SOURCE, isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
+import { isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
@@ -18,7 +18,7 @@ import {
   type MemoryWikiDatasetStore,
 } from '@daoyuan/data/testing/wiki-dataset-store';
 import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
-import { generatedCatalogSource } from '@daoyuan/data/server';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 
 import {
   getCatalogSearchResourceResponse,
@@ -158,6 +158,22 @@ describe('Dataset search resources', () => {
     const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
     const response = await getCatalogSearchResourceResponse(locate, 'v55', `characters.orama.${manifestOf('v55')}.json`);
     expect(response.status).toBe(200);
+  });
+
+  it('serves a digest from the hinted Dataset after the pointer moves and rejects a different artifact before validation', async () => {
+    const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');
+    const { lore, characters } = manifest.data.scopes;
+    const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
+    memory.publish([]);
+    const read = (hash: string) => getCatalogSearchResourceResponse(locate, 'v53', `lore.orama.${hash}.json`, new Request(
+      'https://wiki.test/search',
+      { headers: { 'X-Wiki-Search-Dataset': manifestOf('v53'), 'If-None-Match': '*' } },
+    ));
+    expect((await read(lore.artifacts.orama.sha256)).status).toBe(304);
+    const stale = await read(characters.artifacts.orama.sha256);
+    expect(stale.status).toBe(410);
+    expect(stale.headers.get('Cache-Control')).toBe('no-store');
+    expect(memory.pointerReads).toBe(0);
   });
 
   it('fails a missing or unusable published artifact with the retryable error', async () => {
@@ -347,13 +363,13 @@ describe('Workshop search resources', () => {
   it.each([
     {
       unusable: 'a tampered artifact',
-      tamper: ({ revision, scope }: Artifact) => memory.values.set(wikiDatasetKeys.search(revision, scope), '{"broken":true}'),
+      tamper: ({ resource, scope }: Artifact) => memory.values.set(wikiDatasetKeys.search(resource, scope), '{"broken":true}'),
       key: () => wikiDatasetKeys.resource(manifestRevision()),
     },
     {
       unusable: 'a missing artifact',
-      tamper: ({ revision, scope }: Artifact) => memory.values.delete(wikiDatasetKeys.search(revision, scope)),
-      key: ({ revision, scope }: Artifact) => wikiDatasetKeys.search(revision, scope),
+      tamper: ({ resource, scope }: Artifact) => memory.values.delete(wikiDatasetKeys.search(resource, scope)),
+      key: ({ resource, scope }: Artifact) => wikiDatasetKeys.search(resource, scope),
     },
     {
       unusable: 'manifest bytes that do not hash to their revision',
@@ -367,8 +383,9 @@ describe('Workshop search resources', () => {
   ])('fails with the retryable reader error for $unusable', async ({ tamper, key }) => {
     publish();
     const artifact = search.artifacts[0]!;
-    tamper(artifact);
     const locate = createWorkshopSearchResourceLocator(reader());
+    await getSearchResourceResponse(locate, isWorkshopSearchShard, `manifest.${manifestRevision()}.json`);
+    tamper(artifact);
     const kind = artifact.kind === 'documents' ? 'legacy' : 'orama';
     await expect(getSearchResourceResponse(locate, isWorkshopSearchShard, `${artifact.scope}.${kind}.${manifestRevision()}.json`))
       .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: key(artifact) });

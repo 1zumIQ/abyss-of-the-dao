@@ -6,8 +6,8 @@
   z-index: calc(var(--z-backdrop, 1000) + 10);
   display: grid;
   place-items: center;
-  background: var(--modal-backdrop, rgb(0 0 0 / 72%));
-  animation: c-share-dialog-fade 240ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  background: var(--modal-backdrop);
+  animation: c-share-dialog-fade 240ms var(--ease-out) both;
 }
 
 .c-share-dialog:focus {
@@ -15,7 +15,7 @@
 }
 
 .c-share-dialog {
-  animation: c-share-dialog-in 360ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  animation: c-share-dialog-in 360ms var(--ease-out) both;
   width: min(90vw, 25rem);
   max-block-size: calc(100dvh - 1.5rem);
   background: var(--panel-strong);
@@ -122,33 +122,45 @@
   text-align: center;
 }
 
-.c-share-dialog__discord-btn {
+.c-share-dialog__copy-btn {
+  --share-dialog-copy-border: color-mix(in srgb, var(--gold) 38%, transparent);
   width: 3rem;
   height: 3rem;
   border-radius: 50%;
-  background: #5865F2;
-  color: white;
+  background: var(--accent);
+  color: var(--gold);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: none;
+  border: 0.0625rem solid var(--share-dialog-copy-border);
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out),
+    transform var(--motion-release);
 }
 
-.c-share-dialog__discord-btn:disabled {
+.c-share-dialog__copy-btn:disabled {
   cursor: wait;
   opacity: 0.68;
 }
 
-.c-share-dialog__discord-btn:hover {
-  background: #4752C4;
-  transform: scale(1.05);
+@media (hover: hover) and (pointer: fine) {
+  .c-share-dialog__copy-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--gold) 22%, transparent);
+    color: var(--text);
+    transform: scale(1.05);
+  }
 }
 
-.c-share-dialog__discord-btn svg {
-  width: 1.75rem;
-  height: 1.75rem;
+.c-share-dialog__copy-btn:active:not(:disabled) {
+  transform: scale(var(--press-scale-icon));
+  transition-duration: var(--motion-press);
+}
+
+.c-share-dialog__copy-btn svg {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 @keyframes c-share-dialog-fade {
@@ -168,5 +180,9 @@
   .c-share-dialog-backdrop,
   .c-share-dialog {
     animation: none;
+  }
+
+  .c-share-dialog__copy-btn:hover:not(:disabled) {
+    transform: none;
   }
 }

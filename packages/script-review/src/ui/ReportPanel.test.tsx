@@ -5,7 +5,7 @@ import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/co
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { ScriptReviewAttemptStatus, ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewReportDataSchemaV1, type ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/report';
-import type { ScriptReviewReportAvailability } from '@daoyuan/script-review/domain/report-view';
+import type { ScriptReviewPresentationInput } from '@daoyuan/script-review/domain/report-view';
 import {
   bypassedScriptReviewReport,
   cleanScriptReviewReport,
@@ -21,8 +21,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
-import { ScriptReviewReportPanel } from './ReportPanel';
-import { ScriptSourceProvider } from './ScriptSource';
+import { ScriptReviewAnalysisReport } from './Panel';
+import { ScriptSourceProvider, type ScriptReviewSourceProps } from './ScriptSource';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 const { attemptId, badgeEntryId } = scriptReviewReportFixtureIds;
@@ -67,19 +67,19 @@ function factOf(container: HTMLElement, term: string): HTMLElement {
   return within(container).getAllByRole('definition')[index]!;
 }
 
-function present(report: ScriptReviewReportDataV1): ScriptReviewReportAvailability {
+function present(report: ScriptReviewReportDataV1): ScriptReviewPresentationInput['report'] {
   return { kind: 'present', report };
 }
 
 function renderPanel(
   locale: Locale,
   attempt: Readonly<{ status: ScriptReviewAttemptStatus; failure?: ScriptReviewFailureDataV1 }> | null,
-  report: ScriptReviewReportAvailability = { kind: 'none' },
+  report: ScriptReviewPresentationInput['report'] = { kind: 'none' },
 ) {
   act(() => setClientLocale(locale));
   render(
     <LocaleProvider>
-      <ScriptReviewReportPanel input={{
+      <ScriptReviewAnalysisReport input={{
         attempt: attempt === null ? null : { attemptId, status: attempt.status, failure: attempt.failure ?? null },
         report,
         scriptNames: { [badgeEntryId]: 'Round badge' },
@@ -94,7 +94,7 @@ function renderPanel(
   return { panel, section, message };
 }
 
-describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) => {
+describe.each(['en', 'zh'] as const)('Script Review report panel in %s', (locale) => {
   it('says when no analysis is recorded', () => {
     const { panel, message } = renderPanel(locale, null);
     expect(panel).toHaveTextContent(message('state.noAttempt'));
@@ -111,13 +111,13 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     expect(within(panel).queryByRole('article')).toBeNull();
   });
 
-  it('presents a complete review with the Agent overview and ordered comments', () => {
+  it('presents a complete review with the Agent overview and ordered comments', async () => {
     const { panel, section, message } = renderPanel(locale, { status: 'completed' }, present(completedScriptReviewReport()));
     expect(panel).not.toHaveTextContent(message('completion.incomplete'));
     expect(within(panel).queryByRole('region', { name: message('stage.agent_review') })).toBeNull();
     const overall = section(message('agent.overallReview'));
+    expect(await within(overall).findByRole('heading', { name: 'Round badge' })).toBeInTheDocument();
     expect(overall).toHaveTextContent('Evaluates a downloaded payload.');
-    expect(within(overall).getByRole('heading', { name: 'Round badge' })).toBeInTheDocument();
 
     const comments = section(message('comments.heading', { count: 5 }));
     const titles = [
@@ -259,7 +259,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
   });
 });
 
-describe('ScriptReviewReportPanel system failures', () => {
+describe('Script Review report panel system failures', () => {
   it('uses a localized fallback for a new code and changes it with the active locale', () => {
     const diagnostic = 'Private English infrastructure diagnostic';
     const { panel } = renderPanel('zh', { status: 'failed', failure: {
@@ -302,7 +302,7 @@ describe('ScriptReviewReportPanel system failures', () => {
   });
 });
 
-describe('ScriptReviewReportPanel code blocks', () => {
+describe('Script Review report panel code blocks', () => {
   it('shows a multi-line snippet from its own lines, without an extra last line', () => {
     const report = withSnippet('first();\n\nthird();\n');
     const { panel, message } = renderPanel('en', { status: 'completed' }, present({
@@ -337,7 +337,7 @@ describe('ScriptReviewReportPanel code blocks', () => {
   });
 });
 
-describe('ScriptReviewReportPanel code context', () => {
+describe('Script Review report panel code context', () => {
   const source = ['// one', '// two', 'const payload = load();', '  eval(payload);', 'done();'].join('\n');
 
   function sourceReview(lineCount = 50, commentLines = [10, 35]) {
@@ -358,23 +358,23 @@ describe('ScriptReviewReportPanel code context', () => {
     };
   }
 
-  function renderReport(read: (entryId: string) => Promise<string | null>, report: ScriptReviewReportDataV1) {
+  function renderReport(read: (entryId: string) => string | null, report: ScriptReviewReportDataV1) {
     render(
       <LocaleProvider>
-        <ScriptSourceProvider read={read} submissionId={crypto.randomUUID()}>
-          <ScriptReviewReportPanel input={{ attempt: { attemptId, status: 'completed', failure: null }, report: present(report) }} />
+        <ScriptSourceProvider source={({ entryId, children }) => children(read(entryId))} submissionId={crypto.randomUUID()}>
+          <ScriptReviewAnalysisReport input={{ attempt: { attemptId, status: 'completed', failure: null }, report: present(report) }} />
         </ScriptSourceProvider>
       </LocaleProvider>,
     );
   }
 
-  function renderWithSource(read: (entryId: string) => Promise<string | null>) {
+  function renderWithSource(read: (entryId: string) => string | null) {
     renderReport(read, withSnippet('eval(payload);'));
     return codeViewOf(screen.getByRole('article', { name: 'Dynamic code evaluation' }));
   }
 
   it('shows the cited line among its surrounding lines', async () => {
-    const article = renderWithSource(async () => source);
+    const article = renderWithSource(() => source);
     const snippet = within(article).getByRole('group', { name: en('comment.snippet') });
     await waitFor(() => expect(snippet).toHaveTextContent('const payload = load();'));
     expect(snippet).toHaveTextContent('done();');
@@ -382,7 +382,7 @@ describe('ScriptReviewReportPanel code context', () => {
   });
 
   it('sets every original comment of a report in its code, under the lines it cites', async () => {
-    renderReport(async (entryId) => scriptReviewScriptSourceFixtures[entryId] ?? null, completedScriptReviewReport());
+    renderReport((entryId) => scriptReviewScriptSourceFixtures[entryId] ?? null, completedScriptReviewReport());
     const original = codeViewOf(screen.getByRole('article', { name: 'Dynamic code evaluation' }));
     await waitFor(() => expect(original).toHaveTextContent('let rounds = 0;'));
     expect(original).not.toHaveTextContent(en('comment.excerptOnly'));
@@ -397,7 +397,7 @@ describe('ScriptReviewReportPanel code context', () => {
   });
 
   it('never shows text that does not match the stored snippet as its context', async () => {
-    const article = renderWithSource(async () => source.replace('eval(payload)', 'safe(payload)'));
+    const article = renderWithSource(() => source.replace('eval(payload)', 'safe(payload)'));
     await waitFor(() => expect(article).toHaveTextContent(en('comment.excerptOnly')));
     const snippet = within(article).getByRole('group', { name: en('comment.snippet') });
     expect(snippet).toHaveTextContent('eval(payload);');
@@ -406,14 +406,14 @@ describe('ScriptReviewReportPanel code context', () => {
   });
 
   it('falls back to the excerpt when the text cannot be read', async () => {
-    const article = renderWithSource(async () => { throw new Error('unavailable'); });
+    const article = renderWithSource(() => null);
     await waitFor(() => expect(article).toHaveTextContent(en('comment.excerptOnly')));
     expect(within(article).getByRole('group', { name: en('comment.snippet') })).toHaveTextContent('eval(payload);');
     expect(within(article).queryByRole('button', { name: contextToggle })).toBeNull();
   });
 
   it('marks hidden characters in surrounding lines too', async () => {
-    const article = renderWithSource(async () => source.replace('// two', `// ${RLO}two`));
+    const article = renderWithSource(() => source.replace('// two', `// ${RLO}two`));
     await waitFor(() => expect(within(article).getByText('⟨U+202E⟩')).toBeInTheDocument());
     expect(article.textContent).not.toContain(RLO);
     expect(article).toHaveTextContent(en('comment.hidden'));
@@ -422,7 +422,7 @@ describe('ScriptReviewReportPanel code context', () => {
   it.each(['en', 'zh'] as const)('expands and collapses leading, middle and trailing source gaps in %s', async (locale) => {
     act(() => setClientLocale(locale));
     const review = sourceReview();
-    renderReport(async () => review.source, review.report);
+    renderReport(() => review.source, review.report);
     const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 10' }));
     const message = (key: 'comment.expand' | 'comment.collapse', count: number) => translate(scriptReviewMessages, locale, key, { count });
     await within(code).findByRole('button', { name: message('comment.expand', 4) });
@@ -449,7 +449,7 @@ describe('ScriptReviewReportPanel code context', () => {
 
   it('shows single omitted lines directly at the start, between hunks and at the end', async () => {
     const review = sourceReview(25, [7, 19]);
-    renderReport(async () => review.source, review.report);
+    renderReport(() => review.source, review.report);
     const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 7' }));
     await waitFor(() => expect(code).toHaveTextContent('source_2();'));
     for (const number of [1, 13, 25]) expect(code).toHaveTextContent(`source_${number}();`);
@@ -461,7 +461,7 @@ describe('ScriptReviewReportPanel code context', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     try {
       const review = sourceReview();
-      renderReport(async () => review.source.replace('source_16();', `source_16(${RLO});`), review.report);
+      renderReport(() => review.source.replace('source_16();', `source_16(${RLO});`), review.report);
       const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 10' }));
       const toggle = await within(code).findByRole('button', { name: 'Show 14 hidden lines' });
       const copy = within(code).getByRole('button', { name: copyName('copy') });
@@ -485,11 +485,11 @@ describe('ScriptReviewReportPanel code context', () => {
   it('starts with collapsed gaps when a newer analysis attempt replaces the report', async () => {
     const review = sourceReview();
     const submissionId = crypto.randomUUID();
-    const read = async () => review.source;
+    const Source = ({ children }: ScriptReviewSourceProps) => children(review.source);
     const content = (id: string) => (
       <LocaleProvider>
-        <ScriptSourceProvider read={read} submissionId={submissionId}>
-          <ScriptReviewReportPanel input={{
+        <ScriptSourceProvider source={Source} submissionId={submissionId}>
+          <ScriptReviewAnalysisReport input={{
             attempt: { attemptId: id, status: 'completed', failure: null },
             report: present({ ...review.report, attemptId: id }),
           }} />
@@ -505,7 +505,7 @@ describe('ScriptReviewReportPanel code context', () => {
   });
 });
 
-describe('ScriptReviewReportPanel cards', () => {
+describe('Script Review report panel cards', () => {
   it('separates risk classification and checks from the comments', () => {
     const { section, message } = renderPanel('en', { status: 'completed' }, present(completedScriptReviewReport()));
     const comments = section(message('comments.heading', { count: 5 }));
@@ -589,18 +589,19 @@ describe('ScriptReviewReportPanel cards', () => {
   });
 });
 
-describe('ScriptReviewReportPanel prose', () => {
-  it('renders model prose without raw HTML, images or links outside the report', () => {
+describe('Script Review report panel prose', () => {
+  it('renders model prose without raw HTML, images or links outside the report', async () => {
     const report = completedScriptReviewReport();
     const { section, message } = renderPanel('en', { status: 'completed' }, present({
       ...report,
       overallReview: 'Overview <script>alert(1)</script> ![tracker](https://evil.example/x.png) [approve](#approve)',
     }));
     const overview = section(message('agent.overallReview'));
+    const approve = await within(overview).findByRole('link', { name: 'approve' });
     expect(within(overview).queryByRole('img')).toBeNull();
     // Raw HTML is dropped, so no script element exists to run.
     expect(overview.querySelector('script')).toBeNull();
-    expect(within(overview).getByRole('link', { name: 'approve' }))
+    expect(approve)
       .toHaveAttribute('href', `#script-review-${attemptId}-overall-approve`);
   });
 });

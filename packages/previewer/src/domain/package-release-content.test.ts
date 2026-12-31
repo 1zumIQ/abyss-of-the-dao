@@ -1,5 +1,6 @@
+import { readInteractionNodes } from '../../testing/interaction-nodes';
 import { localCardSnapshot } from '../../testing/card';
-import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
@@ -24,7 +25,6 @@ import {
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   createLocalPreviewGraphViewModelV1,
-  createLocalPreviewInteractionProjectionV1,
 } from '@daoyuan/previewer/view-model';
 
 import type { InstalledPackageReleaseRecognitionV1 } from './installed-package-recognition';
@@ -36,17 +36,13 @@ import {
   LocalPreviewPackageContentInvariantError,
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
-  hasLocalPreviewPackageContentChangesV1,
   hasLocalPreviewPackageWorkspaceChangesV1,
-  localPreviewPackageContentEntryDetailSchemaV1,
   projectLocalPreviewPackageBodyIntentV1,
   projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentStateV1,
-  synchronizeLocalPreviewPackageContentSwitchesV1,
 } from './package-release-content';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
-import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 // Counts how often detail projection formats a value.
 vi.mock('@daoyuan/schema/canonical-json', async (importOriginal) => {
@@ -64,10 +60,6 @@ const restoreEntryOriginal = (
 const restoreAllOriginal = (state: LocalPreviewPackageContentStateV1) => (
   applyLocalPreviewPackageContentOperationV1(state, { kind: 'restore-package-original' })
 );
-const enableEntry = (state: LocalPreviewPackageContentStateV1, entryId: string) =>
-  synchronizeLocalPreviewPackageContentSwitchesV1(state, state.entries.map(entry => ({
-    entryId: entry.entryId, enabled: entryId === entry.entryId ? true : entry.proposed.enabled,
-  })));
 
 const PACKAGE_ID = 'dlc:daoyuan.content_fixture';
 const VERSION = '1.2.3';
@@ -190,14 +182,9 @@ function localWorldbook(
   };
 }
 
-function snapshot(options: Readonly<{
-  invalidWorldbookBody?: boolean;
-}> = {}): LocalSnapshotV1 {
+function snapshot(): LocalSnapshotV1 {
   const worldbooks = [
-    localWorldbook(
-      '[DLC][private worldbook marker]',
-      options.invalidWorldbookBody ? { keys: null } : {},
-    ),
+    localWorldbook('[DLC][private worldbook marker]'),
     localWorldbook('[DLC][private character marker]', {
       content: 'Privately modified character body',
     }),
@@ -226,8 +213,6 @@ function recognition(
     artifactSha256Prefix: HASH.slice(0, 16),
     artifactSha256: HASH,
     status: 'available',
-    analysisMode: 'full',
-    entryVerification: 'release-document-required',
     entries: claims.map(({ entryId, kind, sourceIndex }) => ({
       entryId,
       sources: [{ kind, sourceIndex }],
@@ -267,14 +252,6 @@ function createRegexState(
     }]),
     recognition: recognition(),
     release: hydratedRelease(releaseDocument({}, signed)),
-  });
-}
-
-function createInvalidWorldbookState() {
-  return createLocalPreviewPackageContentStateV1({
-    snapshot: snapshot({ invalidWorldbookBody: true }),
-    recognition: recognition(),
-    release: hydratedRelease(),
   });
 }
 
@@ -386,7 +363,6 @@ describe('local PackageRelease controlled content', () => {
     expect(exact.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
       .toMatchObject({
         actualContentStatus: 'exact',
-        diagnostics: [],
       });
     expect(modified.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
       .toMatchObject({
@@ -457,7 +433,7 @@ describe('local PackageRelease controlled content', () => {
       kind: 'worldbook',
       body: { mode: 'restore-signed' },
     });
-    expect(hasLocalPreviewPackageContentChangesV1(inventory)).toBe(true);
+    expect(inventory.entries.some(({ contentChangedFromActual }) => contentChangedFromActual)).toBe(true);
     expect(hasLocalPreviewPackageWorkspaceChangesV1(inventory)).toBe(true);
 
     const unchangedInventory = projectLocalPreviewPackageContentInventoryV1(
@@ -473,7 +449,7 @@ describe('local PackageRelease controlled content', () => {
       proposedContentStatus: 'exact',
       contentChangedFromActual: false,
     });
-    expect(hasLocalPreviewPackageContentChangesV1(unchangedInventory)).toBe(false);
+    expect(unchangedInventory.entries.some(({ contentChangedFromActual }) => contentChangedFromActual)).toBe(false);
   });
 
   it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {
@@ -488,7 +464,6 @@ describe('local PackageRelease controlled content', () => {
         actualContentStatus: 'exact',
         actualEnabled: false,
         defaultEnabled: true,
-        diagnostics: [],
       }),
       expect.objectContaining({
         entryId: CHARACTER_ENTRY_ID,
@@ -545,7 +520,6 @@ describe('local PackageRelease controlled content', () => {
       scriptExecution: null,
       cardContext: 'unsupported-card',
       coreVersion: null,
-      cardManifestHash: null,
       closureStatus: 'complete',
       core: null,
       packages: [{
@@ -575,7 +549,7 @@ describe('local PackageRelease controlled content', () => {
       readOnly: false,
     });
     for (const includeInventory of [true, false]) {
-      const projection = createLocalPreviewInteractionProjectionV1({
+      const [node] = readInteractionNodes({
         state: proposal,
         graph,
         packageContent: new Map(includeInventory ? [[`${PACKAGE_ID}\u0000${VERSION}`, inventory]] : []),
@@ -588,7 +562,7 @@ describe('local PackageRelease controlled content', () => {
         },
         readOnly: false,
       });
-      const entries = projection.nodes[0]?.entries ?? [];
+      const entries = node?.entries ?? [];
       expect(entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.title).toBe(regexTitle);
       if (includeInventory) {
         expect(entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID)?.title)
@@ -609,7 +583,6 @@ describe('local PackageRelease controlled content', () => {
     ))!;
 
     expect(restoredEntry.proposed).toMatchObject({
-      enabled: false,
       contentStatus: 'exact',
       raw: {
         id: 991,
@@ -632,87 +605,10 @@ describe('local PackageRelease controlled content', () => {
       .toMatchObject({
         proposedContentStatus: 'exact',
         contentChangedFromActual: true,
-        proposedEnabled: false,
-        switchChangedFromActual: false,
       });
   });
 
-  it('synchronizes a proposed switch independently of restoring a modified body', () => {
-    const before = createState();
-    const reset = enableEntry(
-      before,
-      CHARACTER_ENTRY_ID,
-    );
-    const entry = reset.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)!;
-
-    expect(entry.proposed).toMatchObject({
-      enabled: true,
-      contentStatus: 'modified',
-      raw: {
-        enabled: true,
-        content: 'Privately modified character body',
-      },
-    });
-    expect(entry.proposedBodyMode).toBe('preserve-current');
-    expect(projectLocalPreviewPackageContentInventoryV1(reset).entries.find(
-      ({ entryId }) => entryId === CHARACTER_ENTRY_ID,
-    )).toMatchObject({
-      contentChangedFromActual: false,
-      switchChangedFromActual: true,
-    });
-
-    const restoredThenReset = enableEntry(
-      restoreEntryOriginal(before, CHARACTER_ENTRY_ID),
-      CHARACTER_ENTRY_ID,
-    );
-    expect(restoredThenReset.entries.find(
-      ({ entryId }) => entryId === CHARACTER_ENTRY_ID,
-    )).toMatchObject({
-      proposedBodyMode: 'restore-signed',
-      proposed: { contentStatus: 'exact', enabled: true },
-    });
-  });
-
-  it('does not infer a body change from switch-only edits to invalid local content', () => {
-    const reset = enableEntry(
-      createInvalidWorldbookState(),
-      WORLDBOOK_ENTRY_ID,
-    );
-    const resetInventory = projectLocalPreviewPackageContentInventoryV1(reset);
-
-    expect(resetInventory.entries.find(
-      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
-    )).toMatchObject({
-      contentChangedFromActual: false,
-      switchChangedFromActual: true,
-    });
-    expect(hasLocalPreviewPackageContentChangesV1(resetInventory)).toBe(false);
-    expect(hasLocalPreviewPackageWorkspaceChangesV1(resetInventory)).toBe(true);
-    expectInvariant(
-      () => projectLocalPreviewPackageBodyIntentV1(reset),
-      'BODY_INTENT_INVALID',
-    );
-
-    const reverted = synchronizeLocalPreviewPackageContentSwitchesV1(reset, [
-      { entryId: WORLDBOOK_ENTRY_ID, enabled: false },
-      { entryId: CHARACTER_ENTRY_ID, enabled: false },
-      { entryId: REGEX_ENTRY_ID, enabled: false },
-    ]);
-    const revertedInventory = projectLocalPreviewPackageContentInventoryV1(reverted);
-    expect(revertedInventory.entries.find(
-      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
-    )).toMatchObject({
-      contentChangedFromActual: false,
-      switchChangedFromActual: false,
-    });
-    expect(hasLocalPreviewPackageWorkspaceChangesV1(revertedInventory)).toBe(false);
-    expectInvariant(
-      () => projectLocalPreviewPackageBodyIntentV1(reverted),
-      'BODY_INTENT_INVALID',
-    );
-  });
-
-  it('restores only modified, readable package bodies and keeps their switches', () => {
+  it('restores only modified, readable package bodies', () => {
     const restored = restoreAllOriginal(createState());
 
     expect(restored.entries.map(({ proposed }) => proposed.contentStatus)).toEqual([
@@ -724,11 +620,6 @@ describe('local PackageRelease controlled content', () => {
       'preserve-current',
       'restore-signed',
       'restore-signed',
-    ]);
-    expect(restored.entries.map(({ proposed }) => proposed.enabled)).toEqual([
-      false,
-      false,
-      false,
     ]);
     expect(restored.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.proposed.raw)
       .toMatchObject({
@@ -745,56 +636,6 @@ describe('local PackageRelease controlled content', () => {
       ?.proposed.raw).toBeNull();
   });
 
-  it('synchronizes an exact Proposal switch projection without touching content', () => {
-    const before = restoreEntryOriginal(
-      createState(),
-      REGEX_ENTRY_ID,
-    );
-    const synchronized = synchronizeLocalPreviewPackageContentSwitchesV1(before, [
-      { entryId: REGEX_ENTRY_ID, enabled: true },
-      { entryId: WORLDBOOK_ENTRY_ID, enabled: true },
-      { entryId: CHARACTER_ENTRY_ID, enabled: false },
-    ]);
-
-    expect(synchronized.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.proposed)
-      .toMatchObject({
-        enabled: true,
-        contentStatus: 'exact',
-        raw: {
-          disabled: false,
-          replaceString: 'Original replacement',
-        },
-      });
-    expect(synchronized.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)
-      ?.proposedBodyMode).toBe('restore-signed');
-    expect(projectLocalPreviewPackageContentInventoryV1(synchronized).entries.find(
-      ({ entryId }) => entryId === REGEX_ENTRY_ID,
-    )).toMatchObject({ proposedEnabled: true, switchChangedFromActual: true });
-
-    expectInvariant(
-      () => synchronizeLocalPreviewPackageContentSwitchesV1(before, [
-        { entryId: REGEX_ENTRY_ID, enabled: true },
-      ]),
-      'SWITCH_IDENTITY_MISMATCH',
-    );
-    expectInvariant(
-      () => synchronizeLocalPreviewPackageContentSwitchesV1(before, [
-        { entryId: REGEX_ENTRY_ID, enabled: true },
-        { entryId: REGEX_ENTRY_ID, enabled: false },
-        { entryId: CHARACTER_ENTRY_ID, enabled: true },
-      ]),
-      'SWITCH_IDENTITY_MISMATCH',
-    );
-
-    const unavailable = createState(REGEX_ENTRY_ID);
-    const recovered = synchronizeLocalPreviewPackageContentSwitchesV1(
-      unavailable,
-      unavailable.entries.map(({ entryId }) => ({ entryId, enabled: true })),
-    );
-    expect(recovered.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID))
-      .toBe(unavailable.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID));
-  });
-
   it('projects a selected entry as a strictly bounded field-level envelope', () => {
     const state = createState();
     const detail = projectLocalPreviewPackageContentEntryDetailV1(state, REGEX_ENTRY_ID);
@@ -802,14 +643,13 @@ describe('local PackageRelease controlled content', () => {
       fieldId === 'regex.replaceString'
     ))!;
 
-    expect(localPreviewPackageContentEntryDetailSchemaV1.parse(detail)).toEqual(detail);
     expect(detail.fields).toHaveLength(10);
-    expect(detail.usage.previewUtf8Bytes).toBeLessThanOrEqual(
+    expect(detail.fields.flatMap(({ actual, original, proposed }) => [actual, original, proposed])
+      .reduce((total, preview) => total + (preview.status === 'value' ? preview.utf8Bytes : 0), 0)).toBeLessThanOrEqual(
       LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes,
     );
     expect(replacement).toMatchObject({
       actualChangedFromOriginal: true,
-      proposedChangedFromOriginal: true,
       proposedChangedFromActual: false,
       actual: { status: 'value', truncated: true },
       original: { status: 'value', truncated: false },
@@ -826,9 +666,7 @@ describe('local PackageRelease controlled content', () => {
   it('previews a large field from one bounded encoding without splitting a scalar', () => {
     // 1 MiB of one-, three- and four-byte scalars.
     const body = '中a😃'.repeat(131_072);
-    const state = enableEntry(createRegexState({ replaceString: body, disabled: true }), REGEX_ENTRY_ID);
-    expect(state.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)!.proposed.raw)
-      .toMatchObject({ disabled: false, replaceString: body });
+    const state = createRegexState({ replaceString: body });
     const encode = vi.spyOn(TextEncoder.prototype, 'encode');
     vi.mocked(canonicalizeJson).mockClear();
 
@@ -836,7 +674,7 @@ describe('local PackageRelease controlled content', () => {
 
     expect(encode).not.toHaveBeenCalled();
     encode.mockRestore();
-    // A switch-only proposal keeps the value, which is formatted once.
+    // A proposal that keeps the captured body shares its value, which is formatted once.
     expect(vi.mocked(canonicalizeJson).mock.calls.filter(([value]) => value === body)).toHaveLength(1);
     // The opening quote and 47 repetitions take 377 bytes; the next emoji would end at byte 385.
     const preview = { status: 'value', preview: `"${'中a😃'.repeat(47)}中a`, utf8Bytes: 381, truncated: true };
@@ -844,13 +682,9 @@ describe('local PackageRelease controlled content', () => {
       actual: preview,
       proposed: preview,
       actualChangedFromOriginal: true,
-      proposedChangedFromOriginal: true,
       proposedChangedFromActual: false,
       truncated: true,
     }));
-    expect(detail.usage.previewUtf8Bytes).toBe(detail.fields.reduce((total, field) => total
-      + [field.actual, field.original, field.proposed]
-        .reduce((sum, value) => sum + (value.status === 'value' ? value.utf8Bytes : 0), 0), 0));
   });
 
   it('previews the longest canonical prefix that fits, whatever the scalars and escapes', () => {
@@ -905,7 +739,6 @@ describe('local PackageRelease controlled content', () => {
     expect(after.proposed).toEqual(before.actual);
     expect(after).toMatchObject({
       actualChangedFromOriginal: true,
-      proposedChangedFromOriginal: false,
       proposedChangedFromActual: true,
     });
     expect(field(restored, 'regex.promptOnly')).toMatchObject({
@@ -922,13 +755,6 @@ describe('local PackageRelease controlled content', () => {
       REGEX_ENTRY_ID,
     );
 
-    expect(detail.entry).toMatchObject({
-      actualContentStatus: 'unverified',
-      diagnostics: [{
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
-        effect: 'blocking',
-      }],
-    });
     expect(detail.fields.every(({ actual, proposed }) => (
       actual.status === 'unavailable' && proposed.status === 'unavailable'
     ))).toBe(true);
@@ -1052,7 +878,6 @@ describe('local PackageRelease script content', () => {
         actualContentStatus: 'exact',
         actualEnabled: false,
         defaultEnabled: true,
-        diagnostics: [],
       }),
     ]);
     expect(projectLocalPreviewPackageBodyIntentV1(state).entries).toEqual([
@@ -1072,7 +897,6 @@ describe('local PackageRelease script content', () => {
       proposedContentStatus: 'exact',
       contentChangedFromActual: false,
       canRestoreOriginal: true,
-      diagnostics: [],
     });
     const detail = projectLocalPreviewPackageContentEntryDetailV1(state, SCRIPT_ENTRY_ID);
     expect(detail.fields.map(({ fieldId }) => fieldId)).toEqual([
@@ -1122,17 +946,6 @@ describe('local PackageRelease script content', () => {
     const state = scriptState({ ...edit, data: { round: 9 }, info: 'Started' });
     expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
       actualContentStatus: 'modified-package-content',
-      diagnostics: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
-    });
-  });
-
-  it('keeps the proposed switch in the script record', () => {
-    const state = enableEntry(scriptState({ enabled: false }), SCRIPT_ENTRY_ID);
-    expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
-      actualEnabled: false,
-      proposedEnabled: true,
-      switchChangedFromActual: true,
-      proposedContentStatus: 'exact',
     });
   });
 });

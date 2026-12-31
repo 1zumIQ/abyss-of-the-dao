@@ -21,7 +21,7 @@ describe('zone URL space', () => {
   it.each([
     '/',
     '/v54/characters/Lin',
-    '/characters/workshop',
+    '/vws/characters',
     '/api/v1/workshop-search/index',
     '/scripts.js',
   ])('leaves %s to the Wiki', (pathname) => {

@@ -13,10 +13,11 @@ import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { createInstallRegistrySigner, installRelease } from './install-release';
-import { encodeRegistryIndexWire, RegistryIndexSchemaVersion } from '@daoyuan/domain/registry/snapshot';
+import { encodeVerifiedRegistryIndex, RegistryIndexSchemaVersion } from '@daoyuan/domain/registry/snapshot';
 import {
-  createPublishedWorkshopTrustedCatalogLoader,
+  loadPublishedTrustedCardManifests,
 } from '@daoyuan/validation/resolution/server/published-catalog';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook, createDymodTestPackage, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -28,7 +29,7 @@ const variants = await creatorReplacements(CARD_MANIFEST_CORE_VERSIONS);
 const signRegistry = createInstallRegistrySigner('creator');
 async function buildVariant({ target, versions, dependencies }: typeof variants[number]) {
   const patch = creatorPatch(regex as unknown as Record<string, WorkshopEntryPatchJson>, await creatorOriginal(versions.at(-1)!, target.entryId));
-  const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({ loadTrustedPackages: async () => [] })(null);
+  const trustedCatalog: TrustedCatalogSnapshotDataV2 = { cardManifests: [...await loadPublishedTrustedCardManifests()], packages: [] };
   const regularId = '01890d57-02d8-7cc1-98a1-123456789abd';
   const textEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
   const bookTarget = { packageId: createDymodTestPackage().id + '_regular', entryId: `entry_${regularId}` };
@@ -76,7 +77,7 @@ async function buildVariant({ target, versions, dependencies }: typeof variants[
   const now = Date.now();
   const cores = await Promise.all(versions.map(loadPublishedCardCoreSnapshot));
   const manifests = cores.map(({ published }) => published.data);
-  const index = encodeRegistryIndexWire({ schemaVersion: RegistryIndexSchemaVersion, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory), packages: packages.map(pkg => ({
+  const { identity } = await encodeVerifiedRegistryIndex({ schemaVersion: RegistryIndexSchemaVersion, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory), packages: packages.map(pkg => ({
     packageId: pkg.content.package.id, type: 'mod', publisher: { publisherId: pkg.content.package.type === 'mod' ? pkg.content.package.publisherId : '', currentDisplayName: 'Local acceptance', currentAvatarUrl: null }, availability: 'available',
     releases: [{ contentVersion: pkg.contentVersion, version: pkg.content.package.version, availability: 'available', displayName: pkg.content.package.displayName, summary: pkg.content.summary, tags: pkg.content.tags, publishedAt: new Date(now - 1000).toISOString(),
       artifact: pkg.artifact, dependencies: pkg.content.dependencies, conflicts: pkg.content.conflicts, thumbnail: null,
@@ -86,7 +87,7 @@ async function buildVariant({ target, versions, dependencies }: typeof variants[
   const bindings = Object.fromEntries(cores.map(({ card }) => [
     card.coreVersion, card.entries.find(entry => entry.entryId === target.entryId)!.sourceBinding,
   ] as const));
-  return { bindings, target, ...await signRegistry(index, now),
+  return { bindings, target, ...signRegistry(identity, now),
     packages: packages.map(pkg => ({
       kind: pkg.kind, packageId: pkg.content.package.id, version: pkg.content.package.version,
       pathname: pkg.pathname,

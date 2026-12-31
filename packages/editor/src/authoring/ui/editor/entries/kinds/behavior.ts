@@ -1,9 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
-import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopDraftAddedEntry, WorkshopPatchedEntryContent } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type {
-  EditorTextPosition,
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
@@ -39,10 +37,7 @@ export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
   flush: () => Promise<void>;
   editable: boolean;
   idPrefix: string;
-  entryId: string;
   variant: WorkshopAuthoringMode;
-  focusTargetId: string | null;
-  textPosition: EditorTextPosition | null;
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   onUploadImage: EntryImageUpload;
   worldbookFieldsRef: RefObject<WorldbookFieldsHandle | null>;
@@ -55,21 +50,14 @@ export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
   originalWorldbook?: EditorFormEntry['content']['worldbook'];
 }>;
 
-/** What the workspace shows of every entry kind. */
-type EditorEntryKindPresentation = Readonly<{
-  typeLabel(locale: Locale): string;
-  /** Title of the workspace order group the kind's entries are sorted in. */
-  orderGroupTitle: EntryMessageKey;
-}>;
-
 /** A Regex/script entry kind: its content changes only by replacing its resource. */
-export type EditorResourceEntryForm = EditorEntryKindPresentation & Readonly<{
+export type EditorResourceEntryForm = Readonly<{
   /** Why the entry has no conversion action. */
   conversionNote: EntryMessageKey;
 }>;
 
 /** What the entry editor and workspace show differently per edited entry kind. */
-export type EditorEntryForm<Kind extends WorkshopEntityEntryKind> = EditorEntryKindPresentation & Readonly<{
+export type EditorEntryForm<Kind extends WorkshopEntityEntryKind> = Readonly<{
   /** Example name in the new-entry field. */
   namePlaceholder: EntryMessageKey;
   /** The entry header's conversion: the kind it converts to and the menu label. */

@@ -2,17 +2,17 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { memo } from 'react';
-import { Markdown, defaultMarkdownUrlTransform } from '@daoyuan/ui/markdown';
-import type { NotificationPoll } from '@daoyuan/notifications/contracts';
+import { Markdown } from '@daoyuan/ui/markdown';
+import { notificationOptionImageSchema, type NotificationPoll } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
 
 const NotificationBody = memo(Markdown);
 
-export function NotificationPreview({ title, body, polls, imageText }: Readonly<{
+export function NotificationPreview({ title, body, polls }: Readonly<{
   title: string;
   body: string;
+  /** Polls with the images their lines name now. */
   polls: readonly NotificationPoll[];
-  imageText: Readonly<Record<string, string>>;
 }>) {
   const copy = useTranslations(messages);
   return <section className="c-notification-form__preview" aria-label={copy('preview')}>
@@ -30,13 +30,9 @@ export function NotificationPreview({ title, body, polls, imageText }: Readonly<
             <span>{option.label.trim() || copy('option', { number: optionIndex + 1 })}</span>
           </label>
           <div className="c-notification-form__preview-images">
-            {(imageText[option.id] ?? '').split('\n').map((source, imageIndex) => {
-              const src = defaultMarkdownUrlTransform(source.trim());
-              if (!src) return null;
-              const alt = option.images?.find((image) => image.src === src)?.alt ?? '';
-              // Previews use the same safe URL transform as notification Markdown.
-              return <img key={`${imageIndex}-${src}`} src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />;
-            })}
+            {/* A source publishing would reject shows no image, and is never requested. */}
+            {(option.images ?? []).filter((image) => notificationOptionImageSchema.safeParse(image).success)
+              .map((image, imageIndex) => <img key={`${imageIndex}-${image.src}`} src={image.src} alt={image.alt} loading="lazy" referrerPolicy="no-referrer" />)}
           </div>
         </div>)}
       </fieldset>)}

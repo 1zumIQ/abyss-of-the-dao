@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import ts from 'typescript';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readWranglerSource } from '@daoyuan/workers-builds/wrangler-source';
 

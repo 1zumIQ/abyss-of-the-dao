@@ -5,15 +5,17 @@ import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-rout
 import type { WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import type { WikiCitedEntryLink } from '@daoyuan/content/wiki-dataset/routes';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MODAL_FRAME_ACTION_CLASS_NAME, ModalFrame } from '@daoyuan/modal/frame';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
-import type { CharacterEntry } from '@/features/modal/character/character-entry';
+import { characterEntryBodySource, type CharacterEntry } from '@/features/modal/character/character-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
-import type { WorkshopEntryCitationLink } from '@/shared/workshop/workshop-entry';
 
 /**
- * A Workshop character in the character Modal, with its Source information
+ * A Workshop character in the character Modal, with its entry info
  * action where the desktop Modal places it. The spec supplies the entry's
  * text (schema-checked there) before the page loads, so one page serves every
  * case. A followed link is recorded, not navigated.
@@ -23,7 +25,7 @@ type DetailFixture = Readonly<{
   aliases: readonly string[];
   facets: WikiCharacterFacets;
   packageTitle: string;
-  citations: readonly WorkshopEntryCitationLink[];
+  citations: readonly WikiCitedEntryLink[];
 }>;
 
 declare global {
@@ -69,6 +71,7 @@ const entry: Extract<CharacterEntry, { kind: 'workshop' }> = {
     releases: [RELEASE],
   },
 };
+const body = renderMarkdownBody(characterEntryBodySource(entry));
 
 function Fixture() {
   const [opened, setOpened] = useState('');
@@ -94,9 +97,8 @@ function Fixture() {
     >
       <CharacterDetailContent
         entry={entry}
-        favorite={false}
-        showDesktopActions={false}
-        isMobileViewport={matchMedia('(max-width: 45rem)').matches}
+        body={body}
+        isMobileViewport={matchMedia(MOBILE_MODAL_QUERY).matches}
       />
     </ModalFrame>
   </AppRouterContext.Provider>;

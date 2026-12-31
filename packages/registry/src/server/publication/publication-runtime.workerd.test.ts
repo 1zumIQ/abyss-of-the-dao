@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 let miniflare: Miniflare;
 let inspector: WebSocket;
@@ -33,7 +33,7 @@ async function sampleRetainedMemory() {
 beforeAll(async () => {
   const bundled = await build({
     bundle: true, platform: 'browser', format: 'esm', write: false,
-    conditions: ['cloudflare', 'react-server', 'workerd'], external: ['node:*'], logLevel: 'silent',
+    conditions: ['cloudflare', 'react-server', 'workerd'], external: ['node:*', 'cloudflare:*'], logLevel: 'silent',
     plugins: [{ name: 'server-marker', setup(esbuild) {
       esbuild.onResolve({ filter: new RegExp('^server-only$') }, () => ({ path: 'server-only', namespace: 'marker' }));
       esbuild.onLoad({ filter: new RegExp('.*'), namespace: 'marker' }, () => ({ contents: 'export {};', loader: 'js' }));
@@ -46,7 +46,6 @@ import { createPublicKey } from 'node:crypto';
 import { createLargePublicationRead } from './large-publication-fixture';
 import { createReleasePublicationProjector } from '../src/server/publication/release-projection';
 import { publishReleaseDocumentObjectV1 } from '../src/server/publication/object-publisher';
-import { workshopRegistryPublicationBusinessPort as business } from '@daoyuan/publication/server/registry-publication-business-port';
 import { projectPackageRelease } from '@daoyuan/publication/server/release-projector';
 import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
 import { publicationBuildCodec } from '@daoyuan/publication/domain';
@@ -99,7 +98,7 @@ export default { async fetch(request, env) {
         byteLength: bytes.byteLength, contentType: read.artifact.destination.contentType },
     }));
     const stored = { build: { ...read.build, data: undefined }, submissionContent: { ...read.submissionContent, data: undefined },
-      artifact: { ...read.artifact, destination: { ...read.artifact.destination, etag: artifact.destination.etag } },
+      artifact: { ...read.artifact, destination: { ...read.artifact.destination, etag: artifact.etag } },
       assets: read.assets, relationPackageRecords: read.relationPackageRecords };
     await env.OBJECTS.put('source.json', JSON.stringify(stored));
     checkpoint({ read, bytes, stored });
@@ -115,16 +114,15 @@ export default { async fetch(request, env) {
   const context = {
     runTransaction: async operation => { locked = true; try { return await operation({}); } finally { locked = false; } },
     publicationPersistence: { readFinalization: async () => ({ ok: true, value: read }),
-      relockFinalization: async () => ({ ok: true, value: read }),
-      lockCurrentEligibility: async () => ({ ok: true, value: { state: 'eligible' } }),
-      lockFinalization: async () => ({ ok: true, value: { publishedAt: read.build.data.builtAt } }) },
+      relockFinalization: async () => ({ ok: true, value: { ...read, publishedAt: read.build.data.builtAt } }),
+      lockFinalization: async () => ({ ok: true, value: { ...read, publishedAt: read.build.data.builtAt } }) },
     registryPersistence: { readReleasePackageProjection: async () => ({
-      packageRecordId: plan.sourceLineage.packageRecordId, packageId: pkg.id, type: pkg.type, availability: 'available',
-      publisher, releases: [], publisherAuthority: pkg.type === 'dlc' ? { type: 'dlc', publisher: null } : {
+      package: { packageRecordId: plan.sourceLineage.packageRecordId, packageId: pkg.id, type: pkg.type, publisher },
+      availability: 'available', releases: [], publisherAuthority: pkg.type === 'dlc' ? { type: 'dlc', publisher: null } : {
         type: 'mod', publisher: { publisherId: pkg.publisherId, publicProjectionRevision: 0, publicProjectionChangedAt: read.build.data.builtAt } }
     }) },
     blobPlatform: { environment: 'preview', privateStore: store('private'), publicStore: store('public') },
-    publicationBusiness: business, trustedPublicKeys: keys,
+    trustedPublicKeys: keys,
   };
   const fence = { releasePublicationId: plan.sourceLineage.releasePublicationId,
     attemptId: '01890d57-02d8-7cc1-98a1-00000000c004' };

@@ -26,7 +26,6 @@ vi.mock('@sentry/browser', async () => {
     }),
   };
 });
-vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { initializeWorkshopBrowserObservability } from './bootstrap';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
@@ -152,7 +151,7 @@ function DownloadProbe() {
     <button type="button" onClick={() => void preview.actions.setPackageIntent(
       'dlc:daoyuan.business_sdk', { operation: 'add-unlocked' },
     )}>Load release</button>
-    <output aria-label="failure">{preview.actionError?.diagnosticCode ?? preview.actionError?.code ?? 'none'}</output>
+    <output aria-label="failure">{preview.actionError?.details?.code ?? 'none'}</output>
   </>;
 }
 
@@ -160,7 +159,7 @@ function previewSession(registryResources: WorkshopPreviewRegistryResourceBytesP
   return new WorkshopPreviewSession({
     workerFactory: releasePlanWorker,
     registryBytes: { loadForWorker: async () => ({
-      source: 'current', descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]),
+      descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]),
     }) },
     registryResources,
     lifecycleTarget: null,
@@ -173,7 +172,8 @@ async function reportThroughPreviewOwner(failure: unknown) {
     readBytes: readWorkshopAuthenticatedExactResourceBytes,
   }));
   vi.spyOn(session, 'setPackageIntent').mockRejectedValue(failure);
-  render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => session} lifecycleTarget={null}>
+  render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure}
+      artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }} createSession={() => session} lifecycleTarget={null}>
     <DownloadProbe />
   </WorkshopPreviewSessionBoundary></ToastProvider>);
   fireEvent.click(screen.getByRole('button', { name: 'Load release' }));
@@ -188,7 +188,7 @@ describe('business failure owners through the serialized browser Sentry transpor
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
     const [event] = outgoingEvents();
-    expect(event?.tags?.['workshop.failure_id']).toBe(failureId ?? registry.getSnapshot().failureId);
+    expect(event?.tags?.['workshop.failure_id']).toBe(failureId ?? registry.getSnapshot().failure?.failureId);
     expect(event?.tags?.['workshop.operation']).toBe('load_consumer_snapshot');
     expect(event?.contexts?.WorkshopRegistrySnapshotUnavailableError).toMatchObject({
       reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE', diagnostic: { httpStatus: 503 },
@@ -264,7 +264,8 @@ describe('business failure owners through the serialized browser Sentry transpor
         fetch: async () => { throw transportFailure; },
       }),
     }));
-    render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => session} lifecycleTarget={null}>
+    render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure}
+      artifactAuthorization={{ require: vi.fn(), fetchCapability: vi.fn() }} createSession={() => session} lifecycleTarget={null}>
       <DownloadProbe />
     </WorkshopPreviewSessionBoundary></ToastProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Load release' }));
@@ -274,6 +275,8 @@ describe('business failure owners through the serialized browser Sentry transpor
     if (enabled) {
       const [event] = outgoingEvents();
       expect(event?.tags?.['workshop.operation']).toBe('local_preview_set_package_intent');
+      // Browsing the same release reads through the same component, so both group together.
+      expect(event?.fingerprint).toEqual(['workshop', 'component', 'registry_release_document', 'request-failed', 'fetch']);
       expect(event?.exception?.values).toEqual(expect.arrayContaining([
         expect.objectContaining({ type: 'TypeError', value: transportFailure.message }),
       ]));

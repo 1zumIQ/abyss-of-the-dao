@@ -7,7 +7,7 @@ import { messages } from '../messages';
 import { Button } from '@daoyuan/ui/button';
 import { InputFeedback } from '@daoyuan/ui/feedback';
 import { InputGroupInput } from '@daoyuan/ui/input-group';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 
 import {
   WorkshopModalContent,
@@ -30,6 +30,8 @@ export interface PromptDialogProps {
   busy?: boolean;
   /** Failure of the confirmed action, shown inside the dialog so it can be read before retrying or cancelling. */
   error?: string | null;
+  /** The failure's copyable report, shown under `error`. */
+  errorDetails?: ReactNode;
   label: string;
   placeholder?: string;
   maxLength?: number;
@@ -49,6 +51,7 @@ function PromptDialogContent({
   destructive = false,
   busy = false,
   error: actionError = null,
+  errorDetails = null,
   label,
   placeholder,
   maxLength,
@@ -108,6 +111,7 @@ function PromptDialogContent({
         {actionError ? (
           <p className="m-0 text-sm text-destructive break-words [overflow-wrap:anywhere]" role="alert">{actionError}</p>
         ) : null}
+        {actionError ? errorDetails : null}
       </WorkshopOverlayBody>
       <WorkshopOverlayFooter>
         <DialogClose asChild>

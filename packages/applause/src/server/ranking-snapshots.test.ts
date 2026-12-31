@@ -11,7 +11,6 @@ import {
 import {
   getBeijingPeriods,
   type ApplauseCounts,
-  type ApplausePeriods,
 } from '@daoyuan/applause/domain';
 import {
   type ApplauseRankingSnapshotCache,
@@ -189,12 +188,14 @@ describe('ApplauseRankingSnapshotService', () => {
   it('reads Redis when the Runtime Cache fails, warning about each cache failure', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const repository = createRepository();
-    const failingCache = {
-      getWeekly: async () => { throw new Error('cache read failed'); },
-      setWeekly: async () => { throw new Error('cache write failed'); },
-      getFull: async (_periods: ApplausePeriods) => { throw new Error('cache read failed'); },
-      setFull: async () => { throw new Error('cache write failed'); },
-    };
+    const failingCache = createApplauseRankingCache({
+      environment: 'development',
+      cache: {
+        get: async () => { throw new Error('cache read failed'); },
+        set: async () => { throw new Error('cache write failed'); },
+      },
+      now: () => AS_OF_MS,
+    });
     const service = new ApplauseRankingSnapshotService(
       repository,
       failingCache,

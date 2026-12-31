@@ -2,6 +2,7 @@
 import { useCallback, useState, type KeyboardEvent, type MouseEvent } from 'react';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 
 /** Tiles play out for this long before a folding group drops them. */
 const FOLD_OUT_MS = 170;
@@ -9,11 +10,6 @@ const FOLD_OUT_MS = 170;
 const FOLD_IN_MS = 520;
 
 type Motion = Readonly<{ keys: readonly string[]; kind: 'in' | 'out' }>;
-
-function reducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 export interface FolderFoldState {
   collapsed: boolean;
@@ -43,7 +39,7 @@ export function useFolderFold(keys: readonly string[]) {
       }
       return next;
     });
-    if (reducedMotion()) {
+    if (prefersReducedMotion()) {
       apply();
       setMotion(null);
       return;

@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  projectWorkshopCleanupQueueFailure,
-  sendWorkshopCleanupQueueMessage,
-} from './cleanup-queues';
+import { sendWorkshopCleanupQueueMessage } from './cleanup-queues';
 
 const accountId = 'a'.repeat(32);
 
@@ -25,10 +22,10 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     );
     const error = await failure.catch(cause => cause);
 
-    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError',
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_CONFIGURATION_INVALID',
-      phase: 'configuration',
+      stage: 'configuration',
     });
     await expect(failure).rejects.not.toThrow(/payload|token|undefined/u);
   });
@@ -89,10 +86,10 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     );
     const error = await failure.catch(cause => cause);
 
-    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError',
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_INVENTORY_UNAVAILABLE',
-      phase: 'inventory',
+      stage: 'inventory',
       providerStatus: 200,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -110,13 +107,13 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
       { private: 'payload' },
     ).catch(cause => cause);
 
-    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError',
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_INVENTORY_REQUEST_FAILED',
-      phase: 'inventory',
+      stage: 'inventory',
       providerStatus: 503,
     });
-    expect(JSON.stringify(projectWorkshopCleanupQueueFailure(error)))
+    expect(JSON.stringify(error))
       .not.toMatch(/provider-secret-detail|payload/u);
   });
 
@@ -142,10 +139,10 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     );
     await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
     const error = await failure.catch(cause => cause);
-    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError',
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_PUSH_FORBIDDEN',
-      phase: 'push',
+      stage: 'push',
       providerStatus: 403,
     });
   });
@@ -170,13 +167,13 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
       { private: 'payload' },
     ).catch(cause => cause);
 
-    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError',
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_PUSH_REQUEST_FAILED',
-      phase: 'push',
+      stage: 'push',
       providerStatus: 429,
     });
-    expect(JSON.stringify(projectWorkshopCleanupQueueFailure(error)))
+    expect(JSON.stringify(error))
       .not.toMatch(/provider-secret-detail|payload/u);
   });
 
@@ -197,10 +194,10 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
       { private: 'payload' },
     ).catch(cause => cause);
 
-    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError',
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_PUSH_RESPONSE_INVALID',
-      phase: 'push',
+      stage: 'push',
       providerStatus: 200,
     });
   });
@@ -217,17 +214,11 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     );
     await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
     const error = await failure.catch(cause => cause);
-    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopCloudflareQueueApiError',
+    expect(error).toMatchObject({
+      _tag: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_INVENTORY_RESPONSE_INVALID',
-      phase: 'inventory',
+      stage: 'inventory',
       providerStatus: 200,
     });
   });
-
-  it('projects a failure from another source as unknown', () => {
-    expect(projectWorkshopCleanupQueueFailure(new Error('provider-secret-detail')))
-      .toEqual({ kind: 'UnknownFailure' });
-  });
-
 });

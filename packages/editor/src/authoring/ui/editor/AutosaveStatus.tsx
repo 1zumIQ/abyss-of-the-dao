@@ -25,7 +25,7 @@ import {
 import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
-import { presentDraftSaveMessage, withAuthoringFailureUpload } from '../failures';
+import { presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../failures';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
 
 import {
@@ -97,14 +97,11 @@ export function AutosaveStatus({ compact = false, mobileShell = false }: Autosav
   const currentState = useDraftCoordinatorSelector(selectSaveState);
   const failure = useDraftCoordinatorSelector(selectSaveFailure);
   const message = presentDraftSaveMessage(failure?.message, locale);
-  const failureDetails = useMemo(() => failure === null ? {} : withAuthoringFailureUpload({
-    failureId: failure.failureId,
-    code: failure.code,
-    operation: failure.operation,
-    stage: failure.stage,
-    httpStatus: failure.httpStatus,
-    outcome: failure.outcome,
-  }, failure.failure), [failure]);
+  const failureDetails = useMemo(() => failure === null ? {} : {
+    ...workshopAuthoringFailureDetails(failure.failure, failure.operation ?? 'draft_save')
+      ?? { operation: failure.operation, error: failure.failure },
+    ...(failure.committed ? { committedAction: failure.operation } : {}),
+  }, [failure]);
   const quotaExceeded = failure?.code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED';
   const [failureOpen, setFailureOpen] = useState(false);
   const discardAndReload = useDraftDiscardAndReload();

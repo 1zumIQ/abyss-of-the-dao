@@ -1,6 +1,7 @@
+import type { WorkshopTavernFailureEvidence } from '@daoyuan/domain/tavern';
+import { isLoopbackHostname } from '@daoyuan/schema/origin';
 import { WorkshopTavernHostError, readAbortReason } from './errors';
-import { isHostRecord as isRecord } from './values';
-
+import { isHostRecord as isRecord, readProperty } from './values';
 
 function persistenceFailure(
   reason: ConstructorParameters<typeof WorkshopTavernHostError>[0],
@@ -29,25 +30,15 @@ function persistenceFailure(
  * the body downloads and parses, so a holder can read it while the request is
  * still unsettled.
  */
-export type TavernBodyProgress = {
-  /** `content-length`; the encoded size when SillyTavern compresses the body. */
-  declaredBytes?: number;
+export type TavernBodyProgress = Pick<ResponseEvidence, 'declaredBytes' | 'receivedBytes' | 'serverMs'> & {
   /** The `content-encoding` token, or `other` for a value that is not a plain token list. */
   encoding?: string;
-  /**
-   * SillyTavern's `X-Response-Time`: how long its handler ran before the
-   * response began, which separates server work from waiting before and after it.
-   */
-  serverMs?: number;
-  /** Decoded bytes delivered so far. Absent when the body is not read as a stream. */
-  receivedBytes?: number;
   lastChunkAt?: number;
   /** The body finished downloading, which is when parsing starts. */
   downloadedAt?: number;
   parsedAt?: number;
 };
 
-/** Called once the response headers arrive, with the progress object that stays live. */
 /**
  * Receives a response's body progress. It may carry the clock the progress
  * times are read from, so they compare with its owner's other timings; the
@@ -58,10 +49,10 @@ export type TavernResponseObserver = ((progress: TavernBodyProgress) => void) & 
 const systemNow = (): number => performance.now();
 
 function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgress {
-  const headers = response.headers;
-  const get = isRecord(headers) ? headers.get : undefined;
-  if (typeof get !== 'function') return {};
   try {
+    const headers = response.headers;
+    const get = isRecord(headers) ? headers.get : undefined;
+    if (typeof get !== 'function') return {};
     const length: unknown = get.call(headers, 'content-length');
     const encoding: unknown = get.call(headers, 'content-encoding');
     const serverTime: unknown = get.call(headers, 'x-response-time');
@@ -73,6 +64,7 @@ function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgre
       ...(serverMs === null ? {} : { serverMs: Math.round(Number(serverMs[1])) }),
     };
   } catch {
+    // Framing only adds evidence; a response that hides it still decodes or fails on its own.
     return {};
   }
 }
@@ -83,23 +75,11 @@ function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgre
  * and last non-whitespace characters. An empty body, a markup page, a body
  * that stops inside a value and binary bytes each leave a different shape.
  */
-type TavernResponseFacts = Readonly<{
-  status?: number;
-  /** The media type token, or `other` for a value that is not a plain type/subtype. */
-  contentType?: string;
-  /** The fetch followed a redirect, so the body is not the endpoint's own. */
-  redirected?: true;
-  declaredBytes?: number;
-  encoding?: string;
-  receivedBytes?: number;
-  /** UTF-16 length of the decoded text; absent when the body was not read as text. */
-  chars?: number;
-  first?: CharacterClass;
-  last?: CharacterClass;
-}>;
-
-type CharacterClass =
-  | 'none' | 'brace' | 'bracket' | 'quote' | 'angle' | 'digit' | 'letter' | 'bom' | 'binary' | 'other';
+type RequestEvidence = Extract<WorkshopTavernFailureEvidence['hostRequest'], { status: 'recorded' }>;
+type ResponseEvidence = RequestEvidence['response'];
+type TavernResponseFacts = Readonly<ResponseEvidence & Pick<TavernBodyProgress, 'encoding'>>;
+type BodyFailure = Pick<ResponseEvidence, 'failure' | 'readerError' | 'position' | 'chars' | 'first' | 'last'>;
+type CharacterClass = NonNullable<ResponseEvidence['first']>;
 
 function characterClass(character: string | undefined): CharacterClass {
   if (character === undefined) return 'none';
@@ -119,7 +99,7 @@ const isJsonSpace = (character: string | undefined) => (
   character === ' ' || character === '\t' || character === '\n' || character === '\r'
 );
 
-function describeText(text: string): Pick<TavernResponseFacts, 'chars' | 'first' | 'last'> {
+function describeText(text: string) {
   let start = 0;
   while (start < text.length && isJsonSpace(text[start])) start += 1;
   let end = text.length - 1;
@@ -132,54 +112,61 @@ function describeText(text: string): Pick<TavernResponseFacts, 'chars' | 'first'
 }
 
 function readContentType(response: Record<string, unknown>): Pick<TavernResponseFacts, 'contentType'> {
-  const headers = response.headers;
-  const get = isRecord(headers) ? headers.get : undefined;
-  if (typeof get !== 'function') return {};
   try {
+    const headers = response.headers;
+    const get = isRecord(headers) ? headers.get : undefined;
+    if (typeof get !== 'function') return {};
     const value: unknown = get.call(headers, 'content-type');
     if (typeof value !== 'string') return {};
     const token = value.split(';', 1)[0]!.trim().toLowerCase();
-    return { contentType: /^[a-z0-9!#$&^_.+-]{1,64}\/[a-z0-9!#$&^_.+-]{1,64}$/u.test(token) ? token : 'other' };
+    switch (token) {
+      case 'application/json': case 'text/html': case 'text/plain': case 'application/octet-stream':
+        return { contentType: token };
+      default: return { contentType: 'other' };
+    }
   } catch {
+    // The media type only adds evidence to a failure the caller already has.
     return {};
   }
 }
 
-function describeResponse(
-  response: Record<string, unknown>,
-  progress: TavernBodyProgress,
-  text?: string,
-): TavernResponseFacts {
-  const status = response.status;
-  return {
-    ...(typeof status === 'number' && Number.isInteger(status) ? { status } : {}),
-    ...readContentType(response),
-    ...(response.redirected === true ? { redirected: true as const } : {}),
-    ...(progress.declaredBytes === undefined ? {} : { declaredBytes: progress.declaredBytes }),
-    ...(progress.encoding === undefined ? {} : { encoding: progress.encoding }),
-    ...(progress.receivedBytes === undefined ? {} : { receivedBytes: progress.receivedBytes }),
-    ...(text === undefined ? {} : describeText(text)),
-  };
+// A SyntaxError may quote private data. Keep only a numeric offset from
+// engines that provide one, and never infer a truncated transfer from syntax.
+function syntaxPosition(message: unknown): number | undefined {
+  const match = typeof message === 'string' ? / at position (\d{1,12})(?: \(line \d+ column \d+\))?$/u.exec(message) : null;
+  return match === null ? undefined : Number(match[1]);
 }
 
-/**
- * Reads the body chunk by chunk, so a stalled download shows how many bytes
- * arrived. A null body (a 204, for example) is empty text. A response
- * without a body stream returns undefined: only its single `json()` call can
- * read it, which cannot separate download from parse.
- */
+function describeInvalidJson(text: string, error: unknown): BodyFailure {
+  const shape = describeText(text);
+  const message = readProperty(error, 'message');
+  const position = syntaxPosition(message);
+  const failure = shape.chars === 0 ? 'empty-body'
+    : shape.first === 'none' ? 'blank-body'
+    : shape.first === 'angle' ? 'markup'
+    : shape.first === 'binary' ? 'binary'
+    : position === text.length || message === 'Unexpected end of JSON input' || message === 'JSON Parse error: Unexpected EOF'
+      ? 'unexpected-end'
+    : 'invalid-json';
+  return { ...shape, failure, ...(position !== undefined && position <= text.length ? { position } : {}) };
+}
+
+/** Cross-realm errors are identified by name. Only fixed labels belong on the wire. */
+function describeReaderError(error: unknown): Pick<ResponseEvidence, 'readerError' | 'position'> {
+  const readerError = readProperty(error, 'name');
+  switch (readerError) {
+    case 'SyntaxError': return { readerError, position: syntaxPosition(readProperty(error, 'message')) };
+    case 'TypeError': case 'RangeError': case 'AbortError': return { readerError };
+    default: return { readerError: 'other' };
+  }
+}
+
+/** Consume exactly one stream. An empty or broken stream never falls back to another reader. */
 async function readBodyText(
-  response: Record<string, unknown>,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
   progress: TavernBodyProgress,
   now: () => number,
 ): Promise<string | undefined> {
-  const stream = response.body;
-  if (stream === null) return '';
-  const getReader = isRecord(stream) ? stream.getReader : undefined;
-  if (typeof getReader !== 'function') return undefined;
-  const reader = getReader.call(stream) as {
-    read(): Promise<{ done: boolean; value?: unknown }>;
-  };
   // The default decoder drops one leading byte order mark, as response.json() does.
   const decoder = new TextDecoder();
   const parts: string[] = [];
@@ -187,22 +174,28 @@ async function readBodyText(
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (!ArrayBuffer.isView(value)) {
-      throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern response body chunk is not binary');
-    }
+    if (!ArrayBuffer.isView(value)) return undefined;
     progress.receivedBytes += value.byteLength;
     progress.lastChunkAt = now();
     parts.push(decoder.decode(value, { stream: true }));
   }
   parts.push(decoder.decode());
-  progress.downloadedAt = now();
   return parts.join('');
+}
+
+/** A null stream can still have a lazy reader on the instance or its class.
+ * Prefer text for diagnostics when both readers are supplied together. */
+function suppliesText(response: Record<string, unknown>): boolean {
+  if (Object.hasOwn(response, 'text')) return true;
+  if (Object.hasOwn(response, 'json')) return false;
+  const prototype: unknown = Object.getPrototypeOf(response);
+  return isRecord(prototype) && Object.hasOwn(prototype, 'text');
 }
 
 export async function postTavernJson(
   sourceWindow: Window,
   context: Record<string, unknown>,
-  pathname: string,
+  pathname: RequestEvidence['pathname'],
   body: Readonly<Record<string, unknown>>,
   signal?: AbortSignal,
   onResponse?: TavernResponseObserver,
@@ -221,49 +214,89 @@ export async function postTavernJson(
   const progress = readFramingHeaders(response);
   // Separates waiting for SillyTavern from reading and parsing its body.
   onResponse?.(progress);
-  if (typeof response.json !== 'function') {
-    throw persistenceFailure('host-response-invalid', 'SillyTavern persistence was not confirmed', pathname, startedAt);
+  const bodyUsed = readProperty(response, 'bodyUsed') === true;
+  const status = readProperty(response, 'status');
+  let stream: unknown;
+  let locked = false;
+  let reader: ResponseEvidence['reader'] = 'none';
+  const failed = (
+    reason: 'host-response-invalid' | 'host-json-invalid' | 'host-request-failed',
+    message: string,
+    facts: BodyFailure,
+    options?: ErrorOptions,
+  ) => persistenceFailure(reason, message, pathname, startedAt, options, undefined, {
+    ...(typeof status === 'number' && Number.isInteger(status) ? { status } : {}),
+    ...readContentType(response),
+    ...(readProperty(response, 'redirected') === true ? { redirected: true } : {}),
+    ...(progress.declaredBytes === undefined ? {} : { declaredBytes: progress.declaredBytes }),
+    ...(progress.encoding === undefined ? {} : { encoding: progress.encoding }),
+    ...(progress.serverMs === undefined ? {} : { serverMs: progress.serverMs }),
+    ...(progress.receivedBytes === undefined ? {} : { receivedBytes: progress.receivedBytes }),
+    ...(Object.hasOwn(response, 'json') ? { ownJson: true } : {}),
+    ...(Object.hasOwn(response, 'text') ? { ownText: true } : {}),
+    ...(bodyUsed ? { bodyUsed: true } : {}),
+    ...(locked ? { locked: true } : {}),
+    bodyKind: stream === null ? 'null' : reader === 'stream' ? 'stream' : 'unavailable',
+    reader, ...facts,
+  });
+
+  if (status === 204 || status === 205) {
+    if (signal?.aborted) throw readAbortReason(signal);
+    stream = readProperty(response, 'body');
+    throw failed('host-json-invalid', 'SillyTavern returned no content', { failure: 'no-content', ...describeText('') });
   }
-  const bodyFailure = (cause: unknown): unknown => {
-    // Cancelling a read also interrupts its body; its owner's reason says why.
-    if (signal?.aborted === true) return readAbortReason(signal);
-    if (cause instanceof WorkshopTavernHostError) return cause;
-    // A body stream that errors (a dropped connection, a length mismatch) is a
-    // failed transfer, not undecodable JSON.
-    return persistenceFailure(
-      'host-request-failed', 'SillyTavern response body was interrupted', pathname, startedAt, { cause },
-      undefined, describeResponse(response, progress),
-    );
-  };
-  let text: string | undefined;
+  let value: unknown;
   try {
-    text = await readBodyText(response, progress, now);
-  } catch (cause) {
-    throw bodyFailure(cause);
-  }
-  if (text === undefined) {
-    try {
-      return await (response.json as () => Promise<unknown>).call(response);
-    } catch (cause) {
-      // Matched by name: json() belongs to the host realm and rejects with its errors.
-      const name = isRecord(cause) ? cause.name : undefined;
-      if (signal?.aborted === true || name === 'TypeError') throw bodyFailure(cause);
-      // A SyntaxError's message can quote the body, so only the response facts are kept.
-      throw persistenceFailure(
-        'host-json-invalid', 'SillyTavern response JSON is invalid', pathname, startedAt,
-        name === 'SyntaxError' ? undefined : { cause }, undefined, describeResponse(response, progress),
-      );
+    // Stream access is part of the transfer. A rejected access must not
+    // silently switch a durable read to a different document.
+    stream = response.body;
+    const getReader = isRecord(stream) ? stream.getReader : undefined;
+    if (typeof getReader === 'function') {
+      locked = readProperty(stream, 'locked') === true;
+      reader = 'stream';
+      value = await readBodyText(getReader.call(stream) as ReadableStreamDefaultReader<Uint8Array>, progress, now);
+    } else {
+      // Hosts predating the stream API already supply the document via json().
+      const json = readProperty(response, 'json');
+      const text = stream === null || typeof json !== 'function' ? readProperty(response, 'text') : undefined;
+      if (typeof text === 'function' && (typeof json !== 'function' || suppliesText(response))) {
+        reader = 'text';
+        value = await text.call(response);
+      } else if (typeof json === 'function') {
+        reader = 'json';
+        value = await json.call(response);
+      }
     }
+  } catch (cause) {
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- The owner supplies the reason for a cancelled read.
+    if (signal?.aborted) throw readAbortReason(signal);
+    const facts = describeReaderError(cause);
+    // Only transfer failures qualify for the runtime's transient read retry.
+    const transfer = reader === 'none' || reader === 'stream'
+      || facts.readerError === 'TypeError' || facts.readerError === 'AbortError';
+    const reason = transfer ? 'host-request-failed' : reader === 'json' ? 'host-json-invalid' : 'host-response-invalid';
+    // SyntaxError can quote the response. Retain the original cause of other
+    // host failures in the host reporter, as for a rejected fetch.
+    throw failed(reason,
+      transfer ? 'SillyTavern response body was interrupted' : 'SillyTavern response reader rejected',
+      { failure: transfer ? 'interrupted' : 'reader-rejected', ...facts },
+      facts.readerError === 'SyntaxError' ? undefined : { cause });
   }
+  if (signal?.aborted) throw readAbortReason(signal);
+  if (reader === 'none') {
+    throw failed('host-response-invalid', 'SillyTavern response reader is unavailable', { failure: 'missing-reader' });
+  }
+  if (reader === 'json') return value;
+  if (typeof value !== 'string') {
+    throw failed('host-response-invalid', 'SillyTavern response body is invalid',
+      { failure: reader === 'stream' ? 'invalid-chunk' : 'invalid-text' });
+  }
+  progress.downloadedAt = now();
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text) as unknown;
-  } catch {
-    // The parser's message can quote the body, so only its shape is kept.
-    throw persistenceFailure(
-      'host-json-invalid', 'SillyTavern response JSON is invalid', pathname, startedAt,
-      undefined, undefined, describeResponse(response, progress, text),
-    );
+    parsed = JSON.parse(value) as unknown;
+  } catch (cause) {
+    throw failed('host-json-invalid', 'SillyTavern response JSON is invalid', describeInvalidJson(value, cause));
   }
   progress.parsedAt = now();
   return parsed;
@@ -299,7 +332,7 @@ export async function postTavern(
   // document (RFC 9110 §14.2). Keep compression for remote hosts.
   const { protocol, hostname } = sourceWindow.location ?? {};
   const localRead = (protocol === 'http:' || protocol === 'https:')
-    && (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]')
+    && hostname !== undefined && isLoopbackHostname(hostname)
     && (pathname === '/api/characters/get' || pathname === '/api/settings/get' || pathname === '/api/worldinfo/get');
   if (localRead) headers.Range = 'bytes=0-';
   const request: RequestInit = {
@@ -318,6 +351,7 @@ export async function postTavern(
     response = await fetch.call(sourceWindow, pathname, request);
   } catch (cause) {
     // A cancelled request is its owner's ending or deadline, not a host failure.
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- The abort reason is why the request failed; the caught AbortError only repeats it.
     if (signal?.aborted === true) throw readAbortReason(signal);
     throw persistenceFailure('host-request-failed', 'SillyTavern request failed', pathname, startedAt, { cause });
   }

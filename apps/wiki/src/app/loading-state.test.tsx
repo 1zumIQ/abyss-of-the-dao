@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
-import FortuneLoading from './[locale]/[version]/fortunes/loading';
+import { CatalogRouteLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { CharacterModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';
 
 describe('route loading states', () => {
@@ -48,7 +48,7 @@ describe('route loading states', () => {
   });
 
   it('renders the fortune loading state under the fortune library region', () => {
-    render(<FortuneLoading />);
+    render(<CatalogRouteLoadingState section="fortune" />);
 
     expect(screen.getByRole('main', { name: "Fortune library" })).toBeInTheDocument();
     const status = screen.getByRole('status');

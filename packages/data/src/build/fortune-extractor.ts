@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import {
   FORTUNE_CATEGORIES,
@@ -62,7 +62,6 @@ export function buildFortuneData(source: unknown, generatedAt: Date, version: Co
   }
 
   return {
-    schemaVersion: 1,
     sourceVersion: version,
     generatedAt: generatedAt.toISOString(),
     stats: {

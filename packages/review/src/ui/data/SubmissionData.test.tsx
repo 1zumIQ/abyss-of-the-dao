@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { ToastProvider } from '@daoyuan/ui/toast';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { SWRConfig } from 'swr';
@@ -304,7 +305,7 @@ function Isolated({ children }: Readonly<{ children: ReactNode }>) {
       focusThrottleInterval: 0,
       shouldRetryOnError: false,
     }}>
-      {children}
+      <ToastProvider>{children}</ToastProvider>
     </SWRConfig>
   );
 }
@@ -393,6 +394,70 @@ function level2Headings(container: HTMLElement): string[] {
   return within(container).getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent ?? '');
 }
 
+const modalPath = '@daoyuan/review/ui/client/ReviewSubmissionModal';
+
+/** Holds the entry modal's code; the returned function lets it arrive, or fail with an error. */
+function holdModalCode(): (error?: Error) => void {
+  let settle!: (error?: Error) => void;
+  const arrived = new Promise<void>((resolve, reject) => {
+    settle = (error) => { if (error) reject(error); else resolve(); };
+  });
+  vi.doMock(modalPath, async (importOriginal) => {
+    await arrived;
+    return importOriginal();
+  });
+  return settle;
+}
+
+/** Types a rejection reason, closes the workspace, then opens the entry while the modal's code is held. */
+async function openEntryFromDraft() {
+  await startRejection();
+  api.reply('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 'pending');
+  fireEvent.change(screen.getByLabelText(rejectionReason), { target: { value: 'Describe the climate.' } });
+  closeWorkspace();
+  openEntry();
+}
+
+function openEntry(): void {
+  fireEvent.click(screen.getByRole('button', { name: (name) => name.startsWith(entryLabel) }));
+}
+
+describe('entry details whose code has not arrived', () => {
+  afterEach(() => {
+    vi.doUnmock(modalPath);
+    vi.restoreAllMocks();
+  });
+
+  it('leaves the decision usable until the details open', async () => {
+    const deliver = holdModalCode();
+    await openEntryFromDraft();
+
+    openWorkspace();
+    fireEvent.change(screen.getByLabelText(rejectionReason), { target: { value: 'Describe the winter.' } });
+    expect(screen.getByLabelText(rejectionReason)).toHaveValue('Describe the winter.');
+    closeWorkspace();
+
+    await act(async () => { deliver(); });
+    expect(await screen.findByRole('dialog', { name: tc('reviewsubmissionmodal.loadingDetails') })).toBeInTheDocument();
+  });
+
+  it('keeps the decision draft and opens the entry on the next click when the code fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fail = holdModalCode();
+    await openEntryFromDraft();
+    await act(async () => { fail(new TypeError('Failed to fetch dynamically imported module')); });
+
+    expect((await screen.findAllByText(t('reviewsubmissionmodaldata.detailsCouldNotOpen'))).length).toBeGreaterThan(0);
+    openWorkspace();
+    expect(screen.getByLabelText(rejectionReason)).toHaveValue('Describe the climate.');
+    closeWorkspace();
+
+    holdModalCode()();
+    openEntry();
+    expect(await screen.findByRole('dialog', { name: tc('reviewsubmissionmodal.loadingDetails') })).toBeInTheDocument();
+  });
+});
+
 describe('SubmissionData frame', () => {
   it('leads back to the review desk from the submission page', async () => {
     serveSubmission(detail());
@@ -466,24 +531,18 @@ describe('SubmissionData frame', () => {
 });
 
 describe('SubmissionData layout', () => {
-  it('places submitted content in the main column and checks, changes and publication in the aside', async () => {
+  it('leads with checks, changes and publication, then the submitted content', async () => {
     serveApprovedSubmission();
     renderSubmission();
     await contentLoaded();
 
-    const aside = await screen.findByRole('complementary');
-    await within(aside).findByRole('region', { name: td('publicationstatus.publicationStatus') });
-    expect(level2Headings(aside)).toEqual([
-      t('reviewvalidationdata.validationReport'),
-      td('reviewdiffsummary.changeSummary'),
-      td('publicationstatus.publicationStatus'),
-    ]);
-    expect(within(aside).getByRole('link', { name: t('reviewsubmissiondata.openSeparatePublicationRecord') }))
+    const publication = await screen.findByRole('region', { name: td('publicationstatus.publicationStatus') });
+    expect(within(publication).getByRole('link', { name: t('reviewsubmissiondata.openSeparatePublicationRecord') }))
       .toHaveAttribute('href', `/workshop/review/publications/${releasePublicationId}`);
-    const mainColumn = screen.getAllByRole('heading', { level: 2 })
-      .filter((heading) => !aside.contains(heading))
-      .map(({ textContent }) => textContent);
-    expect(mainColumn).toEqual([
+    expect(level2Headings(document.body)).toEqual([
+      t('reviewvalidationdata.validationReport'),
+      t('reviewdiffdata.versionDiff'),
+      td('publicationstatus.publicationStatus'),
       t('reviewassetssectiondata.imageAsset'),
       t('reviewreadmesectiondata.releaseDescriptionReadme'),
       t('reviewentriessectiondata.entry'),
@@ -517,6 +576,19 @@ describe('SubmissionData layout', () => {
     renderSubmission({ initialSectionQuery: { kind: 'entry', entryId } });
 
     expect(await screen.findByRole('dialog', { name: entryLabel })).toBeInTheDocument();
+  });
+
+  it('opens an entry of a submission without assets without asking for its images', async () => {
+    const submission = detail();
+    serveSubmission({ ...submission, contentSummary: { ...submission.contentSummary, assetCount: 0 } });
+    api.ok('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 3, {
+      entryId, contentVersion: 2, type: 'worldbook', operation: 'add', content: { unexpected: 'shape' },
+    });
+    renderSubmission({ initialSectionQuery: { kind: 'entry', entryId } });
+    await screen.findByRole('dialog', { name: entryLabel });
+    await waitFor(() => expect(api.count('GET', `${apiRoot(submissionId)}/entries/${entryId}`)).toBe(1));
+
+    expect(api.requests.filter(({ path }) => path.includes('section=assets'))).toEqual([]);
   });
 
   it('closes the modal when the page moves to a list query', async () => {
@@ -714,6 +786,47 @@ describe('SubmissionData rejected feedback navigation', () => {
       expect(window.location.hash).toBe(`#${targetId}`);
     });
     expect(content).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  describe('with more than one page', () => {
+    const [firstItem] = sections.feedback.items;
+    const secondPageMessage = 'Revise the hundred and first location.';
+    const previousPage = shell('pagerlabels.previousPage');
+    const nextPage = shell('pagerlabels.nextPage');
+
+    beforeEach(() => {
+      const path = `${apiRoot(submissionId)}/section?section=feedback`;
+      api.ok('GET', path, 3, { ...sections.feedback, total: 101, nextOffset: 100 })
+        .ok('GET', `${path}&offset=100`, 3, {
+          kind: 'feedback',
+          items: [{ ...firstItem, feedbackId: '01890d57-02d8-7cc1-98a1-123456789a12', message: secondPageMessage }],
+          total: 101,
+          nextOffset: null,
+        });
+    });
+
+    it('reads the next page of feedback and returns to the first', async () => {
+      renderSubmission();
+      await contentLoaded();
+      const workspace = openWorkspace();
+      expect(await within(workspace).findByText(firstItem.message)).toBeVisible();
+
+      fireEvent.click(within(workspace).getByRole('button', { name: nextPage }));
+      expect(await within(workspace).findByText(secondPageMessage)).toBeVisible();
+      expect(within(workspace).queryByText(firstItem.message)).not.toBeInTheDocument();
+
+      fireEvent.click(within(workspace).getByRole('button', { name: previousPage }));
+      expect(await within(workspace).findByText(firstItem.message)).toBeVisible();
+    });
+
+    it('opens the page a feedback deep link names', async () => {
+      renderSubmission({ initialSectionQuery: { kind: 'feedback', offset: 100 } });
+
+      const workspace = await screen.findByRole('dialog', { name: workspaceName });
+
+      expect(await within(workspace).findByText(secondPageMessage)).toBeVisible();
+      expect(within(workspace).getByRole('button', { name: previousPage })).toBeEnabled();
+    });
   });
 
   it('keeps relation feedback inside the open workspace', async () => {

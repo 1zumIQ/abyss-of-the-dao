@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { actionIdSchema as requestIdSchema } from '@daoyuan/previewer/domain/proposal';
+import * as z from 'zod';
+import { actionIdSchema as requestIdSchema, sessionRevisionSchema } from '@daoyuan/previewer/domain/proposal';
 
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
@@ -7,7 +7,9 @@ import {
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
   localPreviewReplacementBodySchema,
+  localPreviewRestoreChangesSchema,
   nodeKindSchema,
+  ownerIdSchema,
   localPreviewInteractionNodeSchemaV1,
 } from '@daoyuan/previewer/view-model';
 
@@ -15,8 +17,6 @@ import { workshopWorkerExceptionSchema } from './worker-exception';
 
 // Selected details travel on the main Preview channel's dedicated Worker, which
 // comes from the page's own build, so messages carry no Envelope.
-
-const sessionRevisionSchema = z.number().int().nonnegative().safe();
 
 const detailRequestMetadataShape = {
   channel: z.literal('local-preview-detail'),
@@ -30,12 +30,17 @@ const workshopLocalPreviewDetailRequestSchema =
       ...detailRequestMetadataShape,
       kind: z.literal('node'),
       nodeKind: nodeKindSchema,
-      ownerId: z.string().min(1).max(512),
+      ownerId: ownerIdSchema,
     }),
     z.object({
       ...detailRequestMetadataShape,
       kind: z.literal('replacement-body'),
       target: localPreviewReplacementBodySchema.shape.target,
+    }),
+    z.object({
+      ...detailRequestMetadataShape,
+      kind: z.literal('restore-changes'),
+      target: localPreviewRestoreChangesSchema.shape.target,
     }),
     z.object({
       ...detailRequestMetadataShape,
@@ -68,6 +73,10 @@ const workshopLocalPreviewDetailResponseSchema =
         z.object({
           kind: z.literal('replacement-body'),
           detail: localPreviewReplacementBodySchema,
+        }),
+        z.object({
+          kind: z.literal('restore-changes'),
+          detail: localPreviewRestoreChangesSchema,
         }),
         z.object({
           kind: z.literal('package-entry-content'),

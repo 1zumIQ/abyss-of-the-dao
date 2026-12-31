@@ -1,6 +1,5 @@
 import 'server-only';
 
-import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   readAuthoringDraftProjections,
@@ -34,50 +33,9 @@ import {
   latestAuthoringReleaseSubquery,
 } from './read-sql';
 
-export type AuthoringWorkItemStatus =
-  | 'draft'
-  | 'awaiting_review'
-  | 'rejected'
-  | 'approved'
-  | 'published';
+export type AuthoringWorkItemStatus = typeof workshopPackageVersionWorkflows.$inferSelect['status'];
 
-export type AuthoringDraftContextRow = Readonly<{
-  packageRecordId: string;
-  packageId: string | null;
-  packageType: WorkshopPackageType;
-  authoringMode: WorkshopAuthoringMode;
-  slug: string;
-  ownerProfileId: string | null;
-  firstPublishedAt: Date | null;
-  deletedAt: Date | null;
-  workItemId: string;
-  workflowStatus: AuthoringWorkItemStatus;
-  baseReleaseId: string | null;
-  revisedFromSubmissionId: string | null;
-  workflowCompletedAt: Date | null;
-  activeWorkItemId: string | null;
-  draftId: string;
-  revision: number;
-  contentHash: string;
-  frozenAt: Date | null;
-  draftUpdatedAt: Date;
-  baseReleaseVersion: string | null;
-  baseReleasePublishedAt: Date | null;
-  latestReleaseId: string | null;
-  latestReleaseVersion: string | null;
-  latestReleasePublishedAt: Date | null;
-  workItemReleaseId: string | null;
-  submissionId: string | null;
-  submissionDraftId: string | null;
-  submissionRevision: number | null;
-  submissionSnapshotId: string | null;
-  submissionSnapshotHash: string | null;
-  submissionValidationRunId: string | null;
-  submissionRulesetVersion: string | null;
-  submissionReportHash: string | null;
-  submissionVersion: string | null;
-  submittedAt: Date | null;
-}>;
+export type AuthoringDraftContextRow = NonNullable<Effect.Success<ReturnType<typeof readAuthoringDraftContextRow>>>;
 
 export type LoadedAuthoringDraftContext = Readonly<{
   actor: WorkshopActor;
@@ -97,14 +55,7 @@ export const loadAuthoringDraftProjection = Effect.fn('editor.load-authoring-dra
   selection: AuthoringDraftReadSelection,
 ): Effect.fn.Return<AuthoringDraftReadProjection, unknown> {
   return yield* readAuthoringDraftProjections(transaction, [context.row.draftId], selection).pipe(
-    Effect.catchDefect(Effect.fail),
-    Effect.catchIf(
-      (error) => error instanceof AuthoringDraftSliceIntegrityError,
-      (error) => Effect.sync(() => authoringReadIntegrityFailure(
-        'The requested Workshop Draft content is not current-readable',
-        { cause: error },
-      )),
-    ),
+    Effect.mapError(asUnreadableDraftContent('The requested Workshop Draft content is not current-readable')),
     Effect.map((projections) => {
       const projection = projections.get(context.row.draftId);
       if (!projection || projection.revision !== context.row.revision) {
@@ -115,6 +66,13 @@ export const loadAuthoringDraftProjection = Effect.fn('editor.load-authoring-dra
     withFailurePhase('draft_projection'),
   );
 });
+
+/** Names stored Draft content a projection could not read; any other failure of the read keeps its own name. */
+export function asUnreadableDraftContent(message: string) {
+  return (error: unknown): unknown => (error instanceof AuthoringDraftSliceIntegrityError
+    ? new WorkshopAuthoringReadModelError('AUTHORING_READ_MODEL_INTEGRITY_FAILED', message, { cause: error })
+    : error);
+}
 
 export function authoringReadIntegrityFailure(
   message: string,
@@ -142,16 +100,6 @@ function canReadPackage(
     || hasWorkshopPackageMutationCapability(actor, packageType, ownerProfileId, 'edit_owned_mod');
 }
 
-export function canMutateAuthoringPackage(
-  actor: WorkshopActor,
-  packageType: WorkshopPackageType,
-): boolean {
-  return hasWorkshopCapability(
-    actor,
-    packageType === 'dlc' ? 'manage_dlc' : 'edit_owned_mod',
-  );
-}
-
 export function assertAuthoringDraftFreezeByWorkflow(
   workflowStatus: AuthoringWorkItemStatus,
   frozenAt: Date | null,
@@ -175,11 +123,11 @@ export function authoringReleaseDescriptor(
   return { releaseId, version, publishedAt: publishedAt.toISOString() };
 }
 
-export const loadAuthoringDraftContext = Effect.fn('editor.load-authoring-draft-context')(function* (
+const readAuthoringDraftContextRow = Effect.fn('editor.read-authoring-draft-context-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-): Effect.fn.Return<LoadedAuthoringDraftContext | null, unknown> {
+) {
   const activeWorkflow = alias(
     workshopPackageVersionWorkflows,
     'authoring_active_workflow',
@@ -280,26 +228,33 @@ export const loadAuthoringDraftContext = Effect.fn('editor.load-authoring-draft-
     authoringPackageAccessCondition(actor),
   )).limit(1));
 
-  if (!row) return null;
-  const typedRow = row as AuthoringDraftContextRow;
+  return row ?? null;
+});
+
+export const loadAuthoringDraftContext = Effect.fn('editor.load-authoring-draft-context')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+): Effect.fn.Return<LoadedAuthoringDraftContext | null, unknown> {
+  const row = yield* readAuthoringDraftContextRow(transaction, actor, draftId);
   if (
-    !typedRow.packageId
-    || !canReadPackage(actor, typedRow.packageType, typedRow.ownerProfileId)
+    !row?.packageId
+    || !canReadPackage(actor, row.packageType, row.ownerProfileId)
   ) {
     return null;
   }
   if (
-    typedRow.baseReleaseId !== null
-    && (!typedRow.baseReleaseVersion || !typedRow.baseReleasePublishedAt)
+    row.baseReleaseId !== null
+    && (!row.baseReleaseVersion || !row.baseReleasePublishedAt)
   ) {
     return authoringReadIntegrityFailure('Workshop Draft base release is missing');
   }
-  assertAuthoringDraftFreezeByWorkflow(typedRow.workflowStatus, typedRow.frozenAt);
-  if (typedRow.workflowStatus === 'published' && typedRow.workItemReleaseId === null) {
+  assertAuthoringDraftFreezeByWorkflow(row.workflowStatus, row.frozenAt);
+  if (row.workflowStatus === 'published' && row.workItemReleaseId === null) {
     return authoringReadIntegrityFailure('Published Workshop workflow has no release');
   }
-  if (typedRow.workflowStatus !== 'published' && typedRow.workItemReleaseId !== null) {
+  if (row.workflowStatus !== 'published' && row.workItemReleaseId !== null) {
     return authoringReadIntegrityFailure('Non-published Workshop workflow has a release');
   }
-  return { actor, row: typedRow };
+  return { actor, row };
 });

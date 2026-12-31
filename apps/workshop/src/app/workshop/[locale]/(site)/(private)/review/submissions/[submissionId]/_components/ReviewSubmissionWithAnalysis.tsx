@@ -1,18 +1,23 @@
 'use client';
 
-import * as Effect from 'effect/Effect';
-import { useCallback } from 'react';
-
 import { isWorkshopScriptEntry } from '@daoyuan/domain/entry-content/facts';
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
-
 import { reviewedEntryContent, type ReviewSubmissionSectionQueryV2 } from '@daoyuan/review/domain';
-import { getReviewSubmissionEntry } from '@daoyuan/review/ui/data/client';
+import { useReviewSubmissionEntry } from '@daoyuan/review/ui/data/hooks';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
 import { scriptReviewViewToken } from '@daoyuan/script-review/domain/analysis-view';
-import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
+import { ScriptReviewAnalysisSection, type ScriptReviewSourceProps } from '@daoyuan/script-review/ui/AnalysisSection';
 import { useScriptReviewAnalysis } from '@daoyuan/script-review/ui/data/hooks';
+
+/** Share the modal's frozen raw entry and show replacements as Script Review analysed them. */
+function SubmissionScriptSource({ submissionId, entryId, children }: ScriptReviewSourceProps) {
+  const { data, error } = useReviewSubmissionEntry(submissionId, entryId, 'analysis');
+  if (data === undefined) return children(error === undefined ? undefined : null);
+  const content = reviewedEntryContent(data);
+  const source = isWorkshopScriptEntry(data) && typeof content === 'object' && content !== null && 'content' in content
+    ? content.content
+    : null;
+  return children(typeof source === 'string' ? source : null);
+}
 
 /**
  * Review's submission view with Script Review's advisory analysis in its
@@ -26,21 +31,10 @@ export function ReviewSubmissionWithAnalysis({
   submissionId: string;
 }>) {
   const analysis = useScriptReviewAnalysis(submissionId);
-  const readScriptSource = useCallback((entryId: string) => runPromise(Effect.map(
-    portStep(() => getReviewSubmissionEntry(submissionId, entryId)),
-    (entry) => {
-      // A script replacement's source is its patched result, as Script Review analysed it.
-      const content = reviewedEntryContent(entry);
-      const source = isWorkshopScriptEntry(entry) && typeof content === 'object' && content !== null && 'content' in content
-        ? content.content
-        : null;
-      return typeof source === 'string' ? source : null;
-    },
-  )), [submissionId]);
   return (
     <SubmissionData
       analysis={{
-        section: <ScriptReviewAnalysisSection analysis={analysis} readScriptSource={readScriptSource} submissionId={submissionId} />,
+        section: <ScriptReviewAnalysisSection analysis={analysis} scriptSource={SubmissionScriptSource} submissionId={submissionId} />,
         viewToken: scriptReviewViewToken(analysis.view),
         refresh: analysis.reload,
       }}

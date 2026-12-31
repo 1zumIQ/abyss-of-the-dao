@@ -1,5 +1,5 @@
 import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
@@ -56,11 +56,6 @@ export const begunEntryContentUploadSchemaV1 = createEnvelopeSchema(
     maximumSizeInBytes: entryContentByteLengthSchema,
     mediaType: z.literal(WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE),
   }),
-);
-
-export const uploadEntryContentCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopEntryContentProtocolSchemaVersion,
-  z.object({ uploadIntentId: workshopImageUploadIntentIdSchema }),
 );
 
 /**
@@ -120,13 +115,6 @@ export const attachEntryContentBodySchemaV1 = createEnvelopeSchema(
   attachEntryContentBodyDataSchemaV1,
 );
 
-export const attachEntryContentCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopEntryContentProtocolSchemaVersion,
-  attachEntryContentBodyDataSchemaV1.extend({
-    uploadIntentId: workshopImageUploadIntentIdSchema,
-  }),
-);
-
 export const attachedEntryContentSchemaV1 = createEnvelopeSchema(
   WorkshopEntryContentProtocolSchemaVersion,
   z.object({
@@ -143,10 +131,12 @@ export const attachedEntryContentSchemaV1 = createEnvelopeSchema(
 );
 
 export type WorkshopEntryContentResourceKind = z.infer<typeof workshopEntryContentResourceKindSchema>;
-export type BeginEntryContentUploadCommandV1 = z.infer<typeof beginEntryContentUploadCommandCodec.decodedSchema>;
+export type BeginEntryContentUploadCommandV1 = z.infer<typeof beginEntryContentUploadCommandCodec.decodedSchema>['data'];
 export type BegunEntryContentUploadV1 = z.infer<typeof begunEntryContentUploadSchemaV1>;
-export type UploadEntryContentCommandV1 = z.infer<typeof uploadEntryContentCommandSchemaV1>;
+export type UploadEntryContentCommandV1 = Readonly<{ uploadIntentId: string }>;
 export type UploadedEntryContentV1 = z.infer<typeof uploadedEntryContentSchemaV1>;
-export type AttachEntryContentCommandV1 = z.infer<typeof attachEntryContentCommandSchemaV1>;
+/** The decoded body data joined with its decoded route locator. */
+export type AttachEntryContentCommandV1 =
+  z.infer<typeof attachEntryContentBodyDataSchemaV1> & Readonly<{ uploadIntentId: string }>;
 export type AttachedEntryContentV1 = z.infer<typeof attachedEntryContentSchemaV1>;
 export type EntryContentCreateAttachmentV1 = z.infer<typeof entryContentCreateAttachmentSchemaV1>;

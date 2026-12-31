@@ -1,11 +1,15 @@
 import { isDomEligibleTavernMessage } from '../../adapters/silly-tavern/scan-eligibility';
+import { previewDiagnosticsText } from './messages';
 import type {
   TermWidgetLoaderEvent,
   TermWidgetLoaderTarget,
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
-import { listMissingEmbedCapabilities, readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
+import { listMissingEmbedCapabilities, readEmbedCapabilities, type EmbedCapabilities } from '@daoyuan/embed/host/capabilities';
+import { isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import { TERM_TAG } from '../../highlighting/dom-attributes';
+import { DEFAULT_AUTO_INSTALL_SCAN_RULES } from '../../highlighting/scan-rules';
 import { TERM_WIDGET_REQUIRED_CAPABILITIES } from '../browser-requirements';
 
 type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
@@ -30,8 +34,6 @@ export type PreviewDiagnosticsState = {
   installStarted: boolean;
   installComplete: boolean;
   instanceId?: string;
-  /** The runtime's own reason when `autoInstall()` resolved without an instance. */
-  installFailure?: string;
   index: PreviewDiagnosticIndexState;
   errors: PreviewDiagnosticError[];
 };
@@ -50,16 +52,7 @@ type PreviewDiagnosticsEnvironment = {
   highlightSamples: string[];
   configHelperFound: boolean;
   configHelperOverlap: boolean;
-  features: {
-    moduleScript: boolean;
-    fetch: boolean;
-    abortController: boolean;
-    customElements: boolean;
-    shadowRoot: boolean;
-    attachShadow: boolean;
-    mutationObserver: boolean;
-    pointerEvents: boolean;
-  };
+  features: EmbedCapabilities;
   /** Public API names of features the Widget requires and this engine lacks. */
   missingRequiredFeatures: readonly string[];
 };
@@ -88,18 +81,11 @@ export function createPreviewDiagnosticsState(): PreviewDiagnosticsState {
 }
 
 export function beginPreviewDiagnosticsRun(state: PreviewDiagnosticsState): void {
-  state.startedAt = new Date().toISOString();
-  state.loaderStatus = 'loading';
-  state.target = undefined;
-  state.bridgeKeys = [];
-  state.runtimeMode = undefined;
-  state.runtimeReady = false;
-  state.installStarted = false;
-  state.installComplete = false;
-  state.instanceId = undefined;
-  state.installFailure = undefined;
-  state.index = { status: 'loading' };
-  state.errors = [];
+  Object.assign(state, {
+    target: undefined, runtimeMode: undefined, instanceId: undefined,
+    ...createPreviewDiagnosticsState(),
+    loaderStatus: 'loading', index: { status: 'loading' },
+  } satisfies PreviewDiagnosticsState);
 }
 
 export function applyLoaderEvent(
@@ -123,12 +109,11 @@ export function applyLoaderEvent(
       return;
     case 'install-started':
       state.installStarted = true;
-      // A new attempt replaces the previous one's failure; a new failure sets it again.
-      state.installFailure = undefined;
+      // A new attempt replaces the previous one's failure; a new failure records it again.
+      clearPreviewDiagnosticErrors(state, 'autoInstall');
       return;
     case 'install-failed':
-      state.installFailure = describePreviewDiagnosticError(event.error);
-      state.errors.push({ stage: 'autoInstall', message: state.installFailure });
+      state.errors.push({ stage: 'autoInstall', message: describePreviewDiagnosticError(event.error) });
       return;
     case 'install-completed':
       state.installComplete = true;
@@ -137,15 +122,20 @@ export function applyLoaderEvent(
   }
 }
 
+/** Forgets a step's earlier failures once it is tried again or succeeds. */
+export function clearPreviewDiagnosticErrors(state: PreviewDiagnosticsState, stage: string): void {
+  state.errors = state.errors.filter((error) => error.stage !== stage);
+}
+
 export function readPreviewDiagnosticsEnvironment(
   targetWindow: Window,
   diagnosticBubble?: Element,
 ): PreviewDiagnosticsEnvironment {
   const document = targetWindow.document;
   const messages = Array.from(document.querySelectorAll('#chat > .mes'));
-  const roots = Array.from(document.querySelectorAll('#chat > .mes .mes_text'));
+  const roots = Array.from(document.querySelectorAll(DEFAULT_AUTO_INSTALL_SCAN_RULES.roots[0].match.value));
   const eligibleMessageCount = messages.filter(isDomEligibleTavernMessage).length;
-  const highlights = Array.from(document.querySelectorAll('dao-term'));
+  const highlights = Array.from(document.querySelectorAll(TERM_TAG));
   const configHelper = document.querySelector('#bp-switch-bubble, .bp-switch-bubble');
   const capabilities = readEmbedCapabilities(targetWindow);
 
@@ -158,7 +148,7 @@ export function readPreviewDiagnosticsEnvironment(
       height: targetWindow.innerHeight,
     },
     online: targetWindow.navigator.onLine,
-    hasChat: document.querySelector('#chat') !== null,
+    hasChat: isTavernChatWindow(targetWindow),
     messageCount: messages.length,
     rootCount: roots.length,
     eligibleMessageCount,
@@ -176,21 +166,27 @@ export function readPreviewDiagnosticsEnvironment(
         configHelper.getBoundingClientRect(),
       ),
     ),
-    features: {
-      moduleScript: capabilities.moduleScript,
-      fetch: capabilities.fetch,
-      abortController: capabilities.abortController,
-      customElements: capabilities.customElements,
-      shadowRoot: capabilities.shadowRoot,
-      attachShadow: capabilities.attachShadow,
-      mutationObserver: capabilities.mutationObserver,
-      pointerEvents: capabilities.pointerEvents,
-    },
+    features: capabilities,
     missingRequiredFeatures: listMissingEmbedCapabilities(
       capabilities,
       TERM_WIDGET_REQUIRED_CAPABILITIES,
     ),
   };
+}
+
+function formatDiagnosticStageError(error: PreviewDiagnosticError): string {
+  switch (error.stage) {
+    case 'autoInstall':
+      return previewDiagnosticsText('Install failed: {message}', { message: error.message });
+    case 'loader':
+      return previewDiagnosticsText('Loader failed: {message}', { message: error.message });
+    case 'term index':
+      return previewDiagnosticsText('Term index failed: {message}', { message: error.message });
+    case 'refresh-highlights':
+      return previewDiagnosticsText('Highlight refresh failed: {message}', { message: error.message });
+    default:
+      return previewDiagnosticsText('{stage} failed: {message}', { stage: error.stage, message: error.message });
+  }
 }
 
 export function concludePreviewDiagnostics(
@@ -204,73 +200,66 @@ export function concludePreviewDiagnostics(
     return {
       severity: 'error',
       message: error
-        ? `${error.stage} failed: ${error.message}`
-        : 'Term Widget loader failed.',
+        ? formatDiagnosticStageError(error)
+        : previewDiagnosticsText('Preview loader failed.'),
     };
   }
   if (missingFeatures.length > 0) {
     return {
       severity: 'error',
-      message: `The WebView lacks ${missingFeatures.join(', ')} required by the Widget.`,
+      message: previewDiagnosticsText('This browser or app lacks features required by the Term Widget: {features}.', {
+        features: missingFeatures.join(', '),
+      }),
     };
   }
   if (!environment.hasChat) {
     return {
       severity: state.loaderStatus === 'loading' ? 'loading' : 'error',
-      message: 'The visible page has no #chat. The loader cannot identify a Tavern host.',
+      message: previewDiagnosticsText('No Tavern chat area found on this page.'),
     };
   }
-  if (state.installFailure !== undefined) {
-    return {
-      severity: 'error',
-      message: `autoInstall failed: ${state.installFailure}`,
-    };
-  }
-  if (state.index.status === 'error') {
-    return {
-      severity: 'error',
-      message: `Term index loading failed: ${state.index.message}`,
-    };
-  }
+  // Every failure of the run is recorded here, including one the loader survived.
+  const failure = state.errors.at(-1);
+  if (failure) return { severity: 'error', message: formatDiagnosticStageError(failure) };
   if (state.loaderStatus === 'loading' || state.index.status === 'loading') {
     return {
       severity: 'loading',
-      message: 'Loading the runtime and term index, then checking highlights…',
+      message: previewDiagnosticsText('Loading the Term Widget and term index, then checking highlights…'),
     };
   }
   if (!state.runtimeReady) {
     return {
       severity: 'error',
-      message: 'The runtime is not ready on the target page.',
+      message: previewDiagnosticsText('The Term Widget is not ready on this page.'),
     };
   }
   if (!state.installComplete || !state.instanceId) {
     return {
       severity: 'warning',
-      message: 'The runtime is ready, but autoInstall returned no instance. Check host detection and message structure.',
+      message: previewDiagnosticsText('The Term Widget loaded but didn’t finish installing. Check the host page and message structure.'),
     };
   }
   if (environment.rootCount === 0) {
     return {
       severity: 'warning',
-      message: 'The Widget is installed, but no #chat > .mes .mes_text was found.',
+      message: previewDiagnosticsText('The Term Widget is installed, but no message text was found.'),
     };
   }
   if (environment.eligibleMessageCount === 0) {
     return {
       severity: 'warning',
-      message: 'The Widget is installed, but there are no eligible assistant messages.',
+      message: previewDiagnosticsText('The Term Widget is installed, but there are no scannable assistant messages.'),
     };
   }
   if (environment.highlightCount === 0) {
     return {
       severity: 'warning',
-      message: 'Installation succeeded. No terms matched, or message metadata excluded the content.',
+      message: previewDiagnosticsText('Installed, but no terms matched or message metadata excluded the content.'),
     };
   }
   return {
     severity: 'success',
-    message: 'The runtime, term index, and highlights are healthy.',
+    message: previewDiagnosticsText('Term Widget, term index, and highlights are ready.'),
   };
 }
 
@@ -302,7 +291,7 @@ export function formatPreviewDiagnosticsReport(
     `runtime ready: ${state.runtimeReady}`,
     `autoInstall started: ${state.installStarted}`,
     `autoInstall completed: ${state.installComplete}`,
-    `autoInstall failure: ${state.installFailure ?? 'None'}`,
+    `autoInstall failure: ${state.errors.find(({ stage }) => stage === 'autoInstall')?.message ?? 'None'}`,
     `Instance ID: ${state.instanceId ?? 'None'}`,
     `term index: ${indexDescription}`,
     '',
@@ -368,6 +357,7 @@ function describeNonError(value: unknown): string {
   try {
     return JSON.stringify(value) ?? typeof value;
   } catch {
+    // A cyclic value has no text of its own, so only its type is named.
     return typeof value;
   }
 }

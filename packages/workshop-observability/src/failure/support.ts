@@ -1,23 +1,7 @@
-import {
-  failureIdSchema,
-  LEGACY_WORKSHOP_FAILURE_ID_HEADER,
-  readFailureIdHeader,
-  readRenderDigest,
-} from '@daoyuan/monitoring/failure-reference';
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import type { BrowserFailureUpload } from '@daoyuan/monitoring/browser-failure-channel';
+import { isHttpStatus, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
-
-/**
- * Workshop's original failure ID header. Responses send it beside the shared
- * `X-DaoYuan-Failure-Id` for shipped Scripts releases and open pages.
- */
-export const WORKSHOP_FAILURE_ID_HEADER = LEGACY_WORKSHOP_FAILURE_ID_HEADER;
-export const workshopFailureIdSchema = failureIdSchema;
-
-/** The server failure ID of a response, from the shared or the original Workshop header. */
-export function readWorkshopFailureId(headers: Headers): string | null {
-  return readFailureIdHeader(headers);
-}
 
 /** Sends one failure a surface shows, under the diagnostic ID its copied report carries. */
 export type WorkshopFailureUpload = () => Promise<BrowserFailureUpload>;
@@ -41,14 +25,25 @@ export type WorkshopFailureDetailsData = Readonly<{
   providerStatus?: number | null;
   /** HTTP status of the Workshop response that failed, when one arrived. */
   httpStatus?: number | null;
-  /** Known state outcome, such as `rejected`, `not_sent` or `unconfirmed`. */
-  outcome?: string | null;
+  /** The known state effect of a write. */
+  outcome?: FailureOutcome | null;
   reason?: string | null;
+  /** The shared component that failed below the operation. */
+  component?: string | null;
+  /** The action the server committed before this failure, such as before the read that refreshes its view. */
+  committedAction?: string | null;
   /** Public package and entry identifiers of the rejected content, when known. */
   packageId?: string | null;
   entryId?: string | null;
   durationMs?: number | null;
   budgetMs?: number | null;
+  /** The guard that refused a write and where its owner checked it, when it named them. */
+  origin?: string | null;
+  checkpoint?: string | null;
+  /** The host-side operation the failure came from. */
+  hostOperation?: string | null;
+  /** The release of the separately deployed host the failure came from. */
+  hostRelease?: string | null;
   /** Client profile limit that stopped the operation, when one did. */
   profileViolation?: Readonly<{
     budget: string;
@@ -57,19 +52,16 @@ export type WorkshopFailureDetailsData = Readonly<{
   }> | null;
   /** The failed value; the report lists its cause chain by names and codes. */
   error?: unknown;
-  /** Present when this failure can be sent on request; see `withWorkshopFailureUpload`. */
+  /** Present when this failure can be sent on request. */
   upload?: WorkshopFailureUpload | null;
 }>;
-
-function isHttpStatus(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599;
-}
 
 /** This browser build's identity; Vinext replaces the expression at build time. */
 function workshopBrowserRelease(): string | undefined {
   try {
     return process.env.__VINEXT_BUILD_ID;
   } catch {
+    // Without the build-time replacement a browser has no `process`; the report names no release.
     return undefined;
   }
 }
@@ -90,6 +82,7 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
     operation: input.operation,
     stage: input.stage,
     reason: input.reason,
+    component: input.component,
     code: input.code,
     outcome: input.outcome,
     httpStatus: input.httpStatus,
@@ -97,7 +90,12 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
     rayId: input.requestId,
     actionId: input.actionId,
     facts: [
+      ['Committed action', input.committedAction],
       ['Field', input.field],
+      ['Origin', input.origin],
+      ['Checkpoint', input.checkpoint],
+      ['Host operation', input.hostOperation],
+      ['Host release', input.hostRelease],
       ['Package', input.packageId],
       ['Entry', input.entryId],
       ['Duration (ms)', input.durationMs],

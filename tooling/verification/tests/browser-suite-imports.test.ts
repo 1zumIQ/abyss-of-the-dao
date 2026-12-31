@@ -39,7 +39,10 @@ async function importClosure(entries: readonly string[]): Promise<string[]> {
       },
     }],
   });
-  return Object.keys(metafile.inputs).filter((input) => !input.includes(':') && !input.includes('/node_modules/'));
+  return Object.keys(metafile.inputs)
+    .filter((input) => !input.includes(':') && !input.includes('/node_modules/'))
+    // A Vite import query such as `?no-inline` is not part of the file's name.
+    .map((input) => input.replace(/\?.*$/u, ''));
 }
 
 describe('browser suite inputs', () => {

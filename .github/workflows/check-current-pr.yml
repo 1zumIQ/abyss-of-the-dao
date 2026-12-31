@@ -1,7 +1,8 @@
 name: Request current PR check
 
 on:
-  pull_request_target:
+  # GitHub blocks pull_request_target in public repositories by default.
+  pull_request:
     branches: [dev-cf]
     types: [labeled]
 
@@ -20,7 +21,7 @@ jobs:
       group: request-current-pr-${{ github.event.number }}
       cancel-in-progress: false
     steps:
-      # This job runs only trusted base workflow code. It never checks out or executes PR code.
+      # The proposed merge supplies this file. The job never checks out or executes other PR code.
       - name: Dispatch Check against the actual branch tip
         env:
           GH_TOKEN: ${{ github.token }}

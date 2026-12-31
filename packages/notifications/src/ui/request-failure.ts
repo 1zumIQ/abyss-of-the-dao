@@ -27,8 +27,8 @@ export type NotificationFailureDiagnostics = Readonly<{
 
 /**
  * The canonical copied report of a failed request: the app's diagnostic ID,
- * operation, stage, code, outcome, HTTP status and the server's failure ID when
- * it differs. Never the notification content, URL or response body. With the
+ * operation, stage, code, outcome, HTTP status, Ray ID and the server's failure
+ * ID when it differs. Never the notification content, URL or response body. With the
  * app's reporting, the reference is the ID its upload carries; only a failure
  * the center reports offers the upload.
  */
@@ -38,17 +38,17 @@ export function notificationFailureDiagnostics(
 ): NotificationFailureDiagnostics {
   if (!(error instanceof NotificationRequestError)) return { report: '', upload: null };
   const handle = reporting?.handle(error) ?? null;
-  const outcome = error.writeOutcome;
   const input = {
     reference: handle === null ? error.diagnosticId : handle.failureId,
     time: handle?.occurredAt ?? null,
-    operation: `notifications.${error.operation}`,
+    operation: error.reportOperation,
     stage: error.stage,
+    reason: error.reason,
     code: error.code,
-    // A rejection below 500 proves the write was not applied.
-    outcome: outcome === 'not_applied' ? 'rejected' : outcome,
+    outcome: error.outcome,
     httpStatus: error.status,
     serverFailureId: error.failureId,
+    rayId: error.rayId,
     error,
   };
   return {

@@ -1,39 +1,31 @@
 import 'server-only';
 
-import { renderEmbedRegionUnavailableHtml } from '@daoyuan/embed/protocol/regional-denial';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
+import { embedRegionUnavailableResponse, isEmbedRegionRestricted } from '@daoyuan/embed/protocol/regional-denial';
+import { publicPathname } from '@daoyuan/i18n/routing';
+
+import { boundaryPathname } from './boundary-path';
+import { CHARACTER_REGISTRY_PATH } from './character-registry-asset';
 
 export function checkWikiRegionalIngress(request: Request): Response | null {
-  const country = (request as Request & { cf?: { country?: unknown } }).cf?.country;
-  if (typeof country !== 'string' || country.toUpperCase() !== 'CN') return null;
-  const { pathname } = new URL(request.url);
-  const isRegistry = pathname === '/applause-character-registry.json';
-  try {
-    const path = pathname.split('/').map(decodeURIComponent).join('/')
-      .replace(/\/{2,}/gu, '/').replace(/\/$/u, '').replace(/^\/(en|zh)(?=\/)/u, '');
-    if (!isRegistry && path !== '/embed/applause') return null;
-  } catch {
-    return null;
-  }
-  const headers = {
-    'Cache-Control': 'no-store',
-    'Cloudflare-CDN-Cache-Control': 'no-store',
-    'X-Daoyuan-Region-Availability': 'restricted',
-    'X-Content-Type-Options': 'nosniff',
-    Vary: 'CF-IPCountry',
-  };
-  if (isRegistry) {
+  if (!isEmbedRegionRestricted(request)) return null;
+  // The registry is a static asset, which Cloudflare serves by its exact path only.
+  if (new URL(request.url).pathname === CHARACTER_REGISTRY_PATH) {
     return new Response(request.method === 'HEAD' ? null : '{"error":"region_unavailable"}', {
-      status: 403, headers: {
-        ...headers, 'Content-Type': 'application/json; charset=utf-8',
-        'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Daoyuan-Region-Availability',
+      status: 403,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Cloudflare-CDN-Cache-Control': 'no-store',
+        [REGIONAL_AVAILABILITY_HEADER]: 'restricted',
+        'X-Content-Type-Options': 'nosniff',
+        Vary: 'CF-IPCountry',
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': 'X-Daoyuan-Region-Availability',
       },
     });
   }
-  const { html, scriptSrcHash } = renderEmbedRegionUnavailableHtml('applause');
-  return new Response(request.method === 'HEAD' ? null : html, {
-    status: 403, headers: {
-      ...headers, 'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': `default-src 'none'; script-src '${scriptSrcHash}'; frame-ancestors * tauri://localhost`,
-    },
-  });
+  const requested = boundaryPathname(request);
+  if (requested === null || publicPathname(requested).replace(/\/$/u, '') !== '/embed/applause') return null;
+  return embedRegionUnavailableResponse(request, 'applause');
 }

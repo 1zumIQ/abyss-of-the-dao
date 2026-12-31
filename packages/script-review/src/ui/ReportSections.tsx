@@ -4,9 +4,9 @@ import { type ReactNode } from 'react';
 
 import { agentModelName } from '@daoyuan/agent-runtime/settings';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
+import { DeferredMarkdown } from '@daoyuan/release-presentation/ui/DeferredMarkdown';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
-import type { ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
+import { SCRIPT_REVIEW_RISK_LEVELS, type ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/report-view';
 import { Badge } from '@daoyuan/ui/badge';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
@@ -142,7 +142,7 @@ export function CommentRiskTally({ body }: BodyProps) {
   const comments = body.scripts.flatMap((script) => script.comments);
   return (
     <div className="c-script-review__tally">
-      {(['high', 'medium', 'low'] as const).map((level) => {
+      {SCRIPT_REVIEW_RISK_LEVELS.map((level) => {
         const count = comments.filter(({ riskLevel }) => riskLevel === level).length;
         return count === 0 ? null : <Badge key={level} variant={RISK_BADGES[level]}>{count} {t(`risk.${level}`)}</Badge>;
       })}
@@ -183,7 +183,10 @@ function Details({ body }: BodyProps) {
         {body.classification === null ? null : (
           <Fact label={t('details.questionSet')}><code className="c-mono">{body.classification.questionSetId}</code></Fact>
         )}
-        <Fact label={t('details.threshold')}>{formatScore(configuration.agentBypassThreshold)}</Fact>
+        <Fact label={t('details.threshold')}>
+          {formatScore(configuration.agentBypassThreshold)}
+          <small className="c-hint">{t('flow.scoreHelp')}</small>
+        </Fact>
         <Fact label={t('details.tools')}>
           {list(configuration.tools.map(({ name, version }) => ({ label: name, value: version })))}
         </Fact>
@@ -221,7 +224,7 @@ export function ReportMain({ body }: BodyProps) {
       <AgentOutcome body={body} />
       {body.overallReview === null ? null : (
         <Section heading={t('agent.overallReview')}>
-          <SafeMarkdown
+          <DeferredMarkdown
             allowedImageUrls={NO_IMAGES}
             fragmentIdPrefix={`script-review-${body.attemptId}-overall-`}
             source={body.overallReview}

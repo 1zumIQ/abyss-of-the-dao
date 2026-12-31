@@ -43,8 +43,6 @@ export type CompiledScanRules = {
   skip: readonly CompiledScanSkipRule[];
   queryRoots(root: ScanBoundary): CompiledRootMatch[];
   findClosestRoot(element: Element, boundary: ScanBoundary): CompiledRootMatch | undefined;
-  shouldSkipSelf(element: Element): boolean;
-  shouldSkipClosestAncestor(element: Element, boundary?: Element): boolean;
 };
 
 const DEFAULT_SKIPPED_TAG_NAMES = [
@@ -73,24 +71,13 @@ const DEFAULT_SKIPPED_ATTRIBUTE_SELECTOR = [
   `[${CONTENTEDITABLE_ATTRIBUTE}]:not([${CONTENTEDITABLE_ATTRIBUTE}="false"])`,
 ].join(', ');
 const DEFAULT_SKIPPED_TAG_PREFIX = 'dao-';
-const DEFAULT_SKIP_POLICY_SIGNATURES = [
-  {
-    mode: 'closest-ancestor',
-    matchType: 'selector',
-    matchValue: DEFAULT_SKIPPED_TAG_NAMES.join(', '),
-  },
-  {
-    mode: 'closest-ancestor',
-    matchType: 'selector',
-    matchValue: DEFAULT_SKIPPED_ATTRIBUTE_SELECTOR,
-  },
-  {
-    mode: 'closest-ancestor',
-    matchType: 'tag-prefix',
-    matchValue: DEFAULT_SKIPPED_TAG_PREFIX,
-  },
-] as const;
+const DEFAULT_SKIP_RULES: readonly ScanSkipRule[] = [
+  { match: { type: 'selector', value: DEFAULT_SKIPPED_TAG_NAMES.join(', ') }, mode: 'closest-ancestor' },
+  { match: { type: 'selector', value: DEFAULT_SKIPPED_ATTRIBUTE_SELECTOR }, mode: 'closest-ancestor' },
+  { match: { type: 'tag-prefix', value: DEFAULT_SKIPPED_TAG_PREFIX }, mode: 'closest-ancestor' },
+];
 
+/** A public default callers may edit, so its skip rules are copies of the ones the fast path compares with. */
 export const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
   roots: [
     {
@@ -98,29 +85,7 @@ export const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
       eligibility: 'tavern-assistant-message',
     },
   ],
-  skip: [
-    {
-      match: {
-        type: DEFAULT_SKIP_POLICY_SIGNATURES[0].matchType,
-        value: DEFAULT_SKIP_POLICY_SIGNATURES[0].matchValue,
-      },
-      mode: DEFAULT_SKIP_POLICY_SIGNATURES[0].mode,
-    },
-    {
-      match: {
-        type: DEFAULT_SKIP_POLICY_SIGNATURES[1].matchType,
-        value: DEFAULT_SKIP_POLICY_SIGNATURES[1].matchValue,
-      },
-      mode: DEFAULT_SKIP_POLICY_SIGNATURES[1].mode,
-    },
-    {
-      match: {
-        type: DEFAULT_SKIP_POLICY_SIGNATURES[2].matchType,
-        value: DEFAULT_SKIP_POLICY_SIGNATURES[2].matchValue,
-      },
-      mode: DEFAULT_SKIP_POLICY_SIGNATURES[2].mode,
-    },
-  ],
+  skip: DEFAULT_SKIP_RULES.map((rule) => ({ ...rule, match: { ...rule.match } })),
 };
 
 /**
@@ -131,15 +96,15 @@ export const DEFAULT_AUTO_INSTALL_SCAN_RULES: ScanRules = {
 export function usesDefaultAutoInstallSkipPolicy(
   skip: readonly ScanSkipRule[],
 ): boolean {
-  const expected = DEFAULT_SKIP_POLICY_SIGNATURES;
+  const expected = DEFAULT_SKIP_RULES;
   if (skip.length !== expected.length) {
     return false;
   }
   return skip.every((rule, index) => {
     const target = expected[index];
     return rule.mode === target.mode
-      && rule.match.type === target.matchType
-      && rule.match.value === target.matchValue;
+      && rule.match.type === target.match.type
+      && rule.match.value === target.match.value;
   });
 }
 
@@ -239,23 +204,6 @@ export function compileScanRules(scanRules: ScanRules): CompiledScanRules {
       }
 
       return closestMatch;
-    },
-    shouldSkipSelf(element) {
-      return skip.some((rule) => rule.mode === 'self' && rule.matches(element));
-    },
-    shouldSkipClosestAncestor(element, boundary) {
-      let current: Element | null = element;
-      while (current) {
-        const currentElement: Element = current;
-        if (skip.some((rule) => rule.mode === 'closest-ancestor' && rule.matches(currentElement))) {
-          return true;
-        }
-        if (boundary && currentElement === boundary) {
-          return false;
-        }
-        current = currentElement.parentElement;
-      }
-      return false;
     },
   };
 }

@@ -9,12 +9,6 @@ const readinessProbes = vi.hoisted(() => ({
   >(),
 }));
 
-vi.mock('@/platform/monitoring/enablement', () => ({
-  isWorkshopMonitoringEnabled: (
-    environment: Readonly<Record<string, string | undefined>>,
-  ) => environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true',
-}));
-
 vi.mock('@/platform/monitoring/readiness', () => ({
   probeWorkshopAuthoringReadiness: readinessProbes.authoring,
   probeWorkshopDownloadsReadiness: readinessProbes.downloads,

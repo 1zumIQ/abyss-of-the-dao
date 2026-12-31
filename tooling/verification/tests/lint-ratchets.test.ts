@@ -12,7 +12,6 @@ import { errorCausePlugin } from '../error-causes/eslint-plugin.mjs';
 import {
   checkBaselineEntries,
   formatBaseline,
-  owningWorkspace,
   ratchetRule,
   type Baseline,
 } from '../lint-baseline/baseline.mjs';
@@ -45,6 +44,21 @@ tester.run('no-barrel-import', native(effectRules['no-barrel-import']), {
     { code: "export * from 'effect';", errors: [{ messageId: 'barrel' }] },
     { code: "const effect = await import('effect');", errors: [{ messageId: 'barrel' }] },
     { code: "type Fiber = import('effect').Fiber.Fiber<void>;", errors: [{ messageId: 'barrel' }] },
+  ],
+});
+
+tester.run('no-zod-named', native(effectRules['no-zod-named']), {
+  valid: [
+    "import * as z from 'zod';",
+    "import type { z } from 'zod';",
+    "import { ZodError } from 'zod';",
+    "import { z } from './zod';",
+  ],
+  invalid: [
+    { code: "import { z } from 'zod';", errors: [{ messageId: 'named' }] },
+    { code: "import { z as schema, ZodError } from 'zod';", errors: [{ messageId: 'named' }] },
+    { code: "import z from 'zod';", errors: [{ messageId: 'named' }] },
+    { code: "export { z } from 'zod';", errors: [{ messageId: 'named' }] },
   ],
 });
 
@@ -253,15 +267,15 @@ tester.run('no-async-outside-effect', native(effectRules['no-async-outside-effec
     "import { tryPromise } from 'effect/Effect';\nconst load = tryPromise(async () => fetch(url));",
     "import { tryPromise as attempt } from 'effect/Effect';\nconst load = attempt({ try: async () => fetch(url), catch: (cause) => cause });",
     // Next.js requires a `'use server'` module's exports to be async functions.
-    "'use server';\nexport async function save(input) { return runServerEffect(write(input)); }",
-    "'use server';\nexport const save = async (input) => runServerEffect(write(input));",
+    "'use server';\nexport async function save(input) { return runPromise(write(input)); }",
+    "'use server';\nexport const save = async (input) => runPromise(write(input));",
   ],
   invalid: [
     { code: 'async function refresh() { await reload(); }', errors: [{ messageId: 'async' }] },
     // Only the exports of a server action module, and only there.
     { code: "'use server';\nasync function write(input) { await store(input); }\nexport async function save(input) { return write(input); }", errors: [{ messageId: 'async' }] },
     { code: "'use server';\nexport async function save(input) { await Promise.all(input.map(async (item) => store(item))); }", errors: [{ messageId: 'async' }] },
-    { code: "export async function save(input) { return runServerEffect(write(input)); }\n'use server';", errors: [{ messageId: 'async' }] },
+    { code: "export async function save(input) { return runPromise(write(input)); }\n'use server';", errors: [{ messageId: 'async' }] },
     { code: 'const refresh = async () => reload();', errors: [{ messageId: 'async' }] },
     { code: 'const api = { async refresh() { await reload(); } };', errors: [{ messageId: 'async' }] },
     // Any other call's callback, or a `tryPromise` of something that is not Effect, runs outside Effect.
@@ -308,7 +322,12 @@ tester.run('no-patched-time', native(effectRules['no-patched-time']), {
 tester.run('no-silent-swallow', native(errorRules['no-silent-swallow']), {
   valid: [
     { code: 'try { read(); } catch (error) { log.warn("read failed", error); }', options: noBaseline },
-    { code: 'try { read(); } catch { return fallback; }', options: noBaseline },
+    { code: 'function f() { try { return read(); } catch (error) { return failed(error); } }', options: noBaseline },
+    // A probe says in the block what its fallback means.
+    { code: 'function f() { try { return read(); } catch { /* Blocked storage reads as empty. */ return null; } }', options: noBaseline },
+    // A platform parser fails for one reason: the text is not in its format.
+    { code: 'function f(value) { try { return new URL(value).origin; } catch { return null; } }', options: noBaseline },
+    { code: 'function f(value) { try { return JSON.parse(value); } catch { return undefined; } }', options: noBaseline },
     { code: 'read().catch((error) => { report(error); });', options: noBaseline },
     // A fallback value is a decision about the failure, not a discard.
     { code: 'read().catch(() => false);', options: noBaseline },
@@ -319,6 +338,17 @@ tester.run('no-silent-swallow', native(errorRules['no-silent-swallow']), {
   invalid: [
     { code: 'try { read(); } catch {}', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
     { code: 'try { read(); } catch (error) {}', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
+    ...['return null;', 'return false;', 'return fallback;', 'return [];', 'return {} as Row;'].map((body) => ({
+      code: `function f() { try { return read(); } catch { ${body} } }`,
+      options: noBaseline,
+      errors: [{ messageId: 'fallbackCatch' }],
+    })),
+    // A lint directive is not a reason.
+    {
+      code: 'function f() { try { return read(); } catch {\n// oxlint-disable-next-line no-undef\nreturn fallback; } }',
+      options: noBaseline,
+      errors: [{ messageId: 'fallbackCatch' }],
+    },
     // A comment explains a swallow to a reader, never to telemetry.
     { code: 'try { read(); } catch {\n  // Storage may be unavailable.\n}', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
     { code: 'try { read(); } catch (error) { void error; }', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
@@ -347,6 +377,24 @@ tester.run('explained-effect-discard', native(errorRules['explained-effect-disca
     "import * as Effect from 'effect/Effect';\nconst closed = close.pipe(\n  // The port is already gone; nobody is left to tell.\n  Effect.ignore,\n);",
     "import * as Effect from 'effect/Effect';\n// A best-effort flush on unload: the page is closing.\nconst flushed = flush.pipe(Effect.catch(() => Effect.void));",
     "const ignored = list.ignore;",
+    ...[
+      "Effect.catch((error) => Effect.succeed({ status: 'unavailable', cause: error }))",
+      // Failing again is a mapping, which `map-error-keeps-cause` checks.
+      'Effect.catch(() => Effect.fail(new Refused()))',
+      // Selecting a failure and answering it with a value names what is lost.
+      "Effect.catchTag('NotFound', () => Effect.succeed(missing))",
+      'Effect.catchIf(isAbort, () => Effect.sync(settle))',
+      'Effect.match({ onSuccess: show, onFailure: (error) => { showFailure(error); } })',
+      'Effect.match({ onSuccess: show, onFailure: showFailure })',
+    ].map((call) => `import * as Effect from 'effect/Effect';\nconst saved = save.pipe(${call});`),
+    "import * as Effect from 'effect/Effect';\nconst cached = read.pipe(\n  // A cache miss and an unreadable cache both read the origin.\n  Effect.orElseSucceed(() => null),\n);",
+    ...[
+      'if (Result.isFailure(settled)) report(settled.failure);',
+      'return settled;',
+      'handle(settled);',
+    ].map((use) => `import * as Effect from 'effect/Effect';\nfunction* run() { const settled = yield* Effect.result(step); ${use} }`),
+    // A parameter that shadows the import is not the Effect module.
+    "import * as Effect from 'effect/Effect';\nconst drop = (Effect) => step.pipe(Effect.ignore);",
   ],
   invalid: [
     { code: "import * as Effect from 'effect/Effect';\nconst closed = close.pipe(Effect.ignore);", errors: [{ messageId: 'discard', data: { name: 'Effect.ignore' } }] },
@@ -360,6 +408,24 @@ tester.run('explained-effect-discard', native(errorRules['explained-effect-disca
     ].map((call) => ({
       code: `import * as Effect from 'effect/Effect';\nconst saved = save.pipe(${call});`,
       errors: [{ messageId: 'discard' }],
+    })),
+    {
+      code: "import { catchCause as recover, succeed } from 'effect/Effect';\nconst saved = save.pipe(recover(() => succeed()));",
+      errors: [{ messageId: 'discard', data: { name: 'Effect.catchCause' } }],
+    },
+    ...[
+      'Effect.orElseSucceed(() => null)',
+      'Effect.catch(() => Effect.succeed(null))',
+      "Effect.catch((_error) => Effect.sync(() => { setState('failed'); }))",
+      'Effect.catchCause(() => { retry(); return read; })',
+      "Effect.match({ onSuccess: show, onFailure: () => setState('failed') })",
+    ].map((call) => ({
+      code: `import * as Effect from 'effect/Effect';\nconst saved = save.pipe(${call});`,
+      errors: [{ messageId: 'discard' }],
+    })),
+    ...['Effect.result(step)', 'step.pipe(Effect.timeout(10), Effect.result)'].map((step) => ({
+      code: `import * as Effect from 'effect/Effect';\nfunction* run() { const settled = yield* ${step}; if (Result.isFailure(settled)) return null; return settled.success; }`,
+      errors: [{ messageId: 'discard', data: { name: 'Effect.result' } }],
     })),
     // A comment elsewhere is not the reason for this discard.
     {
@@ -385,6 +451,67 @@ function debuggerRatchet(allowed: number) {
     }),
   });
 }
+
+const effectModule = "import * as Effect from 'effect/Effect';\n";
+const portsModule = "import { declareFailures as declare, portStep } from '@daoyuan/effect-kit/ports';\n";
+
+tester.run('no-defect-as-failure', native(errorRules['no-defect-as-failure']), {
+  valid: [
+    // Converting the refusals it recognizes leaves a bug a defect.
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => defect instanceof Refused ? Effect.fail(defect) : Effect.die(defect)));`,
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => Effect.fail(new Crashed({ cause: defect }))));`,
+    `${effectModule}step.pipe(Effect.catch(Effect.fail));`,
+    'other.catchDefect(other.fail);',
+    `${effectModule}const run = (Effect) => step.pipe(Effect.catchDefect(Effect.fail));`,
+  ].map((code) => ({ code, options: noBaseline })),
+  invalid: [
+    `${effectModule}step.pipe(Effect.catchDefect(Effect.fail));`,
+    `${effectModule}Effect.catchDefect(step, Effect.fail);`,
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => Effect.fail(defect)));`,
+    `${effectModule}step.pipe(Effect.catchDefect((defect) => { return Effect.fail(defect); }));`,
+    `${effectModule}const read = Effect.fn('read')(function* () { yield* step; }, Effect.catchDefect(Effect.fail));`,
+    "import { catchDefect, fail as refuse } from 'effect/Effect';\nstep.pipe(catchDefect(refuse));",
+  ].map((code) => ({ code, options: noBaseline, errors: [{ messageId: 'defectAsFailure' }] })),
+});
+
+tester.run('map-error-keeps-cause', native(errorRules['map-error-keeps-cause']), {
+  valid: [
+    '(cause) => new ReadFailed({ cause })',
+    '(error) => error instanceof ReadFailed ? error : new ReadFailed({ cause: error })',
+    '(error) => new ReadFailed({ code: error.code, cause: error })',
+    '(error) => new ReadFailed({ cause: error.cause })',
+    '({ cause }) => new ReadFailed({ cause })',
+    '(error) => { report(error); return failed; }',
+    // A named mapper is checked where it is defined, by review.
+    'asReadFailed',
+  ].flatMap((mapper) => [
+    `${effectModule}step.pipe(Effect.mapError(${mapper}));`,
+    `${effectModule}Effect.tryPromise({ try: read, catch: ${mapper} });`,
+    `${portsModule}portStep(() => read(), ${mapper});`,
+  ]).concat(
+    `${effectModule}step.pipe(Effect.catch((cause) => Effect.fail(new ReadFailed({ cause }))));`,
+    // Another object's `portStep` declares nothing.
+    'host.portStep(read, () => new ReadFailed());',
+  ),
+  invalid: [
+    '() => new ReadFailed()',
+    '(_error) => new ReadFailed()',
+    '(error) => new ReadFailed(error.message)',
+    '(error) => error instanceof Gone ? new Missing() : new ReadFailed({ code: error.code })',
+    '(error) => new ReadFailed({ error: true })',
+    '({ message }) => new ReadFailed(message)',
+  ].flatMap((mapper) => [
+    `${effectModule}step.pipe(Effect.mapError(${mapper}));`,
+    `${effectModule}Effect.try({ try: read, catch: ${mapper} });`,
+    `${effectModule}Effect.tryPromise({ try: read, catch: ${mapper} });`,
+    `${portsModule}portStep(() => read(), ${mapper});`,
+    `${portsModule}step.pipe((self) => declare(self, ${mapper}));`,
+  ]).concat(
+    "import { mapError } from 'effect/Effect';\nstep.pipe(mapError(() => new ReadFailed()));",
+    `${effectModule}step.pipe(Effect.catch(() => Effect.fail(new ReadFailed())));`,
+    `${effectModule}step.pipe(Effect.catch((error) => { return Effect.fail(new ReadFailed(error.message)); }));`,
+  ).map((code) => ({ code, errors: [{ messageId: 'dropsCause' }] })),
+});
 
 describe('a ratchet rule', () => {
   const stale = (count: number) => ({
@@ -460,20 +587,6 @@ describe('a repository-root baseline', () => {
     expect(checkBaselineEntries(path.join(root, 'packages/a'), ['src'], root)).toEqual([
       expect.stringContaining('at the repository root is not allowed'),
     ]);
-  });
-});
-
-describe('the baseline owner', () => {
-  it('is the listed workspace that contains the file, or the root', () => {
-    const root = fixtureRepo({ 'packages/a/package.json': '{}', 'e2e/package.json': '{}' });
-    const patterns = ['e2e', 'packages/*'];
-
-    expect([
-      owningWorkspace('packages/a/src/x.ts', patterns, root),
-      owningWorkspace('e2e/specs/x.spec.ts', patterns, root),
-      owningWorkspace('playwright.config.ts', patterns, root),
-      owningWorkspace('packages/missing/src/x.ts', patterns, root),
-    ]).toEqual(['packages/a', 'e2e', '.', '.']);
   });
 });
 

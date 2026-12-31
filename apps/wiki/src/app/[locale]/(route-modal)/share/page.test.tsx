@@ -1,3 +1,8 @@
+import { translate } from '@daoyuan/i18n/core';
+import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { messages as galleryCopy } from '@/features/gallery/gallery-client-messages';
+import { sharePageMessages } from './share-page';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 import { provider } from '@/tooling/testing/render-with-providers';
@@ -53,21 +58,18 @@ function renderSharePage(node: React.ReactNode, locale: Locale = 'en') {
 
 const readyResult = {
   kind: 'ready',
-  source: 'direct',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 lore excerpt - Daoyuan WIKI',
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
-  version: 'v49',
-  character: { name: '林若悠' },
   shareLanding: {
+    kind: 'character',
     name: '林若悠',
     version: 'v49',
     rev: 2,
     message: 'A+B',
   },
-} as ReadyShareLanding;
+} satisfies ReadyShareLanding;
 
 describe('/share page', () => {
   beforeEach(() => {
@@ -84,8 +86,8 @@ describe('/share page', () => {
   });
 
   it.each([
-    ['en', '林若悠 lore excerpt - Daoyuan WIKI', ''],
-    ['zh', '林若悠 设定片段 - Daoyuan WIKI', '/zh'],
+    ['en', formatWikiTitle(translate(sharePageMessages, 'en', 'characterLoreExcerpt', { name: '林若悠' })), ''],
+    ['zh', formatWikiTitle(translate(sharePageMessages, 'zh', 'characterLoreExcerpt', { name: '林若悠' })), '/zh'],
   ])('generates %s direct-share metadata while preserving authored content', async (locale, title, prefix) => {
     const pageUrl = `${prefix}/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB`;
     const ogImageUrl = `${readyResult.ogImagePath}&lang=${locale}`;
@@ -105,7 +107,7 @@ describe('/share page', () => {
       openGraph: {
         type: 'website',
         url: pageUrl,
-        siteName: "Daoyuan WIKI",
+        siteName: WIKI_SITE_NAME,
         title,
         description: readyResult.description,
         images: [
@@ -129,6 +131,8 @@ describe('/share page', () => {
   });
 
   it('renders ready direct shares as the background gallery without client navigation', async () => {
+    // These pages read no configured Applause store, so each render notes the missing rankings.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
     renderSharePage(await SharePage({
@@ -136,7 +140,7 @@ describe('/share page', () => {
       searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2', message: 'A+B' }),
     }));
 
-    await screen.findByText("Daoyuan character catalog");
+    await screen.findByText(galleryCopy.en.daoyuanCharacterCatalog);
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/share');
@@ -150,9 +154,6 @@ describe('/share page', () => {
       kind: 'expired',
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
-      toastMessage: 'This share link has expired',
-      title: '分享已过期 - 《道渊》WIKI',
-      description: 'This share link has expired. Visit the Daoyuan WIKI home page.',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 
@@ -167,10 +168,7 @@ describe('/share page', () => {
   });
 
   it('uses notFound for invalid direct share params', async () => {
-    mockResolveCachedDirectShareLanding.mockResolvedValueOnce({
-      kind: 'invalid',
-      reason: 'invalid-version',
-    } satisfies ShareLandingResult);
+    mockResolveCachedDirectShareLanding.mockResolvedValueOnce({ kind: 'invalid' } satisfies ShareLandingResult);
 
     await expect(SharePage({
       params: Promise.resolve({ locale: 'en' }),

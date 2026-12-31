@@ -1,3 +1,4 @@
+import { applauseNoticeText } from '@daoyuan/applause/client/provider';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render as renderTree, screen, waitFor, type RenderOptions } from '@testing-library/react';
 import * as Clock from 'effect/Clock';
@@ -303,14 +304,14 @@ describe('ApplauseButton', () => {
 
   it('reuses the main feedback state machine for a visually empty trigger', async () => {
     const onAction = vi.fn();
-    const onFeedbackPresentationChange = vi.fn();
+    const onFeedbackOpenChange = vi.fn();
     const onStateChange = vi.fn();
     render(
       <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
         <ApplauseControl
           character={{ id: 2, name: '林若悠' }}
           onAction={onAction}
-          onFeedbackPresentationChange={onFeedbackPresentationChange}
+          onFeedbackOpenChange={onFeedbackOpenChange}
           onStateChange={onStateChange}
           renderTrigger={({
             handlers,
@@ -334,10 +335,8 @@ describe('ApplauseButton', () => {
     fireEvent.click(button);
 
     expect(onAction).toHaveBeenCalledWith(1, false);
-    expect(onFeedbackPresentationChange).toHaveBeenLastCalledWith(expect.objectContaining({
-      currentText: '+1',
-      open: true,
-    }));
+    expect(onFeedbackOpenChange).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector('[data-current-value="+1"]')).toBeInTheDocument();
     expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({
       busy: false,
       disabled: false,
@@ -547,6 +546,7 @@ describe('ApplauseButton', () => {
   });
 
   it('rolls downward without a success pulse when a failed write is discarded', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const env: ApplauseClientEnvironment = {
       fetch: vi.fn(async (_input, init) => {
         // Keep weekly ranking unresolved (loading) so discarded writes settle to "…",
@@ -570,7 +570,8 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
     });
-    expect(screen.getByText("Applause unconfirmed; it may not have counted")).toBeInTheDocument();
+    expect(screen.getByText(applauseNoticeText({ messageKey: 'applauseUnconfirmed' }).en)).toBeInTheDocument();
+    expect(warn.mock.calls.map(([line]) => line)).toEqual(['[applause] Sending applause failed.']);
   });
 
   it('keeps only the actually clicked instance open while sharing the count', async () => {

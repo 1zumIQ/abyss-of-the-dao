@@ -145,27 +145,30 @@ it('declines gateway access when the deployment is missing its route', async () 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('requires provider credentials on catalog calls and surfaces a gateway refusal', async () => {
-  const run = vi.fn(async () => { throw new Error('Provider credentials required'); });
+it.each([false, true])('applies the OpenAI billing policy to catalog calls (allow unified billing: %s)', async (allowOpenAIUnifiedBilling) => {
+  const run = vi.fn(async (_model: string, _input: unknown, _options: { extraHeaders?: HeadersInit }) => { throw new Error('Provider credentials required'); });
   const configured = settings('ai-gateway');
   const snapshot = { ...configured, provider: { ...configured.provider, gateway: 'stale-evaluation-route' } };
   const scopedEnv = { ...env, TEST_AI_GATEWAY_ID: 'new-task-route', AI: { run } } as never;
-  const { model } = await createAgentModel(scopedEnv, modelAccess, snapshot, metadata);
+  const { model } = await createAgentModel(scopedEnv, { ...modelAccess, allowOpenAIUnifiedBilling }, snapshot, metadata);
   await expect((model as Exclude<typeof model, string>).doGenerate({
     prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }],
   })).rejects.toThrow('Provider credentials required');
   expect(run).toHaveBeenCalledTimes(1);
   expect(run).toHaveBeenCalledWith('openai/gpt-5.5', expect.anything(), expect.objectContaining({
     gateway: expect.objectContaining({ id: 'new-task-route' }),
-    extraHeaders: expect.objectContaining({ 'cf-aig-no-wholesale': 'true' }),
   }));
+  const options = run.mock.calls[0]![2];
+  expect(new Headers(options.extraHeaders).get('cf-aig-no-wholesale')).toBe(allowOpenAIUnifiedBilling ? null : 'true');
 });
 
 it.each([
+  ['claude-opus-5-6', { type: 'required' }, 'auto', ['lookup', 'answer']],
+  ['claude-opus-5-6', { type: 'tool', toolName: 'answer' }, 'auto', ['answer']],
   ['claude-opus-5-5', { type: 'required' }, 'auto', ['lookup', 'answer']],
   ['claude-sonnet-5-5', { type: 'tool', toolName: 'answer' }, 'auto', ['answer']],
   ['claude-haiku-5-5', { type: 'required' }, 'any', ['lookup', 'answer']],
-] as const)('routes %s through native Anthropic BYOK', async (modelId, toolChoice, nativeChoice, offered) => {
+] as const)('routes %s with %j through native Anthropic BYOK', async (modelId, toolChoice, nativeChoice, offered) => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({
     id: 'msg_test', type: 'message', role: 'assistant', model: modelId,
     content: [{ type: 'text', text: 'Done' }],
@@ -210,6 +213,33 @@ it('reads only key secrets under the Agent prefix, and only when they are set', 
     metadata,
   )).rejects.toThrow('key secret of provider direct');
 });
+
+it.each([
+  ['SCRIPT_REVIEW_AGENT_KEY_DIRECT', 'current'],
+  ['SCRIPT_REVIEW_AGENT_KEY_NEXT', 'next'],
+  ['SCRIPT_REVIEW_AGENT_KEYS', null],
+] as const)('resolves %s only within the task dictionary', async (apiKeySecret, expected) => {
+  const keys = { SCRIPT_REVIEW_AGENT_KEY_DIRECT: 'current', SCRIPT_REVIEW_AGENT_KEY_NEXT: 'next' };
+  const bound = { ...env, SCRIPT_REVIEW_AGENT_KEYS: JSON.stringify(keys) };
+  await expect(agentProviderKey(bound, modelAccess, { ...settings('anthropic').provider, apiKeySecret }))
+    .resolves.toBe(expected);
+});
+
+it.each(['{}', '{"SCRIPT_REVIEW_AGENT_KEY_DIRECT":""}'])(
+  'never falls back to a stale individual key for a missing or empty entry (%#)', async (raw) => {
+    const bound = { ...env, SCRIPT_REVIEW_AGENT_KEYS: raw };
+    await expect(agentCredentialAvailable(bound, modelAccess, settings('anthropic').provider)).resolves.toBe(false);
+  },
+);
+
+it.each(['private-value', '["private-value"]', '{"SCRIPT_REVIEW_AGENT_KEY_DIRECT":"private-value","other":42}'])(
+  'rejects malformed dictionaries without exposing their contents (%#)', async (raw) => {
+    const bound = { ...env, SCRIPT_REVIEW_AGENT_KEYS: raw };
+    const result = agentProviderKey(bound, modelAccess, settings('anthropic').provider);
+    await expect(result).rejects.toMatchObject({ _tag: 'AgentCredentialReadFailed', cause: expect.any(Error) });
+    await expect(result).rejects.toHaveProperty('cause.message', expect.not.stringContaining('private-value'));
+  },
+);
 
 it('reads keys from Secrets Store bindings, treating a missing store secret as unset', async () => {
   const direct = settings('anthropic').provider;
@@ -298,27 +328,32 @@ describe('Anthropic prompt caching', () => {
   });
 });
 
-it('routes a Gateway OpenAI model through the native Responses endpoint without storing it', async () => {
+it.each([
+  ['gpt-6.2-sol', 'xhigh', false],
+  ['gpt-6.3-astra', 'max', true],
+] as const)('routes %s through native Responses with required tools and no storage', async (modelId, effort, allowOpenAIUnifiedBilling) => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => serverEvents(responsesStream(['ok'])));
   const { model, providerOptions } = await createAgentModel(
     { ...env, AI: { fetch } } as never,
-    modelAccess,
-    settings('ai-gateway-openai', { model: 'gpt-6.2-sol', effort: 'xhigh' }),
+    { ...modelAccess, allowOpenAIUnifiedBilling },
+    settings('ai-gateway-openai', { model: modelId, effort }),
     metadata,
   );
-  expect(providerOptions).toEqual({ openai: { store: false, reasoningEffort: 'xhigh', forceReasoning: true } });
   const { stream } = await (model as Exclude<typeof model, string>).doStream({
     prompt: [{ role: 'user', content: [{ type: 'text', text: 'Summarize' }] }],
     tools: [{ type: 'function', name: 'lookup', inputSchema: { type: 'object' } }],
+    toolChoice: { type: 'required' },
     providerOptions,
-  } as never);
+  });
   for await (const _part of stream as unknown as AsyncIterable<unknown>) { /* drain */ }
   expect(fetch).toHaveBeenCalledOnce();
   const [url, request] = fetch.mock.calls[0]!;
   expect(new URL(url).pathname).toBe('/ai-gateway/gateways/gateway-preview/openai/responses');
   expect(new Headers(request.headers).has('authorization')).toBe(false);
-  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe('true');
+  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe(allowOpenAIUnifiedBilling ? null : 'true');
   expect(JSON.parse(String(request.body))).toMatchObject({
-    model: 'gpt-6.2-sol', store: false, reasoning: { effort: 'xhigh' }, tools: [expect.objectContaining({ name: 'lookup' })],
+    model: modelId, store: false, reasoning: { effort },
+    include: expect.arrayContaining(['reasoning.encrypted_content']),
+    tool_choice: 'required', tools: [expect.objectContaining({ name: 'lookup' })],
   });
 });

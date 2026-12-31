@@ -1,5 +1,6 @@
 'use client';
 
+import type { RegistryReleaseAvailability } from '@daoyuan/domain/registry/snapshot';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { packageInstallMessages } from './package-install-messages';
@@ -17,14 +18,15 @@ import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
 import { CopyErrorButton } from '@daoyuan/workshop-client/shell/CopyErrorButton';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import {
-  describePackageInstallState,
   installStatusText,
   packageInstallControls,
   presentDirectoryPackageInstall,
   presentReleasePackageInstall,
+  presentUnavailablePackageInstall,
   retryAlternates,
   type PackageInstallActionIcon,
 } from './package-install-model';
@@ -38,7 +40,8 @@ export type PackageIntentItem = Readonly<{
 
 type PackageIntentRegistryStatusProps = Readonly<{
   failurePresentation: Readonly<{ title: string; description: string }>;
-  failureId?: string | null;
+  /** The copyable details of the Registry failure, as its session recorded it. */
+  failure?: WorkshopFailureDetailsData | null;
   interactive: boolean;
   onRetry(): void;
   status: 'loading' | 'ready' | 'failed' | 'not-found';
@@ -68,19 +71,20 @@ const REGISTRY_FAILED_TOAST_ID = 'workshop-registry-failed';
 
 export function PackageIntentRegistryStatus({
   failurePresentation,
-  failureId,
+  failure,
   interactive,
   onRetry,
   status,
 }: PackageIntentRegistryStatusProps) {
   const t = useTranslations(packageInstallMessages);
+  const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
   const { title: failureTitle, description: failureDescription } = failurePresentation;
   const loading = status === 'loading';
   const failed = status === 'failed';
   const hidden = status === 'not-found' || (status === 'ready' && interactive);
   const stale = !loading && !failed && !hidden;
-  const feedbackKey = failed ? `failed:${failureId ?? ''}` : loading ? 'loading' : stale ? 'stale' : null;
+  const feedbackKey = failed ? `failed:${failure?.failureId ?? ''}` : loading ? 'loading' : stale ? 'stale' : null;
   const [dismissedFeedback, setDismissedFeedback] = useState<string | null>(null);
   if (dismissedFeedback !== null && dismissedFeedback !== feedbackKey) setDismissedFeedback(null);
   const active = dismissedFeedback !== feedbackKey;
@@ -108,19 +112,19 @@ export function PackageIntentRegistryStatus({
       showToast({
         id: REGISTRY_FAILED_TOAST_ID,
         message: failureTitle,
-        description: `${failureDescription} ${t("installation_adjustments_paused")}`,
+        description: `${failureDescription}${locale === 'zh' ? '' : ' '}${t("installation_adjustments_paused")}`,
         tone: 'error',
         persistent: true,
         onDismiss: () => setDismissedFeedback(feedbackKey),
         actions: <>
           <RefreshActionButton label={t("retry_public_directory")} size="icon-sm" onClick={onRetry} />
-          <CopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
+          {failure ? <CopyErrorButton failure={failure} /> : null}
         </>,
       });
     } else {
       closeToast(REGISTRY_FAILED_TOAST_ID);
     }
-  }, [failed, active, feedbackKey, failureTitle, failureDescription, failureId, t, onRetry, showToast, closeToast]);
+  }, [failed, active, feedbackKey, failureTitle, failureDescription, failure, locale, t, onRetry, showToast, closeToast]);
 
   useEffect(() => () => {
     closeToast(REGISTRY_STATUS_TOAST_ID);
@@ -450,7 +454,7 @@ export function ExactReleaseIntentActions({
 }: Readonly<{
   packageId: string;
   version: string;
-  availability: 'available' | 'yanked';
+  availability: RegistryReleaseAvailability;
   latest?: boolean;
   interactive: boolean;
 }>) {
@@ -525,10 +529,9 @@ export function UnavailablePackageIntentActions({
   const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
-  const pending = command.state.status === 'pending';
-  const removing = selection.intent?.operation === 'remove';
-  const retrying = command.state.status === 'failed'
-    && command.state.lastIntent !== null;
+  const model = presentUnavailablePackageInstall(selection, locale);
+  const { pending, primary, primaryDisabled } =
+    packageInstallControls(model, command.state, interactive, selection.unsupportedCard, locale);
   return (
     <div
       className="c-pub-release-actions"
@@ -536,7 +539,7 @@ export function UnavailablePackageIntentActions({
       aria-label={t("installation_plan_for_this_extension")}
       aria-busy={pending}
     >
-      {selection.actual ? (
+      {model.primary !== null && primary?.intent != null ? (
         <Button
           className="c-action-button"
           size="lg"
@@ -544,24 +547,18 @@ export function UnavailablePackageIntentActions({
           aria-busy={pending}
           title={pending ? t("updating_installation_plan") : undefined}
           type="button"
-          disabled={!interactive || pending}
+          disabled={primaryDisabled}
           onClick={() => {
-            if (retrying) {
-              void command.retry();
-              return;
-            }
-            void command.execute({
-              operation: removing ? 'clear' : 'remove',
-            });
+            if (primary.intent != null) void command.execute(primary.intent);
           }}
         >
           <ActionGlyph icon={null} pending={pending} />
-          <span>{retrying ? t("retry") : (removing ? t("undo_uninstall") : t("uninstall"))}</span>
+          <span>{primary.label}</span>
         </Button>
       ) : null}
       <p className="c-pub-action-status" role="status">
         {installStatusText(
-          describePackageInstallState(selection, locale),
+          model.statusText,
           selection,
           command.state.status,
           locale,

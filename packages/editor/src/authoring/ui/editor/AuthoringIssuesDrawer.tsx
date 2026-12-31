@@ -6,6 +6,7 @@ import { presentAuthoringValidationFailure } from '../failures';
 
 
 import { Badge } from '@daoyuan/ui/badge';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { severityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { Button } from '@daoyuan/ui/button';
 import { ChevronRight } from 'lucide-react';
@@ -16,12 +17,14 @@ import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
-  WorkshopSideDrawerContent,
-  WorkshopSideDrawerDescription,
-  WorkshopSideDrawerTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import {
+  WorkshopSideDrawerContent,
+  WorkshopSideDrawerDescription,
+  WorkshopSideDrawerTitle,
+} from '@daoyuan/workshop-client/shell/WorkshopSideDrawer';
 import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
 
 import { getEditorSections, editorSectionForLocator, validationLocatorPath } from '../routes';
@@ -195,12 +198,15 @@ export function AuthoringIssuesDrawer({
     totalFindings,
     loadingMore,
     loadError,
+    loadErrorDetails,
     loadMoreFindings,
+    retryFindings,
   } = useAuthoringValidation();
+  const checksUnavailable = validationUnavailable || loadError !== null;
   const stale = isAuthoringValidationStale(validation, revision);
   const triggerLabel = issues.length > 0
     ? issueCountLabel(issues.length, locale)
-    : validationUnavailable
+    : checksUnavailable
       ? translateCopy("compactissuesindicator.checksUnavailable")
       : translateCopy("compactissuesindicator.noIssues");
   const triggerClassName = mobileShell
@@ -224,7 +230,7 @@ export function AuthoringIssuesDrawer({
   return (
     <SideDrawer open={open} onOpenChange={setOpen} swipeDirection="right">
       <SideDrawerTrigger
-        disabled={issues.length === 0 && !validationUnavailable}
+        disabled={issues.length === 0 && !checksUnavailable}
         render={(
           <Button
             type="button"
@@ -241,7 +247,7 @@ export function AuthoringIssuesDrawer({
           <CompactIssuesIndicator
             count={issues.length}
             mobileShell={mobileShell}
-            unavailable={validationUnavailable}
+            unavailable={checksUnavailable}
           />
         ) : (
           <>
@@ -279,7 +285,7 @@ export function AuthoringIssuesDrawer({
             <p className="c-workshop-notice" data-tone="warning" role="status">
               {translateCopy("authoringissuesdrawer.validationResultsCouldNotBeLoaded")}</p>
           ) : null}
-          {groups.length === 0 && validationUnavailable ? null : groups.length === 0 ? (
+          {groups.length === 0 && checksUnavailable ? null : groups.length === 0 ? (
             <div className="c-empty">
               <p className="c-empty__title">{translateCopy("authoringissuesdrawer.noValidationIssues")}</p>
             </div>
@@ -296,9 +302,14 @@ export function AuthoringIssuesDrawer({
             ))
           )}
           {loadError ? (
-            <p className="c-ed-issues__error" role="alert">{loadError}</p>
-          ) : null}
-          {nextOffset !== null ? (
+            <div className="c-workshop-notice c-ed-issues__error" data-tone="warning" role="alert">
+              <span>{loadError}</span>
+              {loadErrorDetails ? <FailureDetails {...loadErrorDetails} /> : null}
+              <Button disabled={loadingMore} onClick={retryFindings} size="sm" type="button" variant="link">
+                {translateCopy("commonrelationshortcut.retry")}
+              </Button>
+            </div>
+          ) : nextOffset !== null ? (
             <LoadMoreFindingsButton
               displayed={findings.length}
               total={totalFindings}

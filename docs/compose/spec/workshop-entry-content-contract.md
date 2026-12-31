@@ -81,7 +81,7 @@ Package entries, narrowest first:
 | Entry | Exports | Who may import |
 | --- | --- | --- |
 | `@daoyuan/domain/entry-content` | Versions and reader range (`WORKSHOP_ENTRY_CONTENT_VERSIONS`, `CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION`), per-version builders (`workshopEntryUnion`, `workshopTaggedEntryUnion`, `workshopEntryReferenceUnion`, `workshopEntryKindSchemaAt`, `workshopEntryOrderingShapeAt`, `workshopEntryOrderGroupSchemaAt`, `workshopEntryKindShapeAt`, `workshopEntryContentSchemaAt`, `installableWorkshopEntryKindsAt`, `installableWorkshopEntryKindSchemaAt`, `workshopEntityEntryKindsAt`, `workshopEntityEntryKindSchemaAt`), `byWorkshopEntryContentVersion`, `lowestWorkshopEntryContentVersion`, ordering normalization/lowering and permutation checks, current entry unions and types. | Any lineage codec or consumer. |
-| `@daoyuan/domain/entry-content/facts` | `workshopEntryLabel`, `workshopEntryOrderGroup`, `workshopEntryOrderingKey`, `workshopEntryArchiveDirectory`/`ArchivePath`, `workshopEntryDefaultEnabled`, `workshopEntryLocalId`, `isWorkshopEntityEntry`, `isWorkshopEntityEntryKind`, `workshopEntryWikiKind`, `WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS`, `workshopScriptEntryIds`, `isWorkshopInstallableEntry`, `workshopInstallableEntries`, `WORKSHOP_ENTRY_ORDER_GROUPS`, `WORKSHOP_ENTRY_ORDERING_KEYS`, `workshopReleaseInventoryEntryIds`. Take an entry; no kind narrowing at the call site. | Projection and presentation code. |
+| `@daoyuan/domain/entry-content/facts` | `workshopEntryLabel`, `workshopEntryOrderGroup`, `workshopEntryOrderingKey`, `workshopEntryArchiveDirectory`/`ArchivePath`, `workshopEntryDefaultEnabled`, `workshopEntryLocalId`, `isWorkshopEntityEntry`, `isWorkshopEntityEntryKind`, `workshopEntryWikiKind`, `WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS`, `workshopScriptEntryIds`, `isWorkshopInstallableEntry`, `WORKSHOP_ENTRY_ORDER_GROUPS`, `WORKSHOP_ENTRY_ORDERING_KEYS`, `workshopReleaseInventoryEntryIds`. Take an entry; no kind narrowing at the call site. | Projection and presentation code. |
 | `@daoyuan/domain/entry-content/kinds` | `WORKSHOP_ENTRY_KINDS`, `WorkshopEntryKind`, `WORKSHOP_ENTRY_KIND_FACTS`. | `entry-kind-behavior` members only (§5.2). |
 | `@daoyuan/domain/entry-content/kind-content`, `/draft-content` | Released (and published) and Draft content schemas per kind. | `entry-kind-behavior` members; `kind-content` also the `entry-kind-host-abi` member Domain `tavern`. |
 
@@ -177,10 +177,10 @@ Every per-kind branch site falls into one of two kinds of change:
 
 | Capability | Kind directory (area) and accessor, as implemented | Table holds |
 | --- | --- | --- |
-| Rules | `rules/src/entry/kinds` (`rules.entry.kinds`), `rulesEntryKind`; `tavern-projection/kinds` (`rules.tavern-projection.kinds`), `rulesTavernProjection`; `tavern-apply/kinds` (`rules.tavern-apply.kinds`), `rulesTavernApplyKind` | Released-content parse, Tavern projections, signed-document checks, name/code/recursion findings, character-injection requirement; installability preparation and findings; marker sources |
-| Editor | `editor/src/domain/kinds` (`editor.domain.kinds`), `editorEntryKind`; `authoring/ui/editor/entries/kinds` (`editor.authoring.ui.editor.entries.kinds`), `editorEntryForm` | Script-editing availability, label limit, new-entry template, Tavern JSON import adapters, summaries, derived fields, WebMCP script fragment and reorder note, Quick Character guard; client type label, placeholder, header action, form, dependency notice, field IDs |
-| Review | `review/src/ui/kinds` (`review.ui.kinds`), `reviewEntryKind`; `labels.ts` (`review.ui.kinds.labels`, browser-safe), `reviewEntryKindLabel` | Label (shared with the server locators), entry detail, entry modal (null falls back to raw JSON) |
-| Registry | `registry/src/ui/client/release/kinds` (`registry.ui.client.release.kinds`), `registryEntryKind` | Source modal, modal asset layout |
+| Rules | `rules/src/entry/kinds` (`rules.entry.kinds`), `rulesEntryKind`; `tavern-projection/kinds` (`rules.tavern-projection.kinds`), `rulesTavernProjection`; `tavern-apply/kinds` (`rules.tavern-apply.kinds`), `rulesTavernApplyKind` | Released-content parse, Tavern projections, signed-document checks, name/recursion findings (script code findings stay outside the table, in `script-code-findings.ts`, so the browser loads it without the JavaScript parser), character-injection requirement; installability preparation and findings; marker sources |
+| Editor | `editor/src/domain/kinds` (`editor.domain.kinds`), `editorEntryKind`; `authoring/ui/editor/entries/kinds` (`editor.authoring.ui.editor.entries.kinds`), `editorEntryForm`; its `presentation.ts`, `entryTypeLabel` | Script-editing availability, label limit, new-entry template, Tavern JSON import adapters, summaries, derived fields, WebMCP script fragment and reorder note, Quick Character guard; client type label, placeholder, header action, form, dependency notice, field IDs |
+| Review | `review/src/ui/kinds` (`review.ui.kinds`), `reviewEntryKind` | Patched entry detail, entry modal (null falls back to raw JSON) |
+| Release presentation | `release-presentation/src/ui/client/entry-preview` (`release-presentation.ui.client.entry-preview`); `release-presentation/src/domain/entry-kinds.ts`, `entryKindLabel` | The preview of each kind, its body, icon and label, and the group order, shared by Registry and Review |
 | Previewer | `previewer/src/domain/kinds` (`previewer.domain.kinds`), `previewerEntryKind` | Body, controlled fields, Tavern observable, normalization, switch field, detail fields, signed marker, Ledger metadata reuse, installed source; titles come from EC `workshopEntryLabel` |
 | Tavern Runtime | `tavern-runtime/src/controller/kinds` (`tavern-runtime.controller.kinds`), `tavernRuntimeEntryKind`, keyed by the host-ABI plan kind | Failure scope, Ledger and marker source materialization, target materialization |
 | Domain submission | `domain/src/submission/kinds` (`domain.submission.kinds`), `submissionReleasedEntry` | Draft → submitted form |
@@ -199,10 +199,10 @@ typed filter or a schema built from the fact), never by naming a kind:
 
 | Fact use | Derived from `installable` |
 | --- | --- |
-| EC helpers | `installableWorkshopEntryKindsAt(version)`, `installableWorkshopEntryKindSchemaAt(version)`, `WorkshopInstallableEntryKind(At)`; facts `isWorkshopInstallableEntry`, `workshopInstallableEntries`, `WorkshopInstallableEntry<Entry>` |
+| EC helpers | `installableWorkshopEntryKindsAt(version)`, `installableWorkshopEntryKindSchemaAt(version)`, `WorkshopInstallableEntryKind(At)`; facts `isWorkshopInstallableEntry`, `WorkshopInstallableEntry<Entry>` |
 | Apply plan v2 | Source and target package entry kinds are the installable kinds of the package's EC tag. Plan v1 keeps its frozen EC 1 kinds. |
 | Tavern Runtime | The table is keyed by the plan kind (`TavernRuntimeKind`), and `PlanEntryIdentity.kind` is the plan kind, so both follow the fact. Plan materialization compares plans with the verified release material, which holds only installable entries (Rules `createVerifiedReleaseEntries`). |
-| Previewer | The table and its kind types are keyed by `WorkshopInstallableEntryKind`. Actual state, package content, exact-release proposals (view model and Worker) and the Worker plan builder read ReleaseDocument entries through `workshopInstallableEntries` or an installable inventory. The proposal and content-inventory kind enums and `installedEntrySourceKindV1` take installable kinds. |
+| Previewer | The table and its kind types are keyed by `WorkshopInstallableEntryKind`. Actual state, package content, exact-release proposals (view model and Worker) and the Worker plan builder read ReleaseDocument entries through `isWorkshopInstallableEntry` or an installable inventory. The proposal and content-inventory kind enums and `installedEntrySourceKindV1` take installable kinds. |
 | Rules | `installation.plan.inventory` compares plan packages with the release's installable entries in signed order (ruleset unchanged; all current kinds are installable). The unrecorded-Ledger-Regex evidence types other signed kinds as `Exclude<WorkshopEntryKind, 'regex'>` in `rules.tavern-apply.kinds`. |
 | Registry | `registryReleaseRuntimeEntryCount` (resolver and installation candidates, preset-only selection, card-manifest drift) sums the installable kinds' `<kind>Entries`; Index validation still counts every `<kind>Entries` key, because a reader cannot know whether a later kind is installable. |
 
@@ -307,7 +307,8 @@ counts as gates. All five rules are blocking since M5a.
    reaching their own targets); Rules `rules.entry.kinds`,
    `rules.tavern-projection.kinds`, `rules.tavern-apply.kinds`; Editor
    `editor.domain.kinds`, `editor.authoring.ui.editor.entries.kinds`; Review
-   `review.ui.kinds`, `review.ui.kinds.labels`; Registry `registry.ui.client.release.kinds`; Previewer
+   `review.ui.kinds`, `review.ui.kinds.labels`; Release presentation
+   `release-presentation.ui.client.entry-preview`; Registry `registry.ui.client.release.kinds`; Previewer
    `previewer.domain.kinds`; Tavern Runtime `tavern-runtime.controller.kinds`.
    `validate:module-boundaries` reports any other importer
    (`disallowed-entry-edge`), which covers every frozen contract module.

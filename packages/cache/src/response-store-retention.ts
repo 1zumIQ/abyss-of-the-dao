@@ -5,7 +5,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { CACHE_ROOT, cacheVersionPrefix, classifyPrefixes, DEFAULT_SETTLE_MS, isVersionId, type WorkerVersion } from '@daoyuan/cache/response-store-policy';
 import { deploymentSource } from '@daoyuan/cache/response-store-source';
@@ -116,9 +116,9 @@ export class ResponseStoreRetentionWorkflow extends WorkflowEntrypoint<Env> {
 }
 
 const retain = Effect.fn('cache.retain')(function* (env: Env, step: WorkflowStep) {
-  // Do not persist the reader or report JSON parse errors containing secret fragments.
   const input = yield* Effect.try({
     try: () => reader.parse(JSON.parse(env.RESPONSE_STORE_READER)),
+    // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- A JSON parse error quotes the value, and the reader configuration holds a secret.
     catch: () => new Error('Response Store metadata reader unavailable'),
   });
   const { discover, removePage } = inventory(env, input);

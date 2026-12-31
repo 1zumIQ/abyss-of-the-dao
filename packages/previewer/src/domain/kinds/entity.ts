@@ -6,6 +6,7 @@ import {
   type WorldbookEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { retainedWorldbookMvuScope } from '@daoyuan/domain/tavern/installation';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   builtinWorldbookIdentity, projectTavernOriginalToWorkshopEntryContent,
@@ -16,20 +17,20 @@ import { compareInstalledContent } from '@daoyuan/previewer/domain/installed-con
 import type { PreviewerEntryKind, PreviewerEntrySource } from './behavior';
 import { contentFields, pickFields } from './fields';
 
-const worldbookFieldLabels = Object.freeze({
-  keys: "Trigger keywords",
-  secondary_keys: "Secondary keywords",
-  content: "Content",
-  constant: "Constant",
-  selective: "Selective matching",
-  insertion_order: "Insertion order",
-  position: "Insertion position",
-  use_regex: "Regex matching",
-  extensions: "Advanced settings",
-} satisfies Readonly<Record<keyof WorkshopControlledBody<'worldbook'>, string>>);
+const worldbookFields = Object.freeze({
+  keys: true,
+  secondary_keys: true,
+  content: true,
+  constant: true,
+  selective: true,
+  insertion_order: true,
+  position: true,
+  use_regex: true,
+  extensions: true,
+} satisfies Readonly<Record<keyof WorkshopControlledBody<'worldbook'>, true>>);
 
 function controlledWorldbookContent(entry: WorldbookEntryV1) {
-  return pickFields(entry, worldbookFieldLabels);
+  return pickFields(entry, worldbookFields);
 }
 
 /** Worldbook and character entries are installed as card Worldbook entries. */
@@ -70,8 +71,7 @@ export function entityPreviewerKind(
       schema: worldbookEntrySchemaV1,
     },
     wholeFields: false,
-    switchField: { key: 'enabled', inverted: false },
-    fields: contentFields(kind, worldbookFieldLabels),
+    fields: contentFields(kind, worldbookFields),
     signedMarker: (definition) => ({ kind: definition.type, content: definition.content }),
     core: {
       // As the Tavern host reads it: the captured record, while it still
@@ -93,27 +93,24 @@ export function entityPreviewerKind(
             identity: builtinWorldbookIdentity(capture.sourceId, entry.sourceBinding.sourceName, entry.defaultEnabled),
           }) as WorkshopEntryPatchJson;
         } catch {
+          // A record no Entry Content projects to has no original.
           return null;
         }
       },
-      compare(capture, expected) {
+      comparable(capture, expected) {
         if (capture.kind !== 'tavern-observable' || capture.value.kind !== 'worldbook') return null;
-        try {
-          const projected = projectWorkshopDymodWorldbookObservableV2(
-            (expected as Readonly<{ worldbook?: unknown }>).worldbook,
-          );
-          return projected.kind === 'worldbook'
-            ? compareInstalledContent(capture.value.content, projected.content)
-            : 'modified';
-        } catch {
-          return 'modified';
-        }
+        const projected = projectWorkshopDymodWorldbookObservableV2(
+          (expected as Readonly<{ worldbook?: unknown }>).worldbook,
+        );
+        return { observed: capture.value.content, expected: projected.content };
       },
     },
-    reusesLedgerMetadata: (entry, definition) => (
-      // Snapshot v6 has no character switches to compare with signed values.
+    reusesLedgerMetadata: (entry, definition, installed, sourceName) => (
+      // Captured inventories omit character switches. The physical title supplies the retained scope.
       !(definition.type === 'character' && definition.content.injection !== undefined)
       && entry.displayName === definition.content.displayName
+      && retainedWorldbookMvuScope(installed, installed.displayName, entry.displayName, sourceName)
+        === definition.content.mvuScope
       && canonicalJsonEquals(entry.images, definition.content.images)
     ),
   };

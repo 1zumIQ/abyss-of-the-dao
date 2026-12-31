@@ -1,46 +1,41 @@
-import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
-import {
-  hasNoQueryParameters,
-  readWorkshopRouteParameters,
-} from '@/app/workshop/api/_lib/http';
-import { packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
+import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   WorkshopRegistryProtocolSchemaVersion,
   WorkshopRegistryPackageListResponseSchemaVersion,
   exactReleaseDetailResponseCodec,
   packageDetailResponseCodec,
-  packageListResponseEnvelopeSchemaV1,
-  publisherDetailResponseEnvelopeSchemaV1,
+  publicReleaseArtifactUrl,
   registryTargetsResponseEnvelopeSchema,
-  releaseAssetsResponseEnvelopeSchemaV1,
   releaseEntriesResponseCodec,
   releaseHistoryResponseCodec,
-  releaseReadmeResponseEnvelopeSchemaV1,
   releaseRelationsResponseCodec,
   type PublicExactReleaseDetail,
   type PublicPackageDetail,
 } from '@daoyuan/registry/domain/contracts';
+import { readReleaseBrowseView, releaseBrowseViewMatches } from '@daoyuan/registry/domain/release-browse';
+import { InvalidReleaseBrowseRequest } from '@daoyuan/registry/domain/release-document-presentation';
 import type { MaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
-  encodeWorkshopBrowserJson,
   encodeValidatedWorkshopBrowserJson,
   workshopEncodedBrowserJsonResponse,
   type EncodedWorkshopBrowserJson,
 } from '@daoyuan/workshop-client/server/browser-json';
 
-import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
+import { publicRegistryReadHeaders, releaseAvailabilityScopes } from '@/platform/registry/public-cache-policy';
 import type { RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
 
 import {
   projectWorkshopRegistryHttpError,
+  releaseParametersSchema,
   workshopRegistryHttpError,
 } from './http';
 import {
@@ -52,16 +47,14 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
 const packageParametersSchema = z.strictObject({
   packageId: packageIdSchemaV1,
-});
-const releaseParametersSchema = z.strictObject({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
 });
 const publisherParametersSchema = z.strictObject({
   publisherId: publisherIdSchema,
@@ -75,8 +68,6 @@ export type WorkshopRegistryRouteService = MaterializedRegistryPublicReader;
 type Dependencies = Readonly<{
   environment: WorkshopEnvironment;
   getRequestService: () => WorkshopRegistryRouteService;
-  /** The materialized reader validates each projection at its owning schema. */
-  validatedProjections?: true;
 }>;
 
 function exactReleaseMatchesRequest(
@@ -85,14 +76,7 @@ function exactReleaseMatchesRequest(
 ): boolean {
   return release.packageId === input.packageId
     && release.version === input.version
-    && (
-      release.availability === 'yanked'
-        ? release.artifact.downloadUrl === null
-        : release.artifact.downloadUrl === registryArtifactDownloadApiPath(
-            input.packageId,
-            input.version,
-          )
-    );
+    && release.artifact.downloadUrl === publicReleaseArtifactUrl(release);
 }
 
 function releasePartitionMatchesRequest(
@@ -112,10 +96,8 @@ function latestPackageMatchesRequest(
       detail.latestRelease === null
       || (
         detail.latestRelease.availability === 'available'
-        && detail.latestRelease.artifact.downloadUrl === registryArtifactDownloadApiPath(
-          detail.packageId,
-          detail.latestRelease.version,
-        )
+        && detail.latestRelease.packageId === detail.packageId
+        && detail.latestRelease.artifact.downloadUrl === publicReleaseArtifactUrl(detail.latestRelease)
       )
     );
 }
@@ -140,8 +122,8 @@ export function createWorkshopRegistryHttpHandlers(
     params: Promise<DynamicParameters>,
     schema: z.ZodType<Input>,
     acceptsQuery: (request: Request) => boolean = hasNoQueryParameters,
-  ): Effect.Effect<Input | Response> {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+  ): Effect.Effect<Input | Response, unknown> {
+    if (!isWorkshopZoneEnabled(dependencies.environment)) {
       return Effect.succeed(workshopRegistryHttpError('NOT_FOUND'));
     }
     return Effect.map(readWorkshopRouteParameters(params, schema), (input) => {
@@ -157,7 +139,7 @@ export function createWorkshopRegistryHttpHandlers(
     request: Request,
     parse: (request: Request) => Query | null,
   ): Query | Response {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(dependencies.environment)) {
       return workshopRegistryHttpError('NOT_FOUND');
     }
     if (request.method !== 'GET') return workshopRegistryHttpError('INVALID_REQUEST');
@@ -186,18 +168,18 @@ export function createWorkshopRegistryHttpHandlers(
     });
   }
 
-  /** Encodes the current Envelope once and rejects data that escaped the requested scope. */
+  /**
+   * Encodes the current Envelope around a projection the materialized reader
+   * validated at its owning schema, and rejects one that escaped the
+   * requested scope.
+   */
   function encode<Version extends number, Data>(
-    schema: z.ZodType<Readonly<{ schemaVersion: Version; data: Data }>>,
     schemaVersion: Version,
     data: Data,
     scope?: Readonly<{ matches: (data: Data) => boolean; mismatch: string }>,
   ): EncodedWorkshopBrowserJson<Readonly<{ schemaVersion: Version; data: Data }>> {
-    const value = { schemaVersion, data };
-    const encoded = dependencies.validatedProjections
-      ? encodeValidatedWorkshopBrowserJson(value) : encodeWorkshopBrowserJson(schema, value);
-    if (scope && !scope.matches(encoded.value.data)) throw new TypeError(scope.mismatch);
-    return encoded;
+    if (scope && !scope.matches(data)) throw new TypeError(scope.mismatch);
+    return encodeValidatedWorkshopBrowserJson({ schemaVersion, data });
   }
 
   function listPackages(request: Request): Promise<Response> {
@@ -206,7 +188,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (query instanceof Response) return query;
       return yield* portStep(() => respond(request, 'list_packages', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        packageListResponseEnvelopeSchemaV1,
         WorkshopRegistryPackageListResponseSchemaVersion,
         (yield* portStep(() => dependencies.getRequestService().listPackages(query))),
       ), [{ kind: 'directory' }]);
@@ -223,7 +204,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_latest_package', () => runPromise(Effect.gen(function* () {
         const encoded = encode(
-          packageDetailResponseCodec.currentSchema,
           packageDetailResponseCodec.schemaVersion,
           (yield* portStep(() => dependencies.getRequestService().getLatestPackage(input))),
           {
@@ -252,7 +232,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_release_history', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        releaseHistoryResponseCodec.currentSchema,
         releaseHistoryResponseCodec.schemaVersion,
         (yield* portStep(() => dependencies.getRequestService().getReleaseHistory(input))),
         {
@@ -276,17 +255,13 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_exact_release', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        exactReleaseDetailResponseCodec.currentSchema,
         exactReleaseDetailResponseCodec.schemaVersion,
         (yield* portStep(() => dependencies.getRequestService().getExactRelease(input))),
         {
           matches: (data) => exactReleaseMatchesRequest(data, input),
           mismatch: 'Registry release detail does not match the request',
         },
-      ), [
-        { kind: 'package', packageId: input.packageId },
-        { kind: 'release-availability', packageId: input.packageId, version: input.version },
-      ]);
+      ), releaseAvailabilityScopes(input));
   }))));
     }));
   }
@@ -300,7 +275,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_release_readme', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        releaseReadmeResponseEnvelopeSchemaV1,
         WorkshopRegistryProtocolSchemaVersion,
         (yield* portStep(() => dependencies.getRequestService().getReleaseReadme(input))),
         {
@@ -332,6 +306,25 @@ export function createWorkshopRegistryHttpHandlers(
     }));
   }
 
+  function getReleaseBrowse(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
+    return respondWorkshopRoute('registry', Effect.gen(function* () {
+      const input = yield* readRequest(request, params, releaseParametersSchema, () => true);
+      if (input instanceof Response) return input;
+      const view = readReleaseBrowseView(new URL(request.url), input);
+      if (!view) return workshopRegistryHttpError('INVALID_REQUEST');
+      const result = yield* portStep(() => dependencies.getRequestService().getReleaseBrowse(input, view)).pipe(
+        Effect.catchIf((cause) => cause instanceof InvalidReleaseBrowseRequest,
+          () => Effect.succeed(workshopRegistryHttpError('INVALID_REQUEST'))),
+      );
+      if (result instanceof Response) return result;
+      if (!result) return workshopRegistryHttpError('NOT_FOUND');
+      if (!releasePartitionMatchesRequest(result.data, input) || !releaseBrowseViewMatches(result.data, view, result.data.view)) {
+        throw new TypeError('Registry release view does not match the request');
+      }
+      return json(encodeValidatedWorkshopBrowserJson(result), releaseAvailabilityScopes(input));
+    }), { request, subsystem: 'registry', operation: 'read_release_content', project: projectWorkshopRegistryHttpError });
+  }
+
   function getReleaseEntries(
     request: Request,
     params: Promise<DynamicParameters>,
@@ -341,7 +334,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_release_entries', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        releaseEntriesResponseCodec.currentSchema,
         releaseEntriesResponseCodec.schemaVersion,
         (yield* portStep(() => dependencies.getRequestService().getReleaseEntries(input))),
         {
@@ -362,7 +354,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_release_assets', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        releaseAssetsResponseEnvelopeSchemaV1,
         WorkshopRegistryProtocolSchemaVersion,
         (yield* portStep(() => dependencies.getRequestService().getReleaseAssets(input))),
         {
@@ -383,21 +374,14 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_release_relations', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        releaseRelationsResponseCodec.currentSchema,
         releaseRelationsResponseCodec.schemaVersion,
         (yield* portStep(() => dependencies.getRequestService().getReleaseRelations(input))),
         {
-          matches: (data) => releasePartitionMatchesRequest(data, input) && (
-            data.availability === 'yanked'
-              ? data.completeArtifactUrl === null
-              : data.completeArtifactUrl === registryArtifactDownloadApiPath(input.packageId, input.version)
-          ),
+          matches: (data) => releasePartitionMatchesRequest(data, input)
+            && data.completeArtifactUrl === publicReleaseArtifactUrl(data),
           mismatch: 'Registry release relations do not match the request',
         },
-      ), [
-        { kind: 'package', packageId: input.packageId },
-        { kind: 'release-availability', packageId: input.packageId, version: input.version },
-      ]);
+      ), releaseAvailabilityScopes(input));
   }))));
     }));
   }
@@ -411,7 +395,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (input instanceof Response) return input;
       return yield* portStep(() => respond(request, 'get_publisher', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        publisherDetailResponseEnvelopeSchemaV1,
         WorkshopRegistryProtocolSchemaVersion,
         (yield* portStep(() => dependencies.getRequestService().getPublisher(input))),
         {
@@ -434,7 +417,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
       return yield* portStep(() => respond(request, 'list_publisher_packages', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        packageListResponseEnvelopeSchemaV1,
         WorkshopRegistryPackageListResponseSchemaVersion,
         (yield* portStep(() => dependencies.getRequestService().listPublisherPackages(input.publisherId, query))),
         {
@@ -457,7 +439,6 @@ export function createWorkshopRegistryHttpHandlers(
       if (query instanceof Response) return query;
       return yield* portStep(() => respond(request, 'list_targets', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        registryTargetsResponseEnvelopeSchema,
         registryTargetsResponseEnvelopeSchema.shape.schemaVersion.value,
         (yield* portStep(() => dependencies.getRequestService().listTargets(query))),
       ), [{ kind: 'targets' }]);
@@ -472,6 +453,7 @@ export function createWorkshopRegistryHttpHandlers(
     getExactRelease,
     getReleaseReadme,
     getReleaseReadmeRaw,
+    getReleaseBrowse,
     getReleaseEntries,
     getReleaseAssets,
     getReleaseRelations,

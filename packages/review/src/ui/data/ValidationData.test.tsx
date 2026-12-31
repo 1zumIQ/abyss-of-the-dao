@@ -46,7 +46,7 @@ afterEach(() => {
 function renderValidation(locale: Locale = 'en') {
   act(() => { setClientLocale(locale); });
   render(
-    <LocaleProvider initialLocale={locale}>
+    <LocaleProvider>
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <ValidationData submissionId={submissionId} validation={{
           findingCount: findings.length, rulesetVersion: 'test.v1', evidence: { isStale: false, staleReasons: [] },

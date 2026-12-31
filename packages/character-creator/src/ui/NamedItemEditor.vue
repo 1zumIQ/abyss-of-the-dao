@@ -2,11 +2,14 @@
 import { textLimit } from './text-limit';
 import { codePointLength } from '@daoyuan/schema/text';
 import { ccText, CreatorError } from '../i18n';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { openingSchemaIssueCode } from '@daoyuan/domain/opening/issues';
 import {
   OPENING_LINE_MAX_LENGTH,
   OPENING_NAME_MAX_LENGTH,
   OPENING_PARAGRAPH_MAX_LENGTH,
+  OPENING_PROFICIENCY_MAX,
+  OPENING_PROFICIENCY_MIN,
   companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique,
 } from '@daoyuan/domain/opening/contracts';
 import PresetField from './PresetField.vue';
@@ -18,6 +21,10 @@ const props = defineProps<{ kind: 'technique' | 'fortune' | 'companion'; item?: 
 const emit = defineEmits<{ save: [item: Item]; field: [field: string, apply: (value: unknown) => void] }>();
 const fields = ref<Record<string, string>>({});
 const error = ref('');
+/** The label each field shows, which its correction repeats. */
+const labels = computed<Record<string, string>>(() => props.kind === 'companion' ? Object.fromEntries(companionFields.map((field) => [field.key, field.label]))
+  : props.kind === 'technique' ? { name: ccText('Technique name'), type: ccText('Type'), realm: ccText('Technique realm'), description: ccText('Technique description') }
+    : { name: ccText('Fortune name'), description: ccText('Fortune effect') });
 watch(() => [props.item, props.kind] as const, () => {
   fields.value = Object.fromEntries(Object.entries(props.item ?? {}).map(([key, value]) => [key, String(value)])); error.value = '';
 }, { immediate: true });
@@ -35,7 +42,14 @@ function submit() {
     if (fields.value.proficiency?.trim()) input.proficiency = Number(fields.value.proficiency); else delete input.proficiency;
   }
   const result = schema.safeParse(input);
-  if (!result.success) { error.value = !fields.value.name?.trim() ? ccText('Enter a name first.') : ccText('Check field lengths. Proficiency must be between 0 and 100.'); return; }
+  if (!result.success) {
+    const issue = result.error.issues[0]!;
+    const field = String(issue.path[0]);
+    error.value = !fields.value.name?.trim() ? ccText('Enter a name first.')
+      : field === 'proficiency' ? ccText('Proficiency must be between 0 and 100.')
+        : ccText('Correct {field}: {reason}', { field: labels.value[field] ?? ccText('Field'), reason: ccText(openingSchemaIssueCode(issue)) });
+    return;
+  }
   emit('save', result.data);
 }
 </script>
@@ -58,11 +72,11 @@ function submit() {
         :label="field.label"
         :required="field.key === 'name'"
         :disabled="disabled"
-        :class="{ 'cc-field--full': 'multiline' in field || field.key === 'name' }"
+        :class="{ 'cc-field--full': field.multiline || field.key === 'name' }"
         @preset="selectField(field.key)"
       >
         <textarea
-          v-if="'multiline' in field"
+          v-if="field.multiline"
           :id="id"
           v-model="fields[field.key]"
           v-autosize
@@ -85,7 +99,7 @@ function submit() {
       class="cc-form-grid cc-form-grid--item"
     >
       <label class="cc-field cc-field--full">
-        <span class="cc-field__heading">{{ kind === 'technique' ? ccText('Technique name') : ccText('Fortune name') }}<span class="cc-required">{{ ccText('Required') }}</span></span>
+        <span class="cc-field__heading">{{ labels.name }}<span class="cc-required">{{ ccText('Required') }}</span></span>
         <input
           v-model="fields.name"
           v-bind="textLimit(OPENING_NAME_MAX_LENGTH)"
@@ -94,7 +108,7 @@ function submit() {
       </label>
       <template v-if="kind === 'technique'">
         <label class="cc-field">
-          <span class="cc-field__heading">{{ ccText('Type') }}</span>
+          <span class="cc-field__heading">{{ labels.type }}</span>
           <input
             v-model="fields.type"
             v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
@@ -102,7 +116,7 @@ function submit() {
           >
         </label>
         <label class="cc-field">
-          <span class="cc-field__heading">{{ ccText('Technique realm') }}</span>
+          <span class="cc-field__heading">{{ labels.realm }}</span>
           <input
             v-model="fields.realm"
             v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
@@ -114,8 +128,8 @@ function submit() {
           <input
             :value="fields.proficiency"
             type="number"
-            min="0"
-            max="100"
+            :min="OPENING_PROFICIENCY_MIN"
+            :max="OPENING_PROFICIENCY_MAX"
             step="any"
             :disabled="disabled"
             @input="fields.proficiency = ($event.target as HTMLInputElement).value"
@@ -123,7 +137,7 @@ function submit() {
         </label>
       </template>
       <div class="cc-field cc-field--full">
-        <span class="cc-field__heading"><label :for="`${formId}-description`">{{ kind === 'technique' ? ccText('Technique description') : ccText('Fortune effect') }}</label><span class="cc-field__count">{{ codePointLength(fields.description ?? '') }} / {{ OPENING_PARAGRAPH_MAX_LENGTH }}</span></span>
+        <span class="cc-field__heading"><label :for="`${formId}-description`">{{ labels.description }}</label><span class="cc-field__count">{{ codePointLength(fields.description ?? '') }} / {{ OPENING_PARAGRAPH_MAX_LENGTH }}</span></span>
         <textarea
           :id="`${formId}-description`"
           v-model="fields.description"

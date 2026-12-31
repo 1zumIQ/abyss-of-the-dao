@@ -16,9 +16,9 @@ import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { ChangelogCharacterLink } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogCharacterLink';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { ChangelogModalNavigationState } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogModalNavigationState';
-import { useHydrated } from '@/shared/shell/useHydrated';
-import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
-import { chunkRows, getRootFontSize, GRID_METRIC_DELTA } from '@/shared/shell/grid-metrics';
+import { useHydrated } from '@daoyuan/ui/use-hydrated';
+import { getRootFontSize, resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
+import { chunkRows, GRID_METRIC_DELTA } from '@/shared/shell/grid-metrics';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -48,8 +48,6 @@ const TEXT_FIELD_LABELS: Record<string, keyof typeof messages.en> = {
 };
 
 const STATIC_CHARACTER_LIMIT = 12;
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
 type TimelineRow = {
   item: ChangelogItem;
   key: string;
@@ -180,8 +178,7 @@ function UpdatedCharacterCard({
   const t = useTranslations(messages);
   const oldVersionLink = previousVersion ? characterPathWithModal(previousVersion, character.name) : undefined;
   const newVersionLink = characterPathWithModal(version, character.name);
-  const oldComparisonPortrait = character.image?.oldPortrait;
-  const newComparisonPortrait = character.image?.newPortrait;
+  const { portrait, previousPortrait } = character;
 
   return (
     <div className="c-changelog__update-item" key={character.name}>
@@ -253,22 +250,22 @@ function UpdatedCharacterCard({
             )}
           </div>
 
-          {character.image && oldComparisonPortrait && newComparisonPortrait && (
+          {previousPortrait && (
             <div className="c-changelog__img-change">
               <span className="c-changelog__img-label">{t('characterArtworkUpdated')}</span>
               <div className="c-changelog__img-comparison">
-                <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old hover:opacity-100 transition-all">
+                <div className="c-changelog__compare-avatar c-changelog__compare-avatar--old">
                   {oldVersionLink ? (
                     <ChangelogCharacterLink
                       {...oldVersionLink}
                       scroll={false}
-                      portrait={oldComparisonPortrait}
+                      portrait={previousPortrait}
                       targetName={character.name}
                       title={t('viewInVersion', { p0: previousVersion ? VERSION_LABELS[previousVersion] : '' })}
                       className="block w-full h-full"
                     >
                       <ThumbnailImage
-                        source={oldComparisonPortrait}
+                        source={previousPortrait}
                         sizes="2.5rem"
                         alt={t('previousArtwork')}
                         className="c-changelog__compare-img"
@@ -280,7 +277,7 @@ function UpdatedCharacterCard({
                     </ChangelogCharacterLink>
                   ) : (
                     <ThumbnailImage
-                      source={oldComparisonPortrait}
+                      source={previousPortrait}
                       sizes="2.5rem"
                       alt={t('previousArtwork')}
                       className="c-changelog__compare-img"
@@ -292,17 +289,17 @@ function UpdatedCharacterCard({
                   )}
                 </div>
                 <span className="c-changelog__img-arrow">➔</span>
-                <div className="c-changelog__compare-avatar hover:border-[rgba(211,177,99,0.6)] transition-all">
+                <div className="c-changelog__compare-avatar">
                   <ChangelogCharacterLink
                     {...newVersionLink}
                     scroll={false}
-                    portrait={newComparisonPortrait}
+                    portrait={portrait}
                     targetName={character.name}
                     title={t('viewInVersion', { p0: VERSION_LABELS[version] })}
                     className="block w-full h-full"
                   >
                     <ThumbnailImage
-                      source={newComparisonPortrait}
+                      source={portrait}
                       sizes="2.5rem"
                       alt={t('newArtwork')}
                       className="c-changelog__compare-img"
@@ -440,7 +437,7 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
     scrollPaddingStart,
   });
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
     const update = () => {
@@ -478,7 +475,7 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
     };
   }, [isActive, width, rem, rows, virtualizer, scrollPaddingStart]);
 
-  useBrowserLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (!isActive) return;
     // Regrouping invalidates cached heights, even for rows with the same first
     // character. Unchanged headings won't trigger another ResizeObserver entry.

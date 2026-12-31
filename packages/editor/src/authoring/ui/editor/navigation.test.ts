@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 
 import {
@@ -10,11 +10,14 @@ import {
 
 import {
   focusEditorElement,
+  focusTextPosition,
   textOffsetAtPosition,
 } from './navigation';
 
 const entryId = 'entry_019f7920-0000-7000-8000-000000000002';
 const assetId = 'asset_019f7920-0000-7000-8000-000000000003';
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('authoring editor navigation', () => {
   it('strictly decodes stable selections, JSON pointer, and text position', () => {
@@ -79,5 +82,20 @@ describe('authoring editor navigation', () => {
 
     expect(target).toBeVisible();
     expect(target).toHaveFocus();
+  });
+
+  it.each([[false, 'smooth'], [true, 'auto']] as const)('scrolls to a linked field with reduced motion %s as %s', (reduced, behavior) => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: reduced && query === '(prefers-reduced-motion: reduce)',
+    }) as MediaQueryList);
+    document.body.innerHTML = '<textarea id="target-field" aria-label="Target field">alpha</textarea>';
+    const target = screen.getByLabelText<HTMLTextAreaElement>('Target field');
+    const scrolls: unknown[] = [];
+    target.scrollIntoView = (options) => { scrolls.push(options); };
+
+    focusEditorElement('target-field');
+    focusTextPosition(target, { line: 1, column: 1 });
+
+    expect(scrolls).toEqual([{ block: 'center', behavior }, { block: 'center', behavior }]);
   });
 });

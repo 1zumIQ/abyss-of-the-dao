@@ -2,42 +2,31 @@
 
 import * as Effect from 'effect/Effect';
 
+import { useWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   createContext,
   useContext,
-  type ComponentPropsWithRef,
-  type ComponentType,
   type ReactNode,
 } from 'react';
-import type { CreateShare } from '@daoyuan/sharing/domain';
-
-type SharingButtonProps = ComponentPropsWithRef<'button'> & {
-  variant?: 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive' | 'link';
-  size?: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg';
-  asChild?: boolean;
-};
+import { WORKSHOP_SHARES_VISIBILITY_PATH, type CreateShare } from '@daoyuan/sharing/domain';
 
 export type SharingClientDependencies = {
-  ButtonComponent: ComponentType<SharingButtonProps>;
   createShare: CreateShare;
+  /** The app's own admission rule, such as a signed-in Workshop session. */
+  workshopShareEligible: boolean;
+  /** Reports why no link was made; a failure the server recorded is not sent again. */
+  reportFailure(error: unknown): void;
   /** Formats the copied Markdown link title with the App's site branding. */
   formatLinkTitle(title: string): string;
   showToast(input: { message: ReactNode; tone?: 'info' | 'success' | 'error'; duration?: number }): string | undefined;
 };
 
-function UnconfiguredButton({
-  variant: _variant,
-  size: _size,
-  asChild: _asChild,
-  ...props
-}: SharingButtonProps) {
-  return <button {...props} />;
-}
-
 const unconfiguredDependencies: SharingClientDependencies = {
-  ButtonComponent: UnconfiguredButton,
   createShare: () => runPromise(Effect.fail(new Error('Sharing client dependencies are unavailable'))),
+  workshopShareEligible: false,
+  reportFailure: reportDefect,
   formatLinkTitle(title) {
     return title;
   },
@@ -62,6 +51,11 @@ export function SharingClientProvider({
   );
 }
 
-export function useSharingClient(): SharingClientDependencies {
-  return useContext(SharingClientContext);
+/** Only a shareable Workshop subject needs the probe. The dialog and excerpt controls share its SWR key. */
+export function useSharingClient(workshopSubject: boolean) {
+  const client = useContext(SharingClientContext);
+  const writesWorkshopShares = useWikiVisibility(
+    workshopSubject && client.workshopShareEligible ? WORKSHOP_SHARES_VISIBILITY_PATH : null,
+  );
+  return { ...client, writesWorkshopShares };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
+import type { MessageParameters } from '@daoyuan/i18n/core';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
@@ -20,10 +20,13 @@ import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import type { IsPackageUpdatable } from '@daoyuan/registry/action-slots';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
-import { useFavoritePackages } from '../favorites/use-favorite-packages';
+import {
+  favoritesBlockedMessage,
+  useFavoritePackages,
+  type FavoritePackagesStatus,
+} from '../favorites/use-favorite-packages';
 
 type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
 
 const DIRECTORY_SCOPES = ['all', 'installed', 'favorited'] as const;
 const DIRECTORY_INSTALLED_SCOPES = ['all', 'updatable'] as const;
@@ -63,7 +66,8 @@ export function useDirectoryScope<Item extends ScopeItem>(
   onScopeChange: (scope: DirectoryScope) => void;
   onInstalledScopeChange: (scope: DirectoryInstalledScope) => void;
   visibleItems: readonly Item[];
-  updatableCount: number;
+  updatableItems: readonly Item[];
+  favoritesStatus: FavoritePackagesStatus;
 } {
   const [scope, setScopeState] = useQueryState('scope', directoryScopeParser);
   const [installedScope, setInstalledScopeState] = useQueryState('installed', directoryInstalledScopeParser);
@@ -71,7 +75,7 @@ export function useDirectoryScope<Item extends ScopeItem>(
   const setInstalledScope = useCallback((next: DirectoryInstalledScope) => {
     void setInstalledScopeState(next);
   }, [setInstalledScopeState]);
-  const favoritePackageIds = useFavoritePackages().packageIds;
+  const { packageIds: favoritePackageIds, status: favoritesStatus } = useFavoritePackages();
   const updatableItems = useMemo(() => items.filter((item) => (
     installedPackageIds.has(item.packageId)
     && isPackageUpdatable(item.packageId, item.latestRelease.version) === true
@@ -88,7 +92,8 @@ export function useDirectoryScope<Item extends ScopeItem>(
     onScopeChange: setScope,
     onInstalledScopeChange: setInstalledScope,
     visibleItems,
-    updatableCount: updatableItems.length,
+    updatableItems,
+    favoritesStatus,
   };
 }
 
@@ -98,11 +103,16 @@ export function useDirectoryScope<Item extends ScopeItem>(
  */
 export function directoryScopeEmptyState(
   scope: DirectoryScope,
-  installedScope: DirectoryInstalledScope, t: MessageTranslator = englishTranslation,
+  installedScope: DirectoryInstalledScope,
+  t: MessageTranslator,
   /** Whether a query, type or theme narrows the scope; favorites then say so instead of "none yet". */
-  filtersActive = false,
+  filtersActive: boolean,
+  /** Favorites this browser cannot read are not "none yet". */
+  favoritesStatus: FavoritePackagesStatus,
 ): Readonly<{ title: string; description: string }> | null {
   if (scope === 'favorited') {
+    const blocked = favoritesBlockedMessage(favoritesStatus);
+    if (blocked !== null) return { title: t(blocked), description: t("favoritesStayInThisBrowser") };
     return {
       title: t(filtersActive ? "no_favorited_content_under_the_current_filters" : "no_favorited_content_yet"),
       description: t("select_the_star_on_a_work_to_keep_it_here"),

@@ -1,25 +1,11 @@
 import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
-import { isWorkshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
+import { isWorkshopEntryPath, parseBuiltinDetailPath, type BuiltinDetailRoute } from '@daoyuan/content/wiki-dataset/routes';
 import { parseModalRoutePath } from '@/features/modal/navigation/route-path';
 
-type CanonicalCharacterModalRoute = {
-  kind: 'character';
-  version: string;
-  name: string;
+export type CanonicalModalRoute = BuiltinDetailRoute & Readonly<{
   hash: string;
   displayPath: import('next').Route;
-};
-
-type CanonicalLoreModalRoute = {
-  kind: 'lore';
-  version: string;
-  category: string;
-  entry: string;
-  hash: string;
-  displayPath: import('next').Route;
-};
-
-export type CanonicalModalRoute = CanonicalCharacterModalRoute | CanonicalLoreModalRoute;
+}>;
 
 function pathWithParams(pathname: string, params: URLSearchParams, hash: string): import('next').Route {
   const query = params.toString();
@@ -35,31 +21,11 @@ function characterDisplayParams(search: string): URLSearchParams {
 
 export function parseCanonicalModalRoute(path: string): CanonicalModalRoute | undefined {
   const { pathname, search, hash } = parseModalRoutePath(path);
-  const characterMatch = /^\/([^/]+)\/characters\/([^/?#]+)$/.exec(pathname);
-
-  if (characterMatch) {
-    const [, version, name] = characterMatch;
-    return {
-      kind: 'character',
-      version,
-      name,
-      hash,
-      displayPath: pathWithParams(pathname, characterDisplayParams(search), hash),
-    };
-  }
-
-  const loreMatch = /^\/([^/]+)\/lore\/([^/?#]+)\/([^/?#]+)$/.exec(pathname);
-  if (!loreMatch) return undefined;
-
-  const [, version, category, entry] = loreMatch;
-  return {
-    kind: 'lore',
-    version,
-    category,
-    entry,
-    hash,
-    displayPath: `${pathname}${hash}` as import('next').Route,
-  };
+  const route = parseBuiltinDetailPath(pathname);
+  if (route === null) return undefined;
+  return route.kind === 'character'
+    ? { ...route, hash, displayPath: pathWithParams(pathname, characterDisplayParams(search), hash) }
+    : { ...route, hash, displayPath: `${pathname}${hash}` as import('next').Route };
 }
 
 export function rootModalSlotPath(
@@ -74,6 +40,7 @@ export function rootModalSlotPath(
 }
 
 export function isRootModalSlotPath(pathname: string): boolean {
-  return /^\/modal\/[^/]+\/(?:characters\/[^/]+|lore\/[^/]+\/[^/]+)$/.test(pathname)
-    || isWorkshopEntryPath(pathname.slice('/modal'.length));
+  if (!pathname.startsWith('/modal/')) return false;
+  const detailPath = pathname.slice('/modal'.length);
+  return parseBuiltinDetailPath(detailPath) !== null || isWorkshopEntryPath(detailPath);
 }

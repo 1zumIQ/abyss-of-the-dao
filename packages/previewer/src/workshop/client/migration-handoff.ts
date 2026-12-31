@@ -1,6 +1,8 @@
 'use client';
 
-import type { WorkshopTavernMigrationPackages, WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernMigrationPackages, WorkshopTavernMigrationSwitches } from '@daoyuan/domain/tavern';
+
+import type { WorkshopTavernBridgeSession } from './bridge-session';
 
 /**
  * A copy migration handed from the Settings dialog to Local Preview. It
@@ -10,10 +12,9 @@ import type { WorkshopTavernMigrationPackages, WorkshopTavernInstallationInspect
  */
 export type WorkshopMigrationHandoff = Readonly<{
   sourceLabel: string;
-  switches?: NonNullable<WorkshopTavernInstallationInspectionV1['switchSources']>[number]['switches'];
+  switches?: WorkshopTavernMigrationSwitches;
   packages: WorkshopTavernMigrationPackages;
-  bridgeReleaseId: string;
-  bridgeGeneration: number;
+  bridgeSession: WorkshopTavernBridgeSession;
 }>;
 
 let pending: WorkshopMigrationHandoff | null = null;

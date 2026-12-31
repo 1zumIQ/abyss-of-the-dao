@@ -156,6 +156,6 @@ describe('Script Review Agent classifier tool', () => {
   it('throws on a malformed response, failing the tool call', async () => {
     const { classify } = harness({ decide: async () => ({ kind: 'answered', body: { answers: 'none' } }) });
 
-    await expect(classify({ view: original, startLine: 1, endLine: 1 })).rejects.toThrow('malformed');
+    await expect(classify({ view: original, startLine: 1, endLine: 1 })).rejects.toMatchObject({ reason: 'response_malformed' });
   });
 });

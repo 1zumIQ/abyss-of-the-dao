@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import * as Effect from 'effect/Effect';
 
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep, isPromiseLike } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
@@ -307,17 +307,11 @@ export function observeInvocation<Result>(
     end();
     throw error;
   }
-  if (!isThenable(result)) {
+  if (!isPromiseLike(result)) {
     end();
     return result;
   }
   return runPromise(awaitPort(result).pipe(Effect.ensuring(Effect.sync(end)))) as Result;
-}
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (typeof value === 'object' || typeof value === 'function')
-    && value !== null
-    && typeof (value as { then?: unknown }).then === 'function';
 }
 
 /**
@@ -381,4 +375,20 @@ export function markWorkflowStep<Args extends unknown[], Result>(
       { announce: true },
     );
   };
+}
+
+type StepRetries = Readonly<{ retries?: Readonly<{ limit?: unknown }> }>;
+
+/**
+ * Whether a failed Workflow step attempt was the step's last, by the rule the
+ * runtime and the Sentry SDK follow: it throws a `NonRetryableError`, or no
+ * retry is left. Undefined when the runtime gave neither fact.
+ */
+export function isLastStepAttempt(error: unknown, context: unknown, policy: unknown): boolean | undefined {
+  if (error instanceof Error && (error.name === 'NonRetryableError' || error.message.startsWith('NonRetryableError'))) {
+    return true;
+  }
+  const { attempt, config } = (context ?? {}) as Readonly<{ attempt?: unknown; config?: StepRetries }>;
+  const limit = config?.retries?.limit ?? (policy as StepRetries | undefined)?.retries?.limit;
+  return typeof attempt === 'number' && typeof limit === 'number' ? attempt > limit : undefined;
 }

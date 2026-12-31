@@ -5,11 +5,13 @@ import {
   workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   localSnapshotDecodeErrorCodes,
   workshopPreviewFailureStageCodes,
   type WorkshopPreviewImportStage,
+  packageSelectionFailureReasons,
+  releaseDocumentLoadFailureReasons,
   type LocalSnapshotDecodeError,
 } from '@daoyuan/previewer/domain/errors';
 
@@ -21,13 +23,19 @@ import {
   actionIdSchema,
   localPreviewDirectSwitchActionSchemaV1,
   localPreviewBundleSchema,
+  localPreviewProposalInvariantCodes,
+  poolFallbackSchema,
   poolPlanSchema,
+  sessionRevisionSchema,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
+  localPreviewPackageContentInvariantCodes,
   packageContentOperationSchema,
 } from '@daoyuan/previewer/domain/package-release-content';
+import { releaseDocumentClosureHydrationFailureReasons } from '@daoyuan/previewer/domain/release-document-closure';
 import {
+  localPreviewIncompleteCheckReasons,
   localPreviewSolverFailureStages,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
@@ -39,20 +47,24 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import {
-  localPreviewProfileViolationSchemaV1,
-  localPreviewProjectionSchemaV1,
-  type LocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
+import { localPreviewProfileViolationSchemaV1, type LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
+  localPreviewSessionReasons,
+  localPreviewVerdicts,
 } from '@daoyuan/previewer/domain/verdict';
 
+import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
+import { directoryInjectionReasons, directoryInjectionRecoveries } from '@daoyuan/card-data/directory-injection/contract';
 import { workshopWorkerExceptionSchema } from './worker-exception';
+
+// Listed here because the owner's module loads the verifier, which the page does not need.
+const cardOriginalsLoadFailureReasons = Object.keys({
+  network: true, timeout: true, http: true, invalid: true, mismatch: true,
+} satisfies Record<CardOriginalsLoadFailureReason, true>) as CardOriginalsLoadFailureReason[];
 
 export { createEmptyLocalPreviewProjectionV1 as createEmptyWorkshopPreviewWorkerProjection } from '@daoyuan/previewer/view-model/empty-projection';
 
-const sessionRevisionSchema = z.number().int().nonnegative().safe();
 const releaseDocumentRequestIdSchema = actionIdSchema;
 
 function boundedTransferableBytesSchema(maximumBytes: number) {
@@ -138,6 +150,7 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
       ...actionMetadataShape,
       kind: z.literal('release-document-load-failed'),
       requestId: releaseDocumentRequestIdSchema,
+      reason: z.enum(releaseDocumentLoadFailureReasons),
     }),
     z.object({
       ...actionMetadataShape,
@@ -184,8 +197,9 @@ const workshopPreviewWorkerLocalActionRequestSchema = z.union([
       operation: packageContentOperationSchema,
     }),
     // Restores entries patched in place to the content their providers
-    // expect, overwriting local edits on the next apply. Kept as an undoable
-    // intent; only a proposed target whose observed content differs counts.
+    // expect, and unpatched built-in entries to their original, overwriting
+    // local edits on the next apply. Kept as an undoable intent; only a
+    // target whose observed content differs counts.
     z.object({
       ...actionMetadataShape,
       kind: z.literal('restore-replacement-targets'),
@@ -222,9 +236,38 @@ const workshopPreviewWorkerRequestSchema = z.union([
 
 const workerPackageIntentDirectionSchema = z.enum(['install', 'uninstall']);
 
+const workerSkippedIntentSchema = z.object({
+  packageId: packageIntentCommandSchema.shape.packageId,
+  reason: z.enum(packageSelectionFailureReasons),
+});
+
+/** Workshop Injection of the captured character. What works in chat now and what a save changes are separate facts. */
+const workerInjectionSchema = z.object({
+  // The assessment chat uses; null when the card reads its own directories.
+  live: z.object({
+    reason: z.enum(directoryInjectionReasons).nullable(),
+    recovery: z.enum(directoryInjectionRecoveries).nullable(),
+  }).nullable(),
+  // What saving the current plan does; empty while the plan cannot be saved.
+  pending: z.array(z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('record') }),
+    z.object({ kind: z.literal('sync'), from: z.string(), to: z.string() }),
+    z.object({ kind: z.literal('restore'), entries: z.number().int().positive() }),
+  ])),
+  // Entries a reimport reset that the plan does not restore yet.
+  resets: z.array(z.object({ target: replacementTargetSchema, title: z.string() })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
+
 const workerCardSummarySchema = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
   coreVersion: z.string().nullable(),
+  injection: workerInjectionSchema.optional(),
+  // The card's published originals could not be read, so an entry reported as
+  // changed or without an original may be neither. The ID is the Worker record's.
+  originalsUnavailable: z.object({
+    reason: z.enum(cardOriginalsLoadFailureReasons),
+    failureId: z.uuid(),
+  }).optional(),
   bundleControls: z.object({
     directoryChanged: z.boolean(),
     directDirectory: z.boolean(),
@@ -247,16 +290,17 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
   baseline: z.number().int().nonnegative().safe(),
   undoDepth: z.number().int().nonnegative().safe(),
   poolPlan: poolPlanSchema.optional(),
+  poolFallback: poolFallbackSchema.optional(),
   // Direction of the committed package intent; null for non-package actions
   // and idempotent intents.
   packageIntentDirection: workerPackageIntentDirectionSchema.nullable(),
+  // The members of the committed batch it left out; absent for other actions.
+  skippedIntents: z.array(workerSkippedIntentSchema).max(REGISTRY_PREVIEW_MAX_RELEASES).optional(),
 });
 
 const workerAnalysisReasonSchema = z.enum([
   ...localPreviewNoVerdictReasons,
-  'initializing',
-  'check-incomplete',
-  'ended-reload-required',
+  ...localPreviewSessionReasons,
 ]).exclude(['checking']);
 
 const workerAnalysisSchema = z.discriminatedUnion('status', [
@@ -272,38 +316,23 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
   }),
   z.object({
     status: z.literal('verdict'),
-    verdict: z.enum(['valid', 'valid-with-warnings', 'invalid']),
+    verdict: z.enum(localPreviewVerdicts),
     reason: z.null(),
   }),
 ]);
 
-const workshopPreviewWorkerViewStateHeaderSchema =
+/** A view state's own fields, around its projection. */
+export const workshopPreviewWorkerViewStateHeaderSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
   });
 
-export const workshopPreviewWorkerViewStateSchema =
+// The Worker parses each projection once, when it builds it. The projection schema strips what React may not read
+// there, and importing it here would put it in every page bundle that starts a session.
+const workshopPreviewWorkerViewStateSchema =
   workshopPreviewWorkerViewStateHeaderSchema.extend({
-    projection: localPreviewProjectionSchemaV1,
+    projection: z.custom<LocalPreviewProjectionV1>((value) => typeof value === 'object' && value !== null),
   });
-
-/**
- * Validates the view state's own fields around a projection that the
- * projection schema already produced, so the projection is not parsed again.
- * The result equals parsing the whole view state.
- */
-export function createWorkshopPreviewWorkerViewState(
-  header: Readonly<Record<
-    Exclude<keyof WorkshopPreviewWorkerViewState, 'projection'>,
-    unknown
-  >>,
-  validatedProjection: LocalPreviewProjectionV1,
-): WorkshopPreviewWorkerViewState {
-  return {
-    ...workshopPreviewWorkerViewStateHeaderSchema.parse(header),
-    projection: validatedProjection,
-  };
-}
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
   'CARD_ANALYSIS_INCOMPLETE',
@@ -361,7 +390,13 @@ const workshopPreviewWorkerFailureSchema = z.discriminatedUnion(
       category: z.literal('action'),
       code: workshopPreviewWorkerActionErrorCodeSchema,
       stage: z.null(),
-      reason: z.literal('preset-only-package').optional(),
+      reason: z.enum([
+        ...packageSelectionFailureReasons,
+        ...releaseDocumentLoadFailureReasons,
+        ...releaseDocumentClosureHydrationFailureReasons,
+        ...localPreviewProposalInvariantCodes,
+        ...localPreviewPackageContentInvariantCodes,
+      ]).optional(),
     }),
     z.object({
       ...failureCorrelationShape,
@@ -388,24 +423,36 @@ export function mapLocalSnapshotDecodeErrorToWorkerFailure(
   });
 }
 
-const workshopPreviewWorkerStateResponseHeaderSchema =
-  z.discriminatedUnion('kind', [
-    z.object({ ...actionMetadataShape, kind: z.literal('progress') }),
-    z.object({ ...actionMetadataShape, kind: z.literal('state') }),
-    z.object({ ...actionMetadataShape, kind: z.literal('snapshot-expired') }),
-  ]);
+/** A check the code could not finish. The state stands; the page reports the Worker's record under its ID. */
+const workshopPreviewIncompleteCheckSchema = z.object({
+  failureId: z.uuid(),
+  reason: z.enum(localPreviewIncompleteCheckReasons),
+  exception: workshopWorkerExceptionSchema,
+});
+export type WorkshopPreviewIncompleteCheck = z.infer<typeof workshopPreviewIncompleteCheckSchema>;
+
+const stateMetadata = {
+  ...actionMetadataShape,
+  incompleteCheck: workshopPreviewIncompleteCheckSchema.optional(),
+};
 
 const workshopPreviewWorkerResponseSchema =
   z.discriminatedUnion('kind', [
     z.object({
       ...actionMetadataShape,
       kind: z.literal('progress'),
+      // The page keeps the last projection it was sent, so a check that starts sends no copy of it.
+      state: workshopPreviewWorkerViewStateHeaderSchema,
+    }),
+    z.object({
+      ...stateMetadata,
+      kind: z.literal('state'),
       state: workshopPreviewWorkerViewStateSchema,
     }),
     z.object({
-      ...actionMetadataShape,
-      kind: z.literal('state'),
-      state: workshopPreviewWorkerViewStateSchema,
+      ...stateMetadata,
+      kind: z.literal('same-projection'),
+      state: workshopPreviewWorkerViewStateHeaderSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -434,26 +481,25 @@ const workshopPreviewWorkerResponseSchema =
 export type WorkshopPreviewWorkerRequest = z.infer<
   typeof workshopPreviewWorkerRequestSchema
 >;
-export type WorkshopPreviewWorkerResponse = z.infer<
-  typeof workshopPreviewWorkerResponseSchema
->;
+type WorkerReply = z.infer<typeof workshopPreviewWorkerResponseSchema>;
+export type WorkshopPreviewWorkerResponse = Exclude<WorkerReply, { kind: 'same-projection' }>;
 export type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
   kind: 'release-document-fetch-plan';
 }>;
 export type WorkshopPreviewWorkerViewState = z.infer<
   typeof workshopPreviewWorkerViewStateSchema
 >;
-type WorkshopPreviewWorkerStateResponse = Extract<
-  WorkshopPreviewWorkerResponse,
-  { state: WorkshopPreviewWorkerViewState }
+export type WorkshopPreviewWorkerViewStateHeader = z.infer<
+  typeof workshopPreviewWorkerViewStateHeaderSchema
 >;
 export type WorkshopPreviewPackageIntentDirection = z.infer<
   typeof workerPackageIntentDirectionSchema
 >;
+export type WorkshopPreviewSkippedIntent = z.infer<typeof workerSkippedIntentSchema>;
 export type WorkshopPreviewWorkerFailure = z.infer<
   typeof workshopPreviewWorkerFailureSchema
 >;
-export type WorkshopPreviewWorkerErrorCode = Exclude<
+type WorkshopPreviewWorkerErrorCode = Exclude<
   WorkshopPreviewWorkerFailure['code'],
   'RESOLVER_FAILED'
 >;
@@ -499,29 +545,22 @@ export function decodeWorkshopPreviewWorkerRequest(
 
 export function encodeWorkshopPreviewWorkerResponse(
   input: WorkshopPreviewWorkerResponse,
-): WorkshopPreviewWorkerResponse {
-  return workshopPreviewWorkerResponseSchema.parse(input);
-}
-
-/**
- * Encodes a response that carries a view state from
- * createWorkshopPreviewWorkerViewState: its header is checked here and the
- * state, already validated when it was built, is not parsed again.
- */
-export function encodeWorkshopPreviewWorkerStateResponse(
-  input: WorkshopPreviewWorkerStateResponse,
-): WorkshopPreviewWorkerResponse {
-  const { state, ...header } = input;
-  return {
-    ...workshopPreviewWorkerStateResponseHeaderSchema.parse(header),
-    state,
-  };
+  previous?: LocalPreviewProjectionV1,
+): WorkerReply {
+  // The header schema drops the projection before structured clone.
+  return workshopPreviewWorkerResponseSchema.parse(input.kind === 'state' && input.state.projection === previous
+    ? { ...input, kind: 'same-projection' }
+    : input);
 }
 
 export function decodeWorkshopPreviewWorkerResponse(
   input: unknown,
+  previous?: LocalPreviewProjectionV1,
 ): WorkshopPreviewWorkerResponse {
-  return workshopPreviewWorkerResponseSchema.parse(input);
+  const reply = workshopPreviewWorkerResponseSchema.parse(input);
+  if (reply.kind !== 'same-projection') return reply;
+  if (!previous) throw new TypeError('Preview has no previous projection');
+  return { ...reply, kind: 'state', state: { ...reply.state, projection: previous } };
 }
 export {
   projectWorkshopWorkerException,

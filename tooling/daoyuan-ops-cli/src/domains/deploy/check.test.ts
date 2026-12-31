@@ -6,12 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkerDeclaration } from '@daoyuan/app-manifest/declaration';
 import type { DeployProvision } from '@daoyuan/app-manifest/provisions';
+import { formatCliFailure } from '@daoyuan/cli/failure';
+import { InvalidDeploymentInputError } from '@daoyuan/cli/target';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import check from './check';
-import { invalidDeploymentVariables } from './deployment-input';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-const invalidInput = new Error('Invalid Cloudflare Workshop deployment input:\n- CLOUDFLARE_ACCOUNT_ID\n- PUBLIC_SITE_ORIGIN');
+const invalidInput = new InvalidDeploymentInputError('Cloudflare Workshop', ['CLOUDFLARE_ACCOUNT_ID', 'PUBLIC_SITE_ORIGIN']);
 
 function subject(deploy: DeployProvision, worker: Partial<WorkerDeclaration> = {}) {
   return {
@@ -33,15 +34,6 @@ async function repository() {
   return { repositoryRoot, workspaceRoot };
 }
 
-describe('invalidDeploymentVariables', () => {
-  it('reads the variable names of an invalid-input error only', () => {
-    expect(invalidDeploymentVariables(invalidInput)).toEqual(['CLOUDFLARE_ACCOUNT_ID', 'PUBLIC_SITE_ORIGIN']);
-    expect(invalidDeploymentVariables(new Error('Invalid Cloudflare deployment input:\n- KV_REST_API_URL'))).toEqual(['KV_REST_API_URL']);
-    expect(invalidDeploymentVariables(new Error('connect ECONNREFUSED'))).toBeNull();
-    expect(invalidDeploymentVariables('Invalid Cloudflare deployment input:')).toBeNull();
-  });
-});
-
 describe('deploy.check', () => {
   it('blocks before the build without the declared env file', async () => {
     const build = vi.fn(async () => undefined);
@@ -58,15 +50,15 @@ describe('deploy.check', () => {
     expect(build).not.toHaveBeenCalled();
   });
 
-  it('blocks on invalid input with the variable names, never the parser message', async () => {
+  it('blocks on invalid input with the variable names, and fails on any other read failure without its message', async () => {
     const roots = await repository();
     const readInput = vi.fn(async () => {
       throw new TypeError('Invalid URL: https://secret.example');
     });
     const failing = await createTestCapabilityContext(subject({ readInput, dryRun: async () => ({}) }), roots);
     const failure = await runPromise(check.run({ target: 'preview' }, failing.context)).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ status: 'blocked', missing: ['apps/alpha/.env.cloudflare.preview'] });
-    expect(String((failure as Error).message)).not.toContain('secret.example');
+    expect(failure).toMatchObject({ status: 'failed', missing: [], message: expect.stringContaining('(TypeError)') });
+    expect(formatCliFailure(failure, 'failed')).not.toContain('secret.example');
 
     const build = vi.fn(async () => {
       throw invalidInput;

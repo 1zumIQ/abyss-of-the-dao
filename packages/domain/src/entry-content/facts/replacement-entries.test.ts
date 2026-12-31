@@ -19,8 +19,8 @@ const addition = { type: 'regex', operation: 'add', content: {} } as const;
 const historical = { type: 'regex', content: {} } as const;
 
 const contents: Readonly<Record<WorkshopEntryKind, Record<string, unknown>>> = {
-  worldbook: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] },
-  character: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] },
+  worldbook: { displayName: 'Snow', mvuScope: 'update', worldbook: createDymodTestWorldbook(), images: [] },
+  character: { displayName: 'Snow', mvuScope: 'plot', worldbook: createDymodTestWorldbook(), images: [] },
   regex: { id: '550e8400-e29b-41d4-a716-446655440000', scriptName: 'Snow Regex', disabled: false },
   script: { name: 'Round counter', enabled: true, content: 'export {}' },
 };

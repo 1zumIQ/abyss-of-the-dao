@@ -118,7 +118,7 @@ export function createWorkshopImagePreviewOperations<Transaction>(
       (actor, transaction) => imagePersistenceStep(() => persistence.getPreviewDescriptor(transaction, {
         actor,
         environment: blobPlatform.environment,
-        privateObjectId: command.data.privateObjectId,
+        privateObjectId: command.privateObjectId,
       })),
       'PRIVATE_IMAGE_NOT_FOUND',
     );
@@ -141,13 +141,13 @@ export function createWorkshopImagePreviewOperations<Transaction>(
       (actor, transaction) => imagePersistenceStep(() => persistence.getDraftAssetPreviewDescriptor(transaction, {
         actor,
         environment: blobPlatform.environment,
-        draftId: command.data.draftId,
-        assetId: command.data.assetId,
+        draftId: command.draftId,
+        assetId: command.assetId,
       })),
       'ASSET_NOT_FOUND',
     );
     // The URL names one image; other bytes must never be cached under it.
-    if (descriptor.sha256 !== command.data.contentVersion) {
+    if (descriptor.sha256 !== command.contentVersion) {
       return yield* Effect.fail(new WorkshopImageError('ASSET_NOT_FOUND', 'The requested Workshop asset is not available'));
     }
     const store = descriptor.store === 'private'

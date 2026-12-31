@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
-import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import {
@@ -16,16 +15,11 @@ import { workshopValidationHttpErrorSchemaV1 } from './http';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a00';
 
 describe.each(['validateDraft', 'submitDraft'] as const)('%s admission reporting', (operation) => {
-  it.each([
-    'VALIDATION_RATE_LIMITED',
-    'VALIDATION_CAPACITY_EXCEEDED',
-    'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
-  ] as const)('returns the same %s classification and reference as its report', async (code) => {
+  it('returns the same classification and reference as its report', async () => {
+    const code = 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED';
     const reports = collectFailureReports();
     const reject = (): Promise<never> => runFailurePhase('validation_admission', async () => {
-      throw code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED'
-        ? new WorkshopValidationError(code, 'private quota detail')
-        : new WorkshopValidationAdmissionError(60, code);
+      throw new WorkshopValidationError(code, 'private quota detail');
     });
     const handlers = createWorkshopValidationHttpHandlers({
       environment: enabledWorkshopEnvironment,
@@ -44,9 +38,7 @@ describe.each(['validateDraft', 'submitDraft'] as const)('%s admission reporting
       httpStatus: response.status,
       method: 'POST',
       error: {
-        kind: code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED'
-          ? 'WorkshopValidationError'
-          : 'WorkshopValidationAdmissionError',
+        kind: 'WorkshopValidationError',
         code,
         phase: 'validation_admission',
         durationMs: expect.any(Number),

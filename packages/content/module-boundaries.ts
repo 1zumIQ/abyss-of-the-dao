@@ -13,12 +13,12 @@ export default {
   },
   allowedEdges: {
     'content.character.registry': ['schema.versioned-envelope'],
-    'content.modal.asset': ['content.character.domain', 'content.versioning', 'schema.versioned-envelope'],
     'content.character.domain': ['content.versioning', 'content.images'],
     'content.character.routes': ['content.versioning', 'content.character.domain'],
     'content.lore.domain': ['content.versioning', 'content.images'],
     'content.lore.routes': ['content.versioning', 'content.lore.domain'],
     'content.fortune.domain': ['content.versioning'],
+    'content.fortune.routes': ['content.versioning'],
     'content.terms.domain': [
       'content.versioning',
       'content.character.domain',
@@ -28,6 +28,7 @@ export default {
       'content.wiki-dataset',
     ],
     'content.terms.index': [
+      'content.terms.domain',
       'content.versioning',
       'content.character.domain',
       'content.character.routes',
@@ -52,6 +53,7 @@ export default {
     'content.workshop-identity': ['content.versioning', 'content.images', 'content.zones'],
     'content.workshop-search': [
       'content.search',
+      'content.wiki-dataset',
       'content.workshop-identity',
       'search.contracts',
       'search.resource',
@@ -66,11 +68,12 @@ export default {
       'search.document',
       'search.resource',
     ],
-    'content.wiki-dataset.visibility': ['content.wiki-dataset', 'effect-kit.ports', 'effect-kit.run'],
+    'content.wiki-dataset.visibility': ['content.wiki-dataset'],
     'content.wiki-dataset': [
       'content.character.domain',
       'content.images',
       'content.lore.domain',
+      'content.versioning',
       'content.workshop-identity',
       'schema.text',
       'schema.versioned-envelope',
@@ -93,6 +96,5 @@ export default {
       'content.terms.index',
     ],
   },
-  srcTopLevelRoots: ['packages/content/src'],
   strictSourceRoots: ['packages/content/src'],
 } satisfies WorkspaceBoundaries;

@@ -92,6 +92,11 @@ const fixtures: LintFixture[] = [
     code: "import { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
+    name: 'exact public asset entry with a bundler query',
+    file: 'apps/wiki/src/app/testing/fixture.test.ts',
+    code: "import logo from '@daoyuan/sharing/og/logo.png?inline';\nvoid logo;\n",
+  },
+  {
     name: 'same-module implementation from a colocated test',
     file: 'packages/applause/src/domain/fixture.test.ts',
     code: "import { getBeijingPeriods } from './periods';\nvoid getBeijingPeriods;\n",
@@ -233,7 +238,7 @@ const fixtures: LintFixture[] = [
   {
     name: 'owning App build tooling imports its deployment configuration',
     file: 'apps/wiki/tooling/build/catalog/local.ts',
-    code: "import { parseAssetOriginConfig } from '@/platform/assets/config';\nvoid parseAssetOriginConfig;\n",
+    code: "import { parseBareHttpOriginConfig } from '@/platform/assets/config';\nvoid parseBareHttpOriginConfig;\n",
   },
   {
     name: 'owning App root configuration imports its deployment implementation',
@@ -244,7 +249,7 @@ const fixtures: LintFixture[] = [
     name: 'another App configuration imports Wiki implementation',
     rejected: true,
     file: 'apps/workshop/next.config.mjs',
-    code: "import { isAgentFriendlyEnabled } from '../wiki/src/platform/publishing/config/agent-friendly.mjs';\nvoid isAgentFriendlyEnabled;\n",
+    code: "import { isAgentFriendlyEnabled } from '../wiki/src/platform/publishing/config/agent-friendly.ts';\nvoid isAgentFriendlyEnabled;\n",
   },
   {
     name: 'App E2E spec imports private App implementation',

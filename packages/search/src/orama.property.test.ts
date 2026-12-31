@@ -11,17 +11,9 @@ import {
 } from '@daoyuan/search/orama';
 import type { SearchOptions } from '@daoyuan/search/provider';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
-import type { SearchHit } from '@daoyuan/search/ranking';
+import { CATALOG_SEARCH_MATCH_TIER, type SearchHit } from '@daoyuan/search/ranking';
 import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/search/substring';
 import { runPromise } from '@daoyuan/effect-kit/run';
-
-const tiers = {
-  titleExact: 0,
-  important: 1,
-  pinyin: 2,
-  content: 3,
-  pinyinInitials: 4,
-} as const;
 
 type Hits = readonly SearchHit<string, 'orama'>[];
 
@@ -40,7 +32,6 @@ async function searchDocuments(
     provider: 'orama',
     documentCount: documents.length,
     loadIndex: () => Effect.succeed(index),
-    tiers,
     ...(fused ? { matchDocuments: matchCatalogSearchDocumentsSubstring } : {}),
   });
   const outcome = await provider.search(query, new AbortController().signal, options);
@@ -109,11 +100,11 @@ describe('Orama catalog provider title resolution', () => {
           for (const document of documents) {
             const tier = tierByKey.get(document.key);
             if (document.title === needle) {
-              expect({ key: document.key, tier }).toEqual({ key: document.key, tier: tiers.titleExact });
+              expect({ key: document.key, tier }).toEqual({ key: document.key, tier: CATALOG_SEARCH_MATCH_TIER.titleExact });
             } else if (document.title.includes(needle)) {
-              expect({ key: document.key, tier }).toEqual({ key: document.key, tier: tiers.important });
+              expect({ key: document.key, tier }).toEqual({ key: document.key, tier: CATALOG_SEARCH_MATCH_TIER.important });
             } else if (tier !== undefined) {
-              expect(tier).not.toBe(tiers.titleExact);
+              expect(tier).not.toBe(CATALOG_SEARCH_MATCH_TIER.titleExact);
             }
           }
         },

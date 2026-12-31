@@ -1,19 +1,21 @@
 import { lstat, rm } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { createOperatorClient, resolveOperatorCredential, type OperatorClient } from '@daoyuan/cli/operator';
 import { operatorCredentialPath } from '@daoyuan/cli/credentials';
 import { failed, type OperationContext } from '@daoyuan/cli/operation';
-import { z } from 'zod';
+import type { Target } from '@daoyuan/cli/target';
 import * as Effect from 'effect/Effect';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
+import { renderDaoyuan, runDaoyuan } from '../../kernel/child-command';
 import { defineOperation } from '../../kernel/operation';
 import { acceptanceCleanupContract } from './contract';
-import { runDaoyuan, renderDaoyuan } from './invoke';
 import { resourceState } from './render';
 import { readAcceptance, resourceKey, updateAcceptance, type ResourceRecord } from './store';
 import { step } from '../../kernel/step';
+import { deleteUnpublishedPackage, readDraftEditorIfPresent, unpublishedPackagePath } from '../workshop/client';
 
 /**
  * Cleanup of exactly the resources the acceptance record owns. Ownership
@@ -33,22 +35,6 @@ type PlanItem = Readonly<{
   operation?: string;
 }>;
 
-// `@daoyuan/editor/authoring/domain` `deletedUnpublishedPackageSchemaV1` in the version-1 authoring envelope.
-const deletedSchema = z.looseObject({ schemaVersion: z.literal(1), data: z.looseObject({ packageRecordId: z.string() }) });
-// The draft editor read; only its existence and publication matter here.
-const editorSchema = z.looseObject({
-  schemaVersion: z.literal(1),
-  data: z.looseObject({ publication: z.looseObject({ status: z.string() }).nullable().optional() }),
-});
-
-function packageOperations(resource: ResourceRecord) {
-  const draft = resource.locator.draft;
-  return {
-    remove: `DELETE /workshop/api/authoring/packages/${encodeURIComponent(resource.id)}`,
-    readBack: draft ? `/workshop/api/drafts/${encodeURIComponent(draft)}/editor` : null,
-  };
-}
-
 function planItem(resource: ResourceRecord): PlanItem {
   const base = { resource: resourceKey(resource), target: resource.target, disposition: resource.disposition, state: resourceState(resource) };
   if (resource.disposition === 'shared') return { ...base, action: 'exclude', reason: 'Shared resource: used by this acceptance, not owned by it' };
@@ -65,7 +51,7 @@ function planItem(resource: ResourceRecord): PlanItem {
     case 'workshop-package':
       if (resource.target === 'local') return { ...base, action: 'unsupported', reason: 'Workshop packages live on preview or production' };
       return resource.locator.draft
-        ? { ...base, action: 'clean', reason: 'Delete the unpublished package as its owner, then read the draft back', operation: packageOperations(resource).remove }
+        ? { ...base, action: 'clean', reason: 'Delete the unpublished package as its owner, then read the draft back', operation: `DELETE ${unpublishedPackagePath(resource.id)}` }
         : { ...base, action: 'unsupported', reason: 'Record the package draft with --locator draft=<draftId> so deletion can be read back' };
     case 'auth-file':
       return resource.locator.path && isAbsolute(resource.locator.path)
@@ -89,49 +75,41 @@ const cleanFixture = Effect.fn('ops-cli.acceptance.clean-fixture')(function* (re
   return { status: 'cleaned', detail: `Removed fixture ${resource.id}`, ...(cleaned.runId ? { runId: cleaned.runId } : {}) };
 });
 
-const packageExists = Effect.fn('ops-cli.acceptance.package-exists')(function* (client: OperatorClient, path: string): Effect.fn.Return<'absent' | 'unpublished' | 'published', unknown> {
-  const response = yield* awaitPort(client.json({ path, schema: editorSchema.or(z.unknown()), statuses: [200, 404] }));
-  if (response.status === 404) return 'absent';
-  const editor = editorSchema.safeParse(response.data);
-  return editor.success && editor.data.data.publication ? 'published' : 'unpublished';
-});
-
 const cleanPackage = Effect.fn('ops-cli.acceptance.clean-package')(function* (resource: ResourceRecord, clients: Map<string, OperatorClient>, context: OperationContext): Effect.fn.Return<Cleaned, unknown> {
-  const target = resource.target as 'preview' | 'production';
+  const target = resource.target as Target;
   let client = clients.get(target);
   if (!client) {
     client = createOperatorClient(target, (yield* awaitPort(resolveOperatorCredential(target, context.environment, context.repositoryRoot))), context.signal);
     clients.set(target, client);
   }
-  const { readBack } = packageOperations(resource);
-  const before = yield* packageExists(client, readBack!);
-  if (before === 'absent') return { status: 'gone', detail: 'The draft no longer exists; no write was needed' };
-  if (before === 'published') {
+  const draftId = resource.locator.draft!;
+  const before = yield* readDraftEditorIfPresent(client, draftId);
+  if (before === null) return { status: 'gone', detail: 'The draft no longer exists; no write was needed' };
+  if (before.publication !== null) {
     return yield* Effect.fail(failed(`Package ${resource.id} has a publication; published history is withdrawn through moderation, not deleted. Record it as audit or retained`));
   }
-  yield* awaitPort(client.json({
-    method: 'DELETE',
-    path: `/workshop/api/authoring/packages/${encodeURIComponent(resource.id)}`,
-    body: { schemaVersion: 1, data: {} },
-    schema: deletedSchema,
-  }));
-  if ((yield* packageExists(client, readBack!)) !== 'absent') return yield* Effect.fail(failed(`Package ${resource.id} is still readable after deletion`));
+  yield* deleteUnpublishedPackage(client, resource.id);
+  if ((yield* readDraftEditorIfPresent(client, draftId)) !== null) return yield* Effect.fail(failed(`Package ${resource.id} is still readable after deletion`));
   return { status: 'cleaned', detail: 'Deleted the unpublished package and read back its absence' };
 });
+
+/** The path's entry, or null when nothing is there. */
+function entryAt(path: string) {
+  return portStep(() => lstat(path)).pipe(
+    // A file that is already gone is the outcome the cleanup wants.
+    Effect.catchIf((error) => (error as NodeJS.ErrnoException).code === 'ENOENT', () => Effect.succeed(null)),
+  );
+}
 
 const cleanAuthFile = Effect.fn('ops-cli.acceptance.clean-auth-file')(function* (resource: ResourceRecord, context: OperationContext): Effect.fn.Return<Cleaned, unknown> {
   const path = resolve(resource.locator.path!);
   if (path === operatorCredentialPath(context.environment)) return yield* Effect.fail(failed('The shared operator credential file is never owned by an acceptance; use daoyuan auth logout'));
   if (!relative(context.repositoryRoot, path).startsWith('..')) return yield* Effect.fail(failed(`${path} is inside the repository; only task-created temporary files are removed`));
-  const info = yield* portStep(() => lstat(path)).pipe(
-    // A file that is already gone is the outcome the cleanup wants.
-    Effect.catchIf((error) => (error as NodeJS.ErrnoException).code === 'ENOENT', () => Effect.succeed(null)),
-  );
+  const info = yield* entryAt(path);
   if (!info) return { status: 'gone', detail: 'The file no longer exists' };
   if (!info.isFile()) return yield* Effect.fail(failed(`${path} is not a regular file`));
   yield* portStep(() => rm(path));
-  const remains = yield* portStep(() => lstat(path)).pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)));
-  if (remains) return yield* Effect.fail(failed(`${path} still exists after removal`));
+  if (yield* entryAt(path)) return yield* Effect.fail(failed(`${path} still exists after removal`));
   return { status: 'cleaned', detail: `Removed ${path}` };
 });
 
@@ -161,7 +139,7 @@ export default defineOperation(acceptanceCleanupContract, Effect.fn('ops-cli.acc
         { status: result.status, at: new Date().toISOString(), detail: result.detail, ...(result.runId ? { runId: result.runId } : {}) }
       )),
       Effect.catch((error) => Effect.succeed<NonNullable<ResourceRecord['cleanup']>>(
-        { status: 'failed', at: new Date().toISOString(), detail: (error as Error).message },
+        { status: 'failed', at: new Date().toISOString(), detail: formatCliFailure(error, 'unknown error') },
       )),
     );
     outcomes[item.resource] = { status: cleanup.status, detail: cleanup.detail ?? '' };

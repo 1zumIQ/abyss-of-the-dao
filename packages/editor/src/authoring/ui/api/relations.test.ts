@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 describe('public Registry target search', () => {
-  it('normalizes the query and reads validated targets with anonymous HTTP caching', async () => {
+  it('reads validated targets for a normalized query with anonymous HTTP caching', async () => {
     const target = {
       kind: 'core',
       targetId: 'daoyuan.core',
@@ -21,10 +21,11 @@ describe('public Registry target search', () => {
     }));
     vi.stubGlobal('fetch', fetch);
 
-    await expect(searchRegistryTargets('  cafe\u0301  ')).resolves.toEqual([target]);
+    await expect(searchRegistryTargets('caf\u00e9')).resolves.toEqual([target]);
     expect(fetch).toHaveBeenCalledWith('/workshop/api/registry/targets?query=caf%C3%A9', {
       cache: 'default',
       credentials: 'omit',
+      headers: { Accept: 'application/json' },
     });
   });
 
@@ -35,7 +36,7 @@ describe('public Registry target search', () => {
     })));
 
     await expect(searchRegistryTargets('core')).rejects.toMatchObject({
-      kind: 'decode', status: 200,
+      reason: 'response-incompatible', status: 200,
     });
   });
 
@@ -51,7 +52,7 @@ describe('public Registry target search', () => {
       },
     })));
 
-    await expect(searchRegistryTargets('xuantian')).rejects.toMatchObject({ kind: 'decode', status: 200 });
+    await expect(searchRegistryTargets('xuantian')).rejects.toMatchObject({ reason: 'response-incompatible', status: 200 });
   });
 
   it('preserves HTTP failure and retry information', async () => {
@@ -61,7 +62,7 @@ describe('public Registry target search', () => {
     }, { status: 503, headers: { 'Retry-After': '4' } })));
 
     await expect(searchRegistryTargets('core')).rejects.toMatchObject({
-      kind: 'http',
+      reason: 'http-status',
       status: 503,
       code: 'SERVICE_UNAVAILABLE',
       retryAfterMilliseconds: 4_000,

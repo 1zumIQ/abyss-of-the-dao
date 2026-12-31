@@ -10,11 +10,7 @@ vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock();
 });
-vi.mock('next/font/google', () => ({
-  Noto_Sans_SC: () => ({ variable: '--font-sans' }),
-  Noto_Serif_SC: () => ({ variable: '--font-serif' }),
-}));
-
+import EmbedLayout from './(embed)/[locale]/embed/layout';
 import RootLayout from './[locale]/layout';
 
 let root: Root;
@@ -62,12 +58,27 @@ describe('Wiki root Agent knowledge registration composition', () => {
     ]);
   });
 
+  it('registers no tools from an embed, which another site hosts', async () => {
+    isAgentFriendlyEnabled.mockReturnValue(true);
+    const layout = await EmbedLayout({ children: 'embedded', params: Promise.resolve({ locale: 'en' }) });
+    await act(async () => root.render(layout));
+    await vi.dynamicImportSettled();
+    expect(document.body).toHaveTextContent('embedded');
+    expect(registerTool).not.toHaveBeenCalled();
+  });
+
   it.each([false, 'invalid'])('fails closed for Agent-friendly configuration %s', async (configuration) => {
     isAgentFriendlyEnabled.mockImplementation(() => {
       if (configuration === 'invalid') throw new Error('invalid flag');
       return configuration;
     });
     const layout = await RootLayout({ children: null, params: Promise.resolve({ locale: 'en' }) });
+    // An invalid flag is one record, however many pages render with it.
+    await RootLayout({ children: null, params: Promise.resolve({ locale: 'en' }) });
+    expect(consoleError.mock.calls.map(([record]) => JSON.parse(String(record)) as unknown)).toEqual(
+      configuration === 'invalid' ? [expect.objectContaining({ event: 'wiki_agent_knowledge_config_invalid' })] : [],
+    );
+    consoleError.mockClear();
     await act(async () => root.render(layout));
     expect(registerTool).not.toHaveBeenCalled();
   });

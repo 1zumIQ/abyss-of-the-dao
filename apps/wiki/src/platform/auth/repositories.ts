@@ -2,7 +2,6 @@ import 'server-only';
 
 import { createRedisDpopReplayPort } from '@daoyuan/auth/server/dpop-consumer';
 import { createDpopAttemptRepository } from '@daoyuan/auth/wiki/dpop-consumer';
-import { createEmbedGrantRepository } from '@daoyuan/auth/wiki/embed-session';
 import { createExternalEmbedAttemptRepository } from '@daoyuan/auth/wiki/external-embed';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
@@ -35,14 +34,6 @@ export function createRuntimeDpopReplayPort(
   options: RuntimeRepositoryOptions = {},
 ) {
   return createRedisDpopReplayPort(wikiRedisStores(env, options)(2_000), environment);
-}
-
-export function createRuntimeEmbedGrantRepository(
-  environment: AuthEnvironment,
-  env: RuntimeEnvironment = process.env,
-  options: RuntimeRepositoryOptions = {},
-) {
-  return createEmbedGrantRepository(environment, wikiRedisStores(env, options));
 }
 
 export function createRuntimeExternalEmbedAttemptRepository(

@@ -71,13 +71,19 @@ function createContext(options: ContextOptions = {}) {
   return context;
 }
 
-async function createPointer(options: ContextOptions & Readonly<{ copy?: string }> = {}) {
-  const context = createContext(options);
+type PointerOptions = ContextOptions & Readonly<{
+  /** The catalog the `wiki:current` copy names. */
+  copy?: string;
+  /** The copy's bytes, where they are not a valid pointer. */
+  copyBytes?: string;
+}>;
+
+async function createPointer(options: PointerOptions = {}, context = createContext(options)) {
   const namespace = {
     get: vi.fn(async (key: string) => (
       key === wikiDatasetKeys.current && options.copy !== undefined
         ? wikiCurrentPointerCodec.encodeJson({ catalog: options.copy })
-        : null
+        : options.copyBytes ?? null
     )),
   };
   const pointer = new WikiCatalogPointer(
@@ -215,6 +221,23 @@ describe('WikiCatalogPointer', () => {
     expect(refreshed(context)).toEqual([{ kind: 'all' }]);
   });
 
+  it.each([
+    { state: 'unreadable', reason: 'copy-missing', stored: new Map([['state', { schemaVersion: 9 }]]) },
+    { state: 'unreadable', reason: 'copy-unreadable', stored: new Map([['state', { schemaVersion: 9 }]]), copyBytes: '{}' },
+    { state: 'absent', reason: 'copy-unreadable', copyBytes: 'not json' },
+  ])('refuses to start and stores nothing when the catalog is unknown: $state state, $reason', async ({ stored, copyBytes, state, reason }) => {
+    const options = { ...(stored && { stored }), ...(copyBytes && { copyBytes }) };
+    const context = createContext(options);
+
+    await expect(createPointer(options, context)).rejects.toMatchObject({ state, reason, cause: expect.anything() });
+    expect(await context.storage.get('state')).toEqual(stored?.get('state'));
+    expect(context.alarm).toBeNull();
+
+    // A readable copy recovers the object without a repair of its state.
+    const { pointer } = await createPointer({ ...options, copy: revision('b') });
+    expect(pointer.read()).toBe(wikiCurrentPointerCodec.encodeJson({ catalog: revision('b') }));
+  });
+
   it('refreshes everything after the first publication', async () => {
     const { pointer, context } = await createPointer();
     await advance(pointer, null, revision('a'));
@@ -240,24 +263,41 @@ describe('WikiCatalogPointer', () => {
     }]);
   });
 
-  it('keeps a transition that advanced during a refresh for the next alarm', async () => {
+  it('refreshes only new advances during successive purges and repeats the full sequence once at settle', async () => {
     const { pointer, context } = await createPointer({ copy: revision('a') });
     await advance(pointer, revision('a'), revision('b'));
+    // A real second a → b transition must survive even though the first was purged.
+    for (const [from, to] of [['b', 'a'], ['a', 'b'], ['b', 'c']] as const) {
+      context.refresh.mockImplementationOnce(async () => {
+        await advance(pointer, revision(from), revision(to));
+      });
+      await fire(pointer, context);
+      expect(context.alarm).toBe(now());
+    }
+    await fire(pointer, context);
+
+    const immediate = [transition('a', 'b'), transition('b', 'a'), transition('a', 'b'), transition('b', 'c')];
+    expect(refreshed(context)).toEqual(immediate);
+    current = context.alarm!;
+    await fire(pointer, context);
+    expect(refreshed(context).at(-1)).toEqual({
+      kind: 'transitions',
+      transitions: immediate.flatMap((target) => target.transitions),
+    });
+  });
+
+  it('refreshes again when the catalog advances during a full purge', async () => {
+    const { pointer, context } = await createPointer();
+    await advance(pointer, null, revision('a'));
     context.refresh.mockImplementationOnce(async () => {
-      await advance(pointer, revision('b'), revision('c'));
+      await advance(pointer, revision('a'), revision('b'));
     });
 
     await fire(pointer, context);
     expect(context.alarm).toBe(now());
     await fire(pointer, context);
 
-    expect(refreshed(context).at(-1)).toEqual({
-      kind: 'transitions',
-      transitions: [
-        { previous: revision('a'), current: revision('b') },
-        { previous: revision('b'), current: revision('c') },
-      ],
-    });
+    expect(refreshed(context)).toEqual([{ kind: 'all' }, { kind: 'all' }]);
   });
 
   it('reports a failed refresh and retries it with backoff', async () => {
@@ -353,7 +393,7 @@ describe('WikiCatalogPointer', () => {
   });
 
   it.each([
-    ['the settle repeat', (_context: Context) => undefined],
+    ['the settle repeat', (_context: Context): void => undefined],
     ['the retry of a failed refresh', (context: Context) => {
       context.refresh.mockRejectedValueOnce(new Error('The Response Store is unavailable'));
     }],

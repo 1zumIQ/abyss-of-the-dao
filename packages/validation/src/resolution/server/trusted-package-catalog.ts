@@ -1,7 +1,9 @@
 import 'server-only';
 
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { injectionId, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { reservedPackageRecord } from '@daoyuan/domain/resolution/historical-relations';
 
 import {
   lowestWorkshopEntryContentVersion,
@@ -13,10 +15,6 @@ import {
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
-
-export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
-  loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV2[]>;
-}
 
 export type WorkshopCatalogPackageRecord = Readonly<{
   packageRecordId: string;
@@ -35,7 +33,7 @@ export type WorkshopCatalogReleaseRecord = Readonly<{
   yankedAt: Date | null;
   blobIds: readonly string[];
   relations: readonly Readonly<{
-    relationKind: 'dependency' | 'conflict';
+    relationKind: WorkshopRelationKind;
     targetId: string;
     versionRange: string;
   }>[];
@@ -58,6 +56,7 @@ export type WorkshopCatalogReleaseEntryRecord =
   | Readonly<{ entryId: string; kind: WorkshopEntryKind; operation: 'replace'; target: WorkshopEntryPatchTarget }>;
 
 export class WorkshopTrustedPackageCatalogIntegrityError extends Error {
+  readonly _tag = 'WorkshopTrustedPackageCatalogIntegrityError';
   readonly code = 'WORKSHOP_TRUSTED_PACKAGE_CATALOG_INTEGRITY';
 
   constructor(options?: ErrorOptions) {
@@ -137,8 +136,8 @@ export function projectTrustedPackage(input: Readonly<{
   // Opening-only releases are published data, not resolver installation candidates.
   if (hasPublishedMarker && projectedReleases.length === 0) return null;
   if (packageRecord.deletedAt !== null) {
-    // The retired external injection is history. Its tombstone cannot occupy the card node.
-    if (packageRecord.packageId === injectionId) return null;
+    // A tombstone under a built-in ID is retired history. It cannot occupy the card node.
+    if (reservedPackageRecord(packageRecord.packageId, true) === 'retired') return null;
     return {
       availability: 'unavailable',
       id: packageRecord.packageId,

@@ -3,6 +3,7 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
   type WorkshopTavernPlanReleaseV1,
+  workshopMarkerArtifactPrefix,
 } from '@daoyuan/domain/tavern';
 
 import { rulesTavernApplyKind } from './kinds';
@@ -58,7 +59,7 @@ export function formatWorkshopTavernSignedEntryMarkerV1(
     packageType: signedPackage.type,
     packageId: release.packageId,
     version: release.version,
-    artifactSha256Prefix: release.artifactSha256.slice(0, 16),
+    artifactSha256Prefix: workshopMarkerArtifactPrefix(release.artifactSha256),
     entryId,
   });
 }

@@ -20,6 +20,7 @@ import {
   createStoredValidationSnapshot,
   createValidValidationDraft,
   createValidValidationSnapshot,
+  validationTestIds,
 } from './testing/validation-fixtures';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
@@ -128,6 +129,21 @@ const privateObjectId = '0190f0b2-6a5e-7c1d-8e2f-3a4b5c6d7e8f';
 const blobId = `sha256:${'c'.repeat(64)}`;
 
 describe('submission content v4 references', () => {
+  it.each(['worldbook', 'character'] as const)('keeps the %s scope separate from authored fields through submission', type => {
+    const draft = createValidValidationDraft();
+    const id = validationTestIds.entryId;
+    const original = draft.entries[id];
+    if (original?.type !== 'worldbook' || original.operation !== 'add') throw new Error('Expected a Worldbook addition');
+    const content = { ...original.content, displayName: '小明', mvuScope: 'plot' as const };
+    draft.entries[id] = { type, operation: 'add', content };
+    const { snapshot } = createStoredValidationSnapshot(createValidValidationSnapshot({ draft }));
+    const projected = projectStoredValidationSnapshotToSubmissionContent(snapshot);
+    if (!projected.success) throw new Error('Expected a valid submission');
+    const stored = submissionContentCodec.encode(projected.data);
+    expect(submissionContentCodec.decode(stored).data.entries[id]).toEqual({ type, operation: 'add', content });
+    expect(submissionContentCodec.safeDecode({ ...stored, data: { ...stored.data, contentVersion: 4 } }).success).toBe(false);
+  });
+
   it('fails closed on shipped content that keeps Regex bodies inline', () => {
     expect(() => submissionContentCodec.decode(JSON.parse(frozenSubmissionContentV1))).toThrow(LegacyInlineEntryContentError);
   });
@@ -206,6 +222,19 @@ describe('submission content replacements', () => {
     }));
 
     expect(projected).toMatchObject({ success: false, issues: [{ path: ['entries', replacementId, 'patch'] }] });
+  });
+
+  it('reuses one deeply frozen projection of a frozen snapshot', () => {
+    const accepted = Object.freeze(snapshotWith({ entries: { [replacementId]: replacement([describeSnow]) } }));
+    const refused = Object.freeze(snapshotWith({ entries: { [replacementId]: replacement([]) } }));
+    const projected = projectValidationSnapshotToSubmissionContent(accepted);
+    const rejected = projectValidationSnapshotToSubmissionContent(refused);
+
+    expect(projectValidationSnapshotToSubmissionContent(accepted)).toBe(projected);
+    if (!projected.success || rejected.success) throw new Error('Expected one accepted and one refused projection');
+    expect(Object.isFrozen(projected.data.entries[replacementId])).toBe(true);
+    expect(Object.isFrozen(projected.data.ordering.worldbookOrder)).toBe(true);
+    expect(Object.isFrozen(rejected.issues[0]?.path)).toBe(true);
   });
 
   it('still requires a dependency path for a release of patches alone', () => {

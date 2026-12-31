@@ -3,26 +3,16 @@
 import { createContext, useContext } from 'react';
 
 import type {
-  WorkshopConsumerRegistryClient,
-  WorkshopConsumerRegistryPinnedBytesV1,
-  WorkshopConsumerRegistrySessionStatus,
-  WorkshopConsumerRegistrySnapshotSourceV1,
-  WorkshopConsumerReleaseContentClient,
+  WorkshopConsumerRegistrySessionPort,
+  WorkshopConsumerRegistrySessionSnapshot,
 } from '@daoyuan/registry/client';
-import type {
-  WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/domain/registry/consumer-failure';
 
-export type WorkshopConsumerRegistryContextValue = Readonly<{
-  status: WorkshopConsumerRegistrySessionStatus;
-  failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failureId?: string | null;
-  registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
-  readOnly: boolean;
-  consumerRegistry: WorkshopConsumerRegistryClient;
-  releaseContent: WorkshopConsumerReleaseContentClient;
-  retry(): Promise<boolean>;
-  copyPinnedBytesForPreview(): Promise<WorkshopConsumerRegistryPinnedBytesV1>;
+export type WorkshopConsumerRegistryContextValue = WorkshopConsumerRegistrySessionSnapshot & Pick<
+  WorkshopConsumerRegistrySessionPort,
+  'consumerRegistry' | 'retry' | 'copyPinnedBytesForPreview'
+> & Readonly<{
+  /** Nested Tavern pages cannot open another frame. They read the same available-only preview as its shell. */
+  privatePreview?: boolean;
 }>;
 
 export const WorkshopConsumerRegistryContext =
@@ -38,10 +28,4 @@ export function useWorkshopConsumerRegistry():
     );
   }
   return value;
-}
-
-/** Optional variant for site chrome rendered outside consumer route groups. */
-export function useOptionalWorkshopConsumerRegistry():
-  WorkshopConsumerRegistryContextValue | null {
-  return useContext(WorkshopConsumerRegistryContext);
 }

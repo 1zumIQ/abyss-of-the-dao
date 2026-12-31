@@ -60,6 +60,7 @@ describe('Wiki modal image renderer', () => {
             image,
             className: '',
             loading: 'eager',
+            defer: false,
           }}
         />
       </TestImageAdapterProvider>,
@@ -89,10 +90,33 @@ describe('Wiki modal image renderer', () => {
     expect(createdImages[0]?.src).toBe(preview.resourceUrl);
     createdImages[0]!.currentSrc = preview.resourceUrl;
     createdImages[0]!.onload?.(new Event('load'));
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitFor(() => expect(decodedImageHandoffFor(source.url)).toBe(preview.resourceUrl));
 
-    expect(decodedImageHandoffFor(source.url)).toBe(preview.resourceUrl);
+    prefetchCleanups.push(prefetchWikiModalImageThumbnails([source], getImageRequest)!);
+    expect(createdImages).toHaveLength(1);
+  });
+
+  it('defers cold preview requests without treating the placeholder as a decoded thumbnail', async () => {
+    const source = { ...image, url: image.url.replace('0123456789', 'ba98765432') };
+    const preview = resolveWikiModalPreviewImage(source, getImageRequest)!;
+    const renderPreview = (defer: boolean) => (
+      <TestImageAdapterProvider>
+        <WikiModalPortraitPreviewImage
+          request={{ image: source, className: '', loading: 'lazy', defer }}
+        />
+      </TestImageAdapterProvider>
+    );
+    const { getByAltText, queryByAltText, rerender } = render(renderPreview(true));
+    expect(queryByAltText('')).not.toBeInTheDocument();
+    expect(decodedImageHandoffFor(source.url)).toBeUndefined();
+
+    rerender(renderPreview(false));
+    expect(getByAltText('')).toHaveAttribute('src', preview.resourceUrl);
+    fireEvent.load(getByAltText(''));
+    await waitFor(() => expect(decodedImageHandoffFor(source.url)).toBe(preview.resourceUrl));
+
+    rerender(renderPreview(true));
+    expect(getByAltText('')).toHaveAttribute('src', preview.resourceUrl);
   });
 
   it('deduplicates an in-flight thumbnail warmup', () => {

@@ -5,15 +5,15 @@ import { workshopCandidateEntries } from '@daoyuan/domain/entry-content/facts';
 import {
   isHistoricalCardComponentId,
   prePublicationPackageCandidateSchemaV1,
-  resolveParsedPrePublicationCandidate,
+  canResolveParsedPrePublicationCandidate,
   DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/resolution';
-import { trustedCardOwnerIds } from '@daoyuan/domain/resolution/contracts';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { trustedRelationTargetIds } from '@daoyuan/domain/resolution/contracts';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   packageLocator,
@@ -99,10 +99,7 @@ export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, Valida
       }
     }
 
-    const knownTargets = new Set<string>([
-      ...snapshot.trustedCatalog.data.cardManifests.flatMap(trustedCardOwnerIds),
-      ...snapshot.trustedCatalog.data.packages.map(({ id }) => id),
-    ]);
+    const knownTargets = trustedRelationTargetIds(snapshot.trustedCatalog.data);
     for (const [relation, declarations] of [
       ['dependency', dependencies],
       ['conflict', conflicts],
@@ -131,7 +128,7 @@ export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, Valida
       )];
     }
 
-    if (!resolveParsedPrePublicationCandidate(candidate.data, snapshotTrustedCatalog(snapshot)).resolvable) {
+    if (!canResolveParsedPrePublicationCandidate(candidate.data, snapshotTrustedCatalog(snapshot))) {
       findings.push(ruleFinding(
         'dependency_graph_unresolvable',
         'Dependencies cannot resolve to any core version in the frozen trusted catalog',

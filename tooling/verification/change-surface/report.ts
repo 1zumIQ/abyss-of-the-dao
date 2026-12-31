@@ -1,4 +1,4 @@
-import type { SourceArea } from '../module-boundaries/rules.ts';
+import type { SourceArea } from '../module-boundaries/import-policy.ts';
 import {
   classifyFile,
   fileCategories,

@@ -2,7 +2,6 @@
 
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
-import type { Route } from 'next';
 import { RankingsCharacterLink } from './RankingsCharacterLink';
 
 import { getApplauseBadgeTier } from '@daoyuan/applause/domain';
@@ -15,6 +14,8 @@ import { useImageComponents } from '@daoyuan/ui/image/components';
 const PODIUM_PORTRAIT_ASPECT_RATIO = 2 / 3;
 const FIRST_PORTRAIT_SIZES = '(max-width: 45rem) 36vw, 15rem';
 const PODIUM_PORTRAIT_SIZES = '(max-width: 45rem) 28vw, 12rem';
+/** Only phones show the medals. */
+const [FIRST_BADGE_SIZE, PODIUM_BADGE_SIZE] = ['3.3125rem', '2.46875rem'];
 
 /**
  * Top-three stage: DOM order stays 1-2-3 for reading and assistive tech; CSS
@@ -37,8 +38,7 @@ export function RankingsPodium({
           data-rank={entry.rank}
         >
           <RankingsCharacterLink
-            href={entry.href as Route}
-            prefetch={false}
+            entry={entry}
             className="c-rankings-board__podium-card"
           >
             <span className="c-rankings-board__podium-portrait">
@@ -56,7 +56,7 @@ export function RankingsPodium({
             </span>
             <ApplauseRankBadge
               className="c-rankings-board__podium-badge"
-              resolution="2x"
+              size={entry.rank === 1 ? FIRST_BADGE_SIZE : PODIUM_BADGE_SIZE}
               shadow="lg"
               visual={{
                 state: 'ranked',

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { CLOUDFLARE_PREVIEW_ORIGIN } from './fixture-contract';
 

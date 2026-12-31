@@ -1,30 +1,11 @@
-import { createProductionReadinessHandler } from '@daoyuan/monitoring/server';
-
-import {
-  createWorkshopProviderCacheHeaders,
-} from '#workshop/provider/cache-headers';
-import {
-  isWorkshopMonitoringEnabled,
-} from '@/platform/monitoring/enablement';
-import {
-  probeWorkshopRegistryReadiness,
-} from '@/platform/monitoring/registry-readiness';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { probeWorkshopRegistryReadiness } from '@/platform/monitoring/registry-readiness';
+import { createWorkshopReadinessRoute } from '@/platform/monitoring/readiness-route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const GET = createProductionReadinessHandler({
-  environment: () => process.env,
+export const GET = createWorkshopReadinessRoute({
   component: 'workshop-registry',
-  zone: 'workshop',
-  cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),
-  isEnabled: isWorkshopMonitoringEnabled,
+  operation: 'probe_registry',
   probe: probeWorkshopRegistryReadiness,
-  onProbeFailure: (error, request) => reportWorkshopFailure(error, {
-    boundary: 'readiness',
-    subsystem: 'monitoring',
-    operation: 'probe_registry',
-    httpStatus: 503,
-  }, request),
 });

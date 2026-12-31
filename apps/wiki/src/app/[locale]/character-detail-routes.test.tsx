@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ModalCharacterPage from './(route-modal)/@modal/(.)[version]/characters/[name]/page';
 import CharacterPage from './[version]/characters/[name]/page';
-import CharacterEmbedPage from './embed/[version]/characters/[name]/page';
+import CharacterEmbedPage from '../(embed)/[locale]/embed/(entry)/[version]/characters/[name]/page';
 
 class NextRedirect extends Error {
   constructor(readonly path: string) {
@@ -14,6 +14,8 @@ class NextNotFound extends Error {}
 // An unregistered version keeps its 404 out of the response cache.
 vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
 vi.mock('next/headers', () => ({ headers: vi.fn(async () => new Headers()) }));
+// An async server component, which the client renderer cannot resolve; PageSources.test.tsx covers it.
+vi.mock('@/app/composition/PageSources', () => ({ PageSources: () => null }));
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({
@@ -38,7 +40,7 @@ describe.each([
   { route: 'intercepted Modal', page: ModalCharacterPage, canonical: linRuoyouPath },
   { route: 'embed', page: CharacterEmbedPage, canonical: `/embed${linRuoyouPath}` },
 ])('the character $route route', ({ page, canonical }) => {
-  const open = (version: string, name: string) => page({ params: Promise.resolve({ version, name }) });
+  const open = (version: string, name: string) => page({ params: Promise.resolve({ locale: 'en', version, name }) });
 
   it('redirects an alias to the character’s canonical path on its own surface', async () => {
     await expect(open('v51', '玉灵宫圣女')).rejects.toMatchObject({ path: canonical });

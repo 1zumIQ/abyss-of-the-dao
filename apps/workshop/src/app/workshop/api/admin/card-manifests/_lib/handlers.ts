@@ -4,7 +4,7 @@ import {
   cardManifestAdministrationResponseCodec,
   type CardManifestAdministrationView,
 } from '@daoyuan/workshop-administration/domain';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   readCardManifestAdministrationView,
 } from '@daoyuan/workshop-administration/server/card-manifest';
@@ -14,6 +14,7 @@ import {
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
+import { parseCardManifestCoreVersion } from '@/app/workshop/_lib/governance-query';
 import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import {
@@ -24,6 +25,7 @@ import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -38,27 +40,19 @@ type WorkshopCardManifestAdminHandlerDependencies = Readonly<{
   ) => Promise<CardManifestAdministrationView | null>;
 }>;
 
-function readCoreVersion(request: Request): string | undefined | null {
-  const search = new URL(request.url).searchParams;
-  if ([...search.keys()].some((key) => key !== 'coreVersion')) return null;
-  const values = search.getAll('coreVersion');
-  if (values.length > 1) return null;
-  return values[0];
-}
-
 export function createWorkshopCardManifestAdminHttpHandlers(
   dependencies: WorkshopCardManifestAdminHandlerDependencies,
 ) {
   return Object.freeze({
     getCardManifest(request: Request): Promise<Response> {
       return runPromise(Effect.gen(function* () {
-        if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        if (!isWorkshopZoneEnabled(dependencies.environment)) {
           return workshopPublisherAdminHttpError('NOT_FOUND');
         }
         if (request.method !== 'GET' || request.body !== null) {
           return workshopPublisherAdminHttpError('INVALID_REQUEST');
         }
-        const coreVersion = readCoreVersion(request);
+        const coreVersion = parseCardManifestCoreVersion(request);
         if (coreVersion === null) {
           return workshopPublisherAdminHttpError('INVALID_REQUEST');
         }
@@ -66,8 +60,7 @@ export function createWorkshopCardManifestAdminHttpHandlers(
           yield* portStep(() => dependencies.requireAccess(request, dependencies.environment));
           const view = yield* portStep(() => dependencies.readView(coreVersion));
           if (!view) return workshopPublisherAdminHttpError('NOT_FOUND');
-          return workshopBrowserJsonResponse(
-            cardManifestAdministrationResponseCodec.currentSchema,
+          return workshopValidatedBrowserJsonResponse(
             cardManifestAdministrationResponseCodec.encode(view),
             { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
           );

@@ -1,0 +1,367 @@
+# Windows on the pixels of level 7. Points, lines, masks and models use map units.
+
+[c2-bridge]
+at = [5619, 150]
+px = 768
+mask = [
+  [[5608.4, 146.6], [5608.4, 142.7], [5611.4, 142.5], [5611.8, 139.4], [5616, 139.4], [5620, 142.6], [5625, 147.6], [5630.6, 154], [5631.6, 158.4], [5628.6, 160.6], [5624, 161.8], [5621.4, 158.8], [5617.2, 153.6], [5614, 149], [5613, 147]],
+]
+wipe = [
+  [[5609.4, 146.8], [5609.4, 142.6], [5611.6, 142.4], [5611.8, 139.4], [5616, 139.4], [5617, 142], [5617, 146], [5614, 149]],
+]
+sketch = [
+  [[5608.4, 143.4], [5615.4, 142.9], [5628.8, 157.2]],
+  [[5608.4, 145], [5613.8, 144.7], [5626.2, 159.2]],
+  [[5615.4, 142.9], [5615.4, 144.4], [5628.8, 158.8]],
+]
+say = '''
+A great stone bridge comes in from the left and reaches a high dark cliff far below its top. In the second picture it ends dead at the rock; that was a mistake. Paint the way on: the pale deck of the bridge with its stone railing arrives on a small level landing on top of the square stone pier, and from there one flight of narrow stone steps, cut into the face of the cliff, climbs straight up to the right along the rock, exactly on the construction lines, to the edge of the grassy stone plateau at the upper right, where it comes out between the pale slabs. The steps are light grey, worn, evenly spaced; on their outer side runs the same low stone railing with small square posts as on the bridge, on their inner side stands the dark cracked rock. Below the steps the cliff goes on down, dark, with its upright cracks. No wall across the way, no gate, no dead end, no tower, no lamp.'''
+
+[c2-crown]
+at = [2521, -610]
+px = 1152
+mask = [
+  [[2540, -572.8], [2534, -573.4], [2528, -577], [2519, -588], [2519, -592], [2523, -593], [2516, -595], [2512, -600], [2502.6, -606], [2502.6, -612], [2512, -614], [2520, -618], [2534, -619], [2537.4, -616.4], [2535.6, -611], [2536.6, -603], [2536.6, -594], [2537.6, -588], [2539.6, -582]],
+  [[2538, -626], [2531, -623.6], [2526, -620], [2518, -619.4], [2511, -623], [2511, -640], [2516, -646.5], [2528, -648], [2538, -646], [2536.6, -637]],
+]
+empty = [
+  [[2532, -576], [2537.4, -576], [2536.4, -592], [2532, -591]],
+  [[2530.4, -594], [2535.4, -594], [2535.4, -617], [2530.4, -617]],
+  [[2531.4, -626], [2536.6, -627], [2536, -645], [2531.4, -645]],
+]
+soft = true
+gradual = true
+lay = [
+  [[2543, -569], [2533, -568], [2524, -571], [2513, -584], [2510, -592], [2505, -598], [2496, -603], [2495, -613], [2504, -617], [2498, -624], [2498, -638], [2508, -650], [2526, -655], [2541, -650], [2540.4, -637], [2542, -627], [2540, -619], [2540, -612], [2539.4, -603], [2539.4, -594], [2540.6, -588], [2542.6, -582]],
+]
+core = [
+  [[2538.4, -574.4], [2534, -574.6], [2528, -578], [2520.4, -588], [2520.4, -591], [2525, -592.4], [2518, -596], [2513, -601], [2504, -606.6], [2504, -611], [2512, -613], [2520, -617], [2534, -618], [2536, -616], [2534.4, -611], [2535.2, -603], [2535.2, -594], [2536, -588], [2538, -582]],
+  [[2536.4, -627], [2531, -624.6], [2526, -622], [2521, -624], [2522, -640], [2528, -645], [2535.6, -644], [2535, -637]],
+]
+say = '''
+The left end of the crown of a great old flowering tree, in front of a dark blue misty cliff. Everything right of the mask is crisp; inside the mask the same crown is out of focus. Finish it as part of the same tree. At the top a green branch with yellow-green leaves and a few white blossoms runs out to the lower left and ends in a loose tip. In the middle the wide lower crown, dark green leaves with many clusters of small white-lilac blossoms on its upper side, runs on to the left without a break, gets flatter and ends in a few airy sprays; thin brown branches carry it from the right, and below it a few leaves hang down before the blue mist. The outline of both stays where the soft paint shows it. At the bottom the green bushes with small white blossoms run on to the left over the slope, drawn just as finely as at the right, and lose themselves in the softer bushes at the left. No upright line, and no change of colour or brightness anywhere between left and right.'''
+
+[c2-fall]
+at = [2806, -789]
+px = 768
+mask = [
+  [[2801.8, -784], [2806, -782.8], [2808, -782.2], [2812.4, -782], [2812.6, -786], [2811.6, -793], [2809, -793.8], [2805.4, -793.3], [2803.4, -794.2], [2801.4, -795.8], [2800.2, -795.6], [2800.6, -790]],
+]
+say = '''
+In the hole a waterfall falls over the edge of a dark cliff, and beside it the cliff goes on. In the second picture the rock changes its colour along a dead straight upright line right at the edge of the water; that was a mistake. Paint the same narrow waterfall in the same place, coming down from the edge at the upper border: pale blue-white threads of water of uneven width, with a loose, natural right edge, a few single drops and one or two thin side threads, disappearing behind the mossy green hilltop at the lower border. Right of it the same dark blue-grey rock as at the left, with upright cracks and a wet shine; only farther to the right, little by little, the thin red glowing veins begin, weak at first, and join the stronger red veins at the right border. The bluish mist at the foot turns softly into violet. No straight line, no change of colour at one place.'''
+
+[c2-fork]
+at = [2762, -542]
+px = 1792
+mask = [
+  [[2702, -559], [2702, -540], [2711, -514], [2724, -507.5], [2745, -507.5], [2764, -518], [2776, -524], [2792, -524], [2806, -530], [2816, -540], [2822, -552], [2822, -564], [2812, -566.5], [2800, -564.5], [2788, -566.5], [2780, -570.5], [2766, -576], [2745, -576.5], [2733, -573], [2720, -566]],
+]
+empty = [
+  [[2744.6, -561.6], [2752, -560.4], [2756, -563.6], [2765.6, -564.6], [2765.6, -568.4], [2760, -572], [2750, -574], [2744, -571.4]],
+]
+soft = true
+gradual = true
+lay = [
+  [[2694, -562], [2690, -540], [2702, -510], [2722, -502], [2748, -502], [2768, -512], [2795, -517], [2812, -524], [2824, -538], [2832, -554], [2829, -567.6], [2812, -569], [2800, -567.4], [2790, -569.4], [2782, -573.6], [2768, -580], [2744, -581], [2731, -576.6], [2716, -569]],
+]
+core = [
+  [[2726, -568], [2722, -556], [2726, -540], [2734, -524], [2745, -520], [2760, -526], [2780, -531], [2800, -538], [2808, -550], [2806, -561], [2796, -562.4], [2788, -564.6], [2778, -569], [2765, -574], [2746, -575], [2735, -571.6]],
+]
+say = '''
+The great fork and the wide crown of a giant old tree, dark green, in blue-green mist. Below the mask the trunk is crisp: twisted brown bark in long strands, with moss. Inside the mask it is out of focus, and a smooth smear lies across the fork. Finish it: the strands of bark run on upwards from the trunk without a break and part into the strong limbs that the soft paint shows: one to the left under the grassy ledge with its warm light, one straight up in the middle, two to the right and the upper right, with gaps of pale mist between them. The limbs fork into branches and carry layers of dark green leaves, lighter yellow-green on top, with clusters of small white blossoms where the soft paint shows them: on the small flowering tree that grows in the fork at the left, on the sprays in the middle, on the flat round crown at the very top. The outline of the crown stays where it is. The bark has moss and fine cracks; no smooth patch, no smear.'''
+
+[c2-frame]
+at = [5, 2880]
+px = 768
+mask = [
+  [[-6.9, 2886.3], [-2.3, 2886.9], [-2.3, 2872.6], [-6.9, 2872.6]],
+  [[12.1, 2882.4], [15.1, 2882.4], [15.1, 2885.7], [17, 2885.3], [17, 2873.4], [15.3, 2873.4], [15, 2875.2], [14.5, 2874.8], [13, 2874.8], [12.3, 2875.4]],
+]
+say = '''
+There are two narrow holes in the calm dark blue water behind a sunken crystal city. In the second picture upright luminous strokes stand in them like pieces of glass walls without a building; they are mistakes. Paint only what is there: deep, smooth, dark blue water, a little lighter towards the glow of the city, with very faint level ripples. In the left hole one thin faint crack of light comes in at the upper right corner and fades out to the left. In the right hole the slender spire of the small tower rises from the lower border, exactly upright, its thin tip free before the dark water, and at the upper right a thin faint crack of light runs down to the right. No upright stroke, no glass, no frame, no pale bar, no reflection.'''
+
+[c2-islet]
+at = [5824, 298]
+px = 1152
+mask = [
+  [[5791, 312], [5797, 316], [5806, 319], [5814, 321.6], [5822, 317.4], [5825, 304], [5829, 298], [5834, 293.6], [5840, 298.8], [5848, 292.6], [5853, 285], [5859, 281.4], [5857, 276], [5840, 274], [5826, 276], [5815, 278], [5800, 279.6], [5794, 281.4], [5792.4, 290], [5794, 300], [5790.6, 306]],
+]
+empty = []
+soft = true
+gradual = true
+lay = [
+  [[5788, 314.4], [5796, 319.6], [5806, 322.6], [5815, 325.4], [5828, 321], [5832, 308], [5838, 303], [5850, 300], [5860, 290], [5868, 281], [5863, 270], [5840, 268], [5820, 271], [5800, 275.6], [5790, 279], [5788.6, 290], [5790, 299], [5786.6, 305.6]],
+]
+core = [
+  [[5793, 311.4], [5798, 315], [5806, 318], [5814, 320.6], [5821, 316.6], [5823.6, 303.6], [5828, 297], [5834, 291], [5840, 297.6], [5846.6, 292], [5851, 284.6], [5852, 278.6], [5840, 276.4], [5826, 278], [5815, 280], [5801, 281.4], [5796, 283], [5794.6, 290], [5796, 300], [5793, 306]],
+]
+say = '''
+A steep rocky islet in a dark blue sea. Its left third is crisp: grey stone in tall cracked blocks with lit upper edges, small yellow-green bushes on top, white foam at its foot. The rest of the islet, inside the mask, is out of focus. Finish it just as finely, keeping its shape: the row of pale blocks that climbs to the pointed summit at the upper right, the hollow behind it with green bushes and moss, the two rounded towers of rock in front, the high steep wall at the right with green moss, the small dark side rock at its foot with a thin fall of water between, and one line of white foam all along the waterline. The small separate rock at the right, two grey stone pillars close together with a ring of foam round their feet, is finished in the same way. Around them only dark blue water with thin threads of foam that fade out to the right.'''
+
+[c2-lantern]
+at = [5787, 107]
+px = 768
+mask = [[[5783.4, 112.8], [5785.6, 113.2], [5789.8, 113.2], [5790.4, 107], [5789.2, 101.8], [5785, 101.2], [5783, 105]]]
+say = '''
+The hole is empty air below the tip of a floating rock plateau: soft blue-grey mist that gets darker downwards and passes into the deep blue sea far below. In the second picture a small stone lantern on a stone hangs there in mid-air; it belongs to nothing and is a mistake. Paint only the mist and the dim dark blue water behind it, running on from all sides in soft veils. No lantern, no stone, no rock, no light, no object at all.'''
+
+[c2-limb]
+at = [2551, -718]
+px = 1152
+mask = [
+  [[2547.6, -702.6], [2548.4, -699.4], [2551.4, -697], [2551, -693], [2546, -690.4], [2543, -686.4], [2536, -685.4], [2528, -689], [2522.4, -694], [2523, -699], [2525.4, -701], [2525.4, -708], [2531, -710], [2532, -717.6], [2537, -724], [2547.6, -728], [2547.6, -712]],
+  [[2566.4, -696.4], [2569, -694], [2573.4, -692.6], [2577, -693], [2579.4, -696.6], [2578.8, -701.6], [2574, -702], [2571.4, -700.4], [2569.4, -698.8], [2567, -698.2]],
+  [[2542.6, -744.6], [2547, -743.4], [2556, -742.8], [2559.6, -741.6], [2562.4, -740], [2564.4, -740.4], [2564.8, -743.6], [2566.6, -745.4], [2566.6, -749.6], [2563, -752.6], [2557.4, -750.4], [2553, -750.2], [2548, -752.2], [2542.8, -750.6]],
+]
+empty = [
+  [[2541, -703.4], [2547, -703.4], [2547, -711.4], [2541, -711.4]],
+  [[2525.8, -699.6], [2537, -699], [2537.6, -705], [2535, -709], [2526, -707.6]],
+  [[2540.4, -698], [2546.6, -697.6], [2546.6, -703], [2540.8, -704]],
+  [[2568.4, -694.8], [2574.4, -693.6], [2576, -696.6], [2575, -700], [2570.8, -699.6]],
+  [[2543.2, -745], [2556, -743.4], [2562.4, -740.6], [2564.4, -743.4], [2566, -745.6], [2566, -749.4], [2563, -752], [2553, -749.6], [2543.4, -750.2]],
+]
+soft = true
+wipe = [
+  [[2525.8, -699.6], [2537, -699], [2537.6, -705], [2535, -709], [2526, -707.6]],
+  [[2540.4, -698], [2546.6, -697.6], [2546.6, -703], [2540.8, -704]],
+  [[2543.2, -745], [2556, -743.4], [2562.4, -740.6], [2564.4, -743.4], [2566, -745.6], [2566, -749.4], [2563, -752], [2553, -749.6], [2543.4, -750.2]],
+]
+say = '''
+There are three places. The big one at the upper left: a huge level limb with bark, moss and hanging green vines comes in from the right and at present ends as if sawn off. Let it run on to the left for a short way, getting thinner, and end in a few bent, leafy twigs; three or four thin green vines hang down from it, like those at the right. On its end grows a small dark green tree with a slim, slightly bent trunk rooted in the moss and a wide crown in flat layers, in the place where the soft paint shows it, as crisp as the small trees at the right. Behind it only blue-grey mist, the dim cliff and the thin pale waterfall at the left; no red patch, no lamp, no post. The small place in the middle: the left tip of the red-blossoming tree runs on without a smear, crisp red-orange flower clusters over dark leaves and thin twigs. The place at the lower right is empty air: only pale blue mist over dim ground beside the crisp green tree; no loose leaves, no bush, no second tree.'''
+
+[c2-needle]
+at = [5809, 250]
+px = 768
+mask = [
+  [[5795.2, 262], [5804, 262.6], [5808, 257], [5812, 253], [5822, 251.6], [5825, 243], [5818, 238.6], [5806, 239.2], [5799, 241.4], [5794.6, 243.8], [5794.4, 248.6], [5796, 249.6], [5796.6, 254.4], [5795.2, 257]],
+]
+empty = [
+  [[5797.4, 262.4], [5803.6, 262.4], [5806.8, 253], [5806.4, 247.4], [5802.5, 246.6], [5798.4, 246.4], [5798.4, 254.4], [5797, 258]],
+]
+soft = true
+gradual = true
+wipe = [
+  [[5797.4, 262.4], [5803.6, 262.4], [5806.8, 253], [5806.4, 247.4], [5802.5, 246.6], [5798.4, 246.4], [5798.4, 254.4], [5797, 258]],
+]
+lay = [
+  [[5794.8, 264.6], [5806, 266], [5813, 258], [5828, 256], [5836, 244], [5828, 234.6], [5806, 235], [5797, 238.6], [5792.6, 242.6], [5793.4, 247.6], [5795.4, 250.4], [5795.4, 254.6], [5794.2, 257.4]],
+]
+core = [
+  [[5797, 261], [5804, 261.6], [5808, 255], [5812, 252], [5819, 250.6], [5821, 243], [5816, 240.4], [5806, 241], [5799, 243], [5796, 245], [5795.6, 248.4], [5797.2, 249.4], [5797.6, 254.6], [5796.6, 257]],
+]
+say = '''
+The dark blue sea at the right end of a rocky islet. The last small dark rock of the islet, with white foam at its foot, is at the left border. Right of it there is a gap of open dark blue water with a few thin threads of foam; there is no rock needle there, no pale ghost of a cliff and no spray in the air. Farther to the right stand two small separate rocks in the water, close together: a pointed grey one with a pale tip and a lower brown one behind it, both now out of focus. Finish them crisp, with cracked stone and lit edges like the islet at the left, in their place and size, with one ring of white foam round their feet. Thin crests of foam run from the islet past the rocks to the right and fade out in the dark water.'''
+
+[c2-pav]
+at = [2606, -589]
+px = 768
+mask = [
+  [[2596.6, -585.5], [2599, -582.4], [2603, -580.8], [2608, -580.6], [2611.6, -583], [2614.4, -587], [2613.6, -592], [2610, -595.4], [2602, -596], [2598.4, -592.5]],
+]
+say = '''
+In the hole stands a tiny garden pavilion with blue-grey glazed roofs, high in the green crown of a great tree, among leaves and white blossoms. In the second picture its upper roof is broken into loose blades that are shifted to the left. That was a mistake. Paint the pavilion small, complete and exactly symmetrical about one vertical axis, which is the axis of its lower roof: at the top a short pale finial; below it a small upper roof, concave, with pale ridges and two upturned tips, right above the lower roof; a short low storey between them; then the wider lower roof with pale ridges and upturned tips, in its old place and size; under its green-golden eave slim posts that stand in the leaves. To the left and right of it and above it only dark green leaves with a few small white blossoms. No loose blade, no second building.'''
+
+[c2-plank]
+at = [5478, 312]
+px = 768
+mask = [
+  [[5472.8, 314.2], [5475.4, 314.6], [5475.7, 317.3], [5478.2, 317.3], [5478.8, 315.2], [5483, 315.4], [5484.4, 312], [5484, 309.2], [5479.6, 308.4], [5478, 305.4], [5476.2, 305.6], [5475.8, 310.3], [5473.2, 311]],
+]
+sketch = [
+  [[5473, 312.5], [5476.5, 313], [5479.5, 313.3], [5482.6, 313.3]],
+  [[5473, 311.8], [5476.5, 312.2], [5479.5, 312.5], [5483, 312.5]],
+]
+say = '''
+A narrow plank path on a sea cliff. It comes in from the left with a small warm lamp, a pale wooden deck fixed to the rock; in the second picture it stops dead on the face of the rock. That was a mistake. Let it run on: the same narrow pale plank deck, the same width, goes on almost level to the right along the face of the rock, carried by short dark wooden brackets that are set into the stone, and disappears round the right corner of the rock. The small lamp stays where it is. Above and below the path there is only the dark grey rock with upright cracks and a little ochre lichen; no loose post, no cap, no ladder.'''
+
+[c2-range]
+at = [-116, 3368]
+px = 1280
+mask = [
+  [[-93, 3390], [-93, 3374], [-96, 3366], [-98, 3358], [-102, 3346], [-128, 3344], [-134, 3362], [-130, 3380], [-118, 3391], [-104, 3392]],
+]
+empty = [[[-100, 3389], [-100, 3372.6], [-94.6, 3372.6], [-94.6, 3389]]]
+soft = true
+gradual = true
+lay = [
+  [[-90, 3393], [-90, 3373], [-93.5, 3365], [-95, 3357], [-98, 3342], [-125, 3336], [-145, 3345], [-150, 3368], [-142, 3388], [-122, 3398], [-102, 3398]],
+]
+core = [
+  [[-94.4, 3388.8], [-94.4, 3374], [-97.4, 3366], [-99, 3358], [-103, 3350], [-112, 3352], [-113, 3366], [-109, 3378], [-105, 3387.6]],
+]
+say = '''
+Snow mountains in pale blue mist. At the right the ranges are crisp: far behind a long dark blue-grey range with a thin white crest, before it a snowy plain with low ridges, and in front bright white peaks. At the left all of this is out of focus, and the dark range begins with an upright edge. Let the ranges run on to the left: the crest of the dark range falls gently to the left in two or three small steps, with the same rocky flanks and snow in the clefts, and sinks into the smooth snow of the plain; the low ridges before it run out in soft white lines; the white peak at the lower left keeps its place and shape and gets the same fine ribs of rock and snow as the peaks at the right. Farther to the left everything gets slowly softer and paler. No upright line, no gap between mountain and snow.'''
+
+[c2-redroof]
+at = [2681, -718]
+px = 768
+mask = [
+  [[2672.4, -714], [2676, -714.2], [2680, -715.4], [2682, -714.4], [2684.6, -715.8], [2688.6, -718.8], [2688.8, -722.2], [2684, -723.2], [2678, -722.8], [2674.4, -720.8], [2672.2, -717.4]],
+]
+say = '''
+The hole lies on top of a group of trees with dark green leaves and many small red blossoms, in front of calm blue water. In the second picture a piece of a red glass roof with white ribs sticks out of the leaves; it belongs to no building and is a mistake. Paint only the trees there: the rounded, uneven tops of two or three crowns with dark green leaves and clusters of small red blossoms, just as at both sides of the hole and at the same height as the neighbouring crowns; above and behind them the still blue water. No roof, no ribs, no building, no bare mound.'''
+
+[c2-road]
+at = [-166, 3199]
+px = 1024
+mask = [
+  [[-143.6, 3204.8], [-143.6, 3199.6], [-150, 3197.2], [-156, 3195.4], [-165, 3193.2], [-178, 3191.2], [-190, 3190.2], [-190, 3197.6], [-178, 3199.2], [-165, 3201.4], [-155, 3203.4]],
+]
+empty = [
+  [[-145.4, 3204], [-145.4, 3199.6], [-150, 3197.8], [-158, 3195.6], [-168, 3194], [-168, 3199.6], [-158, 3201.6], [-150, 3203.2]],
+]
+soft = true
+gradual = true
+wipe = [
+  [[-145.4, 3204], [-145.4, 3199.6], [-150, 3197.8], [-158, 3195.6], [-168, 3194], [-168, 3199.6], [-158, 3201.6], [-150, 3203.2]],
+]
+lay = [
+  [[-139.6, 3206.4], [-139.6, 3199.4], [-150, 3194.2], [-165, 3189], [-185, 3186], [-206, 3186], [-208, 3197], [-190, 3202], [-170, 3204.4], [-152, 3206.6]],
+]
+core = [
+  [[-143, 3204.9], [-143, 3200.2], [-150, 3197.8], [-156, 3196.2], [-164, 3194.6], [-164, 3200.6], [-156, 3202.4], [-150, 3203.6]],
+]
+sketch = [
+  [[-143.6, 3203.3], [-146, 3202.6], [-150, 3201.7], [-155, 3200.7], [-162, 3199.2], [-170, 3197.7], [-180, 3196.2], [-190, 3195]],
+  [[-143.6, 3201.5], [-146, 3200.9], [-150, 3200], [-155, 3199], [-162, 3197.6], [-170, 3196.2], [-180, 3194.9], [-190, 3193.8]],
+]
+say = '''
+On a snowy ridge runs a narrow pale paved road with a low stone railing on both sides and a lamp; at the right border it is crisp. To the left it thins out and begins at nothing. Let it run on: the same road, the same width, the same low railing with small posts on both sides, follows the crest of the snow ridge to the left in one gentle line, lower and lower, and gets softer and paler with the distance until it is lost in the snowy plain at the left end of the mask. On its lower side the snow slope falls away in soft blue shade, on its upper side lies smooth snow. No lamp, no gate, no stop, no dead end, no second road.'''
+
+[c2-seae]
+at = [5732, -44]
+px = 1664
+mask = [
+  [[5712, -4], [5722, 0], [5734, -4], [5744, -20], [5746, -50], [5742, -80], [5730, -88], [5712, -88], [5711, -76], [5713, -66], [5711.5, -58], [5713, -44], [5714.5, -36], [5717.8, -32], [5717.8, -27], [5716, -22], [5716, -12]],
+]
+empty = [
+  [[5719, -6], [5726, -6], [5727, -28], [5721.4, -28.6], [5719, -23]],
+  [[5715, -35], [5720, -33], [5721, -58], [5714.4, -58]],
+  [[5714.4, -60], [5721, -60], [5720, -84], [5713.6, -84]],
+]
+soft = true
+gradual = true
+lay = [
+  [[5708, 2], [5722, 10], [5742, 4], [5756, -16], [5760, -50], [5752, -84], [5736, -98], [5708, -96], [5706, -78], [5709, -66], [5707.5, -58], [5709.5, -44], [5711.6, -38], [5717.4, -33], [5717.6, -27], [5713.6, -22], [5713, -12]],
+]
+core = [
+  [[5717, -8], [5723, -6], [5727, -14], [5728, -30], [5727, -50], [5724, -70], [5720, -84], [5714, -84], [5713, -76], [5715, -66], [5713.4, -58], [5715, -46], [5717, -36], [5719.4, -30], [5718.6, -20]],
+]
+say = '''
+Open dark blue sea at the right side of a cliff island, seen from above. At the left, near the rocks, the water is crisp and dark, with white surf and fine threads of foam; to the right it is out of focus and paler, and the strokes of foam end on an upright line where the two meet. Let the sea run on as one: the same deep blue water and the same long waves that sweep in a wide curve round the island; the surf at the foot of the rocks gets thinner to the right, parts into single threads and small flecks and fades out; a loose crest of foam runs from the last rock down through the middle, following the curve of the waves, where the soft paint shows pale strokes; the strokes at the lower left run on to the upper right in thin lines. The light on the water changes only slowly from left to right. No upright line, no rock, no ship, nothing else.'''
+
+[c2-seaw]
+at = [5488, -104]
+px = 1280
+mask = [
+  [[5494, -71], [5496, -86], [5504, -95], [5507, -105], [5509, -112], [5513, -124], [5516, -136], [5490, -138], [5470, -132], [5466, -110], [5468, -88], [5474, -74]],
+]
+empty = [
+  [[5487, -75], [5492, -75], [5494, -87], [5502, -97], [5505, -111], [5509, -127], [5501, -127], [5498, -112], [5494, -100], [5487, -90]],
+]
+soft = true
+gradual = true
+lay = [
+  [[5496, -68], [5499, -84], [5508, -94], [5511, -104], [5513, -112], [5518, -124], [5522, -140], [5490, -147], [5458, -140], [5452, -110], [5456, -84], [5472, -68]],
+]
+core = [
+  [[5491.6, -75], [5493.6, -86], [5501.6, -96], [5504.6, -106], [5506.6, -112], [5510.6, -124], [5512, -132], [5500, -132], [5493, -118], [5490, -104], [5484, -94], [5483, -80]],
+]
+say = '''
+Open dark blue sea in front of a cliff island, seen from above. At the right the water is crisp and dark, with long white crests and fine threads of foam; to the left it is out of focus and a little paler, and the crests break off where the two meet. Let the sea run on as one: the same deep blue water, the same low waves in the same direction, and each crest that comes in from the right runs on to the left, gets thinner, parts into single threads and small flecks of foam and fades out, or joins the crest that the soft paint shows there: the long crest in the middle joins the swirl of foam at the left, the broad crest below it tapers off in thin lines, the faint one at the bottom ends in a few flecks. The light on the water changes only slowly from right to left. No upright line, no rock, no ship, nothing else.'''
+
+[c2-shelf]
+at = [121, 2787]
+px = 1152
+mask = [
+  [[97, 2792.6], [100, 2796], [106, 2798.5], [120, 2802.5], [134, 2803.5], [146, 2797], [148, 2785], [136, 2777], [134, 2766], [122, 2758], [106, 2755.5], [101.4, 2760], [101, 2766.6], [101.4, 2770], [100.4, 2775], [101, 2780.5], [100, 2783.6], [98.6, 2786]],
+  [[97.2, 2819], [110, 2819.6], [114, 2815], [111, 2806], [99, 2805.4], [96.8, 2811]],
+]
+empty = [
+  [[99.6, 2792.4], [105, 2792], [105, 2783.6], [99.6, 2784.2]],
+  [[101.8, 2780], [106.4, 2780], [106.4, 2767.6], [101.8, 2767.6]],
+  [[102, 2767], [107.4, 2767], [107.4, 2758.6], [102, 2759.4]],
+]
+soft = true
+gradual = true
+lay = [
+  [[94.4, 2794], [96, 2822], [112, 2824], [120, 2815], [124, 2809], [140, 2810], [156, 2801], [160, 2784], [150, 2768], [134, 2754], [108, 2749], [99, 2757], [97.8, 2766.8], [98.6, 2770], [97.4, 2775], [98.2, 2780.4], [96.6, 2783], [95.4, 2786]],
+]
+core = [
+  [[98.4, 2791.6], [104, 2794], [112, 2798], [124, 2801], [134, 2801.6], [142, 2796], [143, 2786], [132, 2778], [128, 2768], [120, 2761], [107, 2758], [102.4, 2760.6], [102, 2766.6], [102.4, 2770], [101.4, 2775], [102, 2780.4], [100.6, 2784], [99.6, 2786.4]],
+  [[98, 2817.8], [109, 2818.6], [112.6, 2814.8], [110, 2807.4], [100, 2807], [98, 2811]],
+]
+say = '''
+Ice country at the shore of a dark blue lake, pale blue and white. At the left border the edges are crisp: a small flat ice floe in the water, and two stepped ice shelves with white rims and ribbed blue ice cliffs; to the right the same things are out of focus and break off. Finish them. The small floe at the left is complete: flat and white on top, with a low cliff of blue ice all round, alone in the dark water. Right of it the big flat iceberg, with a snowy top that rises gently to the right and a tall front of translucent blue ice with upright ribs, stands in its place and shape. The two shelves below run on to the right from their crisp tips: each has a white rim, fine white cracks on top and a low ribbed cliff below; they get lower and sink into the smooth snow plain at the right. The other small floe, at the very top, stands free in the dark water. To the right and below only smooth pale snow with soft lines, slowly getting softer. No upright line.'''
+
+[c2-spike]
+at = [2833, -563]
+px = 768
+mask = [
+  [[2822, -563], [2826, -562], [2827.4, -558.5], [2833, -557], [2838, -554], [2843, -552.5], [2844.6, -555.4], [2841, -560], [2843.6, -563.2], [2843.2, -567.6], [2840, -568.4], [2837.4, -571.4], [2834.8, -573.4], [2832.6, -573], [2831, -570.6], [2829.6, -568.8], [2827.6, -566], [2825, -566], [2822.6, -567.5]],
+]
+lay = [
+  [[2822, -563], [2826, -562], [2827.4, -558.5], [2833, -557], [2838, -553], [2843, -550], [2847, -548.6], [2849.6, -550.6], [2848, -554.6], [2844.6, -557], [2843.6, -563.2], [2843.2, -567.6], [2840, -568.4], [2837.4, -571.4], [2834.8, -573.4], [2832.6, -573], [2831, -570.6], [2829.6, -568.8], [2827.6, -566], [2825, -566], [2822.6, -567.5]],
+]
+say = '''
+The hole lies above pointed glass roofs, in green misty air before a dim dark green slope. In the second picture pale ghosts of glass points hang there; they are mistakes and must not be painted again. Paint only what is really there: soft blue-green mist, darker to the right, and lines of green light. One bright green thread of light rises from between the two glass points at the lower border, parts into three or four fine threads that swing up to the right, and these run together again into the soft green line of light that leaves the hole at its upper right corner. At the left the dark green leaves of the branch that reaches in from the left border are complete, with nothing pale behind them. No glass, no spike, no white stroke, no other object.'''
+
+[c2-tipe]
+at = [127, 3171]
+px = 768
+mask = [
+  [[120, 3177.4], [126.4, 3177.4], [127.4, 3174], [134, 3173.4], [134, 3167.2], [128, 3166], [124.4, 3165.6], [124.6, 3169.4], [125.4, 3172], [123.6, 3173.6], [120.4, 3174]],
+]
+empty = []
+soft = true
+say = '''
+The outermost tips of two twigs of a luminous white crystal tree over a dark blue icy ground. The twigs are crisp up to the mask; inside it their ends are pale and out of focus. Finish them as finely and as bright as the twigs next to them: at the top the short twig that rises from the crisp white blossom ends in one small open white blossom with slim petals; at the right the thin twig runs on to the upper right, carries two white blossoms and three or four pointed leaves with white rims and pale blue blades, and ends in one small bud, all in the same places and at the same size as the blurred ones. Around them only the smooth blue ground. No glow, no haze, no new branch.'''
+
+[c2-tipw]
+at = [-66, 3176]
+px = 768
+mask = [
+  [[-74.8, 3178.8], [-68, 3179.6], [-62.6, 3177.4], [-62.6, 3174.4], [-66.4, 3173.8], [-68, 3171.8], [-72.4, 3171.6], [-75, 3173.4]],
+  [[-61.8, 3178.8], [-56.2, 3178.6], [-55.6, 3176.2], [-57.6, 3175.2], [-61.8, 3175.8]],
+]
+empty = []
+soft = true
+say = '''
+The outermost tips of two twigs of a luminous white crystal tree over a dark blue icy ground. The twigs are crisp up to the masks; inside the masks their ends are pale and out of focus. Finish them as finely and as bright as the twigs next to them: at the left the thin white twig ends in one open white five-petalled blossom with slim petals and in three or four pointed leaves with white rims and pale blue blades, in the same places and at the same size as the blurred ones; in the small mask at the right the thin twig ends in three small pale leaves. Around them only the smooth blue ground. No glow, no haze, no new branch.'''
+
+[c2-walk]
+at = [2748, -686]
+px = 768
+mask = [
+  [[2749.6, -686], [2751.8, -684.6], [2752, -682.8], [2756, -682.6], [2761.6, -684], [2763, -688], [2760, -689.8], [2754, -690.2], [2749.4, -689.6]],
+  [[2734.4, -680.4], [2743.4, -681.9], [2742.2, -683.7], [2740, -683.8], [2739.2, -684.8], [2734.4, -685]],
+]
+sketch = [
+  [[2734.4, -682.2], [2738.5, -682.6], [2742.6, -683]],
+  [[2734.4, -683.7], [2738.5, -683.9]],
+  [[2750.4, -684.8], [2753.4, -685.3], [2757.4, -686.2]],
+  [[2750, -686.2], [2753.4, -686.7], [2757.4, -687.5]],
+]
+say = '''
+An upper wooden walkway comes from the left behind a small pavilion, and in the second picture it ends dead at the pavilion's roof. That was a mistake: it passes behind the roof and comes out again on the other side. In the left hole, just before the roof: the walkway as at the left border, with the same low railing with small posts and the same narrow deck, at the same height, going straight in behind the left tip of the blue roof. In the right hole: the same walkway comes out from behind the right tip of the roof, a little lower, runs on for a short way with the same railing and the same deck, carried by two thin posts, and arrives level on the dark green misty hillside, where it ends on a small grassy shoulder among low bushes. Everything else in the holes is the blue-green hillside as it is. The roof itself, its upturned tips and the posts of the pavilion stay untouched.'''
+
+[c2-white]
+at = [2908, -721]
+px = 1280
+mask = [
+  [[2896.4, -693.2], [2904.4, -694.8], [2904.8, -700.2], [2912, -701.4], [2922, -703.4], [2933.6, -707.6], [2935, -716], [2927, -721], [2922, -724.6], [2920, -729], [2921, -735], [2917, -742], [2909, -746.6], [2898, -749], [2880, -748.6], [2880.4, -742.8], [2885.6, -737.2], [2888.8, -731.2], [2891.6, -728.8], [2896.6, -728.2], [2899.4, -728.8], [2903.2, -727.6], [2904.6, -722.4], [2902.4, -717], [2902.4, -706.4], [2901.4, -701.2], [2898.4, -700.6], [2895.8, -697]],
+]
+empty = [
+  [[2903.4, -703], [2908.6, -703], [2909.6, -721.4], [2905, -721.6], [2903.4, -715]],
+  [[2890, -730], [2897, -729.6], [2898, -735], [2888.4, -737]],
+]
+soft = true
+gradual = true
+lay = [
+  [[2892.6, -690.6], [2908, -692.4], [2910, -697], [2926, -699], [2942, -705], [2946, -717], [2938, -726], [2932, -730], [2932, -740], [2924, -752], [2908, -760], [2884, -760], [2876, -754], [2878.6, -745], [2884.4, -738.2], [2888, -731.6], [2890.6, -727], [2896, -726.4], [2898.6, -728.2], [2902.6, -728], [2903.4, -722.4], [2899.6, -717], [2899.4, -706.4], [2898.6, -702.6], [2894, -700]],
+]
+core = [
+  [[2897, -694.4], [2903.6, -695.6], [2904, -701.2], [2912, -702.6], [2921, -704.6], [2930, -708.4], [2931, -714.6], [2924, -719.6], [2919, -724], [2916.4, -729], [2914, -736], [2908, -741], [2896, -743.4], [2884, -743], [2886.6, -737.4], [2889.6, -731.8], [2892, -729.6], [2896.6, -729], [2899.4, -729.6], [2904, -728], [2905.4, -722.4], [2903.4, -717], [2903.4, -706.4], [2902.2, -700.6], [2898.6, -699.8], [2896.8, -697]],
+]
+say = '''
+The right half of a great old tree with white blossoms, which at present is cut off along an upright line and goes on as a dark blur. Left of the mask the tree is crisp. Finish it as one complete tree: the round crown runs on to the right with the same dense clusters of white, faintly lilac blossoms over dark blue-green leaves, gets lower and looser towards the right and ends in a few airy sprays in front of the dark mossy cliff; its thinner brown branches come up from the strong bough that swings out to the right from the trunk. The foot of the trunk and the huge mossy limb on which it stands, with its thin dark hanging twigs and vines, run on crisp, with twisted bark and moss. The small twig at the top, above the gap in the crown, ends in a few crisp leaves. Behind the tree only blue mist, and at the right the green mossy rock wall, which gets softer with the distance. The hanging lantern, the bridge and the white glass roofs stay as they are.'''

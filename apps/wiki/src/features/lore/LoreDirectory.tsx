@@ -4,14 +4,14 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import { usePageRouter } from '@daoyuan/ui/page-link';
+import { withCatalogSearchQuery } from '@/shared/search/search-query';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
-import { DrawerClose } from '@daoyuan/ui/drawer';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { FilterSheet } from '@daoyuan/ui/filter-sheet';
 import { Button } from '@daoyuan/ui/button';
 import { LoreDirectoryBrowser } from './LoreDirectoryBrowser';
@@ -111,7 +111,7 @@ export function LoreMobileControls({
   directoryNotice = null,
 }: LoreMobileControlsProps) {
   const t = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const openWorkshopLoreHref = useOpenWorkshopLoreHref();
   const searchAvailable = useLoreSearchAvailable(source);
   const packageChoice = usePackageChoiceMenuItem(source);
@@ -175,7 +175,7 @@ export function LoreMobileControls({
         }}
         footer={<>
           <Button variant="outline" disabled={!canResetFilters} onClick={resetFilters}>{t('resetFilters')}</Button>
-          <DrawerClose asChild><Button>{t('done')}</Button></DrawerClose>
+          <Button onClick={() => setDirectoryOpen(false)}>{t('done')}</Button>
         </>}
       >
         <div className="c-lore-browser-frame" onClickCapture={(event) => {
@@ -212,7 +212,7 @@ function LoreDirectoryList({
         <LorePackageChoice source={source} overview={!currentCategory && currentEntryId === undefined} />
       ) : null}
       <IntentPrefetchLink
-        href={withLoreSearchQuery(loreIndexHref(source), searchQuery) as import('next').Route}
+        href={withCatalogSearchQuery(loreIndexHref(source), searchQuery) as import('next').Route}
         prefetchMode="full"
         className="c-lore-directory__home-link"
         aria-current={!currentCategory && currentEntryId === undefined ? 'page' : undefined}
@@ -224,7 +224,7 @@ function LoreDirectoryList({
           return (
             <section key={group.category} className="c-lore-directory__group">
               <IntentPrefetchLink
-                href={withLoreSearchQuery(loreCategoryHref(source, group.category), searchQuery) as import('next').Route}
+                href={withCatalogSearchQuery(loreCategoryHref(source, group.category), searchQuery) as import('next').Route}
                 prefetchMode="full"
                 className="c-lore-directory__category-link"
                 aria-current={isCurrentCategory && currentEntryId === undefined ? 'page' : undefined}
@@ -232,13 +232,13 @@ function LoreDirectoryList({
                 <span>{group.category}</span>
                 <span className="c-lore-directory__count">{group.count}</span>
               </IntentPrefetchLink>
-              <details className="c-lore-directory__entries" open={isSearching || isCurrentCategory}>
+              <details className="c-disclosure c-lore-directory__entries" open={isSearching || isCurrentCategory}>
                 <summary>{t('entry')}</summary>
                 <ol>
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
                       <IntentPrefetchLink
-                        href={withLoreSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}
+                        href={withCatalogSearchQuery(loreEntryHref(source, entry), searchQuery) as import('next').Route}
                         prefetchMode="full"
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}
@@ -267,18 +267,18 @@ function LorePackageChoice({ source, overview }: { source: WorkshopLoreSource; o
   const t = useTranslations(messages);
   return (
     <section className="c-lore-directory__group" aria-label={t('package')}>
-      <details className="c-lore-directory__entries" open={overview}>
+      <details className="c-disclosure c-lore-directory__entries" open={overview}>
         <summary>{t('package')}</summary>
         <ol>
           {[undefined, ...source.packages].map((choice) => (
             <li key={choice?.packageId ?? ''}>
-              <a
+              <DocumentLink
                 href={loreIndexHref({ ...source, packageId: choice?.packageId })}
                 className="c-lore-directory__entry-link"
                 aria-current={choice?.packageId === source.packageId || undefined}
               >
                 {choice?.title ?? t('allPackages')}
-              </a>
+              </DocumentLink>
             </li>
           ))}
         </ol>

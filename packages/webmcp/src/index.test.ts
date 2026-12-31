@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   createWebMcpTool,
-  getWebMcpModelContext,
   registerWebMcpTools,
   type WebMcpModelContext,
   type WebMcpTool,
+  type WebMcpToolRegistrationError,
 } from './index';
+import { hasWebMcpModelContext, reportWebMcpRegistrationFailure } from '@daoyuan/webmcp/model-context';
 
 function createDocument(modelContext?: unknown): Document {
   return { modelContext } as unknown as Document;
@@ -22,13 +23,13 @@ function createTool(name: string): WebMcpTool {
   });
 }
 
-describe('getWebMcpModelContext', () => {
+describe('hasWebMcpModelContext', () => {
   it('only detects the canonical document capability', () => {
     const modelContext = { registerTool: async () => undefined };
 
-    expect(getWebMcpModelContext(createDocument(modelContext))).toBe(modelContext);
-    expect(getWebMcpModelContext(createDocument())).toBeNull();
-    expect(getWebMcpModelContext(createDocument({ registerTool: true }))).toBeNull();
+    expect(hasWebMcpModelContext(createDocument(modelContext))).toBe(true);
+    expect(hasWebMcpModelContext(createDocument())).toBe(false);
+    expect(hasWebMcpModelContext(createDocument({ registerTool: true }))).toBe(false);
   });
 });
 
@@ -236,7 +237,7 @@ describe('registerWebMcpTools', () => {
         [createTool('one'), createTool('two'), createTool('three')],
         controller,
       ),
-    ).rejects.toBe(failure);
+    ).rejects.toMatchObject({ toolName: 'two', cause: failure } satisfies Partial<WebMcpToolRegistrationError>);
     expect(attemptedTools).toEqual(['one', 'two']);
     expect(controller.signal.aborted).toBe(true);
     expect(activeTools).toEqual(new Set());
@@ -266,7 +267,38 @@ describe('registerWebMcpTools', () => {
     controller.abort();
     finishFirstRegistration?.();
 
-    await expect(registration).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(registration).resolves.toBe(false);
     expect(attemptedTools).toEqual(['one']);
+  });
+
+  it.each([
+    { failure: 'the abort itself', error: new DOMException('ended', 'AbortError'), quiet: true },
+    { failure: 'a refusal', error: new DOMException('duplicate tool', 'InvalidStateError'), quiet: false },
+  ])('tells $failure from the other when the owner aborts meanwhile', async ({ error, quiet }) => {
+    const controller = new AbortController();
+    const registration = registerWebMcpTools(createDocument({
+      async registerTool() {
+        controller.abort();
+        throw error;
+      },
+    } satisfies WebMcpModelContext), [createTool('one')], controller);
+
+    if (quiet) await expect(registration).resolves.toBe(false);
+    else await expect(registration).rejects.toMatchObject({ toolName: 'one', cause: error });
+  });
+});
+
+describe('reportWebMcpRegistrationFailure', () => {
+  it('names the surface and keeps the failure as the cause', () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const cause = new Error('refused');
+
+    reportWebMcpRegistrationFailure('Workshop Draft', cause);
+
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      cause, message: expect.stringContaining('Workshop Draft') as string,
+    }));
+    vi.unstubAllGlobals();
   });
 });

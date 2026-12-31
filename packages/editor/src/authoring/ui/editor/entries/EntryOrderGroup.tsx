@@ -3,33 +3,22 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipDetails, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { BookOpen, Braces, GripVertical, Regex, User } from 'lucide-react';
 import { useCallback, useMemo, type KeyboardEvent, type ReactNode } from 'react';
-
-import type { WorkshopAuthoringEntryList } from '@daoyuan/editor/authoring/domain';
 
 import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/ui/components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
-import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
-import { entryTypeLabel } from './kinds';
+import { entryListLabel, type EntryListItem } from './entry-collection';
+import { entryTypeLabel } from './kinds/presentation';
+import type { EditorEntityEntry } from './kinds/behavior';
 import { useReplacementTargetName } from './useReplacementOwner';
 import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
-
-export type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
-
-/**
- * The name a list shows for an entry: an addition's own name, or the stable
- * identity of the entry a replacement patches, which has no name of its own.
- */
-export function entryListLabel(entry: EntryListItem): string {
-  return entry.operation === 'add' ? entry.label : entry.target.entryId;
-}
 
 export function entrySelectionControlId(entryId: string): string {
   return `entry-select-${encodeURIComponent(entryId)}`;
@@ -135,7 +124,7 @@ export function EntryRows({
     return { entry, className, lead, main, issues, index, label };
   });
 
-  if (selection !== null || reorderDisabled) {
+  if (reorderDisabled) {
     return (
       <ol className="c-list">
         {rows.map(({ entry, className, lead, main, issues }) => (
@@ -162,7 +151,7 @@ export function EntryRows({
     >
       <ol className="c-list">
         {rows.map(({ entry, className, lead, main, issues, label }) => (
-          <AccessibleSortableItem key={entry.entryId} id={entry.entryId} className={className} disabled={reorderDisabled}>
+          <AccessibleSortableItem key={entry.entryId} id={entry.entryId} className={className} disabled={false}>
             {({ attributes, listeners, setActivatorNodeRef }) => (
               <>
                 <span className="c-row__lead">{lead}</span>
@@ -237,10 +226,11 @@ function EntryRowMain({
           <span className="c-row__sub"><span className="c-row__num">{number}</span>{sub}</span>
         </button>
       </TooltipTrigger>
-      <TooltipContent side="right" align="start" className="c-tip">
-        <strong>{label}</strong>
-        {detail ? <span>{detail}</span> : null}
-        <span>{number ? `${number} · ${sub}` : sub}</span>
+      <TooltipContent side="right" align="start">
+        <TooltipDetails title={label}>
+          {detail ? <span>{detail}</span> : null}
+          <span>{number ? `${number} · ${sub}` : sub}</span>
+        </TooltipDetails>
       </TooltipContent>
     </Tooltip>
   );
@@ -275,14 +265,12 @@ function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: st
   const { locale } = useLocale();
   // Only an addition's section holds the entry itself; a replacement's holds
   // its patch and owner version, and its edited form is checked by its editor.
-  const entry = useDraftSectionSnapshot<WorkshopDraftAddedEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
+  const entry = useDraftSectionSnapshot<EditorEntityEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
   // A Regex/script reference has no inline body to check; its content is
   // validated on upload.
-  const localIssueCount = useMemo(() => (
-    entry && !isWorkshopEntryResourceReference(entry)
-      ? localEntryIssues(entry, locale).length
-      : 0
-  ), [entry, locale]);
+  const localIssueCount = entry && !isWorkshopEntryResourceReference(entry)
+    ? localEntryIssues(entry, locale).length
+    : 0;
   return <EntryIssueCount count={issueCount + localIssueCount} />;
 }
 

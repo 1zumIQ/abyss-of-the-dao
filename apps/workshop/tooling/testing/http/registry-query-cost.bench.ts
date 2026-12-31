@@ -18,7 +18,7 @@ const index: RegistryIndex = {
   }))],
 };
 const tasks = {
-  exact: () => createPublicIndexQuery(index, fixture.contentBaseUrl).getExactRelease(PUBLIC_ROUTE_FIXTURE_PACKAGE_ID, '1.0.0'),
+  exact: () => createPublicIndexQuery(index, fixture.contentBaseUrl).getConsumerExactReleasePage(PUBLIC_ROUTE_FIXTURE_PACKAGE_ID, '1.0.0'),
   directory: () => createPublicIndexQuery(index, fixture.contentBaseUrl).getConsumerDirectoryPage(packageListQueryCodec.encode({ query: null, type: 'all', tag: null, cursor: null, limit: 60 })),
 };
 for (const [task, operation] of Object.entries(tasks)) {

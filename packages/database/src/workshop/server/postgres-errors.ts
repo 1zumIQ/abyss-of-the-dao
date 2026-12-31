@@ -14,6 +14,7 @@ function readProperty(value: object, property: 'code' | 'constraint' | 'cause'):
   try {
     return Reflect.get(value, property);
   } catch {
+    // A property that throws when read is no PostgreSQL detail; the error itself stays with its caller.
     return undefined;
   }
 }

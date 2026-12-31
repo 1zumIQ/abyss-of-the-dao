@@ -1,15 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { WorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  capturedWorkshopFailures,
+  installCapturingWorkshopReporter,
+  resetCapturedWorkshopFailures,
+} from '@daoyuan/workshop-observability/testing';
 import { respondAuthoringRead } from './read-http';
 
-afterEach(() => installWorkshopFailureReporter(() => undefined));
+afterEach(() => resetCapturedWorkshopFailures());
 
 describe('authoring read failure projection', () => {
   it.each(['AUTHORING_READ_MODEL_INTEGRITY_FAILED', 'AUTHORING_SECTION_TOO_LARGE'] as const)(
     'reports the safe owner classification for %s without changing the public response', async (code) => {
-      const report = vi.fn();
-      installWorkshopFailureReporter(report);
+      installCapturingWorkshopReporter();
       const response = await respondAuthoringRead(
         'read_basic',
         new Request('https://example.test/workshop/api/drafts/draft/basic'),
@@ -17,10 +20,9 @@ describe('authoring read failure projection', () => {
       );
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
-      expect(report.mock.calls[0]?.[1]).toMatchObject({
-        errorProjection: { kind: 'WorkshopAuthoringReadModelError', code },
-      });
-      expect(JSON.stringify(report.mock.calls[0]?.[1])).not.toContain('private draft content');
+      const [report] = capturedWorkshopFailures();
+      expect(report?.failure?.error).toEqual({ kind: 'WorkshopAuthoringReadModelError', code });
+      expect(JSON.stringify(report?.failure)).not.toContain('private draft content');
     },
   );
 });

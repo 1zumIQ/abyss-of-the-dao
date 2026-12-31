@@ -19,8 +19,8 @@ import { translate } from '@daoyuan/i18n/core';
 import { getProtagonistFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
 import type {
-  WorkshopAuthoringBasicValueV1,
-} from '@daoyuan/editor/domain/basic-value';
+  AuthoringDraftBasicValue,
+} from '@daoyuan/domain/mod-content/draft';
 import type {
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringOpeningPresetsReadModelV1,
@@ -165,7 +165,7 @@ function BasicPort({ editable = true }: Readonly<{ editable?: boolean }>) {
   return null;
 }
 
-type BasicValue = WorkshopAuthoringBasicValueV1;
+type BasicValue = AuthoringDraftBasicValue;
 
 function BasicSectionProbe({
   editable = true,
@@ -492,6 +492,31 @@ describe('DraftWebMcpProvider', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('reports a tool the browser refuses and leaves the ordinary editor working', async () => {
+    const refusal = new DOMException('duplicate tool', 'InvalidStateError');
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      value: { registerTool: async () => { throw refusal; } },
+    });
+    const currentEditor = editor();
+    render(
+      <DraftEditorProvider
+        draftId={currentEditor.draft.draftId}
+        editor={currentEditor}
+        revision={currentEditor.draft.revision}
+      >
+        <BasicSectionProbe save={vi.fn()} />
+      </DraftEditorProvider>,
+    );
+
+    await waitFor(() => expect(reportError).toHaveBeenCalledWith(expect.objectContaining({
+      cause: expect.objectContaining({ cause: refusal }) as unknown,
+    })));
+    expect(screen.getByRole('button', { name: '初始标题' })).toBeEnabled();
+  });
+
   it('invalidates an old selected-section binding before advertising the new one', async () => {
     const activeTools = new Map<string, WebMcpTool>();
     const waitForTools = installModelContext(activeTools);
@@ -658,7 +683,7 @@ describe('DraftWebMcpProvider', () => {
         'daoyuan.workshop.read_authoring_guide',
         'daoyuan.workshop.inspect_draft',
         'daoyuan.workshop.read_entry_source',
-        'daoyuan.workshop.search_registry_targets',
+        'daoyuan.workshop.list_targets',
         'daoyuan.workshop.manage_dependencies',
         'daoyuan.wiki.search',
         'daoyuan.wiki.read',

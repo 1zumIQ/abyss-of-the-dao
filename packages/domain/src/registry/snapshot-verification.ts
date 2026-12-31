@@ -242,7 +242,7 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
     ReleaseDocument
   >({
     lineage: 'release-document',
-    decode: decodeReleaseDocumentVersionedWire,
+    decode: input => decodeReleaseDocumentVersionedWire(input, true),
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
     expectedIdentity: {

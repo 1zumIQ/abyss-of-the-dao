@@ -3,8 +3,12 @@ import * as Exit from 'effect/Exit';
 import type * as Fiber from 'effect/Fiber';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { recordFailureRun } from '@daoyuan/effect-kit/failure-run';
+import { fork, raiseDefects, runPromise } from '@daoyuan/effect-kit/run';
 import type { SearchHit } from '@daoyuan/search/ranking';
+
+/** Why a search has no answer: its resources are no longer published, or reading them failed. */
+export type SearchUnavailableReason = 'stale-resource' | 'provider-failed';
 
 export type SearchOutcome<
   TKey extends string,
@@ -17,7 +21,9 @@ export type SearchOutcome<
     }>
   | Readonly<{
       status: 'unavailable';
-      reason: 'stale-resource' | 'provider-failed';
+      reason: SearchUnavailableReason;
+      /** What failed, for the owner that shows the outcome to report. */
+      error: unknown;
     }>;
 
 export type SearchOptions = Readonly<{ includeContent?: boolean }>;
@@ -35,10 +41,11 @@ export interface SearchProvider<
 }
 
 export class SearchResourceUnavailableError extends Error {
-  readonly reason: 'stale-resource' | 'provider-failed';
+  readonly _tag = 'SearchResourceUnavailableError';
+  readonly reason: SearchUnavailableReason;
 
   constructor(
-    reason: 'stale-resource' | 'provider-failed',
+    reason: SearchUnavailableReason,
     message: string,
     options?: ErrorOptions,
   ) {
@@ -48,12 +55,13 @@ export class SearchResourceUnavailableError extends Error {
   }
 }
 
-export function searchUnavailableReason(
-  error: unknown,
-): 'stale-resource' | 'provider-failed' {
-  return error instanceof SearchResourceUnavailableError
-    ? error.reason
-    : 'provider-failed';
+/** The outcome of a search that failed with `error`. */
+export function searchUnavailable(error: unknown): Extract<SearchOutcome<never, never>, { status: 'unavailable' }> {
+  return {
+    status: 'unavailable',
+    reason: error instanceof SearchResourceUnavailableError ? error.reason : 'provider-failed',
+    error,
+  };
 }
 
 /**
@@ -61,7 +69,9 @@ export function searchUnavailableReason(
  * interrupted search stops waiting without stopping the load another search
  * still needs. A failed load is forgotten (and `forget` runs), so the next
  * caller loads again. Calling the returned function starts the load if none
- * is pending, which is how a preload warms it.
+ * is pending, which is how a preload warms it. A failure is the failure of
+ * each search that joins the load, so a preload, which joins none, leaves it
+ * to the next search; a bug is raised either way.
  */
 export function sharedSearchLoad<T>(
   load: () => Effect.Effect<T, unknown>,
@@ -70,7 +80,7 @@ export function sharedSearchLoad<T>(
   let pending: Fiber.Fiber<T, unknown> | undefined;
   return () => {
     if (pending) return pending;
-    const fiber = fork(Effect.suspend(load), { onFailure: failureReachesJoiners });
+    const fiber = fork(Effect.suspend(load), { onFailure: raiseDefects });
     pending = fiber;
     fiber.addObserver((exit) => {
       if (Exit.isFailure(exit) && pending === fiber) {
@@ -81,9 +91,6 @@ export function sharedSearchLoad<T>(
     return fiber;
   };
 }
-
-/** A shared load's failure is the failure of each search that joins it; a preload joins none. */
-function failureReachesJoiners(): void {}
 
 /** A search outcome as the Promise a `SearchProvider` returns; aborting `signal` interrupts it. */
 export function runSearch<TKey extends string, TProvider extends string>(
@@ -102,6 +109,11 @@ export function searchStep<TKey extends string, TProvider extends string>(
   return portStep((signal) => provider.search(query, signal, options));
 }
 
+/**
+ * Searches `primary` until it fails, then only `fallback`. `onDegrade` hears
+ * the primary's failure once, when the fallback first answers in its place;
+ * when the fallback fails too, its failure keeps the primary's beside it.
+ */
 export function createFallbackSearchProvider<
   TKey extends string,
   TPrimary extends string,
@@ -109,15 +121,18 @@ export function createFallbackSearchProvider<
 >({
   primary,
   fallback,
+  onDegrade,
 }: Readonly<{
   primary: SearchProvider<TKey, TPrimary>;
   fallback: SearchProvider<TKey, TFallback>;
+  onDegrade?: ((error: unknown) => void) | undefined;
 }>): SearchProvider<TKey, TPrimary | TFallback> {
-  let degraded = false;
+  let primaryFailure: Readonly<{ error: unknown }> | undefined;
+  let answered = false;
 
   return Object.freeze({
     preload(): void {
-      if (degraded) {
+      if (primaryFailure) {
         fallback.preload();
         return;
       }
@@ -130,15 +145,20 @@ export function createFallbackSearchProvider<
       options?: SearchOptions,
     ): Promise<SearchOutcome<TKey, TPrimary | TFallback>> {
       return runSearch(Effect.gen(function* (): Effect.fn.Return<SearchOutcome<TKey, TPrimary | TFallback>, unknown> {
-        if (degraded) return yield* searchStep(fallback, query, options);
-
-        const outcome = yield* searchStep(primary, query, options);
-        if (outcome.status === 'success' || outcome.reason === 'stale-resource') {
-          return outcome;
+        if (!primaryFailure) {
+          const outcome = yield* searchStep(primary, query, options);
+          if (outcome.status === 'success' || outcome.reason === 'stale-resource') return outcome;
+          primaryFailure = { error: outcome.error };
         }
-
-        degraded = true;
-        return yield* searchStep(fallback, query, options);
+        const { error } = primaryFailure;
+        const outcome = yield* searchStep(fallback, query, options);
+        if (outcome.status === 'unavailable') {
+          recordFailureRun(outcome.error, { kind: 'failure', related: [error] });
+        } else if (!answered) {
+          answered = true;
+          onDegrade?.(error);
+        }
+        return outcome;
       }), signal);
     },
   });

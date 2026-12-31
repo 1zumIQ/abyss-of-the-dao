@@ -21,36 +21,48 @@ import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
   type LocalPreviewReplacementBody,
+  type LocalPreviewRestoreChanges,
   type LocalPreviewInteractionEntryContentDetailV1,
 } from '@daoyuan/previewer/view-model';
 
+import { DetailFailure } from './DetailFailure';
 import styles from './local-preview-inspector.module.css';
 
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
-type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
+type LocalPreviewPackageEntryRequestV1 = Readonly<{
   packageId: string;
   version: string;
   entryId: string;
-}> | Pick<LocalPreviewReplacementBody, 'target'>;
+}>;
 
-type LocalPreviewPackageEntryRequestV1 = Exclude<LocalPreviewEntryContentDetailRequestV1, Pick<LocalPreviewReplacementBody, 'target'>>;
+export type LoadDetail<Request, Detail> = (request: Request, options: Readonly<{ signal: AbortSignal }>) => Promise<Detail>;
 
-export interface LocalPreviewEntryContentDiffProps {
-  /** A package entry's content against its installed version and original; a combined body opens elsewhere. */
+/** Reads one entry's selected content when its panel opens. */
+export type LocalPreviewEntryContentLoaders = Readonly<{
+  /** A package entry against its installed version and original. */
+  loadEntryContent: LoadDetail<LocalPreviewPackageEntryRequestV1, LocalPreviewInteractionEntryContentDetailV1>;
+  /** A built-in or patched entry's combined body against the original. */
+  loadReplacementBody: LoadDetail<Pick<LocalPreviewReplacementBody, 'target'>, LocalPreviewReplacementBody>;
+  /** What an entry's planned restore changes. */
+  loadRestoreChanges: LoadDetail<Pick<LocalPreviewRestoreChanges, 'target'>, LocalPreviewRestoreChanges>;
+  /** Reports a failed read and returns its copyable report; null when a newer read replaced it. */
+  reportFailure(error: unknown): string | null;
+}>;
+
+interface LocalPreviewEntryContentDiffProps {
   request: LocalPreviewPackageEntryRequestV1;
-  loadDetail(
-    request: LocalPreviewEntryContentDetailRequestV1,
-    options: Readonly<{ signal: AbortSignal }>,
-  ): Promise<LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody>;
+  loadDetail: LocalPreviewEntryContentLoaders['loadEntryContent'];
+  reportFailure: LocalPreviewEntryContentLoaders['reportFailure'];
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
+  /** While the preview is checking, a pending read waits and starts again afterwards. */
+  checking: boolean;
 }
 
-
-const contentFieldLabelKeys = {
+export const contentFieldLabelKeys = {
   "worldbook.keys": "field_worldbook_keys",
   "character.worldbook.keys": "field_worldbook_keys",
   "worldbook.secondary_keys": "field_worldbook_secondary_keys",
@@ -94,7 +106,7 @@ type DetailState =
     status: 'ready';
     detail: LocalPreviewInteractionEntryContentDetailV1;
   }>
-  | Readonly<{ requestKey: string; status: 'failed'; detail: null }>;
+  | Readonly<{ requestKey: string; status: 'failed'; detail: null; report: string | null }>;
 
 type FieldPreview = LocalPreviewInteractionEntryContentDetailV1[
   'fields'
@@ -144,8 +156,10 @@ function fieldPanes(
 export function LocalPreviewEntryContentDiff({
   request,
   loadDetail,
+  reportFailure,
   title,
   onClose,
+  checking,
 }: LocalPreviewEntryContentDiffProps) {
   const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
@@ -160,27 +174,28 @@ export function LocalPreviewEntryContentDiff({
     ? state
     : { requestKey, status: 'loading', detail: null };
 
+  if (checking && visibleState.status === 'failed') setState({ requestKey, status: 'loading', detail: null });
+  const loaded = visibleState.status === 'ready';
+
   // Unmounting or another entry interrupts the load and aborts its request.
-  useScopedEffect(() => Effect.tryPromise({
+  useScopedEffect(() => (checking || loaded ? undefined : Effect.tryPromise({
     try: (signal) => loadDetail({ packageId, version, entryId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
     onSuccess: (detail) => {
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState('body' in detail
-          ? { requestKey, status: 'failed', detail: null }
-          : { requestKey, status: 'ready', detail });
+        setState({ requestKey, status: 'ready', detail });
       });
     },
-    // The panel shows the failed state, as before.
-    onFailure: () => {
+    onFailure: (error) => {
+      const report = reportFailure(error);
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState({ requestKey, status: 'failed', detail: null });
+        setState({ requestKey, status: 'failed', detail: null, report });
       });
     },
-  })), [entryId, loadDetail, packageId, requestKey, version]);
+  }))), [checking, entryId, loadDetail, loaded, packageId, reportFailure, requestKey, version]);
 
   return (
     <section
@@ -215,9 +230,12 @@ export function LocalPreviewEntryContentDiff({
           </div>
         </>
       ) : visibleState.status === 'failed' ? (
-        <div className={styles.entryDetail__failure} role="alert">
-          {/* Both capacity limits and transient failures can cause read errors. The panel cannot distinguish them, so collapse and reopen to issue a fresh bounded read. */}
-          <p>{t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}</p>
+        <div className={styles.entryDetail__failure}>
+          {/* Collapsing and reopening issues a fresh bounded read. */}
+          <DetailFailure
+            message={t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}
+            report={visibleState.report}
+          />
         </div>
       ) : visibleState.detail.fields.length === 0 ? (
         <p className={styles.entryDetail__empty}>{t("no_content_to_compare")}</p>

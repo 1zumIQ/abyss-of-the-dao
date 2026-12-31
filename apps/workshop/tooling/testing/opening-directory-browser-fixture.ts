@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { build } from 'esbuild';
 import { NextRequest } from 'next/server';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { DAOYUAN_WIKI_LEGAL_VERSION, AUTH_SESSION_CHANNEL_NAME, encodeAuthSessionBroadcast, encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';

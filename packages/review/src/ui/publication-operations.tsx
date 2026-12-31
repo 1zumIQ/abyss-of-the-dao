@@ -26,7 +26,7 @@ import {
   AdministrationStackRow,
 } from '@daoyuan/workshop-administration/ui/administration-list';
 import { getPublicationStatusPresentation } from './display/PublicationFailureNotice';
-import { formatAbsoluteTime, formatMonthDay } from './display/format';
+import { formatAbsoluteTime, formatMonthDay } from '@daoyuan/release-presentation/domain/format-time';
 
 const statusTones = { pending: 'none', running: 'gold', failed: 'error' } as const;
 
@@ -71,7 +71,6 @@ export function PublicationOperations({
   );
   return (
     <section aria-label={translateCopy("publicationoperations.publicationTasks")} className="c-review-desk">
-      <p className="c-review-desk__lead">{translateCopy("publicationoperations.pendingRunningAndFailedPublicationsRemainHere")}</p>
       {operations.items.length === 0 ? (
         <div className="c-empty">
           <p className="c-empty__title">{translateCopy("publicationoperations.noPublicationTasksNeedAttention")}</p>

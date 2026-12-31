@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { diagnosticsMessages } from '@daoyuan/ui/messages';
+import { translate } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,10 +9,9 @@ import { CopyErrorButton } from './CopyErrorButton';
 const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
 const nextFailureId = '725f2d27-bf41-4b29-9e11-dc02b01b9794';
 
-/** Copy owned by @daoyuan/ui's diagnostics button, whose catalog isn't exported. */
 const copyErrorCopy = {
-  copy: 'Copy error',
-  copied: /copied.*copy error/iu,
+  copy: diagnosticsMessages.en.copyDiagnostics,
+  copied: translate(diagnosticsMessages, 'en', 'copiedCopyAgain', { action: diagnosticsMessages.en.copyDiagnostics }),
 } as const;
 
 describe('Workshop copy error button', () => {

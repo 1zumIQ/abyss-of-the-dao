@@ -1,5 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expectNoOverflow } from '@daoyuan/config/testing/browser-geometry';
 
+import { messages } from '../src/authoring/ui/editor/entries/messages';
 import { startEntryLayoutFixture } from './fixtures/entry-layout/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 import {
@@ -332,6 +334,23 @@ async function expectToolbarInPanel(page: Page) {
   expect(actionBox!.x).toBeGreaterThan(panelBox!.x);
   expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
   expect(panelBox!.x + panelBox!.width - actionBox!.x - actionBox!.width).toBeLessThan(16);
+}
+
+for (const width of [390, 1280]) {
+  test(`MVU routing choices fit the entry panel and are clickable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${fixture.origin}/workshop/drafts/layout/entries`);
+    const scope = page.getByRole('group', { name: messages.en['fields.mvuScope'] });
+    const update = scope.getByRole('button', { name: messages.en['fields.mvuScope.update'] });
+    await expect(scope).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await update.click();
+    await expect(update).toHaveAttribute('aria-pressed', 'true');
+    const { control, panel, viewportRight } = await panelContainment(scope);
+    expect(control.left).toBeGreaterThanOrEqual(panel.left);
+    expect(control.right).toBeLessThanOrEqual(Math.min(panel.right, viewportRight));
+    await expectNoOverflow(scope);
+  });
 }
 
 test('the list toolbar keeps New inside the panel and swaps to the selection bar', async ({ page }) => {

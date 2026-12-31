@@ -47,16 +47,15 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from '@daoyuan/validation/server/canonical';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import type { ActiveValidationRun } from '@daoyuan/validation/server/persistence';
 import {
   createWorkshopValidationReconciler,
   isValidationWorkflowStartPending,
 } from '@daoyuan/validation/server/workflow-start';
-import { encodeValidatedSnapshotSubmissionCandidate } from '@daoyuan/validation/server/submission-projection';
+import { encodeSubmissionCandidate } from '@daoyuan/validation/server/submission-projection';
 import {
   createValidTrustedCatalog,
   createValidStoredValidationSnapshot,
@@ -111,10 +110,8 @@ const otherActor: WorkshopActor = {
 const testDatabase = openWorkshopPersistenceDatabasePerTest();
 const { inTransaction } = testDatabase;
 let persistence: ReturnType<typeof createDrizzleWorkshopValidationPersistence>;
-type PrepareRunInput = Omit<
-  Parameters<typeof persistence.prepareRun>[1],
-  'admission'
->;
+type PrepareRunInput = Omit<Parameters<typeof persistence.prepareRun>[1], 'admission'>
+  & Omit<Parameters<typeof persistence.admitRunPreparation>[1], 'catalogHash'>;
 
 function catalogPort() {
   return createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
@@ -172,32 +169,22 @@ async function admitAndPrepareRun(
   record: PrepareRunInput,
   runtimePersistence = persistence,
 ) {
-  const identity = {
+  const admission = await runtimePersistence.admitRunPreparation(transaction, {
     actor: record.actor,
     draftId: record.draftId,
     expectedRevision: record.expectedRevision,
-    rulesetVersion: record.registry.rulesetVersion,
-  } as const;
-  let admission = await runtimePersistence.admitRunPreparation(
-    transaction,
-    identity,
-  );
-  if (admission.ok && admission.value.kind === 'catalog_required') {
-    admission = await runtimePersistence.admitRunPreparation(transaction, {
-      ...identity,
-      catalogHash: record.catalog.catalogHash,
-    });
-  }
+    catalogHash: record.catalog.catalogHash,
+    rulesetVersion: record.rulesetVersion,
+  });
   if (!admission.ok) return admission;
   if (admission.value.kind === 'reused') {
     return { ok: true as const, value: admission.value.prepared };
   }
-  if (admission.value.kind !== 'admitted') {
-    throw new Error('Expected stable validation admission decision');
-  }
   return runtimePersistence.prepareRun(transaction, {
-    ...record,
     admission: admission.value,
+    snapshotId: record.snapshotId,
+    validationRunId: record.validationRunId,
+    catalog: record.catalog,
   });
 }
 
@@ -227,7 +214,7 @@ async function prepareOwnerRun(
     snapshotId: validationTestIds.snapshotId,
     validationRunId: validationTestIds.validationRunId,
     catalog: await catalog.readCurrent(transaction),
-    registry: activeWorkshopValidationRuleset,
+    rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
   }, runtimePersistence));
 }
 
@@ -247,15 +234,8 @@ async function executePassingExecution(execution: ActiveValidationRun) {
     registry: activeWorkshopValidationRuleset,
     entryContent: createTestEntryContentStore().resolver,
   });
-  const candidate = encodeValidatedSnapshotSubmissionCandidate({
-    validationRunId: execution.validationRunId,
-    snapshotId: execution.snapshotId,
-    snapshotHash: execution.snapshotHash,
-    rulesetVersion: execution.rulesetVersion,
-    snapshot: execution.snapshot,
-    report,
-  });
-  if (!candidate.success) throw new Error('Expected a passing submission candidate');
+  const candidate = encodeSubmissionCandidate(execution.snapshot);
+  if (candidate === null) throw new Error('Expected a passing submission candidate');
   return { report, candidate };
 }
 
@@ -274,14 +254,21 @@ function promoteOwnerRun(expectedRevision: number) {
       registry: activeWorkshopValidationRuleset,
     });
     if (!loaded.ok) return loaded;
-    return persistence.promoteSubmission(transaction, {
-      actor,
-      target: begun.value.target,
-      candidate: loaded.value,
-      submissionId,
-      content: loaded.value.content,
-    });
+    return persistence.promoteSubmission(transaction, { candidate: loaded.value, submissionId });
   });
+}
+
+/** Changes the stored run behind its triggers, as drift would. */
+async function tamperOwnerRun(assignments: string, values: readonly (string | number)[]): Promise<void> {
+  await testDatabase.database.exec('alter table workshop_validation_runs disable trigger user');
+  try {
+    await testDatabase.database.query(
+      `update workshop_validation_runs set ${assignments} where validation_run_id = $${values.length + 1}`,
+      [...values, validationTestIds.validationRunId],
+    );
+  } finally {
+    await testDatabase.database.exec('alter table workshop_validation_runs enable trigger user');
+  }
 }
 
 async function seedFrozenCandidate(candidate: Readonly<{
@@ -289,27 +276,11 @@ async function seedFrozenCandidate(candidate: Readonly<{
   contentHash: string;
   payloadBytes: number;
 }>): Promise<void> {
-  await testDatabase.database.exec(`
-    alter table workshop_validation_runs disable trigger user;
-  `);
-  try {
-    await testDatabase.database.query(`
-      update workshop_validation_runs
-      set submission_candidate_envelope = $1::jsonb,
-        submission_content_hash = $2,
-        submission_payload_bytes = $3
-      where validation_run_id = $4
-    `, [
-      JSON.stringify(candidate.envelope),
-      candidate.contentHash,
-      candidate.payloadBytes,
-      validationTestIds.validationRunId,
-    ]);
-  } finally {
-    await testDatabase.database.exec(`
-      alter table workshop_validation_runs enable trigger user;
-    `);
-  }
+  await tamperOwnerRun(`submission_candidate_envelope = $1::jsonb,
+    submission_content_hash = $2,
+    submission_payload_bytes = $3`, [
+    JSON.stringify(candidate.envelope), candidate.contentHash, candidate.payloadBytes,
+  ]);
 }
 
 function readOwnerRun() {
@@ -335,7 +306,7 @@ async function expireRunDeadline(): Promise<void> {
   }
 }
 
-const ownerSnapshotEnvelope = encodeValidationSnapshot(createValidStoredValidationSnapshot()).envelope;
+const ownerSnapshotEnvelope = encodeValidationSnapshotFixture(createValidStoredValidationSnapshot()).envelope;
 
 /** A one-byte snapshot of the owner's Draft lineage holding the valid snapshot envelope. */
 async function seedOwnerSnapshot(seed: Readonly<{
@@ -429,7 +400,7 @@ describe('Drizzle Workshop validation persistence', () => {
   it('leaves terminal report semantics to the verified application codec', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const snapshot = createValidStoredValidationSnapshot();
-    const { snapshotHash } = encodeValidationSnapshot(snapshot);
+    const { snapshotHash } = encodeValidationSnapshotFixture(snapshot);
     const reportWithoutFailureCode = {
       schemaVersion: 1,
       data: {
@@ -695,6 +666,7 @@ describe('Drizzle Workshop validation persistence', () => {
       value: { validationRunId: validationTestIds.validationRunId, revision: 7 },
     });
     expectValidationSnapshotEnvelopesAreProjected(runQueries);
+    expect(runQueries.filter(({ query }) => /^select\b/iu.test(query)).length).toBeLessThanOrEqual(2);
 
     // Reuse scans up to the retained-snapshot limit before it answers, so its
     // catalog comparison must read one scalar per candidate, not one envelope.
@@ -705,6 +677,26 @@ describe('Drizzle Workshop validation persistence', () => {
       (transaction) => admitOwnerPreparation(transaction),
     );
     expectValidationSnapshotEnvelopesAreProjected(reuseQueries);
+
+    // PostgreSQL detoasts the whole envelope again for each reference to it.
+    for (const { query } of [...runQueries, ...reuseQueries]) {
+      expect(query.match(/"content_envelope"/gu)?.length ?? 0, query).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('passes over a reusable run whose snapshot body is not an object', async () => {
+    await prepareOwnerRun();
+    await testDatabase.database.exec('alter table workshop_validation_snapshots disable trigger user');
+    try {
+      await testDatabase.database.query(
+        `update workshop_validation_snapshots set content_envelope = '{"schemaVersion": 4, "data": "torn"}'`,
+      );
+    } finally {
+      await testDatabase.database.exec('alter table workshop_validation_snapshots enable trigger user');
+    }
+
+    await expect(inTransaction((transaction) => admitOwnerPreparation(transaction)))
+      .resolves.toMatchObject({ ok: true, value: { kind: 'admitted' } });
   });
 
   it('reuses the exact run before the full retention gate', async () => {
@@ -845,7 +837,7 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   it('stores only Snapshot outer format and leaves nested semantics to its codec', async () => {
-    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
+    const encoded = encodeValidationSnapshotFixture(createValidStoredValidationSnapshot());
     const envelope = structuredClone(encoded.envelope) as {
       schemaVersion: number;
       data: {
@@ -1024,14 +1016,14 @@ describe('Drizzle Workshop validation persistence', () => {
 
     const { report, candidate } = await executePassingExecution(execution);
 
-    const finalized = await inTransaction((transaction) => persistence.finalizeRun(
-      transaction,
-      {
-        execution,
-        report,
-      },
+    const queries: QueryLogEntry[] = [];
+    const finalized = await inLoggedTransaction(testDatabase.database, queries, transaction => (
+      persistence.finalizeRun(transaction, { execution, report })
     ));
     expect(finalized.ok && finalized.value?.status).toBe('completed');
+    // Finalization fences the run and its snapshot, then returns the committed result directly.
+    expect(queries.filter(({ query }) => /^select\b/iu.test(query)).length).toBeLessThanOrEqual(2);
+    expect(queries.some(({ query }) => /returning .*"report_envelope"/isu.test(query))).toBe(false);
 
     const submitted = await promoteOwnerRun(7);
     expect(submitted).toMatchObject({
@@ -1184,7 +1176,7 @@ describe('Drizzle Workshop validation persistence', () => {
         ...ids,
         catalog: await createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(catalogData)
           .readCurrent(transaction),
-        registry: activeWorkshopValidationRuleset,
+        rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       }));
       expect(prepared).toMatchObject({ ok: true, value: { validationRunId: ids.validationRunId, created: true } });
       const started = await inTransaction((transaction) => persistence.beginExecution(
@@ -1299,13 +1291,9 @@ describe('Drizzle Workshop validation persistence', () => {
     const foreignPrepare = await inTransaction(async (transaction) => {
       const catalog = await catalogPort().readCurrent(transaction);
       return persistence.prepareRun(transaction, {
-        actor: foreignActor,
-        draftId: validationTestIds.draftId,
-        expectedRevision: 7,
         snapshotId: '01890d57-02d8-7cc1-98a1-123456789aaf',
         validationRunId: '01890d57-02d8-7cc1-98a1-123456789ab0',
         catalog,
-        registry: activeWorkshopValidationRuleset,
         admission: {
           kind: 'admitted',
           actor: foreignActor,
@@ -1435,7 +1423,7 @@ describe('Drizzle Workshop validation persistence', () => {
         snapshotId: '01890d57-02d8-7cc1-98a1-123456789aaf',
         validationRunId: retryRunId,
         catalog: await catalogPort().readCurrent(transaction),
-        registry: activeWorkshopValidationRuleset,
+        rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       },
     ));
     expect(retried).toMatchObject({
@@ -1493,6 +1481,7 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   type PassingCandidate = Awaited<ReturnType<typeof executePassingExecution>>['candidate'];
+  type PassingReport = Awaited<ReturnType<typeof executePassingExecution>>['report'];
 
   it.each<[string, (candidate: PassingCandidate) => Parameters<typeof seedFrozenCandidate>[0]]>([
     ['content drifted from the validated content', (candidate) => {
@@ -1549,7 +1538,33 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(loaded).toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      cause: expect.any(Error),
     });
+  });
+
+  it.each<[string, (report: PassingReport) => PassingReport]>([
+    ['another run', (report) => ({ ...report, validationRunId: submissionId })],
+    ['another snapshot hash', (report) => ({ ...report, snapshotHash: '0'.repeat(64) })],
+    ['another ruleset', (report) => ({ ...report, rulesetVersion: `${report.rulesetVersion}-other` })],
+  ])('refuses to submit a stored passing report of %s', async (_case, tamper) => {
+    const { execution, report } = await beginPassingOwnerExecution();
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, { execution, report })))
+      .resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+    const stored = encodeValidationExecutionReport(validationExecutionReportDataSchemaV1.parse(tamper(report)));
+    await tamperOwnerRun('report_envelope = $1::jsonb, report_hash = $2', [
+      JSON.stringify(stored.envelope), stored.reportHash,
+    ]);
+
+    await expect(promoteOwnerRun(7)).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+  });
+
+  it('refuses to submit a stored passing report whose counts differ from its run', async () => {
+    const { execution, report } = await beginPassingOwnerExecution();
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, { execution, report })))
+      .resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+    await tamperOwnerRun('warning_count = warning_count + 1', []);
+
+    await expect(promoteOwnerRun(7)).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
   });
 
   describe('draft-private assets through submission', () => {

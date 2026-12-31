@@ -1,3 +1,4 @@
+import { messages } from './messages';
 import { describe, expect, it } from 'vitest';
 
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
@@ -8,15 +9,15 @@ const fallback = 'presentreviewdecisionfailure.theReviewDecisionDidNotCompleteRe
 
 describe('review action failure presentation', () => {
   it.each([
-    ['REVIEW_OWNER_INELIGIBLE', 409, /author can't publish/u, /没有发布资格/u],
-    ['REVIEW_DEPENDENCY_INVALID', 422, /Latest checks failed/u, /最新检查/u],
-    ['REVIEW_FEEDBACK_LOCATOR_INVALID', 422, /feedback location/u, /反馈位置/u],
-    ['PUBLICATION_NOT_RETRYABLE', 409, /Retry not allowed/u, /不允许重试/u],
-  ] as const)('localizes %s without the stored diagnostic', (code, status, english, chinese) => {
+    ['REVIEW_OWNER_INELIGIBLE', 409, 'presentreviewdecisionfailure.theModAuthorIsNotEligibleToPublishSo'],
+    ['REVIEW_DEPENDENCY_INVALID', 422, 'presentreviewdecisionfailure.currentPublicationChecksFailedSoApprovalDidNotComplete'],
+    ['REVIEW_FEEDBACK_LOCATOR_INVALID', 422, 'presentreviewdecisionfailure.theFeedbackTargetOrLocationIsInvalidSoThe'],
+    ['PUBLICATION_NOT_RETRYABLE', 409, 'publicationretry.theCurrentStatusDoesNotAllowRetries'],
+  ] as const)('localizes %s without the stored diagnostic', (code, status, key) => {
     const error = new WorkshopMutationError('Private diagnostic from the server', status, code);
-    expect(presentReviewMutationFailure(error, fallback, 'en')).toMatch(english);
-    expect(presentReviewMutationFailure(error, fallback, 'zh')).toMatch(chinese);
-    expect(presentReviewMutationFailure(error, fallback, 'zh')).not.toContain(error.message);
+    for (const locale of ['en', 'zh'] as const) {
+      expect(presentReviewMutationFailure(error, fallback, locale)).toBe(messages[locale][key]);
+    }
   });
 
   it('keeps unknown outcomes ahead of domain copy and unknown codes ahead of raw diagnostics', () => {

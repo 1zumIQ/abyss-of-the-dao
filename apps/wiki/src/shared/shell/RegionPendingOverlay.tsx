@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { LoadingSkeleton } from './LoadingSkeleton';
+import { ReaderSeparator } from './ReaderSeparator';
 
 /**
  * Covers a positioned panel while its region navigates. It fills the panel's
@@ -42,11 +43,7 @@ export function ReaderPendingSkeleton({ badgesFirst = false }: { badgesFirst?: b
         </div>
         {badgesFirst ? null : badges}
       </div>
-      <div className="c-character-detail__separator">
-        <div className="c-character-detail__separator-line" />
-        <span className="c-character-detail__separator-icon">✦</span>
-        <div className="c-character-detail__separator-line" />
-      </div>
+      <ReaderSeparator />
       <div className="c-region-pending__lines">
         {TEXT_LINES.map((width, index) => (
           <LoadingSkeleton

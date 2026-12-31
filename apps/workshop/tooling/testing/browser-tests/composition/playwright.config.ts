@@ -10,6 +10,6 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   reporter: 'line',
-  use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
+  use: { ...devices['Desktop Chrome'], ...fixtureDefaults.use },
   projects: [{ name: 'chromium' }],
 });

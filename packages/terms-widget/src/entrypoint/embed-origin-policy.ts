@@ -1,3 +1,4 @@
+import { isLoopbackHostname } from '@daoyuan/schema/origin';
 /**
  * Embed origin admission policy for the Tavern term widget.
  *
@@ -44,7 +45,7 @@ export function resolveTrustedEmbedOrigins({
 }: TrustedEmbedOriginContext): ReadonlySet<string> {
   const origins = new Set(runtimeTrustedEmbedOrigins(runtimeOrigin));
 
-  for (const candidate of [canonicalOrigin, appOrigin, assetOrigin]) {
+  for (const candidate of [canonicalOrigin, appOrigin, assetOrigin, installationOrigin]) {
     const safeOrigin = tryHttpOrigin(candidate);
     if (!safeOrigin) {
       continue;
@@ -56,17 +57,6 @@ export function resolveTrustedEmbedOrigins({
     addOrigin(origins, safeOrigin);
   }
 
-  const safeInstallationOrigin = tryHttpOrigin(installationOrigin);
-  if (
-    safeInstallationOrigin
-    && (
-      origins.has(safeInstallationOrigin)
-      || isAdmissibleDeclaredOrigin(safeInstallationOrigin)
-    )
-  ) {
-    addOrigin(origins, safeInstallationOrigin);
-  }
-
   return origins;
 }
 
@@ -74,10 +64,7 @@ export function resolveTrustedEmbedOrigins({
 export function isAdmissibleDeclaredOrigin(originHref: string): boolean {
   try {
     const { hostname } = new URL(originHref);
-    if (isLocalDevHostname(hostname)) {
-      return true;
-    }
-    if (hostname === 'daoyuan.mayuworld.com' || hostname === 'cdn.daoyuan.mayuworld.com') {
+    if (isLoopbackHostname(hostname)) {
       return true;
     }
     if (hostname.endsWith('.mayuworld.com')) {
@@ -97,10 +84,6 @@ export function isAdmissibleDeclaredOrigin(originHref: string): boolean {
   }
 }
 
-function isLocalDevHostname(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
-}
-
 function addOrigin(origins: Set<string>, value: string): void {
   const url = tryHttpUrl(value);
   if (!url) {
@@ -112,7 +95,7 @@ function addOrigin(origins: Set<string>, value: string): void {
 }
 
 function addLocalDevCompanionOrigins(origins: Set<string>, url: URL): void {
-  if (!isLocalDevHostname(url.hostname)) {
+  if (!isLoopbackHostname(url.hostname)) {
     return;
   }
   const port = url.port ? `:${url.port}` : '';

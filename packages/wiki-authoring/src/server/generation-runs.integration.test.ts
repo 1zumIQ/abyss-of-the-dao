@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   runWikiGenerationLane,
@@ -16,6 +16,7 @@ import { createRunWikiGenerationOperation, WikiGenerationOperationConflict, type
 
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import { inRowCountedTransaction, type ReturnedRowsEntry } from '@daoyuan/database/testing/workshop/query-log';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
@@ -151,6 +152,11 @@ describe('manual generation operations', () => {
     });
   }
 
+  const frozenCommand = {
+    actorProfileId: '018f0000-0000-7000-8000-000000000001', id: '018f0000-0000-7000-8000-000000000002',
+    command: 'regenerate', input: { type: 'entries', entries: [{ entryId: '018f0000-0000-7000-8000-000000000003', revisionId: null }] },
+  } as const;
+
   it('returns the original run from a frozen v1 bulk receipt after its run history has been pruned', async () => {
     // These persisted bytes and lookup key are independent of the current receipt writer.
     await testDatabase.database.query(`
@@ -165,11 +171,31 @@ describe('manual generation operations', () => {
           }]}}}'::jsonb
       )
     `);
-    const result = await operation(async (input) => instanceId(input))({
-      actorProfileId: '018f0000-0000-7000-8000-000000000001', id: '018f0000-0000-7000-8000-000000000002',
-      command: 'regenerate', input: { type: 'entries', entries: [{ entryId: '018f0000-0000-7000-8000-000000000003', revisionId: null }] },
-    }, (stored) => stored, planWorks([]));
+    const result = await operation(async (input) => instanceId(input))(frozenCommand, (stored) => stored, planWorks([]));
     expect(result).toMatchObject({ works: [{ runIds: ['018f0000-0000-7000-8000-000000000004'] }] });
+  });
+
+  it('delivers a pending v1 lane with the higher budget it pinned before the limits fell', async () => {
+    const { runId } = await start({ lanes: [entries], skipped: [] });
+    await testDatabase.database.query(`
+      insert into workshop_wiki_generation_operations (key, receipt) values (
+        '4f40d78ee48451c0c3ffe185e94560d540daff4d426e358b0b06a4c56483818d',
+        '{"schemaVersion":1,"data":{
+          "inputHash":"2252b8ed91057ff956840a5a90322ee9a464016482acb071495e59e6509781ad",
+          "pending":[{"runId":"${runId}","lane":0,"groupSizes":[4],"settings":{
+            "provider":{"id":"direct","access":"anthropic","baseUrl":null,"apiKeySecret":"WIKI_AGENT_KEY_DIRECT","gateway":null},
+            "model":"writer","effort":null,"maxSteps":800,"promptTimeoutMinutes":120,
+            "sdkRevision":"ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8"
+          }}],"failedWorkflows":[],"result":["${runId}"]}}'::jsonb
+      )
+    `);
+    const delivered: unknown[] = [];
+    const execute = operation(async (input, settings) => {
+      delivered.push(settings);
+      return instanceId(input);
+    });
+    await execute(frozenCommand, decode, planWorks([]));
+    expect(delivered).toMatchObject([{ maxSteps: 800, promptTimeoutMinutes: 120 }]);
   });
 
   it('replays the same settled proposal retry while a new intentional retry can write again', async () => {
@@ -391,7 +417,7 @@ describe('writing admission across runs', () => {
       }),
       credentialAvailable: async () => true,
       readReferenceIndex: async () => ({ versions: [] }),
-      prepareImages: async () => ({ pending: 0, created: 0, images: {} }),
+      prepareImages: async () => ({ pending: 0, created: 0, images: {}, document: { entries: {} } }),
       admitWriting: ({ runId, lane }) => one(runId, lane),
       // The lane is admitted, then loses its source and its Workflow fails.
       loadRelease: async () => { throw storageError; },
@@ -409,7 +435,12 @@ describe('writing admission across runs', () => {
       runId: first.runId, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId, version: '1.0.0',
       actorProfileId: operator, groups: [[entries[0]!]], rewrite: false, review: true,
     });
-    const step = { do: async <Result>(_name: string, _policy: unknown, callback: () => Promise<Result>) => callback(), sleep: unused, prompt: unused };
+    const step = {
+      executionId: first.runId,
+      do: async <Result>(_name: string, _policy: unknown, callback: () => Promise<Result>) => callback(),
+      sleep: unused,
+      prompt: unused,
+    };
 
     await expect(runWikiGenerationLane(payload, step, runtime)).rejects.toBe(storageError);
     expect(await one(second.runId, 0)).toBe(true);
@@ -547,6 +578,34 @@ describe('the Wiki generation run record', () => {
       }));
     expect(await testDatabase.execute((database) => readWikiGenerationRunFailures(database, started.runId)))
       .toEqual({ packageId: 'dlc:daoyuan.pack', status: 'partial', rewrite: false, entryIds: [entries[1], entries[2]].sort() });
+  });
+
+  it('settles a group with one failure reason in a single entry update', async () => {
+    const { runId } = await start({ lanes: [entries], skipped: [] });
+    const statements: ReturnedRowsEntry[] = [];
+    await inRowCountedTransaction(testDatabase.database, statements, (transaction) => settleWikiGenerationEntries(
+      transaction, runId, entries.map((entryId) => ({ entryId, status: 'failed', reason: 'provider' })),
+    ));
+    const updates = statements.filter(({ query }) => query.startsWith('update "workshop_wiki_generation_run_entries"'));
+    expect(updates.map(({ rowCount }) => rowCount)).toEqual([entries.length]);
+  });
+
+  it('counts a group failure once per pending entry and keeps the first result for repeated entries', async () => {
+    const { runId } = await start({ lanes: [entries], skipped: [] });
+    const settle = () => testDatabase.execute((database) => settleWikiGenerationEntries(database, runId, [
+      { entryId: entries[0]!, status: 'failed', reason: 'provider' },
+      { entryId: entries[1]!, status: 'failed', reason: 'provider' },
+      { entryId: entries[1]!, status: 'failed', reason: 'timeout' },
+      { entryId: entries[2]!, status: 'superseded', reason: 'newer_source' },
+      { entryId: entries[2]!, status: 'failed', reason: 'provider' },
+    ]));
+    await settle();
+    await settle();
+    const result = await run(runId);
+    expect(result?.run).toMatchObject({ status: 'running', failed: 2, skipped: 1 });
+    expect(Object.fromEntries(result!.entries.map((entry) => [entry.entryId, entry.reason]))).toEqual({
+      [entries[0]!]: 'provider', [entries[1]!]: 'provider', [entries[2]!]: 'newer_source', [entries[3]!]: null,
+    });
   });
 
   it('records the selection a stopped lane committed instead of failing it', async () => {

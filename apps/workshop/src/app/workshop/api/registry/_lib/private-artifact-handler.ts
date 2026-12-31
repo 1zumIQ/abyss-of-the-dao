@@ -1,9 +1,13 @@
-import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
+import {
+  REGISTRY_ARTIFACT_BYTE_LENGTH_HEADER,
+  REGISTRY_ARTIFACT_SHA256_HEADER,
+  registryArtifactDownloadApiPath,
+} from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import {
   ArtifactDownloadStepError,
@@ -16,8 +20,6 @@ import {
   type ArtifactDownloadService,
 } from '@daoyuan/registry/server/artifact-download-service';
 import type { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -31,16 +33,13 @@ import {
   workshopRouteStep,
 } from '@/app/workshop/api/_lib/http-effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 import {
   projectWorkshopRegistryHttpError,
+  releaseParametersSchema,
   workshopRegistryHttpError,
 } from './http';
-
-const ARTIFACT_RESPONSE_HEADERS = Object.freeze({
-  sha256: 'X-Daoyuan-Artifact-SHA256',
-  byteLength: 'X-Daoyuan-Artifact-Byte-Length',
-} as const);
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type AuthenticatedArtifactConsumer = Extract<
@@ -49,10 +48,6 @@ type AuthenticatedArtifactConsumer = Extract<
 >['principal'];
 type DynamicParameters = Readonly<Record<string, string>>;
 
-const artifactParametersSchema = z.strictObject({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-});
 
 function privateHeaders(): Headers {
   return new Headers({
@@ -118,7 +113,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
 }>) {
   /** The site quota for one consumer, timed and classified as the limiter step. */
   const admitArtifactDownload = Effect.fn('registry.admit_artifact_download')(function* (
-    input: z.infer<typeof artifactParametersSchema>,
+    input: z.infer<typeof releaseParametersSchema>,
     method: 'GET' | 'HEAD',
     principal: AuthenticatedArtifactConsumer,
   ) {
@@ -133,10 +128,10 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     return runPromise(Effect.gen(function* () {
-      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      if (!isWorkshopZoneEnabled(dependencies.environment)) {
         return workshopRegistryHttpError('NOT_FOUND');
       }
-      const input = yield* readWorkshopRouteParameters(params, artifactParametersSchema);
+      const input = yield* readWorkshopRouteParameters(params, releaseParametersSchema);
       if (
         input === null
         || !hasCanonicalRequestShape(
@@ -190,11 +185,11 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
           const headers = privateHeaders();
           headers.set('Content-Length', '0');
           headers.set(
-            ARTIFACT_RESPONSE_HEADERS.sha256,
+            REGISTRY_ARTIFACT_SHA256_HEADER,
             preflight.artifact.sha256,
           );
           headers.set(
-            ARTIFACT_RESPONSE_HEADERS.byteLength,
+            REGISTRY_ARTIFACT_BYTE_LENGTH_HEADER,
             String(preflight.artifact.byteLength),
           );
           return new Response(null, { status: 200, headers });

@@ -83,6 +83,14 @@ test('toast and compact preview remain reachable while scrolling with motion ena
   await page.getByRole('button', { name: 'Expand preview' }).click({ trial: true });
 });
 
+test('toast clears a compact preview that arrives in the page HTML and slides into place', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(`${fixture.origin}/?hydrated`);
+  await page.getByRole('button', { name: 'Show notification' }).click();
+  await expectClearance(page);
+});
+
 test('toast clears a cross-site compact preview first loaded in a narrow frame', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 800 });
   const frame = await openFixture(page);

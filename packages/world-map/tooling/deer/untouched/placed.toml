@@ -1,0 +1,83 @@
+# What was placed by hand in the land over the deer. All places are map units, to the east and to the north.
+
+# The piece of the map that changes: west, south, east and north, all of them borders of pixels of level 3.
+piece = [3799.375, 940.5, 5440.0, 2120.1875]
+
+# What the painters were shown: the west and the south of each window, and how wide and high it is.
+[windows]
+lower-west = [4160, 940, 640]
+lower-east = [4680, 940, 640]
+upper-west = [3800, 1480, 640]
+upper-middle = [4300, 1480, 640]
+upper-east = [4800, 1480, 640]
+stones = [4660, 1420, 300]
+
+# The lake over its eye: its middle, half its width and height, and how many times as large it becomes.
+[lake]
+middle = [4843, 1092]
+half = [74, 31]
+grows = 1.42
+
+[ridges]
+# The land on which they were laid out: west, south, east and north.
+ground = [3700, 860, 5500, 2210]
+# Three peaks and a giant tree of this very land, by the outlines along which they were cut out.
+peaks = [
+  [
+    [4197, 1393], [4225, 1375], [4250, 1345], [4268, 1310], [4275, 1270], [4262, 1225], [4250, 1205], [4170, 1205],
+    [4130, 1225], [4110, 1255], [4112, 1300], [4125, 1335], [4145, 1365], [4172, 1383],
+  ],
+  [
+    [4000, 1447], [4022, 1437], [4040, 1420], [4055, 1395], [4062, 1360], [4050, 1320], [4020, 1275], [3985, 1262],
+    [3960, 1290], [3945, 1335], [3940, 1380], [3948, 1412], [3968, 1432], [3985, 1443],
+  ],
+  [
+    [4510, 1547], [4530, 1528], [4545, 1500], [4552, 1460], [4560, 1420], [4556, 1370], [4535, 1330], [4500, 1310],
+    [4470, 1330], [4455, 1380], [4450, 1430], [4462, 1470], [4478, 1492], [4490, 1520],
+  ],
+]
+tree = [
+  [4570, 1096], [4612, 1086], [4652, 1062], [4692, 1016], [4684, 982], [4622, 1000], [4604, 962], [4632, 938],
+  [4570, 922], [4508, 926], [4486, 938], [4532, 966], [4552, 1002], [4480, 972], [4432, 1020], [4445, 1050],
+  [4480, 1077], [4520, 1091],
+]
+# Each spur of a ridge from its far end on: the giant tree with its top, its size and whether it is mirrored, and then
+# the peaks, the farthest first, each with its top, its size, which of the three it is, and whether it is mirrored.
+[[ridges.spurs]]
+tree = [4905, 1938, 0.86, true]
+peaks = [
+  [4992, 1880, 0.48, 0, false], [5036, 1866, 0.54, 2, false], [5082, 1846, 0.60, 1, false], [5124, 1814, 0.62, 0, true],
+  [5152, 1776, 0.66, 2, true],
+]
+[[ridges.spurs]]
+tree = [5312, 1812, 0.62, false]
+peaks = [[5296, 1758, 0.46, 2, false], [5258, 1742, 0.52, 0, false], [5218, 1720, 0.60, 1, true]]
+[[ridges.spurs]]
+tree = [5376, 1694, 0.54, true]
+peaks = [[5342, 1642, 0.44, 0, true], [5304, 1628, 0.50, 2, false], [5262, 1610, 0.58, 1, false]]
+[[ridges.spurs]]
+tree = [3918, 1938, 0.82, false]
+peaks = [
+  [3946, 1856, 0.46, 0, false], [3976, 1830, 0.52, 2, false], [4012, 1802, 0.62, 1, false], [4052, 1772, 0.64, 0, true],
+  [4094, 1746, 0.70, 2, false],
+]
+[[ridges.spurs]]
+tree = [4134, 2018, 0.76, true]
+peaks = [
+  [4162, 1934, 0.46, 2, true], [4184, 1894, 0.52, 0, false], [4198, 1848, 0.60, 1, true], [4194, 1800, 0.60, 2, false],
+  [4178, 1752, 0.66, 0, false],
+]
+[[ridges.spurs]]
+tree = [4462, 1836, 0.72, false]
+peaks = [[4446, 1766, 0.50, 0, true], [4430, 1728, 0.56, 2, false], [4410, 1690, 0.66, 1, false]]
+
+# The last stones of an older age in the saddle between the ridges: two pillars of a gate, its lintel, and three stones.
+[stones]
+outlines = [
+  [[4792, 1496], [4790, 1560], [4794, 1592], [4803, 1597], [4809, 1590], [4811, 1552], [4812, 1496]],
+  [[4850, 1492], [4850, 1548], [4853, 1584], [4861, 1590], [4869, 1583], [4871, 1540], [4872, 1492]],
+  [[4783, 1586], [4781, 1601], [4801, 1608], [4836, 1604], [4838, 1592], [4826, 1585]],
+  [[4744, 1484], [4746, 1530], [4752, 1561], [4760, 1569], [4766, 1556], [4769, 1520], [4771, 1484]],
+  [[4892, 1496], [4893, 1522], [4900, 1549], [4908, 1541], [4912, 1518], [4912, 1494]],
+  [[4712, 1462], [4714, 1490], [4720, 1509], [4727, 1500], [4731, 1462]],
+]

@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { translate } from '@daoyuan/i18n/core';
+import { messages } from '@/shared/character/messages';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 
 import {
@@ -51,7 +53,7 @@ describe('CharacterEntryFacts', () => {
   it('filters the gallery open behind a gallery modal in place, and closes back to it filtered', () => {
     renderFacts({ variant: 'gallery', galleryPath: '/v55' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Filter the gallery by 仙界' }));
+    fireEvent.click(screen.getByRole('button', { name: translate(messages, 'en', 'filterGallery', { p0: '仙界' }) }));
 
     const world = new URLSearchParams({ world: '仙界' }).toString();
     expect(screen.getByTestId('background')).toHaveTextContent(`?${world}|/v55?${world}`);
@@ -60,7 +62,7 @@ describe('CharacterEntryFacts', () => {
   it('opens the filtered gallery where no gallery is open behind it', () => {
     renderFacts({ variant: 'gallery' });
 
-    expect(screen.getByRole('link', { name: 'Filter the gallery by 仙界' }))
+    expect(screen.getByRole('link', { name: translate(messages, 'en', 'filterGallery', { p0: '仙界' }) }))
       .toHaveAttribute('href', `/v55?${new URLSearchParams({ world: '仙界' }).toString()}`);
   });
 
@@ -71,6 +73,6 @@ describe('CharacterEntryFacts', () => {
       shareLanding: { name: '林若悠', version: 'v55' } as ModalInteractionState['shareLanding'],
     });
 
-    expect(screen.getByRole('link', { name: 'Filter the gallery by 仙界' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: translate(messages, 'en', 'filterGallery', { p0: '仙界' }) })).toBeInTheDocument();
   });
 });

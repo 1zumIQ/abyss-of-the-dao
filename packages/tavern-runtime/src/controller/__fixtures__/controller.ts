@@ -24,6 +24,7 @@ import { vi } from 'vitest';
 import { createSillyTavernWorkshopAdapter } from '../../adapters';
 import { WORKSHOP_TAVERN_LEDGER_ENTRY_NAME, decodeWorkshopTavernLedgerEntry } from '../../domain';
 import { WorkshopTavernController } from '../controller';
+import type { CreateScriptId } from '../kinds';
 import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
 import type { HostFailureReport, HostFailureReporter } from '../../host-operations/report';
 import { createTavernHelperHostFixture, type TavernHelperHostFixtureOptions } from '../../entrypoint/__fixtures__/tavern-helper-host';
@@ -227,7 +228,8 @@ export function createHarness(
   options: Readonly<{
     now?: () => number;
     createRegexId?: () => string;
-    createScriptId?: () => string;
+    createScriptId?: CreateScriptId;
+    createInstallationId?: () => string;
     /** The clock of the controller's host deadlines; tests that move it pass virtual timers. */
     timers?: ControllerOptions['timers'];
     coreCardSource?: ControllerOptions['coreCardSource'];
@@ -272,7 +274,7 @@ export function createHarness(
     releaseId: 'local-test',
     generation: 1,
     createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
-    createInstallationId: () => installationId,
+    createInstallationId: options.createInstallationId ?? (() => installationId),
     createRegexId: options.createRegexId,
     createScriptId: options.createScriptId,
     coreCardSource: options.coreCardSource,
@@ -297,6 +299,13 @@ export function frameBase() {
 
 export function applyPreparedMessage(previewId: string, actionId: string) {
   return { ...frameBase(), type: 'apply-prepared', actionId, previewId } as const;
+}
+
+/** Applies a preview the card has outgrown, and returns what the Console says changed. */
+export async function applyOutdated(harness: ReturnType<typeof createHarness>, previewId: string, actionId: string): Promise<unknown> {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await harness.send(applyPreparedMessage(previewId, actionId));
+  return warn.mock.lastCall?.[1];
 }
 
 /**
@@ -735,6 +744,15 @@ export function scriptPlan(
   return selectedPlan;
 }
 
+/** `managedScriptIds` in the order entries first ask, stable per entry as the derived IDs are. */
+function scriptIdSource(): CreateScriptId {
+  const entries: string[] = [];
+  return (_characterId, entryKey, attempt) => {
+    if (!entries.includes(entryKey)) entries.push(entryKey);
+    return managedScriptIds[(entries.indexOf(entryKey) + attempt) % managedScriptIds.length]!;
+  };
+}
+
 /** Controller → adapter → real owner bridge → Tavern Helper host fixture. */
 export function scriptHarness(options: TavernHelperHostFixtureOptions = {}) {
   const adapter = new FakeAdapter();
@@ -742,11 +760,7 @@ export function scriptHarness(options: TavernHelperHostFixtureOptions = {}) {
   adapter.scriptHost = createSillyTavernWorkshopAdapter(
     createWorkshopTavernOwnerBridge(host.window),
   );
-  let nextScriptId = 0;
-  const harness = createHarness(adapter, {
-    createScriptId: () => managedScriptIds[nextScriptId++ % managedScriptIds.length]!,
-  });
-  return { adapter, host, harness };
+  return { adapter, host, harness: createHarness(adapter, { createScriptId: scriptIdSource() }) };
 }
 
 export function storedScripts(host: ReturnType<typeof createTavernHelperHostFixture>): unknown[] {

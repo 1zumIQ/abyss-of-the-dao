@@ -9,6 +9,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
+  AGENT_COMMAND_OUTPUT_MAX_BYTES,
   AGENT_ANALYSIS_ROOTS,
   AGENT_DOCUMENT_PAGE_BYTES,
   AGENT_SANDBOX_SDK_ROOT,
@@ -20,7 +21,7 @@ import {
   type AgentSandboxCommandResult,
 } from '@daoyuan/agent-runtime/sandbox';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
-import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/wiki-authoring/agent/settings';
+import { WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES } from '@daoyuan/wiki-authoring/agent/settings';
 
 import { workshopEntrypoint } from './observed-entry';
 
@@ -32,7 +33,7 @@ function checkoutPolicy(attemptId: string) {
         telemetry: { event: 'script_review.sandbox_outbound', attemptId },
       }
     : {
-        idleMs: WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60_000,
+        idleMs: WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES * 60_000,
         telemetry: { event: 'wiki.sandbox_outbound', laneId: attemptId },
       };
 }
@@ -45,8 +46,6 @@ const IMAGE = 'script-review';
 export const SANDBOX_USER = '1000:1000';
 const BOOTSTRAP_TIMEOUT_MS = 4 * 60_000;
 const SETUP_TIMEOUT_MS = 60_000;
-/** Each command's output joins the model's context, so a few verbose ones must not overflow it. */
-const COMMAND_OUTPUT_MAX_BYTES = 32 * 1024;
 /** How long past its own deadline a command may outlive `timeout`, which sends SIGKILL 5 seconds after SIGTERM. */
 const COMMAND_KILL_MARGIN_MS = 10_000;
 /** The exit status of `timeout` when its deadline passed. */
@@ -98,8 +97,11 @@ class SandboxSetupFailed extends Data.TaggedError('SandboxSetupFailed')<{
   readonly message: string;
 }> {}
 
+type DocumentOperation = 'document_read' | 'document_search';
+
 /** A fixed document operation ended without a usable answer. */
 class SandboxDocumentOperationFailed extends Data.TaggedError('SandboxDocumentOperationFailed')<{
+  readonly stage: DocumentOperation;
   readonly reason: 'exited' | 'timed_out' | 'output_truncated';
   readonly exitCode?: number;
 }> {}
@@ -125,7 +127,7 @@ function collectOutput(
   return Effect.gen(function* () {
     const decoder = new TextDecoder();
     let output = '';
-    let remaining = COMMAND_OUTPUT_MAX_BYTES;
+    let remaining = AGENT_COMMAND_OUTPUT_MAX_BYTES;
     let truncated = false;
     for (;;) {
       const { done, value } = yield* Effect.tryPromise({
@@ -351,7 +353,7 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
   }
 
   /** Fixed read-only operations. All caller data is passed as argv, never interpreted as shell code. */
-  private documentOperation(script: string, root: string, path: string, ...args: string[]): Effect.Effect<string | null, unknown> {
+  private documentOperation(stage: DocumentOperation, script: string, root: string, path: string, ...args: string[]): Effect.Effect<string | null, unknown> {
     return Effect.gen({ self: this }, function* () {
       const allowedRoots: readonly string[] = [AGENT_SANDBOX_SDK_ROOT, ...AGENT_ANALYSIS_ROOTS];
       if (!allowedRoots.includes(root)) return null;
@@ -362,9 +364,9 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
           cwd: '/', env: COMMAND_ENV, user: SANDBOX_USER, timeoutMs: SETUP_TIMEOUT_MS,
         });
       if (result.kind === 'exited' && result.exitCode === 44) return null;
-      if (result.kind !== 'exited') return yield* new SandboxDocumentOperationFailed({ reason: 'timed_out' });
-      if (result.exitCode !== 0) return yield* new SandboxDocumentOperationFailed({ reason: 'exited', exitCode: result.exitCode });
-      if (result.truncated) return yield* new SandboxDocumentOperationFailed({ reason: 'output_truncated' });
+      if (result.kind !== 'exited') return yield* new SandboxDocumentOperationFailed({ stage, reason: 'timed_out' });
+      if (result.exitCode !== 0) return yield* new SandboxDocumentOperationFailed({ stage, reason: 'exited', exitCode: result.exitCode });
+      if (result.truncated) return yield* new SandboxDocumentOperationFailed({ stage, reason: 'output_truncated' });
       return result.output;
     });
   }
@@ -376,6 +378,7 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
         return yield* Effect.fail(new RangeError('Invalid document position'));
       }
       const output = yield* this.documentOperation(
+        'document_read',
         'set -eo pipefail\n[ -f "$file" ] || exit 44\n'
           + 'start=$3\nif [ -n "$4" ]; then start=$(head -n "$4" -- "$file" | wc -c); fi\n'
           + 'printf "%s\\n" "$start"\ndd if="$file" iflag=skip_bytes,count_bytes skip="$start" count="$5" status=none | base64 -w0',
@@ -392,6 +395,7 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
 
   searchSdkDocuments(directory: string, query: string): Promise<string[]> {
     return this.runEffect(this.documentOperation(
+      'document_search',
       '[ -d "$file" ] || exit 44\n'
         + 'rg --null --files-with-matches --fixed-strings --ignore-case --sort path -e "$3" -- "$file" | head -z -n 30\n'
         + 'case ${PIPESTATUS[0]} in 0|1|141) exit 0 ;; *) exit 1 ;; esac',

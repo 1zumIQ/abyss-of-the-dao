@@ -1,3 +1,4 @@
+import { applauseNoticeText } from '@daoyuan/applause/client/provider';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { translate } from '@daoyuan/i18n/core';
@@ -10,7 +11,7 @@ import {
   encodeApplauseHostMessage,
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
 import {
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
@@ -294,6 +295,7 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('tells the host that applause whose response was lost may already be counted', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { parent, postMessage } = await renderEmbed(
       signedInFetch(() => Promise.reject(new TypeError('Failed to fetch'))),
     );
@@ -315,7 +317,7 @@ describe('ApplauseEmbedClient', () => {
           ...owner(1),
           payload: {
             code: 'applause-unconfirmed',
-            message: 'Applause unconfirmed; it may not have counted',
+            message: applauseNoticeText({ messageKey: 'applauseUnconfirmed' }).en,
             retryable: false,
           },
         }),
@@ -324,6 +326,7 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('sends a lost write\'s error to its own interaction, not a later one for the same character', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     let failFirstPost: (() => void) | undefined;
     let posts = 0;
     const { parent, postMessage } = await renderEmbed(signedInFetch(() => {
@@ -395,14 +398,11 @@ describe('ApplauseEmbedClient', () => {
     const login = await screen.findByRole('button', { name: translate(authPromptMessages, 'en', 'loginDiscord') });
     fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(login);
-    // The embed polls for the session the sign-in left behind, first after 500 ms.
-    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
-    await clock.advance(500);
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: signInToApplaud })).not.toBeInTheDocument();
     });
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
       method: 'PUT',
       credentials: 'include',

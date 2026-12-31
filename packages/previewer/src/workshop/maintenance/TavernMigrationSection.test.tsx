@@ -1,21 +1,24 @@
 /** @vitest-environment jsdom */
 
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import type {
   WorkshopTavernInstallationInspectionV1,
   WorkshopTavernInstallationRecordV1,
+  WorkshopTavernResetGap,
 } from '@daoyuan/domain/tavern';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
+import { publishCapturedDirectoryInjection } from '@daoyuan/previewer/workshop/client/directory-injection-status';
 import {
   takeWorkshopMigrationHandoff,
 } from '@daoyuan/previewer/workshop/client/migration-handoff';
@@ -100,7 +103,13 @@ const READY: WorkshopTavernBridgeState = {
 function renderSection(
   current: WorkshopTavernInstallationInspectionV1,
   bridgeState: WorkshopTavernBridgeState = READY,
-  options: Readonly<{ inspectFailure?: Error; reportingAvailable?: boolean }> = {},
+  options: Readonly<{
+    inspectFailure?: Error;
+    reportingAvailable?: boolean;
+    resetWorldbookNames?: string[];
+    resetGaps?: readonly WorkshopTavernResetGap[];
+    readCurrentCardManifest?: (cardName: string) => Promise<unknown>;
+  }> = {},
 ) {
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const cancellations = new Set<() => void>();
@@ -116,7 +125,7 @@ function renderSection(
       return () => cancellations.delete(listener);
     },
     inspectInstallations: vi.fn(async () => current),
-    prepareMaintenance: vi.fn(async (inspectionId: string, repairs: readonly { op: string }[]) => ({
+    prepareMaintenance: vi.fn<WorkshopTavernBridgeClient['prepareMaintenance']>(async (inspectionId, repairs) => ({
       inspectionId,
       previewId: 'preview_0123456789',
       planHash: 'c'.repeat(64),
@@ -133,23 +142,29 @@ function renderSection(
       planHash: 'd'.repeat(64),
       summary: {
         worldbooks: 1,
-        worldbookNames: ['Book'],
+        worldbookNames: options.resetWorldbookNames ?? ['Book'],
         coreWorldbookEntries: 0,
         coreRegexes: 0,
         coreScripts: 0,
         exclusiveRegexes: 1,
         exclusiveScripts: 0,
-        coreRestoreAvailable: true,
+        coreRestoreAvailable: options.resetGaps === undefined,
+        ...(options.resetGaps && { gaps: options.resetGaps }),
       },
     })),
+    prepareGlobalReset: vi.fn<WorkshopTavernBridgeClient['prepareGlobalReset']>(),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
   };
   if (options.inspectFailure !== undefined) fake.inspectInstallations.mockRejectedValueOnce(options.inspectFailure);
-  const store = createWorkshopTavernMaintenanceStore(fake as unknown as WorkshopTavernBridgeClient);
+  const store = createWorkshopTavernMaintenanceStore(fake);
   const onNavigateToPreview = vi.fn();
   const { unmount } = render(
     <DiagnosticsUploadAvailability available={options.reportingAvailable ?? false}>
-      <TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />
+      <TavernMigrationSection
+        onNavigateToPreview={onNavigateToPreview}
+        readCurrentCardManifest={options.readCurrentCardManifest}
+        store={store}
+      />
     </DiagnosticsUploadAvailability>,
   );
   return {
@@ -176,6 +191,124 @@ describe('Settings › Migration section', () => {
     fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
     await screen.findByRole('button', { name: t('reset.confirm') });
     expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
+  });
+
+  it('prepares a reset without a manifest that cannot be read, reports why and names what the reset leaves out', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => consoleError.mockRestore());
+    const failure = new Error('Registry card manifest unavailable');
+    const current = record('reset_012345', { actions: ['delete'] });
+    const { fake } = renderSection(inspection([current], current.handle), READY, {
+      readCurrentCardManifest: () => Promise.reject(failure),
+      resetGaps: ['card-source-unavailable', 'scripts-unreadable'],
+    });
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.button') }));
+
+    const gaps = await screen.findByRole('list', { name: t('reset.gaps') });
+    expect(within(gaps).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual([t('reset.gap.card-source-unavailable'), t('reset.gap.scripts-unreadable')]);
+    expect(fake.prepareReset).toHaveBeenCalledWith('inspection_0123456789', undefined);
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('card_manifest_read'), failure);
+  });
+
+  it('shows a failed connection as an error with its report to copy', () => {
+    renderSection(inspection([]), {
+      status: 'failed', reason: 'controller-incompatible', failure: { operation: 'connection_deadline', code: 'connection-timeout' },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connection.failed'));
+    expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeInTheDocument();
+  });
+
+  it('lists what every host deletes, and counts what every host keeps', async () => {
+    const owner = record('x').owner;
+    renderSection(inspection([
+      record('alone_01234'),
+      record('claimed_0123', { status: 'orphan', owner: { ...owner, linkedByCurrentCard: false, linkingCardCount: 0 } }),
+      record('shared_0123', { owner: { ...owner, linkingCardCount: 2 } }),
+      record('dangling_01', { status: 'dangling' }),
+      record('unread_0123', { status: 'unreadable' }),
+      record('others_0123', { owner: { ...owner, relation: 'other', linkedByCurrentCard: false } }),
+    ], 'alone_01234'));
+    openView('view.reset');
+    const preview = await screen.findByRole('region', { name: t('reset.previewTitle') });
+    expect(within(preview).getAllByText(startsWith('DaoYuan Workshop · ')).map((name) => name.textContent)).toEqual([
+      worldbook('alone_01234'),
+      worldbook('claimed_0123'),
+    ]);
+    expect(preview).toHaveTextContent(t('reset.previewDescription', { count: 2 }));
+    expect(preview).toHaveTextContent(t('reset.kept', { count: 3 }));
+  });
+
+  it.each([
+    ['another card’s links are unknown', record('maybe_01234'), 'current-card' as const],
+    ['one other card links it', record('maybe_01234', {
+      status: 'ambiguous', owner: { ...record('x').owner, linkedByCurrentCard: false, linkingCardCount: 1 },
+    }), 'all-cards' as const],
+  ])('shows a book as possibly deleted while %s, until an older host’s plan deletes it', async (_name, current, characterLinks) => {
+    renderSection({
+      ...inspection([current]),
+      coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks },
+    }, READY, { resetWorldbookNames: [current.worldbookName] });
+    openView('view.reset');
+    const preview = await screen.findByRole('region', { name: t('reset.previewTitle') });
+    expect(preview).toHaveTextContent(t('reset.previewUpTo', { count: 1 }));
+    expect(preview).toHaveTextContent(t('reset.possible', { count: 1 }));
+    expect(preview).not.toHaveTextContent('Not deleted');
+    expect(within(preview).getByText(current.worldbookName)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: startsWith(t('view.reset')) })).toHaveTextContent('(1)');
+
+    fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
+    await screen.findByRole('button', { name: t('reset.confirm') });
+    expect(preview).toHaveTextContent(t('reset.previewDescription', { count: 1 }));
+    expect(preview).not.toHaveTextContent('Possibly deleted');
+    expect(preview).not.toHaveTextContent('Not deleted');
+    expect(within(preview).getByText(current.worldbookName)).toBeInTheDocument();
+  });
+
+  it('names a possibly deleted book as kept once the plan leaves it out', async () => {
+    const current = record('maybe_01234');
+    renderSection({
+      ...inspection([current], current.handle),
+      coverage: { worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'current-card' },
+    });
+    openView('view.reset');
+    const preview = await screen.findByRole('region', { name: t('reset.previewTitle') });
+    // The fake plan deletes another book only.
+    fireEvent.click(screen.getByRole('button', { name: t('reset.button') }));
+    await screen.findByRole('button', { name: t('reset.confirm') });
+    expect(preview).toHaveTextContent(t('reset.kept', { count: 1 }));
+    expect(within(preview).getByText(current.worldbookName)).toBeInTheDocument();
+  });
+
+  it('names every kept book inside the confirmation, and none it deletes', async () => {
+    const { owner } = record('x');
+    const deleted = record('alone_01234');
+    const kept = [
+      record('shared_0123', { owner: { ...owner, linkingCardCount: 2 } }),
+      record('claimed_0123', { status: 'orphan', owner: { ...owner, linkedByCurrentCard: false, linkingCardCount: 1 } }),
+    ];
+    const other = record('others_0123', { owner: { ...owner, relation: 'other', linkedByCurrentCard: false } });
+    const { store } = renderSection(inspection([deleted, ...kept, other], deleted.handle), READY, { resetWorldbookNames: [deleted.worldbookName] });
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.button') }));
+
+    const dialog = await screen.findByRole('dialog', { name: t('reset.confirmTitle') });
+    const list = within(dialog).getByRole('list', { name: t('reset.kept', { count: 2 }) });
+    const names = within(list).getAllByRole('listitem').map((item) => item.textContent);
+    expect(names).toEqual(kept.map(({ worldbookName }) => expect.stringContaining(worldbookName)));
+    expect(dialog).not.toHaveTextContent(deleted.worldbookName);
+    expect(dialog).not.toHaveTextContent(other.worldbookName);
+    act(() => { store.discardPrepared(); });
+  });
+
+  it('shows no kept list in the confirmation when the plan deletes every book', async () => {
+    const current = record('alone_01234');
+    renderSection(inspection([current], current.handle), READY, { resetWorldbookNames: [current.worldbookName] });
+    openView('view.reset');
+    fireEvent.click(await screen.findByRole('button', { name: t('reset.button') }));
+    const dialog = await screen.findByRole('dialog', { name: t('reset.confirmTitle') });
+    expect(within(dialog).queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('asks for a script update when the host cannot maintain installations', () => {
@@ -349,6 +482,37 @@ describe('Settings › Migration section', () => {
       expect(fake.applyMaintenance).toHaveBeenCalledWith('preview_0123456789', 'c'.repeat(64), expect.any(Function));
       expect(await screen.findByText(t('completed'))).toBeInTheDocument();
     });
+
+    // A repair's first binding write can meet a native settings save: waiting
+    // clears a pending one, and only a Tavern reload one whose outcome is unknown.
+    // Met while draining the binding's own save, after its readback, the
+    // binding may have taken effect, so the notice never says it was not written.
+    it.each([
+      { origin: 'settings-save-pending', checkpoint: 'settings-admission', shown: /wait until Tavern finishes saving/iu, hidden: /refresh Tavern/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-admission', shown: /refresh Tavern/iu, hidden: /wait until Tavern finishes saving/iu },
+      { origin: 'settings-save-indeterminate', checkpoint: 'settings-receipt', shown: /whether it took effect is unknown.*refresh Tavern/iu, hidden: /nothing was written/iu },
+    ] as const)('says how to clear a repair refused by a $origin settings save at $checkpoint', async ({
+      origin, checkpoint, shown, hidden,
+    }) => {
+      const { fake } = await renderCandidates();
+      fake.applyMaintenance.mockRejectedValueOnce(new WorkshopTavernBridgeActionError('stale', false, {
+        stage: 'apply-write', field: 'worldbook-bindings', reason: 'conflict-target-changed',
+      }, 'action_repair_refused_01', {
+        persistence: {
+          status: 'recorded', completion: 'not-submitted', confirmedWriteCount: 0, omittedWriteCount: 0,
+          writes: [{ target: 'character-binding', outcome: 'conflict-not-applied', elapsedMs: 1 }],
+        },
+        conflict: { status: 'recorded', origin, checkpoint },
+      }));
+      await keepUnlinked();
+      const dialog = await screen.findByRole('dialog', { name: t('confirm.title') });
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: t('confirm.apply') }));
+      });
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(shown);
+      expect(alert).not.toHaveTextContent(hidden);
+    });
   });
 
   describe('deleting a worldbook', () => {
@@ -367,6 +531,19 @@ describe('Settings › Migration section', () => {
     it('finds no issues in a worldbook nothing binds', async () => {
       await renderDetached();
       expect(screen.getByText(t('doctor.healthyTitle'))).toBeInTheDocument();
+    });
+
+    it.each([
+      { reason: 'managed-worldbook-missing', recovery: 'record' },
+      { reason: 'managed-worldbook-unbound', recovery: 'relink' },
+    ] as const)('repeats why chat cannot filter the directories beside healthy bindings: $reason', async (status) => {
+      publishCapturedDirectoryInjection(status);
+      onTestFinished(() => publishCapturedDirectoryInjection(null));
+      await renderDetached();
+      expect(screen.getByText(t('doctor.healthyTitle'))).toBeInTheDocument();
+      expect(screen.getByText(describeDirectoryInjection(status, 'en')!)).toBeInTheDocument();
+      act(() => publishCapturedDirectoryInjection({ reason: null, recovery: null }));
+      expect(screen.queryByText(describeDirectoryInjection(status, 'en')!)).not.toBeInTheDocument();
     });
 
     it('confirms a deletion as irreversible and cancels without writing', async () => {
@@ -402,8 +579,7 @@ describe('Settings › Migration section', () => {
     expect(takeWorkshopMigrationHandoff()).toEqual({
       sourceLabel: 'Bob',
       packages: [{ packageId: 'mod:pub.one', displayName: 'One' }],
-      bridgeReleaseId: 'release-1',
-      bridgeGeneration: 3,
+      bridgeSession: { releaseId: 'release-1', generation: 3 },
     });
   });
 
@@ -448,8 +624,7 @@ describe('Settings › Migration section', () => {
       const clipboard = { text: '' };
       vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { clipboard.text = text; } } });
       const { reporter, alert } = await renderFailedCheck(true);
-      // The copy button's name belongs to @daoyuan/ui's diagnostics catalog, which the package keeps private.
-      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: 'Copy error' })); });
+      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })); });
       const copiedId = /^Diagnostic ID: (\S+)$/mu.exec(clipboard.text)?.[1];
       reporter.settleAs('accepted');
       const earlier = reporter.reports.length;
@@ -466,7 +641,7 @@ describe('Settings › Migration section', () => {
       const { alert } = await renderFailedCheck(false);
 
       expect(within(alert).queryByRole('switch')).not.toBeInTheDocument();
-      expect(within(alert).getByRole('button', { name: 'Copy error' })).toBeEnabled();
+      expect(within(alert).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeEnabled();
     });
   });
 

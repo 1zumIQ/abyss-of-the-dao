@@ -165,6 +165,7 @@ function takeOver(lockPath: string): boolean {
     rmSync(lockPath, { force: true });
     return true;
   } catch {
+    // The directory refuses the removal; the waiter then runs out its bounded wait.
     return false;
   }
 }

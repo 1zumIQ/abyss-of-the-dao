@@ -1,73 +1,32 @@
 'use client';
 import * as Effect from 'effect/Effect';
 
-import { awaitPort } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
 import {
   WikiAgentKnowledgeClientError,
 } from '@daoyuan/publishing/agent-knowledge/client';
 import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
-import { z } from 'zod';
+import * as z from 'zod';
 
-import {
-  type AgentKnowledgeSearchPageInput,
-} from '@daoyuan/publishing/agent-knowledge/contracts';
 import {
   workshopAuthoringEntrySummarySchema,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
 } from '@daoyuan/domain/entry-content';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 
-import type { getAssets, getStyle, getStyleList } from '../api/assets';
-import type { getBasicSection } from '../api/basic';
-import type {
-  convertEntry,
-  createEntry,
-  deleteEntry,
-  getEntry,
-  getEntryList,
-  getEntrySource,
-  importEntries,
-  reorderEntries,
-  updateEntry,
-  updateEntryMetadata,
-} from '../api/entries';
-import type { getEditorShell } from '../api/editor-shell';
-import type { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
-import type { getReadmeSection } from '../api/readme';
-import type {
-  getReplacementOriginal,
-  listReplacementTargets,
-} from '../api/replacements';
-import type {
-  getDraftResolutionPreview,
-  getRelationsSection,
-  saveRelationsSection,
-  searchRegistryTargets,
-} from '../api/relations';
-import type {
-  getDraftDiff,
-  getValidationRun,
-  startValidation,
-  submitDraft,
-} from '../api/release';
 import {
   presentWorkshopAuthoringFailure,
   WorkshopAuthoringApiError,
   WorkshopAuthoringValidationError,
 } from '../api/request';
-import type { getValidationFindings } from '../api/validation-findings';
-import type {
-  deleteAsset,
-  deleteCover,
-  renameAsset,
-} from '../api/assets';
+import { declareAuthoringFailure, isAbort, isAuthoringRequestFailure, WorkshopWebMcpError } from '../failures';
 import { draftEditorPath, type DraftEditorSection } from '../routes';
 import type { DraftReleaseCommandResult } from '../state/release-command';
 import {
@@ -78,6 +37,7 @@ import {
   type DraftMutationCoordinator,
   type DraftStructuralOperation,
 } from '../state/draft-mutation-coordinator';
+import type { WorkshopDraftToolApi } from './draft-tool-api';
 import {
   type CurrentDraftSectionBinding,
   type CurrentDraftSectionTarget,
@@ -94,49 +54,6 @@ export const entryCollectionSchema = z.strictObject({
   ...workshopEntryOrderingShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
 });
 
-export interface WorkshopDraftToolApi {
-  getEditorShell: typeof getEditorShell;
-  getBasicSection: typeof getBasicSection;
-  getRelationsSection: typeof getRelationsSection;
-  saveRelationsSection: typeof saveRelationsSection;
-  getOpeningPresets: typeof getOpeningPresets;
-  saveOpeningPresets: typeof saveOpeningPresets;
-  getReadmeSection: typeof getReadmeSection;
-  getEntryList: typeof getEntryList;
-  getEntry: typeof getEntry;
-  getStyleList: typeof getStyleList;
-  getStyle: typeof getStyle;
-  getAssets: typeof getAssets;
-  getDraftDiff: typeof getDraftDiff;
-  getValidationRun: typeof getValidationRun;
-  getValidationFindings: typeof getValidationFindings;
-  searchRegistryTargets: typeof searchRegistryTargets;
-  getDraftResolutionPreview: typeof getDraftResolutionPreview;
-  createEntry: typeof createEntry;
-  importEntries: typeof importEntries;
-  updateEntryMetadata: typeof updateEntryMetadata;
-  getEntrySource: typeof getEntrySource;
-  convertEntry: typeof convertEntry;
-  deleteEntry: typeof deleteEntry;
-  reorderEntries: typeof reorderEntries;
-  getReplacementOriginal: typeof getReplacementOriginal;
-  listReplacementTargets: typeof listReplacementTargets;
-  updateEntry: typeof updateEntry;
-  renameAsset: typeof renameAsset;
-  deleteAsset: typeof deleteAsset;
-  deleteCover: typeof deleteCover;
-  startValidation: typeof startValidation;
-  submitDraft: typeof submitDraft;
-  searchWikiKnowledge: (
-    input: AgentKnowledgeSearchPageInput,
-    signal: AbortSignal,
-  ) => Promise<unknown>;
-  readWikiKnowledge: (
-    input: Readonly<{ canonicalPath: string }>,
-    signal: AbortSignal,
-  ) => Promise<unknown>;
-}
-
 export interface DraftToolRuntime {
   api: WorkshopDraftToolApi;
   coordinator: DraftMutationCoordinator;
@@ -151,17 +68,7 @@ export interface DraftToolRuntime {
   applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
 }
 
-export class WorkshopWebMcpError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly details?: unknown,
-    options?: ErrorOptions,
-  ) {
-    super(message, options);
-    this.name = 'WorkshopWebMcpError';
-  }
-}
+export { WorkshopWebMcpError };
 
 type WorkshopToolSuccess = Readonly<{
   schemaVersion: 1;
@@ -189,19 +96,41 @@ function failure(code: string, message: string, details?: unknown): WorkshopTool
     : { schemaVersion: 1, ok: false, error: { code, message, details } };
 }
 
+/** The answered request behind a failure: what an agent needs to retry it, or to report it. */
+function requestDetails(error: unknown): Readonly<Record<string, string | number>> | undefined {
+  const failed = isAuthoringRequestFailure(error) || error instanceof WikiAgentKnowledgeClientError
+    ? error
+    : error instanceof DraftStructuralReloadError && isAuthoringRequestFailure(error.cause) ? error.cause : null;
+  if (failed === null) return undefined;
+  const { code, status } = failed;
+  const failureId = 'failureId' in failed ? failed.failureId : null;
+  const retryAfterMilliseconds = 'retryAfterMilliseconds' in failed ? failed.retryAfterMilliseconds : null;
+  const details = {
+    ...(code === null ? {} : { code }),
+    ...(status === null ? {} : { status }),
+    ...(failureId === null ? {} : { failureId }),
+    ...(retryAfterMilliseconds === null ? {} : { retryAfterMilliseconds }),
+  };
+  return Object.keys(details).length === 0 ? undefined : details;
+}
+
+const WIKI_FAILURE_MESSAGES: Partial<Record<WikiAgentKnowledgeClientError['code'], string>> = {
+  INVALID_REQUEST: "The Wiki request parameters are invalid. Check the tool parameter descriptions.",
+  STALE_RESOURCE: "The latest Wiki content could not be loaded. Retry later.",
+  NOT_AVAILABLE: "The requested Wiki character or lore is unavailable.",
+};
+
 function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
   if (error instanceof WorkshopWebMcpError) {
     return failure(error.code, error.message, error.details);
   }
+  const details = requestDetails(error);
   if (error instanceof WikiAgentKnowledgeClientError) {
-    const message = error.code === 'INVALID_REQUEST'
-      ? "The Wiki request parameters are invalid. Check the tool parameter descriptions."
-      : error.code === 'STALE_RESOURCE'
-        ? "The latest Wiki content could not be loaded. Retry later."
-        : error.code === 'NOT_AVAILABLE'
-          ? "The requested Wiki character or lore is unavailable."
-          : "The Wiki is temporarily unavailable. Retry later.";
-    return failure(error.code, message);
+    return failure(
+      error.code,
+      WIKI_FAILURE_MESSAGES[error.code] ?? "The Wiki is temporarily unavailable. Retry later.",
+      details,
+    );
   }
   if (error instanceof DraftMutationObservationError) {
     return failure(error.code, error.message);
@@ -210,18 +139,21 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
     return failure(error.code, error.message, {
       committed: true,
       action: 'reload_draft',
+      ...(details === undefined ? {} : { request: details }),
     });
   }
   if (error instanceof DraftRevisionConflictError) {
     return failure(
       'DRAFT_REVISION_CHANGED',
       "The draft was updated on another page. Reload the latest version.",
+      details,
     );
   }
   if (error instanceof DraftMutationRequestError && error.uncertain) {
     return failure(
       'MUTATION_OUTCOME_UNCERTAIN',
       "The action outcome is unconfirmed. Reload the latest state before continuing.",
+      details,
     );
   }
   if (error instanceof WorkshopAuthoringValidationError) {
@@ -231,30 +163,36 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
     return failure(
       error.status === 403 ? 'DRAFT_PERMISSION_DENIED' : 'DRAFT_OPERATION_FAILED',
       presentWorkshopAuthoringFailure(error, fallback),
+      details,
     );
   }
   if (error instanceof WorkshopDataError) {
-    return failure('DRAFT_READ_FAILED', fallback);
+    return failure('DRAFT_READ_FAILED', fallback, details);
   }
-  if (error instanceof DOMException && error.name === 'AbortError') {
+  if (isAbort(error)) {
     return failure('INVOCATION_ABORTED', "This tool call was cancelled.");
   }
-  console.error('[Workshop Draft] WebMCP operation failed.', error);
-  return failure('DRAFT_OPERATION_FAILED', fallback);
+  return failure('DRAFT_OPERATION_FAILED', fallback, details);
+}
+
+/** The refusals and failed requests a tool answers by design. Anything else a tool body raises is a bug. */
+function declareToolFailure(raised: unknown): Error | undefined {
+  return raised instanceof WikiAgentKnowledgeClientError ? raised : declareAuthoringFailure(raised);
 }
 
 /**
- * Runs a tool's operation and answers with its result or its failure. A
- * defect is answered like a failure, as the catch of a tool body was.
+ * Runs a tool's operation and answers with its result or its failure. Tool
+ * bodies refuse by throwing, so the body runs as one port and each raised
+ * value is told apart by its class. A bug is answered too, and also raised for
+ * the page's reporter.
  */
 export function safely(
   fallback: string,
   operation: Effect.Effect<unknown, unknown>,
 ): Promise<WorkshopToolSuccess | WorkshopToolFailure> {
-  return runPromise(operation.pipe(
-    Effect.map(success),
-    Effect.catchDefect(Effect.fail),
-    Effect.catch((error) => Effect.succeed(safeFailure(error, fallback))),
+  return runPromise(portStep(() => runPromise(operation), declareToolFailure).pipe(
+    failWithRaisedDefects,
+    Effect.match({ onSuccess: success, onFailure: (error) => safeFailure(error, fallback) }),
   ));
 }
 
@@ -268,14 +206,7 @@ export function abortableRead<Value>(
   read: Promise<Value>,
   signal: AbortSignal,
 ): Effect.Effect<Value, unknown> {
-  return Effect.suspend(() => {
-    if (signal.aborted) return Effect.fail(invocationAborted());
-    return awaitPort(read).pipe(Effect.raceFirst(Effect.callback<never, DOMException>((resume) => {
-      const aborted = () => { resume(Effect.fail(invocationAborted())); };
-      signal.addEventListener('abort', aborted, { once: true });
-      return Effect.sync(() => { signal.removeEventListener('abort', aborted); });
-    })));
-  });
+  return untilAborted(awaitPort(read), signal, invocationAborted);
 }
 
 function invocationAborted(): DOMException {
@@ -411,5 +342,4 @@ export function invalidateRemovedTarget(
   }
 }
 
-export { draftStylePathSchemaV1 };
 export type { CurrentDraftSectionBinding, CurrentDraftSectionTarget };

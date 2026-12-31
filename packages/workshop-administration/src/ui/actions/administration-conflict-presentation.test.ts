@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
+import { messages } from '../shared-messages';
 import { administrationConflictPresentation } from './administration-conflict-presentation';
 
 describe('administrationConflictPresentation', () => {
   it.each([
     ['ADMIN_STATE_CONFLICT', 'Publisher changed'],
     ['LAST_ACTIVE_ADMIN', 'last active administrator'],
-    ['MUTATION_ID_CONFLICT', 'Review it and submit again'],
+    ['MUTATION_ID_CONFLICT', messages.en['conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm']],
     ['PACKAGE_STATE_CONFLICT', 'Package changed'],
     ['RELEASE_STATE_CONFLICT', 'Version changed'],
   ] as const)('branches stable 409 code %s', (code, message) => {

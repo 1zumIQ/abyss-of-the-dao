@@ -1,14 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { Profiler, useEffect, type ReactNode } from 'react';
+import { afterNextPaint } from '@daoyuan/modal/frame/after-next-paint';
+import type { ImageSource } from '@daoyuan/ui/image';
+import { Profiler, StrictMode, useEffect, type ReactNode } from 'react';
 
 import { ModalInteractionProvider, useModalInteractionActions, useModalInteractionSelector } from './ModalInteractionProvider';
 import {
   RouteModalCoordinatorStateProvider,
   useRouteModalActions,
-  useRouteModalCoordinator,
-  useRouteModalStatus,
+  useRouteModalHandoff,
+  useHasRouteModal,
+  useRouteModalBackgroundPath,
+  useRouteModalOpeningState,
 } from './RouteModalCoordinator';
+import { MODAL_ROUTE_NAVIGATION_OPTIONS } from './route-path';
 import { resolveRootSlotModalRoute } from './source-resolvers';
 
 const router = vi.hoisted(() => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
@@ -19,43 +24,49 @@ vi.mock('next/navigation', async () => {
 });
 
 const TARGET = '/v51/characters/Lin';
-const probe: { coordinator: ReturnType<typeof useRouteModalCoordinator> | null } = { coordinator: null };
+const probe: {
+  coordinator: ReturnType<typeof useRouteModalActions> | null;
+  status: Readonly<{ opening: boolean; active: boolean }> | null;
+} = { coordinator: null, status: null };
 
 function Probe() {
-  const coordinator = useRouteModalCoordinator();
+  const coordinator = useRouteModalActions();
+  const backgroundPath = useRouteModalBackgroundPath();
+  const opening = useRouteModalOpeningState() !== null;
+  const active = useHasRouteModal();
   useEffect(() => {
     probe.coordinator = coordinator;
+    probe.status = { opening, active };
   });
-  return <output>{coordinator.routeModalBackgroundPath ?? 'none'}</output>;
+  return <output>{backgroundPath ?? 'none'}</output>;
 }
 
 /** A mounted route modal, as its shell reports itself to the coordinator. */
 function MountedModal() {
-  const { trackMountedRouteModal, completeRouteModalOpen } = useRouteModalCoordinator();
-  useEffect(() => {
-    const untrack = trackMountedRouteModal(TARGET);
-    completeRouteModalOpen(TARGET);
-    return untrack;
-  }, [completeRouteModalOpen, trackMountedRouteModal]);
-  return null;
+  const { isOpeningCancelled, openingImage } = useRouteModalHandoff({ href: TARGET });
+  return isOpeningCancelled ? null : <span>{openingImage?.portrait.url}</span>;
 }
 
-function renderCoordinator(children: ReactNode = null) {
-  return render(
+function Coordinator({ children }: { children: ReactNode }) {
+  return (
     <ModalInteractionProvider>
       <RouteModalCoordinatorStateProvider>
         <Probe />
         {children}
       </RouteModalCoordinatorStateProvider>
-    </ModalInteractionProvider>,
+    </ModalInteractionProvider>
   );
 }
 
-function open() {
+function renderCoordinator(children: ReactNode = null) {
+  return render(<>{children}</>, { wrapper: Coordinator });
+}
+
+function open(portrait?: ImageSource) {
   act(() => {
     probe.coordinator!.openRouteModal({
-      source: 'changelog',
       targetRoute: resolveRootSlotModalRoute(TARGET),
+      portrait,
       backgroundPath: '/changelog',
       context: { variant: 'changelog' },
     });
@@ -68,32 +79,44 @@ describe('the page a route modal is open over', () => {
     expect(screen.getByRole('status')).toHaveTextContent('none');
   });
 
-  it('is the opening\'s background from the click until the modal is gone', async () => {
+  it('keeps the ready dialog out of the commit that retires its loader', () => {
     const view = renderCoordinator();
-    open();
+    open({ url: '/lin.webp', width: 720, height: 1080 });
     expect(screen.getByRole('status')).toHaveTextContent('/changelog');
-
-    // The modal mounts and completes its opening: still the same background.
-    view.rerender(
-      <ModalInteractionProvider>
-        <RouteModalCoordinatorStateProvider>
-          <Probe />
-          <MountedModal />
-        </RouteModalCoordinatorStateProvider>
-      </ModalInteractionProvider>,
-    );
-    expect(probe.coordinator!.isRouteModalOpening).toBe(false);
-    expect(probe.coordinator!.hasActiveRouteModal).toBe(true);
+    const commits = vi.fn();
+    view.rerender(<Profiler id="dialog" onRender={commits}><MountedModal /></Profiler>);
+    expect(probe.status).toEqual({ opening: false, active: true });
     expect(screen.getByRole('status')).toHaveTextContent('/changelog');
+    expect(screen.getByText('/lin.webp')).toBeInTheDocument();
+    expect(commits).toHaveBeenCalledTimes(1);
   });
 
-  it('is forgotten when the opening is cancelled', () => {
-    renderCoordinator();
+  it('keeps the background until the last instance of the same route leaves', async () => {
+    const view = renderCoordinator();
+    open();
+    const paint = () => act(() => new Promise<void>((resolve) => { afterNextPaint(resolve); }));
+    view.rerender(<><MountedModal /><MountedModal /></>);
+    view.rerender(<><MountedModal /></>);
+    await paint();
+    expect(screen.getByRole('status')).toHaveTextContent('/changelog');
+    view.rerender(<></>);
+    await paint();
+    expect(screen.getByRole('status')).toHaveTextContent('none');
+  });
+
+  it('redirects only once if a cancelled route arrives after the localized background stayed in place', () => {
+    window.history.replaceState({}, '', '/zh/changelog');
+    const view = renderCoordinator();
     open();
     act(() => {
       probe.coordinator!.cancelRouteModalOpen();
     });
     expect(screen.getByRole('status')).toHaveTextContent('none');
+    expect(router.replace).not.toHaveBeenCalled();
+
+    view.rerender(<StrictMode><MountedModal /></StrictMode>);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/changelog', MODAL_ROUTE_NAVIGATION_OPTIONS);
+    expect(probe.status?.active).toBe(false);
   });
 });
 
@@ -104,7 +127,7 @@ describe('route modal subscriptions', () => {
   }
 
   function BackgroundOnly() {
-    const background = useRouteModalStatus((status) => status.routeModalBackgroundPath);
+    const background = useRouteModalBackgroundPath();
     return <p>Opened over {background ?? 'nothing'}</p>;
   }
 

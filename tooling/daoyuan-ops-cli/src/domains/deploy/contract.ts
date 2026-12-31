@@ -1,6 +1,6 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, eachWorker } from '../../kernel/operation';
 
@@ -8,7 +8,12 @@ import { defineOperationContract, eachWorker } from '../../kernel/operation';
  * Worker delivery over every App that declares a Worker; contracts only, so
  * `--help` loads no build code. Keep the names in step with the declarations.
  */
-const worker = z.enum(['check-ip', 'notifications', 'wiki', 'workshop']);
+const worker = z.enum(['check-ip', 'notifications', 'og', 'wiki', 'workshop']);
+
+/** The commit a deployment is accepted for; acceptance records and suites pass it on to `deploy wait`. */
+export const candidateCommitSchema = z.string().regex(/^[0-9a-f]{7,40}$/iu);
+
+export const DEPLOY_WAIT_MAX_SECONDS = 3_300;
 
 export const deployCheckContract = defineOperationContract({
   id: 'deploy.check',
@@ -54,9 +59,9 @@ export const deployWaitContract = defineOperationContract({
   input: z.strictObject({
     target: targetSchema,
     worker: worker.optional().describe('Worker to wait for (default: every Worker in the target)'),
-    commit: z.string().regex(/^[0-9a-f]{7,40}$/iu).describe('Candidate commit SHA (at least 7 hex digits)'),
+    commit: candidateCommitSchema.describe('Candidate commit SHA (at least 7 hex digits)'),
     traffic: z.string().regex(/^(?:100|[1-9]?\d)$/u).default('100').describe('Percentage of traffic the candidate must serve'),
-    timeout: z.string().regex(/^\d{1,4}$/u).default('600').describe('Seconds to wait per Worker (at most 3300)'),
+    timeout: z.string().regex(/^\d{1,4}$/u).default('600').describe(`Seconds to wait per Worker (at most ${DEPLOY_WAIT_MAX_SECONDS})`),
     interval: z.string().regex(/^\d{1,3}$/u).default('15').describe('Seconds between observations'),
   }),
   mutating: false,

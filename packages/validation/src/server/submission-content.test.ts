@@ -7,22 +7,16 @@ import {
   submissionReviewQueueSummaryCodec,
 } from '@daoyuan/domain/submission/content';
 import {
-  validationExecutionReportDataSchemaV1,
-} from '@daoyuan/validation/domain';
-import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@daoyuan/domain/mod-content/primitives';
 
-import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeSubmissionContent,
   encodeSubmissionReviewQueueSummary,
-  encodeValidationSnapshot,
 } from './canonical';
-import { runValidationRuleset } from './runner';
-import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
+import { encodeSubmissionCandidate } from './submission-projection';
 import {
   createStoredSubmissionContent,
   createStoredValidationSnapshot,
@@ -163,7 +157,6 @@ describe('validation snapshot submission normalization', () => {
     expect(result.issues.map(({ path }) => path.join('/'))).toEqual(expect.arrayContaining([
       'package/displayName',
       'summary',
-      'dependencies',
       `entries/${validationTestIds.entryId}/content/worldbook/insertion_order`,
       `entries/${validationTestIds.entryId}/content/worldbook/extensions/delay_until_recursion`,
     ]));
@@ -281,107 +274,16 @@ describe('validation snapshot submission normalization', () => {
   });
 
   it('deterministically encodes a passing run while preserving script resource references', async () => {
-    const { snapshot, store } = createStoredValidationSnapshot(createValidValidationSnapshot({
+    const { snapshot } = createStoredValidationSnapshot(createValidValidationSnapshot({
       draft: createValidScriptValidationDraft(),
     }));
-    const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
-    const report = await runValidationRuleset({
-      validationRunId: validationTestIds.validationRunId,
-      snapshotId: validationTestIds.snapshotId,
-      snapshot,
-      snapshotHash,
-      registry: activeWorkshopValidationRuleset,
-      entryContent: store.resolver,
-    });
-    const input = {
-      validationRunId: validationTestIds.validationRunId,
-      snapshotId: validationTestIds.snapshotId,
-      snapshotHash,
-      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-      snapshot,
-      report,
-    };
-
-    const first = encodeValidatedSnapshotSubmissionCandidate(input);
-    const second = encodeValidatedSnapshotSubmissionCandidate(input);
+    const first = encodeSubmissionCandidate(snapshot);
+    const second = encodeSubmissionCandidate(snapshot);
 
     expect(first).toEqual(second);
-    if (!first.success) throw new Error('Expected a passing submission candidate');
+    if (first === null) throw new Error('Expected a passing submission candidate');
     expect(first.envelope.data.entries[validationTestIds.scriptEntryId])
       .toEqual(snapshot.draft.data.entries[validationTestIds.scriptEntryId]);
     expect(first.payloadBytes).toBe(new TextEncoder().encode(first.canonicalJson).byteLength);
-  });
-
-  it('never creates a candidate for blocked, failed, or mismatched runs', async () => {
-    const { snapshot, store } = createStoredValidationSnapshot();
-    const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
-    const passed = await runValidationRuleset({
-      validationRunId: validationTestIds.validationRunId,
-      snapshotId: validationTestIds.snapshotId,
-      snapshot,
-      snapshotHash,
-      registry: activeWorkshopValidationRuleset,
-      entryContent: store.resolver,
-    });
-    if (passed.status !== 'completed') throw new Error('Expected completed report');
-    const finding = {
-      source: 'validation' as const,
-      ruleId: 'test.blocking',
-      ruleVersion: '1',
-      code: 'blocked',
-      severity: 'error' as const,
-      message: 'Blocked',
-      locator: {
-        area: 'package' as const,
-        target: { kind: 'package' as const },
-      },
-      relatedLocators: [],
-    };
-    const blocked = validationExecutionReportDataSchemaV1.parse({
-      ...passed,
-      findings: [finding],
-      summary: {
-        errorCount: 1,
-        warningCount: 0,
-        infoCount: 0,
-        gate: 'blocked',
-      },
-    });
-    const failed = validationExecutionReportDataSchemaV1.parse({
-      validationRunId: passed.validationRunId,
-      snapshotId: passed.snapshotId,
-      draftId: passed.draftId,
-      revision: passed.revision,
-      sourceDraftHash: passed.sourceDraftHash,
-      snapshotHash: passed.snapshotHash,
-      catalogHash: passed.catalogHash,
-      rulesetVersion: passed.rulesetVersion,
-      status: 'failed',
-      failure: {
-        code: 'rule_execution_failed',
-        message: 'A validation rule could not complete',
-        retryable: false,
-      },
-    });
-    const base = {
-      validationRunId: validationTestIds.validationRunId,
-      snapshotId: validationTestIds.snapshotId,
-      snapshotHash,
-      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-      snapshot,
-    };
-
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...base,
-      report: blocked,
-    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...base,
-      report: failed,
-    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...base,
-      report: { ...passed, snapshotHash: '0'.repeat(64) },
-    })).toMatchObject({ success: false, reason: 'validation_identity_mismatch' });
   });
 });

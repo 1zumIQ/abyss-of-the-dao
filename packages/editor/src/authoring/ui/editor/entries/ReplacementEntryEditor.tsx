@@ -26,29 +26,30 @@ import {
   draftReplacementEdits,
   draftReplacementEntry,
   evaluateDraftReplacement,
-  replacementDefaultEnabled,
   withReplacementDefaultEnabled,
 } from '@daoyuan/editor/domain/entry-replacements';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { parseTavernJsonImportEntry } from '@daoyuan/editor/domain/tavern-json-import';
-import { normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { normalizeDraftEntityContent, type WorkshopDraftReplacementEntry } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntryKind,
   isWorkshopReplacementEntry,
-  workshopEntryLabel,
+  replacementDefaultEnabled,
+  replacementLabel,
   type WorkshopEntityEntryKind,
-  type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
-import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { WORKSHOP_TEXT_PATH, workshopEntryPatchFailurePointer, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import { EntryDeleteDialog, useEntryDeletion } from './EntryDeletion';
-import { readEntryFile } from './ResourceEntryFields';
-import { entryContentPathForPointer, focusEditorElement } from '../navigation';
+import type { WorkshopEntryContentResourceKind } from '@daoyuan/domain/assets/entry-content';
+import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
+import { entryContentPathForPointer } from '../navigation';
+import type { EntryEditorProps } from './entry-editor-props';
+import { focusEntryField } from './focus-entry-field';
+import { presentEntryFileMessage, readNativeEntryFile, type EntryFileMessage } from './native-entry-file';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { getEntry, updateEntry } from '../../api/entries';
 import { getRelationsSection, saveRelationsSection } from '../../api/relations';
 import { getReplacementOriginal } from '../../api/replacements';
@@ -66,7 +67,8 @@ import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contrac
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { retryRead } from '../data/retry-read';
 import { useReplacementOwner } from './useReplacementOwner';
-import { editorEntryForm, entryTypeLabel } from './kinds';
+import { entryTypeLabel } from './kinds/presentation';
+import { editorEntryForm } from './kinds';
 import { EntryHead } from './EntryHead';
 import { ReplacementDiff } from './ReplacementDiff';
 import type { EditorFormEntry, EntryImageUpload } from './kinds/behavior';
@@ -77,21 +79,10 @@ type ReplacementEdit = Readonly<{ entry: WorkshopDraftReplacementEntry; ownerVer
 
 type ReplacementReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry: WorkshopDraftReplacementEntry }>;
 
-export interface ReplacementEntryEditorProps {
-  focusPointer?: string | null;
-  textPosition?: EditorTextPosition | null;
-  initialOwnerVersion?: string;
-  assets: WorkshopAuthoringAssetsReadModelV1['assets'];
-  editable: boolean;
-  initial: ReplacementReadModel;
-  onDeleted?: (entryId: string) => void;
-  onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
-  onUploadImage: EntryImageUpload;
-  variant?: WorkshopAuthoringMode;
-  onPrevious?: () => void;
-  onNext?: () => void;
-  listNumber?: number;
-}
+type ReplacementEntryEditorProps = Omit<
+  EntryEditorProps,
+  'initial' | 'closeAllRecursionPending' | 'onCloseAllRecursion'
+> & Readonly<{ initial: ReplacementReadModel }>;
 
 /**
  * A replacement of an existing built-in or package entry. It opens the exact
@@ -105,8 +96,8 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   editable: sectionEditable,
   initial,
   initialOwnerVersion,
-  focusPointer = null,
-  textPosition = null,
+  focusPointer,
+  textPosition,
   onDeleted,
   onEntryCollectionMutationPendingChange,
   onUploadImage,
@@ -169,8 +160,9 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const originalRead = useSWR(
     ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
     () => getReplacementOriginal(target, ownerVersion!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
+    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
   );
+  const originalError: unknown = originalRead.error;
   const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
     && originalRead.data.kind === kind && canonicalJsonEquals(originalRead.data.target, target)
     ? originalRead.data
@@ -190,9 +182,6 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const issues = useAuthoringFieldIssues({ area: 'entries', entryId });
   const hasErrors = issues.some((issue) => issue.severity === 'error');
   const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [dependencyPending, setDependencyPending] = useState(false);
   const [dependencyError, setDependencyError] = useState<unknown>(null);
 
@@ -226,26 +215,13 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     );
   }
 
-  const deleteEntryNow = useEntryDeletion({
+  const deletion = useEntryDeletion({
     draftId, entryId, controller, onDeleted, onPendingChange: onEntryCollectionMutationPendingChange,
   });
 
-  function removeEntry() {
-    if (deleting) return;
-    setDeleting(true);
-    settleDraftCommand(
-      Effect.gen(function* () {
-        yield* awaitPort(deleteEntryNow());
-        setDeleteOpen(false);
-      }).pipe(Effect.ensuring(Effect.sync(() => {
-        setDeleting(false);
-      }))),
-      'delete_draft_entry',
-    );
-  }
-
   const dependencyMissing = relations !== undefined && declaredRange === undefined;
   const exactOwnerPinRequired = declaredRange !== undefined
+    && ownerVersion !== null
     && replacementOwnerNeedsPin(value, declaredRange);
   const reviewBaselineChanged = declaredRange !== undefined
     && ownerVersion !== null
@@ -258,7 +234,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
         entryId={entryId}
         type={kind}
         title={original
-          ? workshopEntryLabel({ type: kind, operation: 'add', content: original.content } as unknown as WorkshopEntryFactSource)
+          ? replacementLabel(kind, original.content)
           : target.entryId}
         listNumber={listNumber}
         onPrevious={onPrevious}
@@ -272,9 +248,9 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
           versionDisabled: pendingEdit || owner.versions.length === 0,
           onVersionChange: setChosenVersion,
         }}
-        deleteDisabled={!sectionEditable || deleting}
-        onDelete={() => setDeleteOpen(true)}
-        menuRef={deleteButtonRef}
+        deleteDisabled={!sectionEditable || deletion.deleting}
+        onDelete={deletion.requestDelete}
+        menuRef={deletion.menuRef}
         feedback={<FeedbackHint label={translateCopy('entryeditor.entrySave')} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
       />
 
@@ -339,15 +315,46 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
           {dependencyError !== null ? (
             <p role="alert">{presentAuthoringFailureNotice({ error: dependencyError, fallbackKey: 'replacemententry.dependencyFailed' }, messages, locale)}</p>
           ) : null}
+          {dependencyError !== null ? <AuthoringFailureReport error={dependencyError} operation="updateRelations" /> : null}
         </Notice>
       ) : null}
 
-      {owner.versions.length === 0 && !owner.search.isLoading ? (
+      {editable && owner.declarations.error ? (
+        <Notice
+          action={(
+            <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => owner.declarations.mutate()); }}>
+              {translateCopy('replacemententry.retry')}
+            </Button>
+          )}
+          role="alert"
+          title={translateCopy('replacemententry.dependenciesUnavailable')}
+          tone="warning"
+        >
+          {presentAuthoringFailureNotice({ error: owner.declarations.error, fallbackKey: 'replacemententry.dependenciesUnavailable' }, messages, locale)}
+          <AuthoringFailureReport error={owner.declarations.error} operation="get_editor_relations" />
+        </Notice>
+      ) : null}
+
+      {owner.search.error ? (
+        <Notice
+          action={(
+            <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => owner.search.mutate()); }}>
+              {translateCopy('replacemententry.retry')}
+            </Button>
+          )}
+          role="alert"
+          title={translateCopy('replacemententry.versionsUnavailable')}
+          tone="warning"
+        >
+          {presentAuthoringFailureNotice({ error: owner.search.error, fallbackKey: 'replacemententry.versionsUnavailable' }, messages, locale)}
+          <AuthoringFailureReport error={owner.search.error} operation="list_targets" />
+        </Notice>
+      ) : owner.versions.length === 0 && !owner.search.isLoading ? (
         <Notice role="status" tone="warning">{translateCopy('replacemententry.noVersions')}</Notice>
       ) : null}
 
       {ownerVersion !== null && !original ? (
-        originalRead.error || originalRead.data ? (
+        originalError || originalRead.data ? (
           <Notice
             action={(
               <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => originalRead.mutate()); }}>
@@ -358,7 +365,8 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
             title={translateCopy('replacemententry.originalUnavailable')}
             tone="error"
           >
-            {presentAuthoringFailureNotice({ error: originalRead.error, fallbackKey: 'replacemententry.originalUnavailable' }, messages, locale)}
+            {presentAuthoringFailureNotice({ error: originalError, fallbackKey: 'replacemententry.originalUnavailable' }, messages, locale)}
+            <AuthoringFailureReport error={originalError} operation="get_replacement_original" />
           </Notice>
         ) : <p role="status">{translateCopy('replacemententry.loadingOriginal')}</p>
       ) : null}
@@ -421,7 +429,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
               textPosition={textPosition}
               worldbookFieldsRef={worldbookFieldsRef}
             />
-          ) : (
+          ) : isWorkshopEntryResourceKind(kind) ? (
             <ReplacementResourceFields
               kind={kind}
               edited={edited}
@@ -429,17 +437,11 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
               editable={editable}
               idPrefix={`entry-${entryId}`}
             />
-          )}
+          ) : null}
         </>
       ) : null}
 
-      <EntryDeleteDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        returnFocusRef={deleteButtonRef}
-        busy={deleting}
-        onConfirm={removeEntry}
-      />
+      <EntryDeleteDialog {...deletion.dialog} />
     </article>
   );
 });
@@ -487,8 +489,7 @@ function ReplacementEntityFields({
   useEffect(() => {
     if (!focusTargetId) return;
     const frame = window.requestAnimationFrame(() => {
-      if (focusTargetId === `entry-${entryId}-worldbook-content`) worldbookFieldsRef.current?.focusContent(textPosition);
-      else focusEditorElement(focusTargetId);
+      focusEntryField(`entry-${entryId}`, focusTargetId, textPosition, worldbookFieldsRef);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [entryId, focusTargetId, textPosition, worldbookFieldsRef]);
@@ -496,7 +497,7 @@ function ReplacementEntityFields({
   return (
     <>
       {retained.length > 0 ? (
-        <p className="c-entries-editor__note">{translateCopy('replacemententry.retainedImages', { value1: retained.length })}</p>
+        <p className="c-entries-editor__note">{translateCopy(retained.length === 1 ? 'replacemententry.retainedImagesOne' : 'replacemententry.retainedImages', { value1: retained.length })}</p>
       ) : null}
       <Form.Fields
         entry={formEntry}
@@ -504,10 +505,7 @@ function ReplacementEntityFields({
         flush={flush}
         editable={editable}
         idPrefix={`entry-${entryId}`}
-        entryId={entryId}
         variant={variant}
-        focusTargetId={focusTargetId}
-        textPosition={textPosition}
         assets={assets}
         onUploadImage={onUploadImage}
         worldbookFieldsRef={worldbookFieldsRef}
@@ -530,7 +528,7 @@ function ReplacementResourceFields({
   editable,
   idPrefix,
 }: Readonly<{
-  kind: WorkshopEntryKind;
+  kind: WorkshopEntryContentResourceKind;
   edited: WorkshopEntryPatchJson;
   change: (content: WorkshopEntryPatchJson) => void;
   editable: boolean;
@@ -539,30 +537,25 @@ function ReplacementResourceFields({
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [status, setStatus] = useState<'idle' | 'reading' | 'changed' | 'invalid'>('idle');
-  const label = workshopEntryLabel({ type: kind, operation: 'add', content: edited } as unknown as WorkshopEntryFactSource);
+  const [status, setStatus] = useState<'idle' | 'reading' | 'changed'>('idle');
+  const [fileMessage, setFileMessage] = useState<EntryFileMessage | null>(null);
   const kindLabel = entryTypeLabel(kind, locale);
-  const resource = isWorkshopEntryResourceKind(kind);
 
   function readFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     return runPromise(Effect.gen(function* () {
       const input = event.currentTarget;
       const file = input.files?.[0];
       input.value = '';
-      if (!file || file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
-        if (file) setStatus('invalid');
-        return;
-      }
+      if (!file) return;
+      setFileMessage(null);
       setStatus('reading');
-      const text = yield* readEntryFile(file).pipe(Effect.orElseSucceed(() => null));
-      const imported = text === null ? null : parseTavernJsonImportEntry(text, {
-        scriptEditingEnabled: true, allowSingleItemCollection: true,
-      });
-      if (!imported || imported === 'too-large' || imported.entry.type !== kind) {
-        setStatus('invalid');
+      const chosen = yield* readNativeEntryFile(file, kind);
+      if (!chosen.ok) {
+        setFileMessage(chosen.message);
+        setStatus('idle');
         return;
       }
-      change(imported.entry.content);
+      change(chosen.candidate.content);
       setStatus('changed');
     }));
   }
@@ -571,7 +564,7 @@ function ReplacementResourceFields({
     <div className="c-entries-entity">
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy('resourceentry.name')}</FieldLabel>
-        <Input id={`${idPrefix}-name`} value={label} disabled readOnly />
+        <Input id={`${idPrefix}-name`} value={replacementLabel(kind, edited)} disabled readOnly />
       </Field>
       <SettingsToggleRow
         id={`${idPrefix}-enabled`}
@@ -580,47 +573,45 @@ function ReplacementResourceFields({
         disabled={!editable}
         onCheckedChange={(enabled) => change(withReplacementDefaultEnabled(kind, edited, enabled))}
       />
-      {resource ? (
-        <section className="c-panel c-entries-resource" aria-labelledby={`${idPrefix}-content`} aria-busy={status === 'reading'}>
-          <div className="c-entries-resource__head">
-            <h4 id={`${idPrefix}-content`}>{translateCopy('replacemententry.content')}</h4>
-            <div className="c-entries-resource__actions">
-              <label htmlFor={`${idPrefix}-replace`} className="sr-only">{translateCopy('resourceentry.replaceResource')}</label>
-              <input
-                ref={fileInputRef}
-                id={`${idPrefix}-replace`}
-                type="file"
-                accept=".json,application/json"
-                hidden
-                disabled={!editable || status === 'reading'}
-                onChange={(event) => void readFile(event)}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!editable || status === 'reading'}
-                aria-describedby={`${idPrefix}-replace-help`}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {status === 'reading' ? <LoadingIcon /> : <RefreshCw aria-hidden="true" />}
-                {translateCopy('resourceentry.chooseReplacementFile')}
-              </Button>
-              {status === 'invalid' ? (
-                <FeedbackHint label={translateCopy('resourceentry.replaceResource')} message={translateCopy('resourceentry.replaceNeedsOneEntry')} />
-              ) : null}
-            </div>
+      <section className="c-panel c-entries-resource" aria-labelledby={`${idPrefix}-content`} aria-busy={status === 'reading'}>
+        <div className="c-entries-resource__head">
+          <h4 id={`${idPrefix}-content`}>{translateCopy('replacemententry.content')}</h4>
+          <div className="c-entries-resource__actions">
+            <label htmlFor={`${idPrefix}-replace`} className="sr-only">{translateCopy('resourceentry.replaceResource')}</label>
+            <input
+              ref={fileInputRef}
+              id={`${idPrefix}-replace`}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              disabled={!editable || status === 'reading'}
+              onChange={(event) => void readFile(event)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!editable || status === 'reading'}
+              aria-describedby={`${idPrefix}-replace-help`}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {status === 'reading' ? <LoadingIcon /> : <RefreshCw aria-hidden="true" />}
+              {translateCopy('resourceentry.chooseReplacementFile')}
+            </Button>
+            {fileMessage ? (
+              <FeedbackHint label={translateCopy('resourceentry.replaceResource')} message={presentEntryFileMessage(fileMessage, locale)} />
+            ) : null}
           </div>
-          <p className="c-entries-resource__help" id={`${idPrefix}-replace-help`}>
-            {translateCopy('replacemententry.replaceContentHelp', { value1: kindLabel })}
+        </div>
+        <p className="c-entries-resource__help" id={`${idPrefix}-replace-help`}>
+          {translateCopy('replacemententry.replaceContentHelp', { value1: kindLabel })}
+        </p>
+        {status === 'changed' ? (
+          <p className="c-entries-resource__result c-feedback-text" data-tone="success" role="status">
+            {translateCopy('replacemententry.contentChanged')}
           </p>
-          {status === 'changed' ? (
-            <p className="c-entries-resource__result c-feedback-text" data-tone="success" role="status">
-              {translateCopy('replacemententry.contentChanged')}
-            </p>
-          ) : null}
-        </section>
-      ) : null}
+        ) : null}
+      </section>
       <details className="c-disclosure c-disclosure--boxed c-entries-json">
         <summary>{translateCopy('replacemententry.viewEdited')}</summary>
         <pre className="c-mono">{JSON.stringify(edited, null, 2)}</pre>

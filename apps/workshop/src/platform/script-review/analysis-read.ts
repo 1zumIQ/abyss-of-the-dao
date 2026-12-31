@@ -6,33 +6,22 @@ import {
 } from '@daoyuan/script-review/server/analysis-read';
 import { createDrizzleScriptReviewDecisionEvidencePersistence } from '@daoyuan/script-review/server/drizzle-evidence-persistence';
 import { createDrizzleScriptReviewAttemptPersistence } from '@daoyuan/script-review/server/drizzle-persistence';
-import {
-  ScriptReviewReportIntegrityError,
-  type ScriptReviewReportReader,
-} from '@daoyuan/script-review/server/report-storage';
+import type { ScriptReviewReportReader } from '@daoyuan/script-review/server/report-storage';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
-import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 
 const reader = createScriptReviewAnalysisReader({
-  attempts: createDrizzleScriptReviewAttemptPersistence({
-    entryContent: (packageRecordId) => createEntryContentResolver({
-      privateStore: createWorkshopBlobReadPlatform().privateStore,
-      packageRecordId,
-    }),
-  }),
+  attempts: createDrizzleScriptReviewAttemptPersistence(),
   evidence: createDrizzleScriptReviewDecisionEvidencePersistence(),
-  onReportUnavailable(error, attempt) {
+  onUnavailable(error, { part, attemptId, submissionId }) {
     reportWorkshopFailure(error, {
       level: 'warning',
       boundary: 'next-request',
       subsystem: 'script_review',
-      operation: 'read_script_review_report',
-      actionId: attempt.attemptId,
-      workItemId: attempt.submissionId,
-      errorProjection: error instanceof ScriptReviewReportIntegrityError
-        ? { kind: 'ScriptReviewReportIntegrityError', code: error.code }
-        : { kind: 'UnknownFailure' },
+      operation: part === 'report' ? 'read_script_review_report' : 'read_script_review_facts',
+      stage: part,
+      ...(attemptId === undefined ? {} : { actionId: attemptId }),
+      workItemId: submissionId,
     });
   },
 });

@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  createArtifactSearchProvider,
   decodeSearchArtifactResources,
   getArtifactSearchProvider,
   resetArtifactSearchProvider,
@@ -81,14 +82,14 @@ type Fault = 'fail' | 'stale';
 function providerFor(
   published: Published,
   policy: SearchArtifactPolicy,
-  cacheNamespace: 'browser' | 'server',
+  open: typeof createArtifactSearchProvider | typeof getArtifactSearchProvider,
   faults: ReadonlyMap<string, Fault> = new Map(),
 ) {
-  return getArtifactSearchProvider({
-    cacheNamespace,
+  return open({
     identity,
     expectedKeys: published.documents.map(({ key }) => key),
     revision: published.revision,
+    token: published.revision,
     policy,
     resources: decodeSearchArtifactResources(identity, policy, async (kind, scope) => {
       const name = kind === 'manifest' ? 'manifest' : `${kind}/${scope}`;
@@ -123,14 +124,12 @@ describe('sharded artifact search', () => {
     await fc.assert(
       fc.asyncProperty(documentsArb, targetBytesArb, async (documents, targetBytes) => {
         const published = await publish(documents, targetBytes);
-        resetArtifactSearchProvider('server', identity, published.revision);
-        resetArtifactSearchProvider('browser', identity, published.revision);
 
         // The shards partition the scope.
         const leafKeys = [...published.leaves.values()].flat().sort();
         expect(leafKeys).toEqual(documents.map(({ key }) => key).sort());
 
-        const partitioned = providerFor(published, partitionedPolicy, 'server');
+        const partitioned = providerFor(published, partitionedPolicy, createArtifactSearchProvider);
         for (const document of documents) {
           const outcome = await search(partitioned, document.title);
           expect(outcome).toMatchObject({ status: 'success', provider: 'orama' });
@@ -142,7 +141,7 @@ describe('sharded artifact search', () => {
 
         // One leaf answers exactly as the unpartitioned index would, engine scores included.
         if (published.leaves.size === 1) {
-          const single = providerFor(published, basePolicy, 'browser');
+          const single = providerFor(published, basePolicy, createArtifactSearchProvider);
           for (const document of documents) {
             expect(await search(partitioned, document.title)).toEqual(await search(single, document.title));
           }
@@ -162,7 +161,7 @@ describe('sharded artifact search', () => {
         faultArb,
         async (documents, targetBytes, faultStream, manifestFault) => {
           const published = await publish(documents, targetBytes);
-          resetArtifactSearchProvider('server', identity, published.revision);
+          resetArtifactSearchProvider(identity, published.revision, published.revision);
           const faults = new Map<string, Fault>();
           if (manifestFault !== null) faults.set('manifest', manifestFault);
           const leafFaults = [...published.leaves.keys()].map((name) => {
@@ -183,12 +182,12 @@ describe('sharded artifact search', () => {
               ? { status: 'unavailable', reason: 'provider-failed' }
               : { status: 'success', provider: leafFaults.includes('substring') ? 'substring' : 'orama' };
 
-          const failing = providerFor(published, partitionedPolicy, 'server', faults);
+          const failing = providerFor(published, partitionedPolicy, getArtifactSearchProvider, faults);
           expect(await search(failing, documents[0]!.title)).toMatchObject(expected);
 
           // A stale catalog stays stale until the page loads a new revision.
           if ([...faults.values()].includes('stale')) return;
-          const recovered = providerFor(published, partitionedPolicy, 'server');
+          const recovered = providerFor(published, partitionedPolicy, getArtifactSearchProvider);
           for (const document of documents) {
             const outcome = await search(recovered, document.title);
             expect(outcome.status).toBe('success');

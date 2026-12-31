@@ -1,5 +1,5 @@
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * The single owner of per-field content constraints and installation closure

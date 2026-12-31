@@ -10,11 +10,8 @@ import {
   type EncodedApplauseErrorResponse,
 } from '@daoyuan/applause/protocol';
 import {
-  APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_CHARACTER_QUOTA_POLICY,
-  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
-  APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_QUOTA_POLICY,
 } from '@daoyuan/applause/domain';
@@ -29,79 +26,26 @@ export type ApplauseCdnCacheHeaders = (
 
 const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 
-export type ApplauseQuotaResponseMetadata = {
-  characters: Array<{
-    characterId: number;
-    remaining: number;
-  }>;
-  date: string;
-  rateLimit: string;
-  remaining: number;
-  resetAfterSeconds: number;
-};
-
-export function getApplauseQuotaResponseMetadata(
-  snapshot: ApplauseQuotaSnapshot,
-): ApplauseQuotaResponseMetadata {
-  const { appliedDelta, redisNowMs, resetAtMs } = snapshot;
-  const resetAfterMs = resetAtMs - redisNowMs;
-  if (
-    !Number.isSafeInteger(appliedDelta)
-    || appliedDelta < 0
-    || appliedDelta > APPLAUSE_DAILY_QUOTA_MAX_APPLIED
-    || !Number.isFinite(redisNowMs)
-    || redisNowMs <= 0
-    || !Number.isSafeInteger(resetAtMs)
-    || resetAfterMs <= 0
-    || resetAfterMs > APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS * 1000
-  ) {
-    throw new Error('Invalid applause quota response metadata');
-  }
+/** The quota headers of a snapshot whose bounds the script protocol has checked. */
+function quotaHeaders({ appliedDelta, characters, redisNowMs, resetAtMs }: ApplauseQuotaSnapshot) {
+  const resetAfterSeconds = Math.ceil((resetAtMs - redisNowMs) / 1000);
   const remaining = Math.max(0, APPLAUSE_DAILY_QUOTA_THRESHOLD - appliedDelta);
-  const seenCharacterIds = new Set<number>();
-  const characters = snapshot.characters.map(({ characterId, appliedDelta: characterApplied }) => {
-    if (
-      !Number.isSafeInteger(characterId)
-      || characterId <= 0
-      || seenCharacterIds.has(characterId)
-      || !Number.isSafeInteger(characterApplied)
-      || characterApplied < 0
-      || characterApplied > APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED
-    ) {
-      throw new Error('Invalid applause character quota response metadata');
-    }
-    seenCharacterIds.add(characterId);
-    return {
-      characterId,
-      remaining: Math.max(
-        0,
-        APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD - characterApplied,
-      ),
-    };
-  });
-  const resetAfterSeconds = Math.min(
-    APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
-    Math.max(1, Math.ceil(resetAfterMs / 1000)),
-  );
   return {
-    characters,
     date: new Date(redisNowMs).toUTCString(),
     rateLimit: [
-      '"' + APPLAUSE_QUOTA_POLICY + '";r=' + remaining + ';t=' + resetAfterSeconds,
-      ...characters.map(({ characterId, remaining: characterRemaining }) => (
-        '"' + APPLAUSE_CHARACTER_QUOTA_POLICY + '";id=' + characterId
-          + ';r=' + characterRemaining + ';t=' + resetAfterSeconds
+      `"${APPLAUSE_QUOTA_POLICY}";r=${remaining};t=${resetAfterSeconds}`,
+      ...characters.map((character) => (
+        `"${APPLAUSE_CHARACTER_QUOTA_POLICY}";id=${character.characterId}`
+          + `;r=${Math.max(0, APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD - character.appliedDelta)};t=${resetAfterSeconds}`
       )),
     ].join(', '),
-    remaining,
     resetAfterSeconds,
   };
 }
 
-function setQuotaHeaders(headers: Headers, quota: ApplauseQuotaSnapshot): void {
-  const metadata = getApplauseQuotaResponseMetadata(quota);
-  headers.set('Date', metadata.date);
-  headers.set('RateLimit', metadata.rateLimit);
+function setQuotaHeaders(headers: Headers, { date, rateLimit }: ReturnType<typeof quotaHeaders>): void {
+  headers.set('Date', date);
+  headers.set('RateLimit', rateLimit);
 }
 
 function bodyResponse(
@@ -135,7 +79,7 @@ export function applausePostSuccessResponse(
   quota: ApplauseQuotaSnapshot,
 ): Response {
   const headers = new Headers({ 'Cache-Control': 'no-store' });
-  setQuotaHeaders(headers, quota);
+  setQuotaHeaders(headers, quotaHeaders(quota));
   return bodyResponse(body, {
     status: 200,
     headers,
@@ -150,7 +94,7 @@ export function applauseQuotaResponse(
     'Cache-Control': 'private, no-store',
     ...cdnCacheHeaders('no-store'),
   });
-  setQuotaHeaders(headers, quota);
+  setQuotaHeaders(headers, quotaHeaders(quota));
   return new Response(null, { status: 204, headers });
 }
 
@@ -160,16 +104,17 @@ export function applauseErrorResponse(options: {
   head?: boolean;
   retryAfterSeconds?: number;
   allow?: string;
+  /** The exhausted quota; the caller may retry once it resets. */
   quota?: ApplauseQuotaSnapshot;
 }): Response {
   const headers = new Headers({ 'Cache-Control': 'no-store' });
-  if (options.retryAfterSeconds !== undefined) {
-    headers.set('Retry-After', String(options.retryAfterSeconds));
-  }
+  const quota = options.quota && quotaHeaders(options.quota);
+  const retryAfterSeconds = quota?.resetAfterSeconds ?? options.retryAfterSeconds;
+  if (retryAfterSeconds !== undefined) headers.set('Retry-After', String(retryAfterSeconds));
   if (options.allow) headers.set('Allow', options.allow);
-  if (options.quota) setQuotaHeaders(headers, options.quota);
+  if (quota) setQuotaHeaders(headers, quota);
   return bodyResponse(
-    encodeApplauseErrorResponse(options.code, options.retryAfterSeconds),
+    encodeApplauseErrorResponse(options.code, retryAfterSeconds),
     { status: options.status, headers },
     options.head ?? false,
   );

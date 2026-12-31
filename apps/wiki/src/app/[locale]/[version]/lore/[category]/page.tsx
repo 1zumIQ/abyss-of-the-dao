@@ -1,14 +1,18 @@
 import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
+import { redirectInLocale } from '@daoyuan/i18n/redirect';
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
+import { PageSources } from '@/app/composition/PageSources';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { normalizeVersionKey, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreCategoryPage } from '@/features/lore/LoreDirectoryPages';
 import { builtinLoreSource } from '@/features/lore/lore-source';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/content/lore/routes';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { wikiCatalog } from '@/platform/catalog';
+import { loreCategoryGroup } from '@/shared/catalog/lore-reads';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -39,16 +43,16 @@ export function generateMetadata({ params }: { params: Promise<LoreCategoryPageP
     const version = normalizeVersionKey(rawVersion);
     if (!locale || !version) return {};
 
-    const data = yield* portStep(() => wikiCatalog.getLoreCategoryData(version, rawCategory));
+    const data = loreCategoryGroup(yield* portStep(() => wikiCatalog.getLoreIndexData(version)), rawCategory);
     if (!data) return {};
 
     const page = localizedPageMetadata(loreCategoryPath(version, data.category), locale);
-    const description = translate(messages, locale, 'loreCategoryDescription', { p0: VERSION_LABELS[version], p1: data.category, p2: data.categoryEntries.length });
+    const description = translate(messages, locale, 'loreCategoryDescription', { p0: VERSION_LABELS[version], p1: data.category, p2: data.count });
 
     return {
       title: formatWikiTitle(data.category, VERSION_LABELS[version]),
       description,
-      alternates: page.alternates,
+      ...page,
       openGraph: {
         ...page.openGraph,
         title: formatWikiTitle(data.category),
@@ -58,24 +62,27 @@ export function generateMetadata({ params }: { params: Promise<LoreCategoryPageP
   }));
 }
 
-export default function LoreCategoryRoutePage({ params }: { params: Promise<LoreCategoryPageParams> }) {
+export default function LoreCategoryRoutePage({ params }: { params: Promise<LoreCategoryPageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion, category: rawCategory } = yield* portStep(() => params);
+    const { locale, version: rawVersion, category: rawCategory } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
     const data = yield* portStep(() => wikiCatalog.getLoreCategoryData(version, rawCategory));
     if (!data) notFound();
     if (!isCanonicalLoreCategory(rawCategory, data.category)) {
-      redirect(loreCategoryPath(version, data.category));
+      redirectInLocale(locale, loreCategoryPath(version, data.category));
     }
 
     return (
-      <LoreCategoryPage
-        source={builtinLoreSource(version)}
-        category={data.category}
-        entries={data.categoryEntries}
-      />
+      <>
+        <LoreCategoryPage
+          source={builtinLoreSource(version)}
+          category={data.category}
+          entries={data.categoryEntries}
+        />
+        <PageSources locale={locale} page={loreCategoryPath(version, data.category)} section="lore" version={version} />
+      </>
     );
   }));
 }

@@ -1,20 +1,7 @@
-.c-route-modal-opening {
-  display: contents;
-}
-
-.c-route-modal-opening > .l-modal-backdrop {
-  /* Dim the stable background immediately; only the skeleton waits for a cache hit. */
-  opacity: 1;
-}
-
-.c-route-modal-opening > .l-modal-backdrop > :not(.l-modal-backdrop__surface) {
+/* Only a shell without artwork waits for a cache hit. */
+.c-modal-frame__wrapper.c-route-modal-opening {
   opacity: 0;
   animation: c-route-modal-opening-reveal 120ms ease-out 100ms forwards;
-}
-
-.c-route-modal-opening--with-image > .l-modal-backdrop > :not(.l-modal-backdrop__surface) {
-  opacity: 1;
-  animation: none;
 }
 
 .c-character-modal--loading {
@@ -28,7 +15,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-route-modal-opening > .l-modal-backdrop > :not(.l-modal-backdrop__surface) {
+  .c-modal-frame__wrapper.c-route-modal-opening {
     animation-duration: 0s;
   }
 }

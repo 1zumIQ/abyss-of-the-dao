@@ -4,7 +4,7 @@ import { createSecretKey, type KeyObject } from 'node:crypto';
 
 import { canonicalBase64BytesSchema } from '@daoyuan/schema/base64';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION = 1 as const;
 

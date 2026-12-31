@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -8,7 +8,8 @@ import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/br
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
-import { requestData } from '../api/request';
+import { authoring, requestData } from '../api/request';
+import { WorkshopAuthoringApiError } from '../failures';
 import { DraftMutationCoordinator } from './draft-mutation-coordinator';
 import { reportDraftNavigationReplayFailure, settleDraftCommand } from './unanswered-failures';
 
@@ -54,9 +55,9 @@ describe('settleDraftCommand', () => {
     }), { status: 422 })));
 
     const shown = coordinator.structural('entries', 'convert_draft_entry', async () => {
-      throw new Error('conversion refused');
+      throw new WorkshopAuthoringApiError(422, 'ENTRY_CONVERSION_INVALID', 'conversion refused');
     });
-    const rejected = requestData('/workshop/api/drafts/draft-1/entries/entry-1', z.unknown(), { method: 'DELETE' });
+    const rejected = requestData('/workshop/api/drafts/draft-1/entries/entry-1', z.unknown(), authoring('deleteEntry'), { method: 'DELETE' });
     settleDraftCommand(awaitPort(shown), 'convert_draft_entry');
     settleDraftCommand(awaitPort(rejected), 'delete_draft_entry');
     settleDraftCommand(Effect.fail(new DOMException('The command was aborted.', 'AbortError')), 'delete_draft_entry');

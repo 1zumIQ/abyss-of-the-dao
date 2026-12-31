@@ -1,5 +1,5 @@
 import { manifestComponent } from '../../testing/card';
-import { tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { describe, expect, it, vi } from 'vitest';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
@@ -20,6 +20,7 @@ import {
   type CardManifestDataV1,
   cardManifestDataSchemaV1,
   computeDecodedCardManifestHash,
+  publishedCardEnvelope,
 } from '@daoyuan/domain/card-manifest';
 import {
   encodeRegistryCanonicalJson,
@@ -30,16 +31,13 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 
 import {
-  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   decodeLocalSnapshotBytes,
 } from './local-snapshot';
 import {
   bindLocalSnapshotToCardManifest,
   prepareLocalCardManifestCatalogV1,
-  publishedLocalCardManifestEnvelopeV1,
   type LocalManagedEntryBindingV1,
 } from './card-manifest-binding';
-import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 const encoder = new TextEncoder();
 const regexId = '01890d57-02d8-4cc1-98a1-123456789abc';
@@ -435,7 +433,7 @@ describe('V1 exact local CardManifest binding', () => {
       entryGroups: [],
     });
     await expect(preparedManifest.loadCardManifestHash()).resolves.toBe(
-      await computeDecodedCardManifestHash(publishedLocalCardManifestEnvelopeV1(published)),
+      await computeDecodedCardManifestHash(publishedCardEnvelope(published)),
     );
     expect(catalog.getManifest('5.3.0')).toBeUndefined();
     await expect(preparedManifest.loadCardManifestHash()).resolves.toMatch(/^sha256:[0-9a-f]{64}$/u);
@@ -463,7 +461,6 @@ describe('V1 exact local CardManifest binding', () => {
 
     expect(formal).toMatchObject({
       status: 'exact',
-      matchedNameKind: 'formal',
       entries: [
         { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
         { entryId: 'daoyuan.worldbook.core_lore', status: 'exact', enabled: true },
@@ -472,7 +469,6 @@ describe('V1 exact local CardManifest binding', () => {
     expect(aliasWithModifiedWorldbook).toMatchObject({
       status: 'exact',
       cardManifestHash: formal.cardManifestHash,
-      matchedNameKind: 'alias',
       entries: [
         { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
         { entryId: 'daoyuan.worldbook.core_lore', status: 'modified', enabled: false },
@@ -535,10 +531,8 @@ describe('V1 exact local CardManifest binding', () => {
 
     expect(result).toMatchObject({
       status: 'exact',
-      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
       coreVersion: '5.2.0',
       cardManifestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
-      matchedNameKind: 'formal',
       entries: [{
         entryId: 'daoyuan.regex.core_filter',
         kind: 'regex',
@@ -776,10 +770,8 @@ describe('V1 exact local CardManifest binding', () => {
 
     expect(result).toEqual({
       status: 'unsupported-card',
-      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
       coreVersion: null,
       cardManifestHash: null,
-      matchedNameKind: null,
       manifest: null,
       entries: [],
       diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH' }],

@@ -1,6 +1,7 @@
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { describe, expect, it } from 'vitest';
 
+import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
@@ -13,12 +14,10 @@ import {
   type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import {
-  createLocalPreviewProjectionV1,
-  type LocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewResolutionExplanationV1,
-} from '@daoyuan/previewer/view-model';
+import type { LocalPreviewDiagnosticOverlayViewModelV1, LocalPreviewResolutionExplanationV1 } from '@daoyuan/previewer/view-model';
+import { createLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/projection';
 
+import { plainDiagnosticEvidence, plainDiagnosticText } from '../../../testing/diagnostic-text';
 import { localPreviewDiagnosticFindingCopy } from './diagnostic-copy';
 import { localPreviewNodeLabelText } from './node-label-text';
 
@@ -136,7 +135,6 @@ function relationProjection(
     closure: null,
     packageContent: new Map(),
     packageIntents: new Map(),
-    sessionRevision: 1,
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
@@ -162,12 +160,12 @@ function findingsText(
     return [
       copy.category,
       copy.title,
-      copy.subject,
-      ...copy.relations.map(({ text }) => text),
+      ...copy.affected.map(({ name }) => name),
+      ...copy.relations.map(({ text }) => plainDiagnosticText(text)),
       copy.explanationsIntro,
-      ...copy.explanations,
+      ...copy.explanations.map(plainDiagnosticText),
       copy.guidance,
-      ...copy.details,
+      ...copy.details.map(plainDiagnosticEvidence),
     ].filter(Boolean).join('\n');
   }).join('\n\n');
 }
@@ -177,7 +175,7 @@ function relationsText(projection: Projection, locale: Locale = 'en'): readonly 
     translate(localPreviewGraphMessages, locale, key, params)
   );
   return projection.overlay.items.flatMap((item) => (
-    localPreviewDiagnosticFindingCopy(item, projection.graph, locale, t).relations.map(({ text }) => text)
+    localPreviewDiagnosticFindingCopy(item, projection.graph, locale, t).relations.map(({ text }) => plainDiagnosticText(text))
   ));
 }
 
@@ -209,6 +207,30 @@ describe('diagnostic finding copy from projected relations', () => {
       expect(relations).toContainEqual(expect.stringMatching(new RegExp(`${mod.name} v1\\.0\\.0.*Core.*~5\\.${index + 4}\\.0.*v5\\.3\\.0`, 'u')));
     }
     expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/MOD 7 v1\.0\.0.*需要核心.*~5\.10\.0.*v5\.3\.0/u));
+  });
+
+  it('keeps a historical component declaration beside the core it constrains on this card', () => {
+    const projection = relationProjection([{
+      id: 'mod:daoyuan.realm_bound',
+      name: 'Realm MOD',
+      dependencies: { 'daoyuan.realm.xuantian': '^5.4.0' },
+    }]);
+    expect(relationsText(projection)).toContainEqual(expect.stringMatching(
+      /Realm MOD v1\.0\.0 requires .*Core.*\^5\.4\.0.*card component daoyuan\.realm\.xuantian.*Core/u,
+    ));
+    expect(relationsText(projection, 'zh')).toContainEqual(expect.stringContaining('daoyuan.realm.xuantian'));
+  });
+
+  it('names the signed injection component and the DLC it means before that DLC is selected', () => {
+    const component = 'daoyuan.regex.workshop_character_injection';
+    const projection = relationProjection([{
+      id: 'mod:daoyuan.pool_bound', name: 'Pool MOD', dependencies: { [component]: '^5.3.0' },
+    }]);
+    const t = (key: keyof typeof localPreviewGraphMessages.en) => translate(localPreviewGraphMessages, 'en', key);
+    const relations = relationsText(projection).join('\n');
+    expect(relations).toContain(`Pool MOD v1.0.0 requires ${t('injection.name')} ^5.3.0, which is not selected.`);
+    expect(relations).toContain(component);
+    expect(relations).not.toContain(t('graph.accessible.unrecognizedTarget'));
   });
 
   it('names independent and overlapping conflict pairs with both matching declaration directions', () => {
@@ -277,7 +299,6 @@ describe('diagnostic finding copy from projected relations', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -285,12 +306,10 @@ describe('diagnostic finding copy from projected relations', () => {
     });
 
     const english = findingsText(projection);
-    expect(english).toContain('Impact: Unrecognized extension');
     expect(english).toMatch(/Unrecognized extension.*has no available version/u);
     expect(english).not.toContain(UNKNOWN_PACKAGE_ID);
 
     const chinese = findingsText(projection, 'zh');
-    expect(chinese).toContain('影响：未识别的扩展');
     expect(chinese).toMatch(/未识别的扩展.*没有可选版本/u);
     expect(chinese).not.toMatch(/Unrecognized|available version/u);
     expect(chinese).not.toContain(UNKNOWN_PACKAGE_ID);
@@ -306,7 +325,6 @@ describe('diagnostic finding copy from projected relations', () => {
         operation: 'remove' as const,
         version: null,
       }]]),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -338,10 +356,6 @@ function overlayFixture(items: LocalPreviewDiagnosticOverlayViewModelV1['items']
     state: 'blocked',
     ariaLive: 'polite',
     items,
-    minimumConflict: null,
-    highlightedNodeIds: [],
-    highlightedEdgeIds: [],
-    highlightedUnresolvedRelationIds: [],
   };
   const graph = {
     nodes: NODES,
@@ -355,9 +369,9 @@ function overlayFixture(items: LocalPreviewDiagnosticOverlayViewModelV1['items']
 
 const removedDependencyExplanation: LocalPreviewResolutionExplanationV1 = {
   kind: 'dependency',
-  source: { kind: 'named', name: '春日主题包' },
+  source: { nodeId: 'package:one', label: { kind: 'named', name: '春日主题包' } },
   sourceVersions: { items: ['1.0.0'], total: 1 },
-  target: { kind: 'named', name: '夜间主题包' },
+  target: { nodeId: 'package:two', label: { kind: 'named', name: '夜间主题包' } },
   ranges: { items: ['^2.0.0'], total: 1 },
   targetRemoved: true,
   matchingVersions: { items: [], total: 0 },
@@ -375,18 +389,18 @@ describe('diagnostic finding copy', () => {
       omittedDetailCount: 0,
       explanations: [removedDependencyExplanation, {
         kind: 'no-versions',
-        node: { kind: 'unrecognized', subject: 'package' },
+        node: { nodeId: 'package:unknown', label: { kind: 'unrecognized', subject: 'package' } },
         lockedVersion: null,
         removed: false,
       }],
     }]);
 
     const english = findingsText(fixture);
-    expect(english).toContain('“春日主题包” v1.0.0 requires “夜间主题包” matching ^2.0.0, but “夜间主题包” is scheduled for removal.');
+    expect(english).toContain('春日主题包 v1.0.0 requires 夜间主题包 matching ^2.0.0, but 夜间主题包 is scheduled for removal.');
     expect(english).toContain('Change versions, restore required items, or adjust the selection.');
     const chinese = findingsText(fixture, 'zh');
-    expect(chinese).toContain('“春日主题包” v1.0.0 需要“夜间主题包”满足 ^2.0.0，但“夜间主题包”已准备移除。');
-    expect(chinese).toContain('“未识别的扩展”在当前锁定、移除和版本要求下没有可选版本。');
+    expect(chinese).toContain('春日主题包 v1.0.0 需要夜间主题包满足 ^2.0.0，但夜间主题包已准备移除。');
+    expect(chinese).toContain(translate(localPreviewGraphMessages, 'zh', 'explanation.noVersions.none', { node: localPreviewExplorerMessages.zh['node.unrecognized.package'] }));
   });
 
   it('names each finding with its user-facing category and the content it affects', () => {
@@ -432,6 +446,30 @@ describe('diagnostic finding copy', () => {
     for (const words of ['Enabled content conflicts', 'Unavailable versions selected', 'Dependencies', 'Content status', 'Check coverage']) {
       expect(text).toContain(words);
     }
-    expect(text).toContain('Impact: 春日主题包, 夜间主题包 and 1 other item');
+    expect(text).toContain('春日主题包\n夜间主题包\n旧版扩展');
+  });
+
+  it('marks the items a line names, by their name in the graph, and lists only the others as affected', () => {
+    const fixture = overlayFixture([{
+      code: 'DEPENDENCY_UNSATISFIABLE',
+      severity: 'blocked',
+      nodeIds: NODES.map(({ nodeId }) => nodeId),
+      edgeIds: [],
+      unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
+      explanations: [removedDependencyExplanation],
+    }]);
+    const copy = localPreviewDiagnosticFindingCopy(fixture.overlay.items[0]!, fixture.graph, 'en', (key, params) => (
+      translate(localPreviewGraphMessages, 'en', key, params)
+    ));
+    expect(copy.explanations[0]!.filter((part) => typeof part === 'object')).toEqual([
+      { kind: 'item', nodeId: 'package:one', text: '春日主题包' },
+      { kind: 'code', text: 'v1.0.0' },
+      { kind: 'item', nodeId: 'package:two', text: '夜间主题包' },
+      { kind: 'code', text: '^2.0.0' },
+      { kind: 'item', nodeId: 'package:two', text: '夜间主题包' },
+    ]);
+    expect(copy.affected).toEqual([{ nodeId: 'package:other', name: '旧版扩展' }]);
   });
 });

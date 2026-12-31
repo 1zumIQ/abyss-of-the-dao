@@ -4,6 +4,7 @@
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/scrollbars.css";
+@import "@daoyuan/ui/disclosure.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";
@@ -23,9 +24,6 @@
 :root {
   --font-sans: var(--font-family-sans);
   --font-serif: var(--font-family-serif);
-  --workshop-max: 76rem;
-  --workshop-reading: 52rem;
-  --workshop-gutter: clamp(1rem, 3vw, 2rem);
 }
 html { min-width: 0; background: var(--bg); }
 body {
@@ -35,8 +33,8 @@ body {
   color: var(--text);
   background: var(--bg);
   font-family: var(--font-sans);
-  font-size: var(--text-md);
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.5;
 }
 a { text-decoration: none; }
 code, pre { font-family: var(--font-mono); }

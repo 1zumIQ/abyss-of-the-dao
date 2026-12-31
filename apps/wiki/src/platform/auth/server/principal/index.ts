@@ -18,6 +18,6 @@ export function readAuthPrincipal(
   return runPromise(portStep(() => readSharedAuthPrincipal(request, environment, {
     sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
   })).pipe(Effect.mapError((error) => (
-    error instanceof AuthSessionConfigurationError ? new AuthConfigError([], { cause: error }) : error
+    error instanceof AuthSessionConfigurationError ? new AuthConfigError(error.invalidVariables, { cause: error }) : error
   ))));
 }

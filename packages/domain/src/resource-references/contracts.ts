@@ -2,27 +2,18 @@ import 'server-only';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import type { StoredResourceReference } from '@daoyuan/domain/entry-content/resource';
 
-
-type ResourceReferenceRewriteErrorCode =
-  | 'MARKDOWN_PARSE_FAILED'
-  | 'MARKDOWN_SERIALIZE_FAILED'
-  | 'CSS_PARSE_FAILED'
-  | 'CSS_SERIALIZE_FAILED'
-  | 'RESOURCE_SIZE_EXCEEDED'
-  | 'STYLE_ORDER_INVALID';
-
 const RESOURCE_REFERENCE_ERROR_MESSAGES = {
   MARKDOWN_PARSE_FAILED: 'Workshop Markdown could not be parsed',
   MARKDOWN_SERIALIZE_FAILED: 'Workshop Markdown could not be serialized',
   CSS_PARSE_FAILED: 'Workshop CSS could not be parsed',
+  CSS_IMPORT_FORBIDDEN: 'Published stylesheets cannot import CSS',
   CSS_SERIALIZE_FAILED: 'Workshop CSS could not be serialized',
   RESOURCE_SIZE_EXCEEDED: 'Workshop rewritten resources exceed the file size limit',
-  STYLE_ORDER_INVALID: 'Workshop style order must exactly match the style files',
-} as const satisfies Record<ResourceReferenceRewriteErrorCode, string>;
+} as const;
 
 export class ResourceReferenceRewriteError extends Error {
   constructor(
-    readonly code: ResourceReferenceRewriteErrorCode,
+    readonly code: keyof typeof RESOURCE_REFERENCE_ERROR_MESSAGES,
     options?: ErrorOptions,
   ) {
     super(RESOURCE_REFERENCE_ERROR_MESSAGES[code], options);
@@ -48,6 +39,8 @@ export type ResourceDestinationTransformer = (
 
 export interface TransformResourceReferencesInput {
   readonly source: string;
+  /** Compilation also checks inline source maps and refuses imports. */
+  readonly forPublication?: boolean;
   readonly transformDestination: ResourceDestinationTransformer;
   /** Stop expansion before an oversized output is serialized. */
   readonly maxBytes?: number;
@@ -61,6 +54,7 @@ export type MarkdownResourceDestinationTransformer = (
 
 export interface TransformMarkdownResourceReferencesInput {
   readonly source: string;
+  readonly onRawHtml?: () => void;
   readonly transformDestination: MarkdownResourceDestinationTransformer;
   /** Stop expansion before an oversized output is serialized. */
   readonly maxBytes?: number;
@@ -82,7 +76,6 @@ export interface DraftResourceReferenceSources {
   readonly entries: Readonly<Record<string, WorkshopDraftEntry | StoredResourceReference>>;
   readonly readme: string | null;
   readonly styles: Readonly<Record<string, string>>;
-  readonly styleOrder: readonly string[];
 }
 
 export interface RewriteDraftResourceReferencesMutation {
@@ -96,29 +89,3 @@ export interface RewrittenDraftResourceReferences {
   readonly styles: Record<string, string>;
   readonly changed: boolean;
 }
-
-export type ResourceReferenceTextRange = Readonly<{
-  start: Readonly<{ line: number; column: number }>;
-  end: Readonly<{ line: number; column: number }>;
-}>;
-
-type MarkdownResourceReference = Readonly<{
-  kind: 'link' | 'image';
-  destination: string;
-  textRange?: ResourceReferenceTextRange;
-}>;
-
-export type MarkdownResourceInspection = Readonly<{
-  references: readonly MarkdownResourceReference[];
-  rawHtmlRanges: readonly ResourceReferenceTextRange[];
-}>;
-
-type CssResourceReference = Readonly<{
-  destination: string | null;
-  textRange?: ResourceReferenceTextRange;
-}>;
-
-export type CssResourceInspection = Readonly<{
-  references: readonly CssResourceReference[];
-  importRanges: readonly ResourceReferenceTextRange[];
-}>;

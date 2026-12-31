@@ -8,9 +8,10 @@ import { sql, type SQL } from 'drizzle-orm';
 import { authoringReadIntegrityFailure } from './draft-read-context';
 import { projectAuthorPublication } from './publication-projection';
 
+/** Runs ranked newest first per Draft among those `condition` admits; the ranking reads no other run. */
 export function latestAuthoringValidationSubquery(
   transaction: WorkshopDatabaseTransaction,
-  condition?: SQL,
+  condition: SQL,
 ) {
   return transaction.select({
     validationRunId: workshopValidationRunLineage.validationRunId,

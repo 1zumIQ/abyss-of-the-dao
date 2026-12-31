@@ -5,8 +5,9 @@ import { messages } from '../shared-messages';
 
 
 import { useState } from 'react';
-import { z } from 'zod';
+import * as z from 'zod';
 
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import { WorkshopMutationError, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -14,7 +15,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { useAdministrationMutation } from './administration-mutation';
 import { canonicalizeAdministrationReason } from './commands';
-import { resolveAdministrationMessage, type AdministrationNoticeState } from './administration-notice';
+import { reloadedAdministrationNotice, resolveAdministrationMessage, type AdministrationNoticeState } from './administration-notice';
 
 /**
  * Owns a reason-confirmed moderation action's dialog and outcome: pausing
@@ -25,8 +26,8 @@ import { resolveAdministrationMessage, type AdministrationNoticeState } from './
 export function useModerationReasonAction({
   copy,
   disabled,
-  failureOperation = 'administration_moderation',
   onReadModelChanged,
+  report,
   request,
 }: Readonly<{
   copy: Readonly<{
@@ -36,9 +37,9 @@ export function useModerationReasonAction({
     reloadFailed: LocalizedText;
   }>;
   disabled: boolean;
-  /** Names the action in copyable failure details. */
-  failureOperation?: string;
   onReadModelChanged?: () => void | Promise<unknown>;
+  /** The request `send` makes, which names a failure raised around it. */
+  report: WorkshopRequestReport;
   request: (reason: string) => Readonly<{
     intent: unknown;
     send: (mutationId: string) => Promise<unknown>;
@@ -78,13 +79,7 @@ export function useModerationReasonAction({
         return;
       }
 
-      let reason: string;
-      try {
-        reason = canonicalizeAdministrationReason(rawReason);
-      } catch {
-        setError({ text: copy.failed, reasonInvalid: true });
-        return;
-      }
+      const reason = canonicalizeAdministrationReason(rawReason);
 
       setError(null);
       setNotice(null);
@@ -93,15 +88,17 @@ export function useModerationReasonAction({
       switch (outcome.status) {
         case 'committed':
           setOpen(false);
-          setNotice((yield* awaitPort(outcome.reloaded))
-            ? { text: copy.committed, tone: 'success' }
-            : { text: copy.reloadFailed, tone: 'error' });
+          setNotice(reloadedAdministrationNotice(
+            yield* awaitPort(outcome.reloaded),
+            { text: copy.committed, tone: 'success' },
+            { reloadFailed: copy.reloadFailed, report },
+          ));
           return;
         case 'reconciling':
           setOpen(false);
           setError(null);
           setNotice({ text: copy.failed, error: outcome.error, tone: 'error',
-            details: workshopMutationFailureDetails(outcome.error, failureOperation) });
+            details: workshopMutationFailureDetails(outcome.error, report) });
           return;
         case 'failed':
           setError({
@@ -120,7 +117,7 @@ export function useModerationReasonAction({
   return {
     changeOpen,
     error: error ? resolveAdministrationMessage(error.text, locale, error.failure) : null,
-    errorDetails: error ? workshopMutationFailureDetails(error.failure, failureOperation) : null,
+    errorDetails: error ? workshopMutationFailureDetails(error.failure, report) : null,
     notice,
     open: !disabled && open,
     pending,

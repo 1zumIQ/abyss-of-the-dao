@@ -167,6 +167,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const provider = imageEnvironment();
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const response = await handleWikiImageOptimization(
       imageRequest({ source: `/_daoyuan/image/${pathname}`, width: '384' }),
@@ -175,6 +176,8 @@ describe('Cloudflare Wiki image optimization', () => {
 
     expect(response?.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(warnings).toHaveBeenCalledOnce();
+    warnings.mockRestore();
   });
 
   it('records the failing image stage, asset and original exception while a missing source stays silent', async () => {
@@ -202,15 +205,18 @@ describe('Cloudflare Wiki image optimization', () => {
     };
     expect(records).toEqual([
       {
-        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
-        providerStatus: 503, rejection: 'status', contentType: null,
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
+        stage: 'source_response', ...image,
+        providerStatus: 503, rejection: 'status', contentType: null, suppressedRecords: 0,
       },
       {
-        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
-        providerStatus: 200, rejection: 'content_type', contentType: 'text/html',
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
+        stage: 'source_response', ...image,
+        providerStatus: 200, rejection: 'content_type', contentType: 'text/html', suppressedRecords: 0,
       },
       {
-        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'transform', ...image, providerCode: 9412, errorType: 'Error',
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), operation: 'optimize_image',
+        stage: 'wiki.image.transform', ...image, providerCode: 9412, errorType: 'Error',
         exception: {
           name: 'Error', message: 'Image transformation rejected the source', stack: expect.any(String),
           properties: { code: 9412 },
@@ -227,15 +233,19 @@ describe('Cloudflare Wiki image optimization', () => {
     const fetchSource = vi.fn();
     vi.stubGlobal('fetch', fetchSource);
     const provider = imageEnvironment();
-    const response = await handleWikiImageOptimization(
+    const request = () => handleWikiImageOptimization(
       imageRequest({ width: '750' }),
       { ...provider.environment, DAOYUAN_ASSET_ORIGIN: undefined },
     );
+    const response = await request();
     expect(response?.status).toBe(503);
     expect(fetchSource).not.toHaveBeenCalled();
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as { failureId: string });
-    expect(record).toMatchObject({ event: 'wiki_image_failure', stage: 'config', width: 750 });
+    expect(record).toMatchObject({ event: 'wiki_image_failure', stage: 'config', width: 750, invalidVariables: ['DAOYUAN_ASSET_ORIGIN'] });
     expect(response?.headers.get('X-DaoYuan-Failure-Id')).toBe(record?.failureId);
+    // Every image fails the same way, so the next answer names the same record.
+    expect((await request())?.headers.get('X-DaoYuan-Failure-Id')).toBe(record?.failureId);
+    expect(errors).toHaveBeenCalledOnce();
     errors.mockRestore();
   });
 
@@ -266,7 +276,8 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      operation: 'optimize_image',
+      stage: 'wiki.image.source_fetch',
       phase: 'wiki.image.source_fetch',
       durationMs: 10_000,
       exception: expect.objectContaining({ name: 'TimeoutError' }),
@@ -307,7 +318,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      stage: 'wiki.image.source_fetch',
       assetPath: `/${pathname}`,
       phase: 'wiki.image.source_fetch',
       durationMs: 5_022,
@@ -373,7 +384,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      stage: 'wiki.image.source_body',
       phase: 'wiki.image.source_body',
       durationMs: 4_000,
       ...commonSourceTelemetry,
@@ -419,7 +430,7 @@ describe('Cloudflare Wiki image optimization', () => {
     const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
     expect(record).toMatchObject({
       event: 'wiki_image_failure',
-      stage: 'source',
+      stage: 'wiki.image.source_body',
       phase: 'wiki.image.source_body',
       durationMs: expect.any(Number),
       ...commonSourceTelemetry,
@@ -451,7 +462,7 @@ describe('Cloudflare Wiki image optimization', () => {
     expect(provider.input).not.toHaveBeenCalled();
     expect(cancel).toHaveBeenCalled();
     expect(errors.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([
-      expect.objectContaining({ stage: 'source', phase: 'wiki.image.source_body' }),
+      expect.objectContaining({ stage: 'wiki.image.source_body', phase: 'wiki.image.source_body' }),
     ]);
     errors.mockRestore();
   });
@@ -477,27 +488,32 @@ describe('Cloudflare Wiki image optimization', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const published = imageRequest({ width: '640' }).url;
+
     const requests = [
-      imageRequest(),
-      imageRequest({
-        source: '/_daoyuan/image/characters/images/v1/%2e%2e',
-        width: '640',
-      }),
-      imageRequest({ width: '0' }),
-      imageRequest({ width: '641' }),
-      imageRequest({ width: '640', quality: '80' }),
-      new Request(
-        `https://wiki.example/_next/image?q=75&w=640&url=${
-          encodeURIComponent(privateSource)
-        }`,
-      ),
-    ];
-    for (const request of requests) {
+      [imageRequest(), 'parameters'],
+      [imageRequest({ source: '/_daoyuan/image/characters/images/v1/%2e%2e', width: '640' }), 'source'],
+      [imageRequest({ width: '0' }), 'width'],
+      [imageRequest({ width: '641' }), 'width'],
+      [imageRequest({ width: '640', quality: '80' }), 'quality'],
+      // What a client that copies the markup without decoding it asks for.
+      [new Request(published.replaceAll('&', '&amp;')), 'parameters'],
+      [new Request(`${published}&w=640`), 'parameters'],
+      [new Request(published.replaceAll('%2F', '/')), 'encoding'],
+      [new Request(`https://wiki.example/_next/image?q=75&w=640&url=${encodeURIComponent(privateSource)}`), 'encoding'],
+    ] as const;
+    for (const [request, reason] of requests) {
       const response = await handleWikiImageOptimization(request, provider.environment);
       expect(response?.status).toBe(400);
       expect(response?.headers.get('Cache-Control')).toBe('no-store');
       expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
+      // The whole record: which part differed, and nothing the request said.
+      expect(JSON.parse(String(warnings.mock.lastCall?.[0]))).toEqual({
+        app: 'wiki', event: 'wiki_image_rejected', failureId: expect.any(String), operation: 'optimize_image', reason,
+      });
     }
+    warnings.mockRestore();
 
     const methodResponse = await handleWikiImageOptimization(
       imageRequest({ width: '640', method: 'POST' }),

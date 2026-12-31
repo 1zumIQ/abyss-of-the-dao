@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { readModuleFacts } from '@daoyuan/build-analysis/import-graph';
-import { createProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
+import { createProjectModuleResolver, type ProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 
 import type { DryRunTask } from '../../check-affected.ts';
 import { hashedFiles } from './browser-suites.ts';
@@ -13,6 +13,30 @@ const root = process.cwd();
 const source = /\.(?:[cm]?[jt]sx?|vue)$/u;
 // The lint runner and its plugins, which every lint task names by path.
 const ignored = /^tooling\/verification\/(?!tests\/)/u;
+
+let checkout: { tracked: ReadonlySet<string>; resolver: ProjectModuleResolver } | undefined;
+const importsByFile = new Map<string, readonly string[]>();
+
+/** The tracked files one source imports, parsed once for every check of this checkout. */
+function importsOf(file: string): readonly string[] {
+  let targets = importsByFile.get(file);
+  if (targets === undefined) {
+    const { resolver, tracked } = readCheckout();
+    targets = readModuleFacts(file).references
+      .map(({ specifier }) => resolver.resolveLocalModule(file, specifier))
+      .filter((target): target is string => target !== null && tracked.has(target));
+    importsByFile.set(file, targets);
+  }
+  return targets;
+}
+
+function readCheckout() {
+  return checkout ??= {
+    tracked: new Set(execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+      .split('\0').filter(Boolean).map((file) => resolve(root, file))),
+    resolver: createProjectModuleResolver(root, 'tsconfig.json'),
+  };
+}
 
 /**
  * The repository modules that each listed task's own workspace sources reach
@@ -24,20 +48,7 @@ export function unhashedImports(
   taskIds: readonly string[],
   entry: (file: string) => boolean = () => true,
 ): string[] {
-  const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    .split('\0').filter(Boolean).map((file) => resolve(root, file)));
-  const resolver = createProjectModuleResolver(root, 'tsconfig.json');
-  const imports = new Map<string, string[]>();
-  const importsOf = (file: string): string[] => {
-    let targets = imports.get(file);
-    if (targets === undefined) {
-      targets = readModuleFacts(file).references
-        .map(({ specifier }) => resolver.resolveLocalModule(file, specifier))
-        .filter((target): target is string => target !== null && tracked.has(target));
-      imports.set(file, targets);
-    }
-    return targets;
-  };
+  const { tracked } = readCheckout();
   const byId = new Map(tasks.map((task) => [task.taskId, task]));
   const missing: string[] = [];
   for (const taskId of taskIds) {

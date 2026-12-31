@@ -45,6 +45,7 @@ export default {
     // attempt persistence and report store.
     'script-review.agent': [
       'agent-runtime.attempt-agent',
+      'agent-runtime.conversation',
       // The gateway classifier's budget runs on an injected Effect runner's clock;
       // the Agent's RPC methods run their Effects through the shared ports.
       'effect-kit.ports',
@@ -102,7 +103,6 @@ export default {
       'ui.button',
       'ui.checkbox',
       'ui.code-block',
-      'ui.code-block-highlighter',
       'ui.diagnostics',
       'ui.help-hint',
       'ui.loading-icon',
@@ -124,14 +124,18 @@ export default {
       'agent-runtime.usage',
       'agent-runtime.workspace',
       // Stages and the analysis core run as Effects over Promise ports and durable steps.
+      'effect-kit.failure',
       'effect-kit.ports',
       'effect-kit.run',
+      // The analysis core settles every stage failure, so it records a bug's kind before settling it.
       // Each stage step opens a Cloudflare span correlated by the attempt's identities.
+      'monitoring.invocation',
       'monitoring.tracing',
       // The Tavern Helper module text that scans examine, as publishing validation reads it.
       'rules.entry',
       'script-review.domain',
       'script-review.server',
+      'workshop-observability.failure',
       'workshop-observability.server',
     ],
     'script-review.sandbox': ['script-review.workflow'],
@@ -144,6 +148,5 @@ export default {
   forbiddenImports: {
     workspace: ['@daoyuan/publication', '@daoyuan/review', '@daoyuan/tavern-runtime'],
   },
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

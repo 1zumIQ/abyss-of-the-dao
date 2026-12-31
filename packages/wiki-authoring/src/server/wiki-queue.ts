@@ -1,12 +1,17 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, not, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { workshopContainsPattern, type WorkshopDatabase, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  releaseVersionOrder,
+  timestampMilliseconds,
+  WORKSHOP_READ_SNAPSHOT,
+  workshopContainsPattern,
+  type WorkshopDatabase,
+  type WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
 import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
@@ -20,6 +25,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
+import { derivedRevisionId } from '../generation-operation-id';
 import { wikiDocumentedReleaseEntries, wikiEntryContentEquals } from './release-source';
 
 /**
@@ -31,8 +37,7 @@ import { wikiDocumentedReleaseEntries, wikiEntryContentEquals } from './release-
  */
 
 
-export const WIKI_QUEUES = Object.freeze(['unreviewed', 'missing', 'outdated', 'hidden', 'all'] as const);
-export type WikiQueue = typeof WIKI_QUEUES[number];
+export type WikiQueue = 'unreviewed' | 'missing' | 'outdated' | 'hidden' | 'all';
 
 export type WikiQueueFilter = Readonly<{
   queue: WikiQueue;
@@ -51,9 +56,7 @@ export type WikiQueueCounts = Readonly<Record<WikiQueue, number>>;
 const WORK_OPTIONS_LIMIT = 500;
 const MODEL_OPTIONS_LIMIT = 50;
 
-const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
-
-/** The CTE of every queued entry. Release versions are canonical X.Y.Z, so numeric arrays order them as SemVer does. */
+/** The CTE of every queued entry. */
 function queueUniverse(transaction: WorkshopDatabaseTransaction) {
   const latest = transaction
     .selectDistinctOn([workshopPackageReleases.packageRecordId], {
@@ -68,7 +71,7 @@ function queueUniverse(transaction: WorkshopDatabaseTransaction) {
     .where(and(isNull(workshopPackageReleases.yankedAt), isNull(workshopPackages.deletedAt)))
     .orderBy(
       workshopPackageReleases.packageRecordId,
-      sql`string_to_array(${workshopPackageReleases.version}, '.')::numeric[] desc`,
+      desc(releaseVersionOrder(workshopPackageReleases.version)),
     )
     .as('wiki_queue_latest');
   const head = alias(wikiEntryRevisions, 'wiki_queue_head');
@@ -96,8 +99,7 @@ function queueUniverse(transaction: WorkshopDatabaseTransaction) {
       )}`.as('source_current'),
       writtenAt: head.createdAt,
       sourceVersion: sql<string | null>`${source.version}`.as('source_version'),
-      sortAt: sql<Date>`date_trunc('milliseconds', coalesce(${head.createdAt}, ${latest.publishedAt}))`
-        .mapWith(head.createdAt)
+      sortAt: timestampMilliseconds(sql`coalesce(${head.createdAt}, ${latest.publishedAt})`, head.createdAt)
         .as('sort_at'),
     })
     .from(latest)
@@ -200,10 +202,42 @@ function queueRow(row: Awaited<ReturnType<typeof selectQueueRows>>[number]) {
     packageId: row.packageId,
     title: row.title,
     version: row.version,
-    releaseId: row.releaseId,
     head,
     sortAt: row.sortAt,
   };
+}
+
+function selectQueueWorks(transaction: WorkshopDatabaseTransaction, universe: Universe) {
+  return transaction.with(universe)
+    .select({
+      packageRecordId: universe.packageRecordId,
+      packageId: universe.packageId,
+      title: universe.title,
+      publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
+      version: universe.version,
+      entries: count(),
+      missing: queueTally(universe, 'missing'),
+      outdated: queueTally(universe, 'outdated'),
+    })
+    .from(universe)
+    .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, universe.packageRecordId))
+    .leftJoin(workshopPublisherProfiles, eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId))
+    .groupBy(
+      universe.packageRecordId,
+      universe.packageId,
+      universe.title,
+      universe.version,
+      workshopPublisherProfiles.lastKnownDisplayName,
+    )
+    .orderBy(asc(universe.title), asc(universe.packageId))
+    .limit(WORK_OPTIONS_LIMIT);
+}
+
+/** The generation dialog needs only the unfiltered work options. */
+export function listWikiQueueWorks(database: WorkshopDatabase) {
+  return runPromise(inTransaction(database, (transaction) => (
+    portStep(() => selectQueueWorks(transaction, queueUniverse(transaction)))
+  ), WORKSHOP_READ_SNAPSHOT));
 }
 
 /** One page of a queue, newest first, with every queue's count under the same filters. */
@@ -223,29 +257,7 @@ export function listWikiQueue(
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
       .limit(query.limit + 1));
     const counts = yield* readQueueCounts(transaction, universe, filters);
-    const works = yield* portStep(() => transaction.with(universe)
-      .select({
-        packageRecordId: universe.packageRecordId,
-        packageId: universe.packageId,
-        title: universe.title,
-        publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
-        version: universe.version,
-        entries: count(),
-        missing: queueTally(universe, 'missing'),
-        outdated: queueTally(universe, 'outdated'),
-      })
-      .from(universe)
-      .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, universe.packageRecordId))
-      .leftJoin(workshopPublisherProfiles, eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId))
-      .groupBy(
-        universe.packageRecordId,
-        universe.packageId,
-        universe.title,
-        universe.version,
-        workshopPublisherProfiles.lastKnownDisplayName,
-      )
-      .orderBy(asc(universe.title), asc(universe.packageId))
-      .limit(WORK_OPTIONS_LIMIT));
+    const works = yield* portStep(() => selectQueueWorks(transaction, universe));
     const models = yield* portStep(() => transaction.with(universe)
       .selectDistinct({ model: universe.contentModel })
       .from(universe)
@@ -262,14 +274,14 @@ export function listWikiQueue(
       models: models.flatMap(({ model }) => (model === null ? [] : [model])),
       nextCursor: last === undefined ? null : { sortAt: last.sortAt.toISOString(), entryId: last.entryId },
     };
-  }), SNAPSHOT));
+  }), WORKSHOP_READ_SNAPSHOT));
 }
 
 /** Every queue's count over all queued entries, without the rows or filter options of a page. */
 export function countWikiQueues(database: WorkshopDatabase): Promise<WikiQueueCounts> {
   return runPromise(inTransaction(database, (transaction) => (
     readQueueCounts(transaction, queueUniverse(transaction), [])
-  ), SNAPSHOT));
+  ), WORKSHOP_READ_SNAPSHOT));
 }
 
 /** What a bulk action may change: unreviewed Agent pages for a review mark, listed pages for a hide. */
@@ -306,7 +318,7 @@ export function readWikiQueueTargets(
       .where(and(...filterPredicates(universe, filter), queuePredicate(universe, filter.queue), scoped))
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
       .limit(limit));
-  }), SNAPSHOT));
+  }), WORKSHOP_READ_SNAPSHOT));
 }
 
 /** The queued entries among these, with their works, for a bulk action that names them. */
@@ -319,7 +331,7 @@ export function readWikiQueueEntries(
     const universe = queueUniverse(transaction);
     return yield* portStep(() => selectQueueTargets(transaction, universe)
       .where(inArray(universe.entryId, [...entryIds])));
-  }), SNAPSHOT));
+  }), WORKSHOP_READ_SNAPSHOT));
 }
 
 /**
@@ -351,15 +363,7 @@ export function markWikiRevisionsReviewed(
   }));
 }
 
-/**
- * The revision ID of one entry's share of a bulk action. It is derived, so a
- * retried request finds the revision an earlier attempt committed.
- */
+/** The stable revision ID of one entry's share of a bulk action. */
 export function wikiBulkOperationId(operationId: string, entryId: string): string {
-  const bytes = createHash('sha256').update(`wiki-bulk:${operationId}:${entryId}`).digest().subarray(0, 16);
-  // A version 8 (custom) UUID of the RFC 9562 variant.
-  bytes[6] = (bytes[6]! & 0x0f) | 0x80;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = bytes.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return derivedRevisionId(`wiki-bulk:${operationId}:${entryId}`);
 }

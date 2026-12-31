@@ -18,7 +18,7 @@ coverage. Reuse an existing entrypoint when it covers the task.
 | Topic | Document |
 | --- | --- |
 | Command behavior, fallbacks and CLI architecture | [CLI specification](../../../docs/compose/spec/workshop-cli-operator-authority.md) |
-| Development, verification, shared slot and releases | [README](../../../README.md) |
+| Development, verification, shared slot and releases | [Development and operations](../../../docs/README.md) |
 | Workshop package authoring, review and publication | [Workshop CLI guide](../../../docs/operations/workshop-cli-authoring.md) |
 | Game version maintenance | [Maintenance guide](../../../docs/operations/maintenance.md) |
 | Character Creator publication | [Creator release runbook](../../../docs/operations/character-creator-release.md) |
@@ -60,7 +60,7 @@ envelope afterwards; a `running` record whose process is gone was interrupted.
 
 Mutating commands normally plan without `--apply` and report `data.applied`.
 Review the plan, then apply the same command when the action is authorized.
-`--apply` does not grant authorization; follow the [repository rules](../../../README.md#contributions-and-releases)
+`--apply` does not grant authorization; follow the [repository rules](../../../docs/operations/releases.md)
 and the authorization already given for the task.
 
 Exceptions include `auth login|logout`, which write the local credential file,

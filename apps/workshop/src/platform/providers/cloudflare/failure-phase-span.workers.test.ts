@@ -1,7 +1,8 @@
 import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { readInvocationFacts, runInvocation } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -53,7 +54,7 @@ const read = Effect.promise(() => Promise.resolve()).pipe(
 
 describe('the Cloudflare failure-phase span', () => {
   it('is the parent of the spans its work starts in a sampled trace', async () => {
-    await expect(runServerEffect(read)).resolves.toBe('index');
+    await expect(runPromise(read)).resolves.toBe('index');
 
     expect(traceState.spans).toEqual([
       { name: 'registry_read', ended: true, failed: false },
@@ -64,7 +65,7 @@ describe('the Cloudflare failure-phase span', () => {
   it('ends at once and runs the work where it is when the invocation is not sampled', async () => {
     traceState.mode = 'unsampled';
 
-    await expect(runServerEffect(read)).resolves.toBe('index');
+    await expect(runPromise(read)).resolves.toBe('index');
 
     expect(traceState.spans).toEqual([
       { name: 'registry_read', ended: true, failed: false },
@@ -78,7 +79,7 @@ describe('the Cloudflare failure-phase span', () => {
     // `traceOperation` would fail the same way, so this work starts no span of its own.
     const work = Effect.promise(() => Promise.resolve('index')).pipe(withFailurePhase('registry_read'));
     const after = await runInvocation({ trigger: 'rpc', operation: 'registry_step' }, async () => {
-      await expect(runServerEffect(work)).resolves.toBe('index');
+      await expect(runPromise(work)).resolves.toBe('index');
       return readInvocationFacts();
     });
 

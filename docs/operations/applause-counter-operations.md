@@ -90,8 +90,8 @@ Session, quota and POST contracts belong to the
 ## Browser acceptance
 
 Main-site acceptance covers public anonymous browsing, settings Dialog without
-URL changes, desktop popup/mobile current-tab and popup-blocked fallback,
-inline cancellation, account/profile/quota presentation, successful lightweight
+URL changes, one same-tab sign-in that returns to the exact location in every
+browser, inline cancellation, account/profile/quota presentation, successful lightweight
 Dialog closure without replay, persistent full settings, and logout preserving
 public content.
 
@@ -133,11 +133,11 @@ The 300-second live snapshot budget applies when a read occurs. It schedules no 
 
 Real SillyTavern (`127.0.0.1:8000`) or fixture acceptance verifies storage-access
 sandbox/allow tokens, lazy gestures, exact-once continuation with existing access,
-second explicit login when unauthenticated, exact origin/source single-use grant,
-Partitioned HttpOnly cookie, blocked popup preserving the host, and rejection of
-spoofed/null origin or repeated grants. Embeds have no settings/logout; lore has
-no applause. Older WebViews/file/opener-loss remain best effort without weaker
-postMessage/CORS. The separate Tauri capability relay has its owning auth contract.
+second explicit login when unauthenticated, one bound link with a single-use
+result, Partitioned HttpOnly cookie, a preserved host page, and rejection of
+spoofed/null origin or repeated results. Embeds have no settings/logout; lore has
+no applause. Older WebViews and `file:` hosts remain best effort without weaker
+postMessage/CORS. The Tauri host opens the same link through its bridge.
 
 ## Redis provider and cleanup
 
@@ -162,7 +162,6 @@ real identifiers.
 ```text
 applause:v2:development:counts
 applause:v2:development:rl:account-day:v1:*
-daoyuan:auth:development:embed-grant:v1:*
 ```
 
 Old fingerprint-day keys expire naturally. Before authorized cleanup: exact

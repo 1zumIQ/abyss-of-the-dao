@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  PublishedCardManifestReviewedSnapshot,
+  PublishedCardCoreSnapshot,
   PublishedCardManifestSnapshot,
 } from '@daoyuan/card-data/manifests';
 
@@ -11,9 +11,9 @@ describe('published Workshop Registry CardManifest catalog wiring', () => {
   it('keeps full graph validation dormant when maintenance loads reviewed envelopes', async () => {
     const reviewed = Object.freeze({
       cardManifestHash: `sha256:${'a'.repeat(64)}`,
-      envelope: { schemaVersion: 1, data: { coreVersion: '5.2.0' } },
-      manifest: { coreVersion: '5.2.0' },
-    }) as unknown as PublishedCardManifestReviewedSnapshot;
+      published: { schemaVersion: 1, data: { coreVersion: '5.2.0' } },
+      card: { coreVersion: '5.2.0' },
+    }) as unknown as PublishedCardCoreSnapshot;
     const loadSnapshot = vi.fn<(
       coreVersion: string,
     ) => Promise<PublishedCardManifestSnapshot>>(async () => {
@@ -26,10 +26,21 @@ describe('published Workshop Registry CardManifest catalog wiring', () => {
       loadReviewedSnapshot,
     });
 
-    const first = loaders.loadReviewedCardCatalog();
-    expect(loaders.loadReviewedCardCatalog()).toBe(first);
-    await expect(first).resolves.toEqual([reviewed]);
-    expect(loadReviewedSnapshot).toHaveBeenCalledOnce();
+    await expect(loaders.loadReviewedCardCatalog()).resolves.toEqual([reviewed]);
     expect(loadSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('loads the catalog again after one version failed to load', async () => {
+    const snapshot = Object.freeze({ card: { coreVersion: '5.2.0' } }) as unknown as PublishedCardCoreSnapshot;
+    const failure = new Error('transient CardManifest import failure');
+    const loadSnapshot = vi.fn(async () => snapshot).mockRejectedValueOnce(failure);
+    const loaders = createPublishedWorkshopRegistryCardCatalogLoaders({
+      coreVersions: ['5.2.0'],
+      loadSnapshot,
+      loadReviewedSnapshot: async () => snapshot,
+    });
+
+    await expect(loaders.loadCardCatalog()).rejects.toBe(failure);
+    await expect(loaders.loadCardCatalog()).resolves.toEqual([snapshot]);
   });
 });

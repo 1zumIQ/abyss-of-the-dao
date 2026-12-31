@@ -11,6 +11,7 @@ import type { AgentProvider, AgentSettingsRows } from '@daoyuan/agent-runtime/se
 import type { AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
@@ -18,6 +19,7 @@ import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
+  findScriptReviewDerivedView,
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentLocationProblemLines,
   resolveScriptReviewAgentComments,
@@ -32,11 +34,9 @@ import {
 } from './agent-review';
 import { durableStep } from './durable-step';
 import type { ScriptReviewDerivedViewStore } from './sandbox';
-import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
+import { readScriptReviewSubject, SCRIPT_REVIEW_SOURCE_FAILURES, type ScriptReviewSubjectReader } from './script-sources';
 import {
-  SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE,
-  SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID,
-  SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
+  SCRIPT_REVIEW_DERIVED_VIEW_MISSING,
   scriptReviewStageFailed as failed,
   type ScriptReviewAgentConfiguration,
   type ScriptReviewAgentReview,
@@ -69,16 +69,6 @@ export type ScriptReviewAgentRuntime = Readonly<{
   readConversationBudget(): Promise<AgentConversationBudget | null>;
 }>;
 
-/**
- * The recorded outcome of the workspace step when the subject cannot be
- * read: a replay of an earlier attempt reads `source_unavailable`, and a
- * script replacement that cannot be evaluated records its own reason.
- */
-const PREPARE_SOURCE_FAILURES: ReadonlyMap<string, 'replacement_original_unavailable' | 'replacement_patch_invalid'> = new Map([
-  [SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE.code, 'replacement_original_unavailable'],
-  [SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID.code, 'replacement_patch_invalid'],
-]);
-
 const FAILURES = {
   unconfigured: failed('AGENT_UNCONFIGURED', true, 'The review Agent has no settings'),
   credentialMissing: failed('AGENT_UNCONFIGURED', true, 'The review Agent provider credential is not set'),
@@ -100,7 +90,6 @@ const FAILURES = {
     'The review Agent could not read its budget record, so no further round was sent',
   ),
   tooManyScripts: failed('AGENT_TOO_MANY_SCRIPTS', false, 'The submission has more scripts than one Agent review covers'),
-  derivedViewMissing: failed('DERIVED_VIEW_MISSING', true, 'A webcrack output view is missing from the review workspace'),
 } as const;
 
 /** A view promised by the workspace is gone. The Agent cannot correct its citation. */
@@ -168,9 +157,7 @@ export function createScriptReviewAgentStage<Transaction>(
         originals.delete(entryId);
         return text ?? null;
       }
-      const known = input.evidence.derivedViews.find(candidate => (
-        candidate.entryId === entryId && candidate.derivedViewId === view.derivedViewId
-      ));
+      const known = findScriptReviewDerivedView(input.evidence.derivedViews, entryId, view.derivedViewId);
       if (known === undefined) return null;
       const text = yield* portStep(() => options.derivedViews.read(known));
       if (text === null) return yield* Effect.fail(new MissingDerivedViewError());
@@ -180,7 +167,7 @@ export function createScriptReviewAgentStage<Transaction>(
       // A derived view gone from the workspace fails the stage as missing below.
       Effect.catchIf((error) => error instanceof MissingDerivedViewError, () => Effect.succeed(null)),
     );
-    if (result === null) return { accepted: FAILURES.derivedViewMissing };
+    if (result === null) return { accepted: SCRIPT_REVIEW_DERIVED_VIEW_MISSING };
     const { comments, problems } = result;
     const [first] = problems;
     if (first !== undefined) {
@@ -222,7 +209,7 @@ export function createScriptReviewAgentStage<Transaction>(
         operation: 'run_script_review_analysis',
         actionId: input.attemptId,
         workItemId: input.submissionId,
-        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'conversation_budget' },
+        errorProjection: { ...projectWorkshopError(error), phase: 'conversation_budget' },
       });
       return FAILURES.budgetUnreadable;
     });
@@ -264,7 +251,7 @@ export function createScriptReviewAgentStage<Transaction>(
         };
         const prepared = yield* durableStep(step, 'prepare workspace', Effect.gen(function* () {
           const read = yield* readScriptReviewSubject(options, input);
-          if (!read.ok) return PREPARE_SOURCE_FAILURES.get(read.failure.code) ?? 'source_unavailable';
+          if (!read.ok) return read.reason;
           const subject = read.value;
           const classifies = input.stages.classification.outcome === 'not_applicable';
           const sandboxed = yield* portStep(() => runtime.prepare({
@@ -275,19 +262,23 @@ export function createScriptReviewAgentStage<Transaction>(
           }));
           return sandboxed ? 'prepared' as const : 'sandbox_unavailable' as const;
         }));
-        if (prepared === 'source_unavailable') return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } as const;
-        if (prepared === 'replacement_original_unavailable') {
-          return { outcome: 'failed', failure: SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE } as const;
-        }
-        if (prepared === 'replacement_patch_invalid') return { outcome: 'failed', failure: SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID } as const;
         if (prepared === 'sandbox_unavailable') return FAILURES.sandboxUnavailable;
+        if (prepared !== 'prepared') return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_FAILURES[prepared] } as const;
 
         const conversation = yield* Effect.result(portStep((signal) => runAgentConversation(step, {
           name: 'review',
           prompt: scriptReviewAgentPrompt(input.attemptId),
           output: scriptReviewAgentAnswerSchema(answerContext),
           timeoutMinutes: settings.promptTimeoutMinutes,
-          gate: (answer) => runPromise(gateAnswer(input, answer), { signal }),
+          gate: (answer) => runPromise(Effect.map(gateAnswer(input, answer), (verdict) => {
+            const counts = { complete: 0, partial: 0, notInspected: 0, unknown: 0 };
+            for (const { inspection } of answer.scripts) {
+              counts[inspection === 'not_inspected' ? 'notInspected' : inspection ?? 'unknown'] += 1;
+            }
+            // The gate also accepts terminal failures, e.g. a cited view that disappeared.
+            const reviewSucceeded = Number('accepted' in verdict && verdict.accepted.outcome === 'succeeded');
+            return { ...verdict, measurements: { scripts: answer.scripts.length, ...counts, reviewSucceeded } };
+          }), { signal }),
           clearConversation: () => runtime.clearTurn(),
           readBudget: () => runtime.readConversationBudget(),
         })));
@@ -306,7 +297,7 @@ export function createScriptReviewAgentStage<Transaction>(
               operation: 'run_script_review_analysis',
               actionId: input.attemptId,
               workItemId: input.submissionId,
-              errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'model_usage' },
+              errorProjection: { ...projectWorkshopError(error), phase: 'model_usage' },
             });
             return null;
           })),

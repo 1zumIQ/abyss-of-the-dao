@@ -7,6 +7,7 @@ import { getHostLocale } from '@daoyuan/i18n/browser';
 import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { termWidgetText } from '../messages';
 import {
+  createConsoleHostFailureReporter,
   createHostOperationScope,
   createSurfaceFailureReporter,
   readHostOperationEnding,
@@ -20,6 +21,7 @@ import {
   type TavernBridge,
 } from '../adapters/silly-tavern/tavern-window-bridge';
 import { loadTermIndex } from '../installation/term-index-load';
+import { createTermWidgetFailureReport } from '../installation/widget-failures';
 import { shouldAutoInstallOnSurface } from '../installation/auto-install-surface';
 import {
   resolveTrustedEmbedOrigins,
@@ -56,6 +58,7 @@ import {
 } from '../highlighting/scan-rules';
 import { createTermMatcher } from '../highlighting/term-matcher';
 import {
+  DAO_TERM_POPOVER_TAG_NAME,
   escapeHtml,
   mountTermPopover,
   removeMountedTermPopovers,
@@ -74,10 +77,14 @@ import {
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
+  WIKI_EMBED_NOT_FOUND_PATH,
+  WIKI_EMBED_ERROR_PATH,
 } from '@daoyuan/embed/protocol/messages';
 import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/embed/protocol/theme';
 import {
   attachWorkshopEntrySource,
+  readInstalledEntryWikiEmbed,
+  type WidgetTermRecord,
   type WorkshopTermOverlay,
 } from './workshop-entry-source';
 import {
@@ -87,9 +94,10 @@ import {
   recordIncompatibleEmbedMessage,
   type EmbedFrameEvidence,
 } from './embed-frame-evidence';
-import { unwrapWidgetTerms } from '../highlighting/dom-applier';
+import { collectWidgetTerms, unwrapWidgetTerms } from '../highlighting/dom-applier';
 import {
-  TERM_CANDIDATE_IDS_ATTRIBUTE,
+  MODAL_FRAME_TAG,
+  readCandidateIds,
   TERM_ID_ATTRIBUTE,
   TERM_TAG,
   WIDGET_ID_ATTRIBUTE,
@@ -107,6 +115,8 @@ import {
 } from '@daoyuan/auth/external-auth-host';
 import {
   IFRAME_LOCAL_NETWORK_PERMISSIONS,
+  EMBED_FRAME_PERMISSIONS,
+  EMBED_FRAME_SANDBOX,
 } from '@daoyuan/embed/host/iframe-permissions';
 
 export type InstallOptions = {
@@ -184,7 +194,7 @@ type InternalWidgetInstance = WidgetInstance & {
 };
 
 type RegisteredTermRecord = {
-  record: TermRecord;
+  record: WidgetTermRecord;
   safeHref?: string;
   safeEmbedHref?: string;
   source: 'wiki' | 'workshop';
@@ -237,10 +247,7 @@ const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
 const FRAME_REVEAL_DURATION_MS = 220;
 const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
 const EMBED_IFRAME_ALLOW = [
-  'clipboard-write',
-  'fullscreen',
-  'storage-access',
-  'web-share',
+  ...EMBED_FRAME_PERMISSIONS,
   ...IFRAME_LOCAL_NETWORK_PERMISSIONS,
 ].join('; ');
 
@@ -267,6 +274,86 @@ sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
  */
 const hostThemeObserver: HostThemeObserver = getHostThemeObserver();
 hostThemeObserver.subscribe(applyHostThemeToWidgetSurfaces);
+
+const TERM_STYLES = `
+  :host {
+    --dao-term-character-decoration: rgba(228, 200, 120, 0.56);
+    --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);
+    --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
+    --dao-term-lore-decoration: rgba(121, 205, 193, 0.64);
+    --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);
+    --dao-term-decoration-color: var(--dao-term-lore-decoration);
+    --dao-term-decoration-style: dotted;
+    --dao-term-focus: rgba(121, 205, 193, 0.6);
+    --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+    --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
+    --dao-term-font: inherit;
+    display: inline;
+    font: var(--dao-term-font);
+    text-indent: 0;
+  }
+
+  :host([data-term-kind="character"]) {
+    --dao-term-decoration-color: var(--dao-term-character-decoration);
+    --dao-term-decoration-style: solid;
+    --dao-term-focus: var(--dao-term-character-focus);
+    --dao-term-hover-bg: rgba(228, 200, 120, 0.08);
+    --dao-term-hover-decoration-color: var(--dao-term-character-decoration-hover);
+  }
+
+  :host([data-term-kind="lore"]) {
+    --dao-term-decoration-color: var(--dao-term-lore-decoration);
+    --dao-term-decoration-style: dotted;
+    --dao-term-focus: rgba(121, 205, 193, 0.6);
+    --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
+    --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
+  }
+
+  button {
+    all: unset;
+    border-radius: 0.125rem;
+    cursor: pointer;
+    display: inline;
+    font: inherit;
+    line-height: inherit;
+    text-indent: 0;
+    text-decoration: underline;
+    text-decoration-color: var(--dao-term-decoration-color);
+    text-decoration-style: var(--dao-term-decoration-style);
+    text-decoration-thickness: 0.09375rem;
+    text-underline-offset: 0.125rem;
+    transition: background-color 140ms ease, text-decoration-color 140ms ease;
+  }
+
+  button:hover {
+    background-color: var(--dao-term-hover-bg);
+    text-decoration-color: var(--dao-term-hover-decoration-color);
+  }
+
+  button:focus-visible {
+    outline: 0.125rem solid var(--dao-term-focus);
+    outline-offset: 0.0625rem;
+  }
+`;
+const TERM_BUTTON = '<button type="button" aria-haspopup="dialog"><slot></slot></button>';
+
+type TermShadowParts = Readonly<{ template: HTMLTemplateElement; styleSheets?: CSSStyleSheet[] }>;
+
+/** Every term's shadow content, parsed once: a page can hold thousands of terms. */
+let termShadowParts: TermShadowParts | undefined;
+
+function createTermShadowParts(): TermShadowParts {
+  const template = document.createElement('template');
+  if (!('adoptedStyleSheets' in ShadowRoot.prototype)) {
+    // Safari before 16.4 shares no stylesheet, so each term carries its own.
+    template.innerHTML = `<style>${TERM_STYLES}</style>${TERM_BUTTON}`;
+    return { template };
+  }
+  template.innerHTML = TERM_BUTTON;
+  const styleSheet = new CSSStyleSheet();
+  styleSheet.replaceSync(TERM_STYLES);
+  return { template, styleSheets: [styleSheet] };
+}
 
 class DaoTermElement extends HTMLElement {
   constructor() {
@@ -309,69 +396,15 @@ class DaoTermElement extends HTMLElement {
     }
 
     // Light DOM holds the lifted host region; shadow chrome is a slotted button proxy.
-    this.shadowRoot.innerHTML = `<style>
-        :host {
-          --dao-term-character-decoration: rgba(228, 200, 120, 0.56);
-          --dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);
-          --dao-term-character-focus: var(--ring, rgba(228, 200, 120, 0.5));
-          --dao-term-lore-decoration: rgba(121, 205, 193, 0.64);
-          --dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);
-          --dao-term-decoration-color: var(--dao-term-lore-decoration);
-          --dao-term-decoration-style: dotted;
-          --dao-term-focus: rgba(121, 205, 193, 0.6);
-          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
-          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
-          --dao-term-font: inherit;
-          display: inline;
-          font: var(--dao-term-font);
-          text-indent: 0;
-        }
-
-        :host([data-term-kind="character"]) {
-          --dao-term-decoration-color: var(--dao-term-character-decoration);
-          --dao-term-decoration-style: solid;
-          --dao-term-focus: var(--dao-term-character-focus);
-          --dao-term-hover-bg: rgba(228, 200, 120, 0.08);
-          --dao-term-hover-decoration-color: var(--dao-term-character-decoration-hover);
-        }
-
-        :host([data-term-kind="lore"]) {
-          --dao-term-decoration-color: var(--dao-term-lore-decoration);
-          --dao-term-decoration-style: dotted;
-          --dao-term-focus: rgba(121, 205, 193, 0.6);
-          --dao-term-hover-bg: rgba(121, 205, 193, 0.1);
-          --dao-term-hover-decoration-color: var(--dao-term-lore-decoration-hover);
-        }
-
-        button {
-          all: unset;
-          border-radius: 0.125rem;
-          cursor: pointer;
-          display: inline;
-          font: inherit;
-          line-height: inherit;
-          text-indent: 0;
-          text-decoration: underline;
-          text-decoration-color: var(--dao-term-decoration-color);
-          text-decoration-style: var(--dao-term-decoration-style);
-          text-decoration-thickness: 0.09375rem;
-          text-underline-offset: 0.125rem;
-          transition: background-color 140ms ease, text-decoration-color 140ms ease;
-        }
-
-        button:hover {
-          background-color: var(--dao-term-hover-bg);
-          text-decoration-color: var(--dao-term-hover-decoration-color);
-        }
-
-        button:focus-visible {
-          outline: 0.125rem solid var(--dao-term-focus);
-          outline-offset: 0.0625rem;
-        }
-      </style><button type="button" aria-haspopup="dialog"><slot></slot></button>`;
-
-    const slot = this.shadowRoot.querySelector('slot');
-    slot?.addEventListener('slotchange', this.handleSlotChange);
+    // A re-inserted term keeps its button, and with it the focus.
+    if (!this.shadowRoot.querySelector('button')) {
+      const { template, styleSheets } = termShadowParts ??= createTermShadowParts();
+      this.shadowRoot.append(document.importNode(template.content, true));
+      if (styleSheets) {
+        this.shadowRoot.adoptedStyleSheets = styleSheets;
+      }
+      this.shadowRoot.querySelector('slot')?.addEventListener('slotchange', this.handleSlotChange);
+    }
     this.syncAccessibilityLabel();
   }
 
@@ -398,7 +431,10 @@ class DaoModalFrameElement extends HTMLElement {
   private returnFocusElement?: HTMLElement;
   private externalAuthBridge?: ExternalAuthHostBridge;
   private warmSource?: Element;
-  private regionalProbe?: AbortController;
+  private sourceProbe?: HostOperationScope;
+  private workshopEntry?: WidgetTermRecord['workshopEntry'];
+  /** Keep the exact release as the stable warmup key and fallback even when the iframe shows the Wiki. */
+  private wikiSrc?: string;
   /** Timers a trusted load's caller chose; absent when the frame keeps its window's. */
   private timers?: TimerPort;
   private frameLoadTimeout?: { timers: TimerPort; handle: unknown };
@@ -464,7 +500,9 @@ class DaoModalFrameElement extends HTMLElement {
    */
   loadTrusted(
     src: string,
-    options?: { returnFocus?: HTMLElement; readyTimeoutMs?: number; timers?: TimerPort },
+    options?: Pick<TrustedEmbedTarget, 'workshopEntry'> & {
+      returnFocus?: HTMLElement; readyTimeoutMs?: number; timers?: TimerPort;
+    },
   ): boolean {
     const safeSrc = trustedEmbedSrc(src);
     const source = resolveEmbedSource(src, safeSrc);
@@ -479,6 +517,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.timers = options?.timers;
+    this.workshopEntry = options?.workshopEntry;
     this.setIframeCloseSurface(false);
     this.isUpdatingSourceAttribute = true;
     try {
@@ -493,6 +532,7 @@ class DaoModalFrameElement extends HTMLElement {
     if (this.isConnected) {
       this.startLoad();
     }
+    if (source.kind === 'rejected') this.logUnavailable(source.reason, { src });
     return source.kind === 'accepted';
   }
 
@@ -512,7 +552,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.warmSource = undefined;
     this.removeAttribute('data-frame-warming');
     this.removeAttribute('inert');
-    if (this.regionalProbe) this.render();
+    if (this.sourceProbe) this.render();
     this.syncPresentationState();
     this.syncFrameState();
     if (this.iframeReady && !this.failure) {
@@ -521,20 +561,24 @@ class DaoModalFrameElement extends HTMLElement {
   }
 
   private cancelProbe(): void {
-    this.regionalProbe?.abort();
-    this.regionalProbe = undefined;
+    this.sourceProbe?.end('superseded');
+    this.sourceProbe = undefined;
   }
 
   private startLoad(forceRefresh = false): void {
     this.cancelProbe();
+    this.wikiSrc = undefined;
     const src = trustedEmbedSrc(this.src);
     if (!src || this.failure) {
       this.render();
       return;
     }
     const surface = this.ownerDocument.defaultView ?? window;
-    const origin = new URL(src).origin;
-    const probe = this.regionalProbe = new AbortController();
+    const target = new URL(src);
+    const { origin } = target;
+    const probe = this.sourceProbe = createHostOperationScope({
+      operation: 'term embed lookup', timers: this.timers ?? windowTimers(surface),
+    });
     if (this.isWarming()) {
       this.disposeExternalAuthBridge();
       this.shadowRoot?.replaceChildren();
@@ -544,16 +588,30 @@ class DaoModalFrameElement extends HTMLElement {
     // Only timers the caller chose reach the probe: by default its deadline
     // keeps the owner window's timers, so it outlives this frame.
     const probeOptions = this.timers === undefined ? {} : { timers: this.timers };
-    void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh, ...probeOptions }).then((state) => {
-      if (probe.signal.aborted) return;
-      this.regionalProbe = undefined;
+    void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh, ...probeOptions }).then(async (state) => {
+      if (probe.ended) return;
       if (this.isWarming() && (this.warmSource?.isConnected === false || state !== 'available')) {
         removeModalFrameElement(this);
         return;
       }
       // The CDN marker is advisory: an explicit open still asks the main site
       // unless an embed on that origin has received its own regional denial.
-      if (isRegionalDenialConfirmed(surface, origin)) this.failure = 'region-unavailable';
+      if (isRegionalDenialConfirmed(surface, origin)) {
+        this.failure = 'region-unavailable';
+      } else if (this.workshopEntry) {
+        const path = await readInstalledEntryWikiEmbed(probe, origin, this.workshopEntry);
+        if (probe.ended) return;
+        if (this.isWarming() && this.warmSource?.isConnected === false) {
+          removeModalFrameElement(this);
+          return;
+        }
+        if (path) {
+          target.pathname = path;
+          this.wikiSrc = target.href;
+        }
+      }
+      probe.end('completed');
+      this.sourceProbe = undefined;
       this.render();
     });
   }
@@ -598,7 +656,12 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     if (message.type === 'route-change') {
-      this.setIframeCloseSurface(isEmbedCloseSurfaceRoute(message.payload.path));
+      const closeSurface = isEmbedCloseSurfaceRoute(message.payload.path);
+      if (this.wikiSrc && closeSurface) {
+        this.showFallback('embed-error');
+        return;
+      }
+      this.setIframeCloseSurface(closeSurface);
       return;
     }
 
@@ -664,23 +727,32 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
     const regional = this.isLikelyRegionalRedirect(reason);
-    this.failure = regional ? 'region-unavailable' : reason;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.setIframeCloseSurface(false);
+    if (this.wikiSrc && !regional) {
+      // Publication may change after discovery. Replace the frame once, so
+      // late messages from the Wiki cannot settle the exact release frame.
+      this.wikiSrc = undefined;
+      this.evidence = { loadEventFired: false };
+      this.render();
+      return;
+    }
+    this.failure = regional ? 'region-unavailable' : reason;
     this.render();
-    // The widget has no remote reporter; keep the evidence in the local console.
-    console.warn(
-      '[daoyuan-term-widget] The DaoYuan content frame could not load.',
-      {
-        ...formatEmbedFrameEvidence(reason, this.evidence, {
-          src: this.src,
-          readyTimeoutMs: this.frameReadyTimeoutMs,
-        }),
-        ...(regional ? { regionalMarker: 'restricted' } : {}),
-      },
-    );
+    this.logUnavailable(reason, { src: this.src, ...(regional ? { regionalMarker: 'restricted' } : {}) });
   };
+
+  /** The frame has no remote reporter, so its evidence stays in the local console. */
+  private logUnavailable(
+    reason: EmbedFrameFailureReason,
+    { src, ...facts }: Readonly<{ src: string; regionalMarker?: 'restricted' }>,
+  ): void {
+    console.warn('[daoyuan-term-widget] The DaoYuan content frame could not load.', {
+      ...formatEmbedFrameEvidence(reason, this.evidence, { src, readyTimeoutMs: this.frameReadyTimeoutMs }),
+      ...facts,
+    });
+  }
 
   /**
    * The Wiki detail route has no denial document, so on a network the main
@@ -821,13 +893,14 @@ class DaoModalFrameElement extends HTMLElement {
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.timers = undefined;
+    this.workshopEntry = undefined;
     this.setIframeCloseSurface(false);
   }
 
   private resolveFrameState(): EmbedFrameState {
     return resolveEmbedFrameState({
       requestedSrc: this.src,
-      trustedSrc: trustedEmbedSrc(this.src),
+      trustedSrc: trustedEmbedSrc(this.wikiSrc ?? this.src),
       ready: this.iframeReady,
       failure: this.failure,
     });
@@ -924,10 +997,8 @@ class DaoModalFrameElement extends HTMLElement {
     } else {
       this.removeAttribute('inert');
     }
-    // Sandbox omits allow-top-navigation by default (blocks top-level nav).
-    const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
-    const iframeMarkup = !this.regionalProbe && frameState.kind !== 'fallback'
-      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
+    const iframeMarkup = !this.sourceProbe && frameState.kind !== 'fallback'
+      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${EMBED_FRAME_SANDBOX}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
@@ -1328,11 +1399,12 @@ const warmedEmbedFrames = new WeakMap<Document, DaoModalFrameElement>();
 
 type TrustedEmbedTarget = {
   embedHref: string;
+  workshopEntry?: WidgetTermRecord['workshopEntry'];
 };
 
 /** Apply host presentation settings before the loading or fallback chrome renders. */
 function createThemedModalFrame(doc: Document): DaoModalFrameElement {
-  const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+  const frame = doc.createElement(MODAL_FRAME_TAG) as DaoModalFrameElement;
   frame.setAttribute('data-theme', hostThemeObserver.getTheme());
   frame.lang = getHostLocale(doc);
   return frame;
@@ -1353,7 +1425,7 @@ function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): v
 
   clearWarmedEmbedFrame(doc);
   const frame = createThemedModalFrame(doc);
-  if (!frame.loadTrusted(target.embedHref, frameTimersOptionFor(source))) {
+  if (!frame.loadTrusted(target.embedHref, frameOptionsFor(source, target))) {
     return;
   }
   copyOwnershipAttributes(source, frame);
@@ -1483,9 +1555,8 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
 
   const activeBridge = isDefault ? defaultBridge() : options.tavernBridge ?? readTavernBridge(window);
   const { helper: tavernHelper, useBridge } = createWidgetTavernHelper(activeBridge, window);
-  const scanScope: ScanScope = { root, scanRules, tavernHelper };
   const id = `dao-widget-${state.nextInstanceId += 1}`;
-  const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
+  const { appOrigin } = index;
   const allowedOrigins = resolveTrustedEmbedOrigins({
     runtimeOrigin: RUNTIME_MODULE_ORIGIN,
     installationOrigin: origin,
@@ -1537,7 +1608,12 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
   };
 
   // Owns this instance's host subscriptions and Workshop entry reads.
-  const scope = createHostOperationScope({ operation: 'term widget instance', timers: options.timers });
+  const scope = createHostOperationScope({
+    operation: 'term widget instance', reporter: instanceFailureReporter, timers: options.timers,
+  });
+  const scanScope: ScanScope = {
+    root, scanRules, tavernHelper, reportFailure: createTermWidgetFailureReport(scope),
+  };
   const eventBridge = createTavernEventBridge(scope, tavernHelper);
 
   const highlightController = createStreamingHighlightController({
@@ -1703,8 +1779,6 @@ async function installDefault(
     return state.defaultInstallPromise;
   }
 
-  const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
-  const hasExplicitOrigin = Boolean(options.origin);
   const scanRules = options.scanRules ?? DEFAULT_AUTO_INSTALL_SCAN_RULES;
   const failureListeners = new Set<(error: unknown) => void>(onInstallFailure ? [onInstallFailure] : []);
   state.defaultInstallFailureListeners = failureListeners;
@@ -1713,9 +1787,7 @@ async function installDefault(
   const pending: Promise<WidgetInstance | undefined> = installInstance({
     ...options,
     root,
-    origin,
     version: options.version ?? AUTO_INSTALL_VERSION,
-    indexUrl: options.indexUrl ?? defaultTermIndexUrl(AUTO_INSTALL_VERSION, origin, hasExplicitOrigin),
     scanRules,
   }, true).then((instance) => {
     if (state.defaultInstallPromise === pending) {
@@ -1793,7 +1865,12 @@ export function uninstall(instanceId?: string): void {
   }
 }
 
-/** Starts an install operation, which `uninstall()` cancels until the install commits an instance. */
+/**
+ * An installed instance works on without what failed, so its failures stay in
+ * the Console and never reach the consented reporter.
+ */
+const instanceFailureReporter = createConsoleHostFailureReporter('DaoYuan Term Widget');
+
 /**
  * Install failures, such as an unreachable or invalid term index, leave the
  * page without highlighting. The Console line prints the trace that the
@@ -1804,6 +1881,7 @@ const installFailureReporter = createSurfaceFailureReporter({
   start: () => globalThis.window,
 });
 
+/** Starts an install operation, which `uninstall()` cancels until the install commits an instance. */
 function beginInstall(timers: TimerPort | undefined): HostOperationScope {
   const operation = createHostOperationScope({ operation: 'term widget install', reporter: installFailureReporter, timers });
   pendingInstalls.add(operation);
@@ -1818,8 +1896,8 @@ function defineElements(): void {
     return;
   }
 
-  defineElement('dao-term', DaoTermElement);
-  defineElement('dao-modal-frame', DaoModalFrameElement);
+  defineElement(TERM_TAG, DaoTermElement);
+  defineElement(MODAL_FRAME_TAG, DaoModalFrameElement);
   defineElement('dao-term-widget', DaoTermWidgetElement);
 }
 
@@ -1859,17 +1937,7 @@ function stampTermElements(
     }
   }
 
-  const candidates: Element[] = [];
-  if (root instanceof Element && root.matches(TERM_TAG) && root.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
-    candidates.push(root);
-  }
-  root.querySelectorAll(TERM_TAG).forEach((element) => {
-    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
-      candidates.push(element);
-    }
-  });
-
-  for (const termElement of candidates) {
+  for (const termElement of collectWidgetTerms(root, instanceId)) {
     if (termElement.hasAttribute(REGISTRY_KEY_ATTRIBUTE)) {
       continue;
     }
@@ -1900,7 +1968,7 @@ function stampOneTermElement(termElement: Element, instanceId: string): void {
 
 function registerRecords(
   instanceId: string,
-  records: readonly TermRecord[],
+  records: readonly WidgetTermRecord[],
   source: RegisteredTermRecord['source'],
   linkPolicy: RecordLinkPolicy,
 ): Set<string> {
@@ -1923,7 +1991,7 @@ function registerRecords(
 function replaceRegisteredRecords(
   instance: InternalWidgetInstance,
   wikiRecords: readonly TermRecord[],
-  workshopRecords: readonly TermRecord[],
+  workshopRecords: WorkshopTermOverlay['records'],
   linkPolicy: RecordLinkPolicy,
 ): void {
   for (const key of instance.registryKeys) {
@@ -1986,7 +2054,7 @@ function kindLabelForRecord(registeredRecord: RegisteredTermRecord): string {
 }
 
 function applyHostThemeToWidgetSurfaces(theme: EmbedTheme): void {
-  document.querySelectorAll<HTMLElement>('dao-term-popover, dao-modal-frame').forEach((element) => {
+  document.querySelectorAll<HTMLElement>(`${DAO_TERM_POPOVER_TAG_NAME}, ${MODAL_FRAME_TAG}`).forEach((element) => {
     element.setAttribute('data-theme', theme);
   });
 }
@@ -1999,11 +2067,8 @@ function openTermPopover(termElement: HTMLElement): void {
     return;
   }
 
-  const registeredRecords = registeredRecordsForTerm(termElement, registeredRecord);
   const primaryRecord = termPopoverRecord(registeredRecord);
-  const alternativeRecords = registeredRecords
-    .filter((record) => record.record.id !== registeredRecord.record.id)
-    .map(termPopoverRecord);
+  const alternativeRecords = alternativeRecordsForTerm(termElement, registeredRecord).map(termPopoverRecord);
   const popover = mountTermPopover({
     anchor: termElement,
     actionLabel: termWidgetText("Explore lore"),
@@ -2042,40 +2107,17 @@ function openTermPopover(termElement: HTMLElement): void {
   }
 }
 
-function registeredRecordsForTerm(
+/** The term's other registered candidates; the popover drops repeats. */
+function alternativeRecordsForTerm(
   termElement: HTMLElement,
   primaryRecord: RegisteredTermRecord,
 ): RegisteredTermRecord[] {
   const instanceId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
-  const candidateIds = termElement.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE)
-    ?.split('\n')
-    .map((id) => id.trim())
-    .filter(Boolean) ?? [];
-  const records: RegisteredTermRecord[] = [];
-
-  for (const candidateId of candidateIds) {
-    const key = instanceId ? registryKey(instanceId, candidateId) : undefined;
-    const record = key ? recordRegistry.get(key) : undefined;
-    if (record) {
-      records.push(record);
-    }
-  }
-
-  if (!records.some((record) => record.record.id === primaryRecord.record.id)) {
-    records.unshift(primaryRecord);
-  }
-
-  return uniqueRegisteredRecords(records.length > 0 ? records : [primaryRecord]);
-}
-
-function uniqueRegisteredRecords(records: readonly RegisteredTermRecord[]): RegisteredTermRecord[] {
-  const recordsById = new Map<string, RegisteredTermRecord>();
-  for (const record of records) {
-    if (!recordsById.has(record.record.id)) {
-      recordsById.set(record.record.id, record);
-    }
-  }
-  return Array.from(recordsById.values());
+  if (!instanceId) return [];
+  return readCandidateIds(termElement).flatMap((candidateId) => {
+    const record = recordRegistry.get(registryKey(instanceId, candidateId));
+    return record && record.record.id !== primaryRecord.record.id ? [record] : [];
+  });
 }
 
 function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverRecord {
@@ -2114,7 +2156,10 @@ function resolveTrustedPopoverEmbed(
   }
   // Pass the cached host theme to the iframe through query parameters.
   // Prewarming and opening use the same trusted URL.
-  return { embedHref: withEmbedThemeQuery(embedHref, hostThemeObserver.getTheme()) };
+  return {
+    embedHref: withEmbedThemeQuery(embedHref, hostThemeObserver.getTheme()),
+    workshopEntry: registered.record.workshopEntry,
+  };
 }
 
 function lookupRegisteredRecord(
@@ -2150,6 +2195,8 @@ function lookupRegisteredRecord(
 function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLElement, popover: HTMLElement): void {
   const trusted = resolveTrustedPopoverEmbed(record, popover);
   if (!trusted) {
+    // The popover offered this page, so its record or trusted origin left with a newer entry index.
+    console.warn('[daoyuan-term-widget] The term’s page is no longer available to open.');
     removeTermPopoverSurface(popover);
     return;
   }
@@ -2161,7 +2208,7 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
     frame = createThemedModalFrame(doc);
     if (!frame.loadTrusted(trusted.embedHref, {
       returnFocus: anchor,
-      ...frameTimersOptionFor(popover),
+      ...frameOptionsFor(popover, trusted),
     })) {
       removeTermPopoverSurface(popover);
       return;
@@ -2174,18 +2221,17 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
   removeTermPopoverSurface(popover);
 }
 
-/** The timers the caller of the install owning `context` chose, as a frame load option. */
-function frameTimersOptionFor(context: Element): { timers?: TimerPort } {
+function frameOptionsFor(context: Element, { workshopEntry }: TrustedEmbedTarget) {
   const widgetId = context.getAttribute(WIDGET_ID_ATTRIBUTE)
     ?? context.closest(`[${WIDGET_ID_ATTRIBUTE}]`)?.getAttribute(WIDGET_ID_ATTRIBUTE);
   const timers = widgetId ? instances.get(widgetId)?.timers : undefined;
-  return timers === undefined ? {} : { timers };
+  return { timers, workshopEntry };
 }
 
 function removeTransientElements(): void {
   removeMountedTermPopovers(document);
   clearWarmedEmbedFrame(document);
-  document.querySelectorAll('dao-modal-frame').forEach((element) => {
+  document.querySelectorAll(MODAL_FRAME_TAG).forEach((element) => {
     removeModalFrameElement(element);
   });
 }
@@ -2196,11 +2242,11 @@ function removeTransientElementsForInstance(instanceId: string): void {
     clearWarmedEmbedFrame(document);
   }
 
-  document.querySelectorAll('dao-term-popover, dao-modal-frame').forEach((element) => {
+  document.querySelectorAll(`${DAO_TERM_POPOVER_TAG_NAME}, ${MODAL_FRAME_TAG}`).forEach((element) => {
     if (element.getAttribute(WIDGET_ID_ATTRIBUTE) !== instanceId) {
       return;
     }
-    if (element.tagName.toLowerCase() === 'dao-modal-frame') {
+    if (element.tagName.toLowerCase() === MODAL_FRAME_TAG) {
       removeModalFrameElement(element);
       return;
     }
@@ -2214,13 +2260,13 @@ function removeTermPopoverSurfacesForInstance(instanceId: string): void {
     clearWarmedEmbedFrame(document);
   }
 
-  document.querySelectorAll('dao-modal-frame[data-frame-warming="true"]').forEach((element) => {
+  document.querySelectorAll(`${MODAL_FRAME_TAG}[data-frame-warming="true"]`).forEach((element) => {
     if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
       removeModalFrameElement(element);
     }
   });
 
-  document.querySelectorAll('dao-term-popover').forEach((element) => {
+  document.querySelectorAll(DAO_TERM_POPOVER_TAG_NAME).forEach((element) => {
     if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
       removeTermPopoverSurface(element as HTMLElement);
     }
@@ -2287,21 +2333,13 @@ function rebaseCanonicalRecordUrl(
     return undefined;
   }
 
-  const safeOrigin = sanitizeHttpUrl(origin);
-  const safeCanonicalOrigin = sanitizeHttpUrl(canonicalOrigin);
-  if (!safeOrigin || !safeCanonicalOrigin) {
-    return trimmed;
-  }
-
   try {
     const url = new URL(trimmed);
-    const targetOrigin = new URL(safeOrigin).origin;
-    const sourceOrigin = new URL(safeCanonicalOrigin).origin;
-    if (url.origin !== sourceOrigin || url.origin === targetOrigin) {
+    if (url.origin !== canonicalOrigin || url.origin === origin) {
       return trimmed;
     }
 
-    return `${targetOrigin}${url.pathname}${url.search}${url.hash}`;
+    return `${origin}${url.pathname}${url.search}${url.hash}`;
   } catch {
     return trimmed;
   }
@@ -2346,8 +2384,8 @@ function originForUrl(url: string): string {
 }
 
 function isEmbedCloseSurfaceRoute(path: string): boolean {
-  return path === '/embed/not-found'
-    || path === '/embed/error'
+  return path === WIKI_EMBED_NOT_FOUND_PATH
+    || path === WIKI_EMBED_ERROR_PATH
     || path === WORKSHOP_EMBED_NOT_FOUND_PATH
     || path === WORKSHOP_EMBED_ERROR_PATH;
 }

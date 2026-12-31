@@ -123,7 +123,7 @@ function ToastScope({ children }: { children: ReactNode }) {
             return (
               <Toast.Root key={toast.id} toast={toast} className="c-toaster__toast">
                 <Toast.Content className="c-toaster__content">
-                  <Icon className="c-toaster__icon" aria-hidden="true" />
+                  <Icon className="c-toaster__icon" aria-hidden="true" key={toast.type} />
                   <div className="c-toaster__text">
                     {toast.title ? <Toast.Title className="c-toaster__title" /> : null}
                     {toast.description ? (

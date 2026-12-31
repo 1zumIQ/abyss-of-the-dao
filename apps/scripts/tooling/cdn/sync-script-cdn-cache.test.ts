@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { cloudflareWafRuleInput, type CloudflareWafRuleState } from '@daoyuan/cloudflare-waf/rules';
+import { CLOUDFLARE_WAF_PHASES, cloudflareWafRuleInput, type CloudflareWafRuleState } from '@daoyuan/cloudflare-waf/rules';
+import type { CloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
 import { createScriptCdnCacheRules } from './script-cdn-cache-rules';
-import { syncScriptCdnCacheRules, type ScriptCdnCacheSyncDependencies } from './sync-script-cdn-cache';
+import { syncScriptCdnCacheRules } from './sync-script-cdn-cache';
 
 const cdn = 'https://cdn.daoyuan.mayuworld.com';
 const unrelated = { ref: 'unmanaged', id: 'existing-id', enabled: true };
@@ -10,22 +11,16 @@ function zone() {
   const cache: CloudflareWafRuleState[] = [unrelated, ...createScriptCdnCacheRules().slice(0, 2)];
   const headers: CloudflareWafRuleState[] = [unrelated];
   const unexpected = async () => { throw new Error('Unexpected ruleset replacement or update'); };
-  const dependencies: ScriptCdnCacheSyncDependencies = {
-    readRuleset: async () => ({ id: 'cache', rules: [...cache] }),
-    addRule: async (_id, rule) => { cache.push(rule); },
-    createRuleset: unexpected,
+  const rulesets: Record<string, CloudflareWafRuleState[]> = {
+    [CLOUDFLARE_WAF_PHASES.cacheSettings]: cache,
+    [CLOUDFLARE_WAF_PHASES.responseHeadersTransform]: headers,
+  };
+  const dependencies: CloudflareWafSyncDependencies = {
+    readPhase: async (phase) => ({ id: phase, rules: [...rulesets[phase]!] }),
+    addRule: async (id, rule) => { rulesets[id]!.push(cloudflareWafRuleInput(rule)); },
+    createPhase: unexpected,
     updateRule: unexpected,
     log: vi.fn(),
-    transforms: {
-      readPhase: async (phase) => {
-        expect(phase).toBe('http_response_headers_transform');
-        return { id: 'headers', rules: [...headers] };
-      },
-      addRule: async (_id, rule) => { headers.push(cloudflareWafRuleInput(rule)); },
-      createPhase: unexpected,
-      updateRule: unexpected,
-      log: vi.fn(),
-    },
   };
   return { dependencies, cache, headers };
 }
@@ -36,7 +31,8 @@ describe('Scripts CDN policy synchronization', () => {
     const result = await syncScriptCdnCacheRules(false, cdn, dependencies);
     expect(result).toMatchObject({
       add: ['daoyuan_scripts_region_policy_cache', 'daoyuan_scripts_region_policy_available', 'daoyuan_scripts_region_policy_restricted'],
-      drift: true, applied: false, verified: false,
+      reuse: ['daoyuan_scripts_latest_respect_origin', 'daoyuan_scripts_releases_respect_origin'],
+      rulesetExists: true, drift: true, applied: false, verified: false,
     });
     expect(cache).toHaveLength(3);
     expect(headers).toEqual([unrelated]);
@@ -64,6 +60,23 @@ describe('Scripts CDN policy synchronization', () => {
     await expect(syncScriptCdnCacheRules(false, cdn, dependencies)).resolves.toMatchObject({ drift: false, add: [], update: [] });
   });
 
+  it('creates the Cache Rules ruleset in a zone without one', async () => {
+    const { dependencies, cache } = zone();
+    const created: unknown[] = [];
+    await expect(syncScriptCdnCacheRules(true, cdn, {
+      ...dependencies,
+      readPhase: async (phase) => (
+        phase === CLOUDFLARE_WAF_PHASES.cacheSettings && created.length === 0 ? null : dependencies.readPhase(phase)
+      ),
+      createPhase: async (phase, rules) => {
+        created.push(phase);
+        cache.splice(0, cache.length, ...rules.map(cloudflareWafRuleInput));
+      },
+    })).resolves.toMatchObject({ rulesetExists: false, applied: true, verified: true });
+    expect(created).toEqual([CLOUDFLARE_WAF_PHASES.cacheSettings]);
+    expect(cache.map(({ ref }) => ref)).toEqual(createScriptCdnCacheRules().map(({ ref }) => ref));
+  });
+
   it('rejects readback when a cache write removes an unmanaged rule', async () => {
     const { dependencies, cache } = zone();
     await expect(syncScriptCdnCacheRules(true, cdn, {
@@ -74,7 +87,10 @@ describe('Scripts CDN policy synchronization', () => {
   it('rejects a response transform missing from readback', async () => {
     const { dependencies } = zone();
     await expect(syncScriptCdnCacheRules(true, cdn, {
-      ...dependencies, transforms: { ...dependencies.transforms, addRule: async () => undefined },
+      ...dependencies,
+      addRule: async (id, rule) => {
+        if (id === CLOUDFLARE_WAF_PHASES.cacheSettings) await dependencies.addRule(id, rule);
+      },
     })).rejects.toThrow(/readback/u);
   });
 });

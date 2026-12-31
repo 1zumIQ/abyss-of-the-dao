@@ -3,7 +3,7 @@ import {
   type WorkshopActor,
   type WorkshopCapability,
 } from './contracts';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 const defaultPublisherCapabilities = new Set<WorkshopCapability>([
   'create_mod',
@@ -28,7 +28,7 @@ const reviewCapabilityByPackageType = Object.freeze({
 } as const satisfies Record<WorkshopPackageType, WorkshopCapability>);
 
 export function hasWorkshopCapability(
-  actor: WorkshopActor,
+  actor: Pick<WorkshopActor, 'roles' | 'status'>,
   capability: WorkshopCapability,
 ): boolean {
   if (actor.status !== 'active') return false;
@@ -65,7 +65,7 @@ export function workshopReviewCapabilityForPackageType(
 }
 
 export function hasWorkshopReviewCapability(
-  actor: WorkshopActor,
+  actor: Pick<WorkshopActor, 'roles' | 'status'>,
   packageType: WorkshopPackageType,
 ): boolean {
   return hasWorkshopCapability(
@@ -74,13 +74,9 @@ export function hasWorkshopReviewCapability(
   );
 }
 
-export function requireWorkshopReviewCapability(
-  actor: WorkshopActor,
-  packageType: WorkshopPackageType,
-): WorkshopCapability {
-  const capability = workshopReviewCapabilityForPackageType(packageType);
-  requireWorkshopCapability(actor, capability);
-  return capability;
+/** The package types the actor may review, in canonical order. */
+export function reviewableWorkshopPackageTypes(actor: WorkshopActor): readonly WorkshopPackageType[] {
+  return WORKSHOP_PACKAGE_TYPES.filter((packageType) => hasWorkshopReviewCapability(actor, packageType));
 }
 
 export function requireWorkshopCapability(

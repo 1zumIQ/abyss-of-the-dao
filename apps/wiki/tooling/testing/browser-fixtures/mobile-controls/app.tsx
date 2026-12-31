@@ -20,7 +20,10 @@ import type { BuiltinGalleryCharacter, GalleryOrderMode } from '@/features/galle
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { ModalFrame } from '@daoyuan/modal/frame';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
+import { characterEntryBodySource, type CharacterEntry } from '@/features/modal/character/character-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { CharacterCard } from '@/features/gallery/components/CharacterCard';
 
 const parameters = new URLSearchParams(window.location.search);
@@ -71,7 +74,7 @@ function CharacterCardsFixture() {
   });
 
   return <AppRouterContext.Provider value={createFixtureAppRouter('character-cards')}>
-    <section className="l-character-grid" aria-label="Character cards">
+    <section className="c-character-virtual-grid l-character-grid" aria-label="Character cards">
       {characters.map((character) => <CharacterCard key={character.entryId}
         character={character} source={{ kind: 'builtin', version: 'v54' }} favorite={false}
         onToggleFavorite={() => undefined} onOpen={() => undefined}
@@ -92,12 +95,12 @@ function CharacterModalFixture() {
       blurDataURL: '', og: { url: portraitUrl, width: 1024, height: 1536 },
     }],
   };
+  const entry: CharacterEntry = { kind: 'builtin', version: 'v54', character };
   return <ModalFrame ariaLabel={name} dialogClassName="c-character-modal c-modal-portrait" onRequestClose={() => undefined}>
     <CharacterDetailContent
-      entry={{ kind: 'builtin', version: 'v54', character }}
-      favorite={false}
-      showDesktopActions={false}
-      isMobileViewport={matchMedia('(max-width: 45rem)').matches}
+      entry={entry}
+      body={renderMarkdownBody(characterEntryBodySource(entry))}
+      isMobileViewport={matchMedia(MOBILE_MODAL_QUERY).matches}
       mobileActionMenu={<div className="c-character-modal__mobile-action-menu">
         <button type="button" className="c-modal-frame__action" aria-label="More character actions"><Menu aria-hidden="true" /></button>
       </div>}

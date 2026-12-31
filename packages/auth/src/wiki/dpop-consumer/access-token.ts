@@ -2,13 +2,11 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 import {
-  DPOP_ACCESS_TOKEN_SCHEMA_VERSION,
   DPOP_ACCESS_TOKEN_TYPE,
+  DpopServiceUnavailable,
   createDpopAccessTokenClaims,
   deriveDpopAccessTokenKey,
-  verifyDpopAccessToken,
   type DpopConsumerPolicy,
-  type VerifiedDpopAccessToken,
   type DpopTokenKeyConfig,
 } from '@daoyuan/auth/server/dpop-consumer';
 import { SignJWT } from 'jose';
@@ -18,9 +16,6 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 type RandomBytes = (size: number) => Uint8Array;
 
-export { DPOP_ACCESS_TOKEN_SCHEMA_VERSION };
-export type { VerifiedDpopAccessToken };
-
 export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-access-token')(function* (
   policy: DpopConsumerPolicy,
   subject: string,
@@ -29,7 +24,7 @@ export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-ac
   config: DpopTokenKeyConfig,
   now: Date = new Date(),
   getRandomBytes: RandomBytes = randomBytes,
-): Effect.fn.Return<{ accessToken: string; expiresAt: string }, unknown> {
+): Effect.fn.Return<{ accessToken: string; expiresAt: string }, DpopServiceUnavailable> {
   const tokenId = Buffer.from(getRandomBytes(24)).toString('base64url');
   const claims = createDpopAccessTokenClaims({
     subject,
@@ -42,23 +37,11 @@ export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-ac
   });
   const accessToken = yield* portStep(() => new SignJWT(claims)
     .setProtectedHeader({ alg: 'HS256', typ: DPOP_ACCESS_TOKEN_TYPE })
-    .sign(deriveDpopAccessTokenKey(config)));
+    .sign(deriveDpopAccessTokenKey(config))).pipe(
+    Effect.mapError((cause) => DpopServiceUnavailable.key('auth-token-key', cause)),
+  );
   return {
     accessToken,
     expiresAt: new Date(claims.exp * 1_000).toISOString(),
   };
 });
-
-export function verifyDpopConsumerAccessToken(
-  accessToken: string,
-  policy: DpopConsumerPolicy,
-  config: DpopTokenKeyConfig,
-  now = new Date(),
-): Effect.Effect<VerifiedDpopAccessToken | null> {
-  return verifyDpopAccessToken(
-    accessToken,
-    policy,
-    config,
-    { now: () => now },
-  );
-}

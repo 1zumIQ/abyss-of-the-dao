@@ -13,12 +13,13 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { dashboardCardUnreadableReporter } from './degraded-authoring-read';
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
 export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
   cache((): Promise<AuthoringDashboardInitialState> => runPromise(Effect.gen(function* () {
-    const request = yield* portStep(() => createPrivateWorkshopPageRequest('/workshop/dashboard'));
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest());
     // Both lookups share the same verified cookie on this Request.
     const [outcome, sessionKey] = yield* Effect.all([portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
         request,
@@ -26,6 +27,9 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
           transaction,
           actor,
           DEFAULT_AUTHORING_DASHBOARD_QUERY,
+          { reportUnreadableCard: dashboardCardUnreadableReporter(
+            new Request(new URL('/workshop/dashboard', request.url), request), 'render',
+          ) },
         ),
       )), portStep(() => readWorkshopSessionKey(request))], { concurrency: 'unbounded' });
     if (sessionKey === null) {

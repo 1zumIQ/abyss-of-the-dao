@@ -1,0 +1,618 @@
+# The explosion over the river bend. GPT Image drew the designs, which only say how the valley is composed and lit: every
+# effect in it is computed by the map. Nano Banana painted what stands on the map, the ridge and the girl.
+[shared]
+# How many pixels wide a sheet is kept. That is still finer than the closest view shows it.
+keeps = 3840
+valley = '''
+The FIRST image is a finished hand-painted fantasy map in gouache and mineral pigments, seen obliquely from above: a green
+river valley with a range of dark mountains at the upper right, a forest, floating rocks, mist, and a wooded ridge with a
+small pavilion at the lower left. Keep this exact framing, every mountain, tree, bend of the river and band of mist in its
+place. Paint what happens there for one moment, by the same hand, as the design for an animated scene.
+'''
+effects = '''
+Hand-drawn effects animation of the highest class, translated into gouache on silk: designed shapes with clear silhouettes,
+hard-edged bands of few flat tones, broken dry-brush edges, large quiet planes beside small sharp accents. Never a photograph,
+never a rendered simulation, no lens flares, no soft airbrush glow, no round particles, no text, no frame.
+'''
+
+hand = '''
+Miniature gouache on silk with broken brush marks and fine lost-and-found edges, like a figure from an old Chinese
+handscroll in mineral pigments: clear silhouettes, few big shapes, dark accents only where the eye should stop. Overcast
+cool light from the UPPER LEFT, slate-blue shadows. Seen from a little above. No thick outlines, no sticker border, no
+vector look, no glossy anime rendering, no photograph.
+'''
+girl = '''
+SU CANCAN, a girl of twelve, small, slender and wiry, who takes herself for the hero of the world: a bright cocky face with
+clear dark eyes, thick straight brows and a wide cheeky grin with one little fang. Raven-black hair with a choppy fringe and
+two short locks before the ears, all the rest combed up tight to a small round KNOT high at the back of her head, tied with a
+red cord. She is dressed for a long journey in cold mountains, wrapped up from her chin to her toes: a heavy knee-length
+travelling COAT of dark umber beast leather, a size too big for her, closed at the front, with a shaggy grey-brown fur collar up
+to her chin, wide turned-up cuffs of the same fur, coarse visible stitches, a row of small rough amber ore stones set in dull
+bronze along its closing edge and a band of worn vermilion rune strokes along its hem. A broad scarlet cloth SASH tied round
+the waist. Charcoal padded trousers tucked into clumsy laced leather boots with fur tops, dark fingerless gloves. A comic hero
+in a children's picture book and nothing else.
+'''
+stature = '''
+She is slender, with a SMALL head and long legs: her whole height is a little more than FOUR heads, never less. Hands and
+boots are small as well. No big doll's head, no giant eyes.
+'''
+marks = '''
+Three things are added to every drawing later by a program, and so they are LEFT OUT: her long ponytail, the pouches on her belt
+and the great sword. In their place there are flat technical marks without any shading: on the red cord of her hair knot sits one
+small round dot of pure GREEN (#00FF00), on the sash at her hip one small round dot of pure CYAN (#00FFFF), and where she holds
+the sword she holds a thin perfectly straight ROD of pure flat BLUE (#0000FF), her fingers closed around it, the rod in plain
+sight above, between and below her hands. No ponytail, no loose sash ends, no bags, no sword anywhere.
+'''
+keyed = '''
+Produce an animation cel sheet on ONE perfectly flat, even, pure MAGENTA background (#FF00FF) from edge to edge, with no
+gradient, texture, shadow, floor or halo, and no magenta or pink light on the figures. Every drawing complete, clearly
+separated from its neighbours by wide empty magenta gutters on all sides, all at exactly the same scale, all standing on
+the same invisible ground line within their row. No grid lines, no frames, no numbers, no lettering, no scenery, no
+glow.
+'''
+
+posed = '''
+The FIRST image is the model sheet: paint SU CANCAN exactly as there, with the same face, hair, coat, sash, trousers and boots,
+the same colours, line and marks. The SECOND image is the plan of this sheet: FOUR columns by THREE rows of grey wooden
+dummies. They say for each of the TWELVE drawings exactly where she stands in her cell and how large she is, how her back, her
+head, each arm and each leg is held, which way body and face are turned, and where the blue rod is. Follow every dummy to the
+letter, in its place, its size and its pose. Light grey limbs are the near ones, dark grey ones the far ones. The rod is where
+the plan has it, always perfectly straight. The dummies themselves must not be seen, only her.
+
+Neighbouring drawings are successive moments of ONE continuous movement: face, coat, fur and folds go on from one drawing to the
+next without a leap. The pose alone tells the movement: no speed lines, no tremble marks, no sweat drops, no stars, no puffs, no
+symbols.
+'''
+
+pair = '''
+Paint an animation cel sheet with exactly TWO drawings side by side on ONE perfectly flat, even, pure MAGENTA background (#FF00FF) from
+edge to edge: no gradient, no texture, no shadow, no floor, no halo, no frame, no numbers, no lettering, no scenery, and no
+magenta or pink light on the figures.
+
+The FIRST reference picture is the model sheet of a comic hero from a children's picture book. Paint exactly this child in both
+drawings: the same round face, choppy fringe, small round hair knot with a red cord, shaggy fur collar, brown leather coat with
+stitches, amber buttons, wide fur cuffs and a worn red rune band along its hem, scarlet cloth sash, charcoal trousers, laced
+leather boots with fur tops and dark fingerless gloves, in the same colours, with the same fine line and the same matt gouache
+brushwork. Her head is small: her whole height is a little more than four heads.
+
+The SECOND reference picture is the plan of this sheet: two grey wooden dummies. They say exactly where she stands in each half of the
+picture, how large she is, how her back, her head, each arm and each leg is held, which way she is turned, and where the blue rod
+is. Follow both dummies to the letter, in place, size and pose. Light grey limbs are the near ones, dark grey ones the far ones.
+The dummies themselves must not be seen, only her.
+
+Three flat technical marks without any shading stand for what a program adds later. In both fists she holds a thin perfectly straight
+ROD of pure flat BLUE (#0000FF), her fingers closed around it, the rod in plain sight above, between and below her fists. On the
+red cord of her hair knot sits one small round dot of pure GREEN (#00FF00). On the sash at her hip sits one small round dot of
+pure CYAN (#00FFFF). No sword, no ponytail, no loose sash ends, no bags anywhere.
+
+No thick outlines, no glossy rendering, no speed lines, no dust, no symbols.
+'''
+
+[design-rings]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/valley"]
+prompt = '''
+{valley}
+
+It has grown dark over the valley, the hills are deep blue-green silhouettes. On the far bank, just right of the river, 57
+percent from the left and 58 percent from the top, a tower of THREE great scarlet magic circles stands in the air one above
+the other, each lying flat as the ground does, so that all are seen as wide ellipses about half as high as they are wide. The
+lowest lies on the meadow, the second hangs a good way above it, the third and widest higher still, and all three share one
+vertical axis. They are engraved like old bronze ritual discs: broken grooves, a band of small talisman script of this
+Chinese fantasy world, some runes already burning white gold and others still dark red. A hair-thin red thread comes from a
+tiny figure with a raised sword on the ridge at the lower left and flies in one long shallow curve to the circles. Three
+broken red arcs shimmer on the river. The meadow, the edge of the forest and the undersides of the mist near the circles
+catch red light, everything farther away stays dark.
+
+{effects}
+'''
+
+[design-crown]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/valley"]
+prompt = '''
+{valley}
+
+A gigantic explosion spell has just gone off on the far bank, just right of the river, 57 percent from the left and 58
+percent from the top. The fire stands there as a broad CROWN on a thick column: half as wide as the picture is high, its top
+well inside the frame with dark sky-like mist above. The crown is a rolling ring of great billows that climb up the inside,
+turn over at the top and curl down on the outside, so both its edges curl outwards and upwards into pointed scrolls like the
+flame ornaments on an old temple mural. It is never a ball and never a mushroom icon. Each billow is a drawn form with
+scalloped outline and hard bands of flat colour: white gold in the heart, amber, vermilion, crimson, and violet-black where
+it cools. Red-hot gaps glow between darker lobes under the crown. A low skirt of brown and violet dust rolls out over the
+meadow to both sides. Dark stones on thin trails of smoke arc away from it. The fire lights the land: white gold on the
+slopes next to it that face it, orange farther off, deep red on the last ridges, and long shadows behind every hill and
+tree. The mountains on both sides stay readable as dark silhouettes. The river carries one broken streak of gold.
+
+{effects}
+'''
+
+[design-smoke]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/valley"]
+prompt = '''
+{valley}
+
+A few seconds after a gigantic explosion on the far bank, just right of the river, 57 percent from the left and 58 percent
+from the top. The great crown of fire has almost burnt out: huge billows of violet-black and plum-grey smoke, each a drawn
+form with scalloped outline, hard bands of flat tone and a cool blue-grey light on its upper left, still standing as a broad
+crown with edges curled outwards on a thick twisted column. Through the cracks between the lobes the last fire glows
+vermilion and gold, brightest deep inside and under the crown. New smoke curls up through its open middle. The dust has
+spread far over the meadow as a low, wide, thinning ring, with the river and the tree tops showing through. The land has
+grown dusky and red, dark again at the edges, with the mountains as calm silhouettes.
+
+{effects}
+'''
+
+[bed]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["before/ridge"]
+prompt = '''
+Restore this picture like an expert conservator. It is a small, heavily enlarged and therefore blurred piece of a finished
+hand-painted Chinese fantasy map: a wooded mountain ridge above a valley full of pale mist, old pines with flat layered
+crowns, round broadleaf trees, grey-green cliffs with pale edges, a grassy top with a worn footpath and steps that lead to a
+small old Chinese timber gate and a small two-storeyed pavilion with a slate roof. The result is laid back over the same painting, so it has to be
+the SAME picture from edge to edge: every contour, every tree, crag, step and post at exactly the same place, size and
+angle, the same camera, the same light from the upper left, the same muted colours and brightness everywhere.
+
+Only repaint what is blurred with a fine brush: broken gouache strokes on silk, pine needles in flat tufts, leaves in small
+dabs, cracks and lichen on the cliffs, short blades of grass, flat stones in the path, thin mist that stays thin, smooth and
+empty. Soft and painterly, never photographic, no hard outlines, no added contrast. The tiny white specks in the mist are
+dust: leave them out.
+
+The gate beside the pavilion is plain: two brown posts, one straight faded red beam between them, a tiny grey tiled roof on top,
+a branch of pink blossom before it. It is a village gate of old China, never a Japanese shrine gate, never bright red.
+
+Nothing new: no people, no animals, no objects, no plants or buildings that are not there, no lettering, no frame.
+'''
+
+[ledge]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["bed", { lines = "guides/ledge.svg", over = "bed" }]
+keeps = 3840
+prompt = '''
+The FIRST image is a piece of a finished hand-painted Chinese fantasy map: a wooded mountain ridge above a valley full of pale mist.
+The SECOND is the same piece with orange lines drawn over it. They show a small flat LEDGE of weathered stone on top of the
+ridge, between the tall pine at the left and the small dark pine to the right of it. Paint this ledge into the FIRST image,
+exactly where the lines have it and in its size, and nothing else. The lines themselves must not be seen.
+
+The ledge is one broad slab of old grey-green rock, level and worn smooth, its top side seen from a little above: a few hairline
+cracks, short thin grass and moss in them and along its edges, a few blades hanging over its near edge, its front broken into the
+crags that are already there. It is EMPTY.
+
+What stood behind the ledge is gone: the pointed grey rock and the dark bushes between the two pines. Behind its far edge there is
+only the pale, smooth, empty mist of the valley, exactly like the mist above it, down to the edge of the stone. Both pines, their
+trunks and roots, the broadleaf trees to the left of the tall pine, the grassy slope at the right, the crags, the path and all
+else stay exactly as they are in the first image, at the same place.
+
+Painted with the same broken gouache strokes on silk as the ground around it, in the same muted grey-greens, lit softly from the
+upper left. No people, no animals, no objects, no new trees, no lettering, no frame.
+'''
+
+[stage]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/stage-before"]
+keeps = 3072
+prompt = '''
+Restore this picture like an expert conservator. It is a small, enlarged and therefore soft piece of a finished hand-painted
+Chinese fantasy map: an empty flat ledge of old grey-green stone on top of a mountain ridge, crags below it, the trunk of a tall
+pine at the left, a small dark pine at the right, pale empty mist behind. The result is laid back over the same painting, so it has
+to be the SAME picture from edge to edge: every contour, crag, crack, trunk, branch and tuft of grass at exactly the same place,
+size and angle, the same camera, the same light from the upper left, the same muted colours and brightness everywhere.
+
+Only repaint what is soft with a finer brush, as if one stood closer to it: the grain of weathered stone, hairline cracks with moss
+in them, lichen, single short blades of grass, small pebbles, flakes of pine bark, flat tufts of pine needles, small dabs of leaves,
+crisp but broken edges between light and shade on the crags. The mist stays smooth, pale and empty. Soft and painterly like gouache on
+silk, never photographic, no hard outlines, no added contrast.
+
+Nothing new: no people, no animals, no objects, no plants that are not there, no lettering, no frame.
+'''
+
+[model]
+by = "nano-banana"
+aspect = "16:9"
+resolution = "4K"
+shows = ["../chest/model", "guides/stature.svg"]
+prompt = '''
+The FIRST image shows two sisters and a chest from a finished hand-painted Chinese fantasy map. Take ONLY its manner from it: the
+same brush, the same fine broken line, the same pigments and soft shading, a face drawn as simply and warmly as theirs. The
+girl painted here is somebody else, with nothing of their clothes, hair or luggage. The SECOND image is a ruler: grey wooden
+dummies that say how tall she is, how large her head is, how long her arms and legs are, and how she stands. Each drawing
+stands exactly where its dummy stands, in its size and with its proportions. The dummies themselves must not be seen.
+
+{keyed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+A model sheet of FOUR drawings in one row. (1) standing at a three-quarter view, turned to our RIGHT, chin up, a wide cocky grin,
+both hands loose at her sides. (2) from the side, facing our RIGHT, the same. (3) from behind, so that the back of the coat, the
+knot of her hair and the tied sash can be seen. (4) a three-quarter view turned to our RIGHT, both arms stretched up over her
+head, both hands closed around the slanting blue rod exactly where it is in the second image, face full of wild joy, mouth open.
+'''
+
+[wait]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/wait-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+She waits beside her sword, which stands upright in the ground at her right: her left hand rests on the rod, her right arm
+hangs at her side.
+
+ROW 1, a lazy breath: (1) at ease, chin up, a cocky half smile, looking out over the valley at our right. (2) breathing in.
+(3) breathed in, shoulders and collar a little higher. (4) breathing out.
+ROW 2: (5) the same as the first, eyes closed in a blink. (6) her head goes back. (7) she looks up at the top of the rod, proud
+as a peacock. (8) her right hand comes up.
+ROW 3: (9) she shades her eyes with her right hand and peers into the distance. (10) she has noticed US: head turned to us,
+one eyebrow up. (11) a wide cheeky grin with the little fang. (12) her right thumb points at her own chest: watch this!
+'''
+
+[heave]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/heave-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+She pulls the sword out of the ground, and it is far too heavy for her.
+
+ROW 1: (1) she turns to the rod, a wild grin. (2) her right hand reaches for it. (3) both hands have it, feet apart. (4) she sinks
+into her knees.
+ROW 2: (5) deep in a crouch, cheeks puffed out. (6) she pulls, eyes squeezed shut. (7) she pulls with all her might, red in
+the face, teeth clenched. (8) it comes loose with a jerk.
+ROW 3: (9) up on her toes, the rod in the air, eyes wide with surprise. (10) its weight swings round behind her and takes her
+along. (11) leaning back, arms over her head, one foot slipping. (12) half turned to us, mouth open, about to lose her balance.
+The hem of the coat and the fur swing late.
+'''
+
+# One picture of four larger drawings.
+[hoist]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "2K"
+keeps = 2496
+shows = ["model", "made/hoist-poses"]
+prompt = '''
+{keyed}
+
+There are exactly FOUR drawings, two above and two below. The FIRST image is the model sheet of a comic hero from a children's
+picture book. Paint exactly this child in all four drawings: the same round face, choppy fringe, small round hair knot with a red
+cord, shaggy fur collar, brown leather coat with stitches, amber buttons, wide fur cuffs and a worn red rune band along its hem,
+scarlet cloth sash, charcoal trousers, laced leather boots with fur tops and dark fingerless gloves, in the same colours and with
+the same line. The SECOND image is the plan of this sheet: four grey wooden dummies. They say exactly where she stands in each
+quarter of the picture, how large she is, how her back, her head, each arm and each leg is held, which way body and face are
+turned, and where the blue rod is. Follow every dummy to the letter, in its place, its size and its pose. Light grey limbs are the
+near ones, dark grey ones the far ones. The dummies themselves must not be seen, only her.
+
+{hand}
+
+{stature}
+
+{marks}
+
+She swings a rod that is far too heavy for her up behind her back and over her head, and totters backwards under it. In all four
+drawings BOTH fists are closed around the rod, close together, right above the crown of her head and a little behind it. Her
+elbows point outwards on both sides. Her head is IN FRONT of both arms and of the rod, and her whole face is in plain sight
+between her arms: no sleeve, no hand and no rod in front of it.
+
+(1) TOP LEFT: the rod still points to our left, one boot just leaves the ground, eyes squeezed shut, teeth clenched with effort.
+(2) TOP RIGHT: the rod rises, she leans farther back, eyes wide, teeth clenched. (3) BOTTOM LEFT: farthest back on one leg, the
+other foot kicks out, a comical grimace with clenched teeth. (4) BOTTOM RIGHT: the rod is nearly upright, she catches herself, her
+eyes are already on the far horizon at our right, teeth clenched in a fierce grin.
+'''
+
+# The lunge came later, in three pictures of two larger drawings each. The same painter was asked through Google's own command line
+# (`agy -p`) for once, whose image tool gives 1248 x 832 pixels. All of them are kept.
+[rear]
+by = "agy"
+aspect = "3:2"
+keeps = 1248
+shows = ["model", "made/rear-poses"]
+prompt = '''
+{pair}
+
+She has just got the heavy rod upright. It stands straight up before her like the mast of a ship, both fists around it at the height
+of her chin, one above the other, a little to the right of her face. Her whole face is in plain sight, and her eyes are on the far horizon
+to our right.
+
+LEFT drawing: she catches her balance on the back leg, the front boot just leaves the ground, she grits her teeth. RIGHT drawing: a
+moment later she leans back a little and has drawn her front knee up high, about to take one huge stride to our right: a wide cocky
+grin with clenched teeth, the brows drawn, the hem of the heavy coat swings.
+'''
+
+[lunge]
+by = "agy"
+aspect = "3:2"
+keeps = 1248
+shows = ["model", "made/lunge-poses"]
+prompt = '''
+{pair}
+
+The very same pose in both drawings: the heroic lunge of a fencer. The front knee is bent, the back leg stretched far behind her, both
+boots flat on the ground, her weight low, both arms stretched out towards our upper right, her eyes on the far horizon along the
+rod. Her whole face is in plain sight above her sleeves: a battle cry, the mouth wide open, the brows drawn, the eyes blazing
+with joy. A strong wind blows from our RIGHT to our LEFT, so that the hem of her heavy coat, the fur of her collar and her fringe
+stream to the left.
+
+LEFT drawing: the hem of the coat streams low. RIGHT drawing: one moment later, the same pose and the same face to the last line, only
+the hem has risen higher, and the fur and the fringe have moved.
+'''
+
+[stride]
+by = "agy"
+aspect = "3:2"
+keeps = 1248
+shows = ["model", "made/stride-poses"]
+prompt = '''
+{pair}
+
+LEFT drawing: she takes one long stride to our right and swings the heavy rod down from above. The back leg pushes, the front boot is in
+the air and about to stamp down, her teeth are clenched, her eyes are on the far horizon, the hem of the heavy coat lags behind to
+the left.
+
+RIGHT drawing: the kick of a great cannon has thrown her back. Her back leans to the left over the bent back leg, the front leg is
+stretched out and its toe has left the ground, the rod has pushed both her arms up, her eyes are huge with surprise, her mouth is
+round, and the hem of the coat flies up behind her to the left.
+'''
+
+[strike]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/strike-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+She brings the sword down with all her strength, and then the storm hits her.
+
+ROW 1: (1) drawn back as far as she can, on her toes. (2) the blow begins, she shouts. (3) the rod comes over. (4) it has
+come down before her at the level of her face, hem and fur fly behind.
+ROW 2: (5) lunging deep. (6) she has rammed it upright into the ground, both hands on it, deep in her knees. (7) she
+straightens up. (8) both hands on the rod, she stares into the distance, eyes huge, warm orange light on her face.
+ROW 3, a gust comes from our RIGHT: (9) the same, mouth open in awe. (10) the first breath of wind, fringe and fur blown to the
+left. (11) the storm hits: she hangs on with her left hand and holds her right arm before her eyes, coat and fur blown
+flat to the left. (12) leaning into it with all her weight, one foot sliding.
+'''
+
+[brace]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/brace-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+The storm passes, and she is beside herself with joy.
+
+ROW 1: (1) still leaning into the wind, eyes shut, right arm before her face. (2) one eye opens. (3) the wind drops, the hem sinks.
+(4) she straightens up, hair all tousled, a grin spreads.
+ROW 2: (5) head thrown back, laughing out loud. (6) the same, shoulders shaking. (7) she draws her right fist down. (8) ducking a
+little, about to spring up.
+ROW 3: (9) her right arm shoots up. (10) the pose of a victorious hero: right hand high in the air with two fingers spread
+in a V, chest out, eyes shining, turned to us. (11) the same, laughing with closed eyes. (12) the same, a cocky wink.
+'''
+
+[proud]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/proud-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+All her strength is gone, but nobody is to notice.
+
+ROW 1: (1) her right arm comes down, the smile still there. (2) her head turns away from the valley. (3) she looks back over her
+shoulder to our LEFT, to see whether something is there. (4) the same, eyes half closed, content: it is.
+ROW 2: (5) a sly look at us out of the corner of her eye. (6) her left hand lets go of the rod. (7) both arms hang down, a
+dreamy tired smile. (8) a tiny step backwards to our LEFT begins.
+ROW 3, two tiny shuffling steps backwards to our left, knees stiff, like a sleepwalker: (9) her right foot in the air. (10) it is
+down. (11) the left foot follows. (12) in the air beside the other, eyes nearly closed.
+'''
+
+[limp]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/limp-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+She has used up all her strength, tumbles backwards like a sack of flour and lands on something soft. In ROWS 2 and 3 she LIES on
+her back, seen from the side, her head at our LEFT, her boots at our RIGHT, toes up. What she lies on is not painted.
+
+ROW 1: (1) arms hanging, swaying, a dreamy smile. (2) her shoulders sink, her head droops, her eyelids are heavy. (3) her knees give,
+her head falls back, mouth open. (4) she tumbles backwards with a happy shout, both arms flying up before her. This drawing stands
+upright like the ones before it.
+ROW 2: (5) the landing: she bounces, both boots and both arms fly up, eyes squeezed shut, laughing out loud. (6) worn out and
+overjoyed: one arm dangles down, the other is behind her head, eyes closed, the widest grin. (7) her right hand comes up. (8) higher.
+ROW 3: (9) the arm straight up in the air, thumb up. (10) the same, two fingers spread in a V. (11) the arm sinks again. (12) she lifts
+her head a little and peeks at her boots with one eye, surprised.
+'''
+
+[rises]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/rises-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+She has rested enough and gets up. In ROW 1 she lies and half sits, her head at our LEFT, her boots at our RIGHT.
+
+ROW 1: (1) she lifts her head. (2) up on her elbows. (3) propped on both arms behind her, hair tousled, looking around. (4) she
+sits up farther.
+ROW 2: (5) nearly upright. (6) sitting, rubbing sleep out of her face with a grin. (7) she leans forward, hands beside her. (8)
+sliding off her seat onto her feet.
+ROW 3: (9) pushing herself up. (10) knees still bent. (11) nearly upright. (12) standing, arms loose, a little unsteady, very
+pleased with herself.
+'''
+
+[raises]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["model", "made/raises-poses"]
+prompt = '''
+{keyed}
+
+{posed}
+
+{hand}
+
+{girl}
+
+{stature}
+
+{marks}
+
+She dusts herself off and raises the sword, which lies on the ground with its tip at our RIGHT, like somebody who puts up a
+ladder: hand over hand, walking under it.
+
+ROW 1: (1) she beats dust from the front of her coat. (2) and from her knees. (3) she bends down to our right. (4) both hands
+have the end of the rod just over the ground.
+ROW 2: (5) she lifts it, and it is heavy. (6) at her hips, back bent. (7) at her chest. (8) pushing it up to her shoulders, one step
+forward.
+ROW 3: (9) under it, arms bent. (10) pushing it higher than her head. (11) nearly upright, a last push. (12) it stands, both
+hands on it, a deep breath, the cocky grin is back.
+'''
+
+# The crater. GPT Image paints it, for the user asked for that: only where the mask lets it, over a layout from the height model
+# (`crater.py`) and after a plan drawn by hand.
+[crater]
+by = "gpt"
+size = "2400x1600"
+keeps = 2400
+shows = ["made/crater-guide", { lines = "guides/crater.svg", over = "made/crater-before" }, "made/crater-stones"]
+mask = "made/crater-mask"
+prompt = '''
+The FIRST image is a piece of a finished hand-painted map of an old fantasy China, seen obliquely from above. A ROUGH LAYOUT has been laid
+into its middle: the great fresh crater of a blast that has torn open the meadow and the bend of the river. Paint this crater into the map
+so that it looks as if the painter of the map had painted it himself, with the same brushes, the same colours and the same patience as
+the meadow, the river and the forest around it. Nobody may see that it was added later.
+
+The SECOND image shows the same piece of the map as it was before, with the PLAN of the crater drawn over it in thin lines: its torn rim, what is
+left of ledges in its wall, the slides that have come down from the rim in fans, slabs, the cracks in its floor, heaps of earth, trees that
+lie flat, and in blue the water. The lines are only there to tell you where things are. No line may be seen in your picture.
+
+The THIRD image shows two pieces of this same map enlarged: how this painter paints stone. Take over exactly that hand and exactly those
+COLOURS: cool slate grey with green in it, olive where earth and moss lie, teal in the shade, broad flat planes, soft long strokes from top to
+bottom, dark accents only in a few clefts, pale edges only where light falls. No violet, no purple brown, no orange anywhere.
+
+FORM. Keep the rim, the slides, the floor and the water exactly where layout and plan have them, in the same view from above: one sees all of the
+far wall and both sides, and the near wall is hidden behind the near rim. It is a deep, wide, irregular bowl, and no two of its sides are alike.
+It must NEVER look like a quarry or an open-cast mine: NO terraces, NO rings, no step that runs on around the wall. Here a piece of bare cliff
+stands under the rim, there a whole piece of the meadow has slid in and lies in one long slope of earth and tilted slabs down to the floor, and
+of ledges only short broken pieces are left, each at another height. Under the turf runs a thin ragged band of olive brown soil, over which torn sods
+of grass hang here and there. The floor is burnt dark, a plate of baked stone that has burst into a few large slabs, with broad dark cracks
+between them that run out from its middle like a star.
+
+FRESH. It was blasted open only a moment ago, and everything about it is raw. NOTHING grows on the rim: it is an uneven bank of thrown-up dark
+earth, clods and boulders, higher here and nearly gone there, with torn pieces of turf tilted outwards, and never a neat edge or a path. From there
+long and short rays of dark earth and soot shoot out over the grass, straight away from the middle, narrow and broken like strokes of a dry brush.
+They thin out little by little, and the farther out the more grass shows between them, first singed OLIVE YELLOW and soon as green as it always
+was. No ring of bare ground has an outer border. At the edge of the forest the nearest trees lie flat with bare charred trunks, side by side, all
+of them pointing away from the crater, and the leaves of the trees that still stand behind them are singed brown on the side that faces it.
+
+WATER. The river comes from the upper left as before, breaks over the torn rim and falls in three short white steps down the left wall, from
+ledge to ledge, into a SMALL dark pool on the left of the floor. It has the pale blue, the foam and the softness of the river beside it. Below
+the lower left rim the old river bed begins again among wet rubble, and from there the river runs on as before.
+
+LIGHT. Soft overcast light from the UPPER LEFT, as everywhere on this map: the left inner wall lies in cool blue green shade, the right inner
+wall is pale. The teal air of the valley lies over all of it, so nothing is black and nothing is white but the foam. No glow, no lava, no fire, no
+embers, no smoke, no mist inside the crater.
+
+CALM. Large quiet planes come first. The crater has NO more detail and NO more contrast than the forest and the crags around it, and the same soft edges.
+No fine hatching, no scratches, no gravel texture everywhere, no sharpening, no grain. If in doubt, leave it out.
+
+ALL ELSE STAYS exactly as it is, in place, tone and softness: the river above and below, the paths, the forest, the mist, the floating rock. Do not repaint,
+sharpen, relight or tidy any of it. No people, no buildings, no lettering, no frame, no photograph, no 3D render, no satellite picture.
+'''

@@ -5,17 +5,9 @@ export type {
 export { isWorkshopHttpRejection, reportWorkshopHttpFailure, WorkshopHttpRejection } from './http';
 export {
   createSanitizedWorkshopFailure,
-  createWorkshopFailureId,
-  markWorkshopErrorReported,
+  describeWorkshopFailure,
   normalizeSanitizedWorkshopError,
   projectWorkshopError,
-  recordedWorkshopFailureId,
-  rememberWorkshopFailureId,
-  wasWorkshopErrorReported,
   workshopFailureFingerprint,
 } from './sanitizer';
-export {
-  reportCaughtWorkshopBrowserFailure,
-  type WorkshopBrowserFailureContext,
-} from './browser-console';
 export { sanitizeWorkshopSentryEvent } from './sentry-privacy';

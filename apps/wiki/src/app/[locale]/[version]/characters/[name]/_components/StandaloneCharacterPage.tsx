@@ -2,11 +2,9 @@
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
-import type { Route } from 'next';
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { isWorkshopEntryPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import { isWorkshopEntryPath, parseBuiltinDetailPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import {
   isCurrentDocumentLocation,
@@ -21,25 +19,26 @@ import {
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
 } from '@daoyuan/content/character/routes';
-import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import type { RenderedMarkdownBody } from '@daoyuan/term-popover/markdown';
 import {
+  characterEntryBodySource,
   characterEntryPortrait,
   characterEntryPortraitVariants,
-  characterEntryTermLinks,
+  characterEntryShare,
   characterEntryView,
   type CharacterEntry,
-  type CharacterNeighbour,
 } from '@/features/modal/character/character-entry';
 import { CharacterEntryFacts } from '@/features/modal/character/CharacterEntryFacts';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { TextAvatar } from '@/shared/character/TextAvatar';
-import type { ListNeighbours } from '@/shared/catalog/list-neighbours';
+import type { BodyLinkSources } from '@/shared/catalog/body-link-sources';
+import type { CharacterNeighbour, ListNeighbours } from '@/shared/catalog/list-neighbours';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
-import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
+import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferencesContext } from '@/features/preferences/UserPreferencesProvider';
@@ -48,33 +47,31 @@ import { ApplauseButton, ApplauseStatsPopover } from '@daoyuan/applause/ui';
 import { useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useImageComponents } from '@daoyuan/ui/image/components';
+import { DetailBottomNavigation } from '@/shared/shell/DetailBottomNavigation';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 type StandaloneCharacterPageProps = {
   entry: CharacterEntry;
   /** A builtin character's version: its characters and Lore the body can link. */
-  characterLinks?: readonly CharacterTermLinkSource[];
-  loreEntriesForLinks?: readonly LoreTermLinkSource[];
+  bodyLinks?: BodyLinkSources;
+  /** The entry's body as its page rendered it. */
+  body: RenderedMarkdownBody;
   /**
    * The characters the page steps to: a builtin character's neighbours in its
    * version's order, or a Workshop character's in the Workshop character index.
    */
   neighbours?: ListNeighbours<CharacterNeighbour>;
+  /** What follows the character on the page. */
+  children?: ReactNode;
 };
 
-const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
-const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
 const NO_NEIGHBOURS: ListNeighbours<CharacterNeighbour> = { previous: null, next: null };
-const NO_CHARACTER_NAMES: string[] = [];
 
 /** A builtin or Workshop character detail page. */
 function isCharacterDetailPath(pathname: string): boolean {
   if (isWorkshopEntryPath(pathname)) return workshopRouteKindOfPath(pathname) === 'character';
-  const [version, section, name, ...rest] = pathname.split('/').filter(Boolean);
-  return section === 'characters'
-    && name !== undefined
-    && rest.length === 0
-    && version !== undefined
-    && normalizeVersionKey(version) !== undefined;
+  const route = parseBuiltinDetailPath(pathname);
+  return route?.kind === 'character' && normalizeVersionKey(route.version) !== undefined;
 }
 
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
@@ -94,16 +91,20 @@ function WorkshopCharacterPage({
 }: StandaloneCharacterPageProps & { workshop: WorkshopEntryView<'character'> }) {
   const { view, release } = useWorkshopEntryRelease(workshop);
   const entry = useMemo<CharacterEntry>(() => ({ kind: 'workshop', workshop: view }), [view]);
-  return <StandaloneCharacterPageContent {...props} entry={entry} workshopRelease={release} />;
+  // The page rendered the body of its own release alone.
+  return <StandaloneCharacterPageContent {...props} entry={entry} body={view === workshop ? props.body : undefined} workshopRelease={release} />;
 }
 
 function StandaloneCharacterPageContent({
   entry,
-  characterLinks = EMPTY_CHARACTER_LINKS,
-  loreEntriesForLinks = EMPTY_LORE_ENTRIES,
+  bodyLinks,
+  body,
   neighbours = NO_NEIGHBOURS,
+  children,
   workshopRelease,
-}: StandaloneCharacterPageProps & {
+}: Omit<StandaloneCharacterPageProps, 'body'> & {
+  /** Absent for a release the reader switched to. */
+  body?: RenderedMarkdownBody;
   /** The release switch of a Workshop character, which stands for its source badge. */
   workshopRelease?: WorkshopReleaseChoice | null;
 }) {
@@ -111,7 +112,7 @@ function StandaloneCharacterPageContent({
   const t = useTranslations(messages);
   const tWorkshop = useTranslations(workshopMessages);
   const view = useMemo(() => characterEntryView(entry), [entry]);
-  // A game version's character: applause, share links and portrait variants follow it.
+  // A game version's character: applause and portrait variants follow it.
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
@@ -128,14 +129,7 @@ function StandaloneCharacterPageContent({
   const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
   const activePortrait = characterEntryPortrait(entry, activePortraitVariant);
   const portrait = isPortraitReady ? activePortrait : undefined;
-  const termLinks = useMemo(
-    () => characterEntryTermLinks(entry, { characters: characterLinks, lore: loreEntriesForLinks }),
-    [characterLinks, entry, loreEntriesForLinks],
-  );
-  const excludedNames = useMemo(
-    () => new Set([view.name, ...view.aliases.filter(Boolean)]),
-    [view.aliases, view.name],
-  );
+  const bodySource = useMemo(() => characterEntryBodySource(entry, bodyLinks), [bodyLinks, entry]);
   const identityLabel = view.tagline || t('unknownIdentity');
 
   const imageAspect = activePortrait
@@ -191,10 +185,17 @@ function StandaloneCharacterPageContent({
   // their pending state over their current box until it commits.
   const followCharacterAnchorClick = (event: MouseEvent<HTMLElement>) => {
     const target = regionAnchorClickTarget(event);
-    if (!target || !isCharacterDetailPath(target.url.pathname) || isCurrentDocumentLocation(target.url)) return;
+    if (!target || !isCharacterDetailPath(target.pathname) || isCurrentDocumentLocation(target.url)) return;
     event.preventDefault();
     pushCharacterHref(`${target.url.pathname}${target.url.search}${target.url.hash}`);
   };
+
+  const shareButton = showsNewestRelease(workshopRelease) ? (
+    <ShareButton
+      {...characterEntryShare(entry, { portrait: sharePortraitVariant })}
+      triggerClassName="c-icon-button c-character-detail__share-trigger"
+    />
+  ) : null;
 
   return (
     <main
@@ -286,74 +287,37 @@ function StandaloneCharacterPageContent({
                     className="c-character-detail__stats-trigger"
                   />
                   <ApplauseButton character={character} />
-                  <ShareButton
-                    characterName={character.name}
-                    version={version}
-                    portrait={sharePortraitVariant}
-                    triggerClassName="c-icon-button c-character-detail__share-trigger"
-                  />
+                  {shareButton}
                 </div>
               ) : null}
               {entry.kind === 'workshop' ? (
                 <div className="c-character-detail__hero-actions">
-                  <WorkshopInfoButton entry={entry.workshop} className="c-character-detail__share-trigger" />
+                  {shareButton}
+                  <WorkshopInfoButton entry={entry.workshop} showsDescription={false} className="c-character-detail__share-trigger" />
                 </div>
               ) : null}
             </div>
 
             <CharacterEntryFacts entry={entry} />
-            <div className="c-character-detail__separator" role="separator" aria-orientation="horizontal">
-              <div className="c-character-detail__separator-line" />
-              <span className="c-character-detail__separator-icon">✦</span>
-              <div className="c-character-detail__separator-line" />
-            </div>
+            <ReaderSeparator />
             <MarkdownSection
-              sourceKind={entry.kind}
-              value={view.body}
-              characterNames={NO_CHARACTER_NAMES}
-              excludeNames={excludedNames}
-              characterLinks={termLinks.characters}
-              loreLinks={termLinks.lore}
+              source={bodySource}
+              body={body}
               termLinkNavigation="document"
               navigateTermHref={pushCharacterHref}
             />
 
-            {(prevChar || nextChar) && (
-              <div className="c-character-detail__bottom-nav" role="navigation" aria-label={t('characterNavigation')}>
-                {prevChar ? (
-                  <IntentPrefetchLink
-                    href={prevChar.path as Route}
-                    prefetchMode="full"
-                    className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--prev"
-                  >
-                    <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{prevChar.name}</span>
-                  </IntentPrefetchLink>
-                ) : (
-                  <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-                    <span className="c-character-detail__bottom-nav-label">{t('previousCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
-                  </div>
-                )}
-                {nextChar ? (
-                  <IntentPrefetchLink
-                    href={nextChar.path as Route}
-                    prefetchMode="full"
-                    className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--next"
-                  >
-                    <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{nextChar.name}</span>
-                  </IntentPrefetchLink>
-                ) : (
-                  <div className="c-character-detail__bottom-nav-btn c-character-detail__bottom-nav-btn--disabled">
-                    <span className="c-character-detail__bottom-nav-label">{t('nextCharacter')}</span>
-                    <span className="c-character-detail__bottom-nav-name">{t('none')}</span>
-                  </div>
-                )}
-              </div>
-            )}
+            <DetailBottomNavigation
+              label={t('characterNavigation')}
+              previousLabel={t('previousCharacter')}
+              nextLabel={t('nextCharacter')}
+              noneLabel={t('none')}
+              previous={prevChar && { name: prevChar.name, href: prevChar.path }}
+              next={nextChar && { name: nextChar.name, href: nextChar.path }}
+            />
           </section>
         </article>
+        {children}
       </div>
     </main>
   );

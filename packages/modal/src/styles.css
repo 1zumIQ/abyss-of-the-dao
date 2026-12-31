@@ -11,7 +11,13 @@
   padding: var(--modal-frame-padding-block);
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--modal-backdrop, rgb(0 0 0 / 72%));
+  background: var(--modal-backdrop);
+}
+
+/* Presence follows the route for a paint during navigation. An empty slot
+   must stop dimming and intercepting the background immediately. */
+.c-modal-frame__backdrop--slot:has(> .c-modal-frame__wrapper:empty) {
+  display: none;
 }
 
 .c-modal-frame__backdrop-surface {
@@ -36,16 +42,16 @@
   max-block-size: var(--modal-frame-available-block-size);
   overflow: hidden;
   pointer-events: auto;
-  border: 0.0625rem solid var(--line-strong, rgb(255 255 255 / 16%));
+  border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-lg);
   outline: none;
-  color: var(--text, CanvasText);
-  background: var(--panel-strong, Canvas);
-  box-shadow: var(--shadow-lg, 0 1rem 2.5rem rgb(0 0 0 / 34%));
+  color: var(--text);
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-lg);
 }
 
 .c-modal-frame__dialog:focus-visible {
-  border-color: color-mix(in srgb, var(--gold-bright, currentColor) 58%, transparent);
+  border-color: color-mix(in srgb, var(--gold-bright) 58%, transparent);
 }
 
 .c-modal-frame__controls {
@@ -70,11 +76,11 @@
   block-size: var(--modal-frame-action-size);
   min-block-size: var(--modal-frame-action-size);
   padding: 0;
-  border: 0.0625rem solid var(--button-border, rgb(255 255 255 / 18%));
+  border: 0.0625rem solid var(--button-border);
   border-radius: var(--radius-full);
   color: inherit;
-  background: color-mix(in srgb, var(--panel, Canvas) 94%, transparent);
-  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color, black) 22%, transparent);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
   font: inherit;
   line-height: 1;
   text-decoration: none;
@@ -83,27 +89,27 @@
 }
 
 .c-modal-frame__action:hover:not(:disabled) {
-  border-color: var(--gold, currentColor);
-  color: var(--gold-bright, currentColor);
-  background: var(--panel-strong, Canvas);
-  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color, black) 30%, transparent);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  background: var(--panel-strong);
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
 .c-modal-frame__action.c-modal-entry__expand-action {
-  border-color: var(--gold-bright, currentColor);
-  color: var(--panel-strong, Canvas);
-  background: var(--gold-bright, currentColor);
-  box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--gold, currentColor) 22%, transparent);
+  border-color: var(--gold-bright);
+  color: var(--panel-strong);
+  background: var(--gold-bright);
+  box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--gold) 22%, transparent);
 }
 
 .c-modal-frame__action.c-modal-entry__expand-action:hover:not(:disabled) {
-  border-color: var(--gold-bright, currentColor);
-  color: var(--panel-strong, Canvas);
-  background: color-mix(in srgb, var(--gold-bright, currentColor) 88%, white);
+  border-color: var(--gold-bright);
+  color: var(--panel-strong);
+  background: color-mix(in srgb, var(--gold-bright) 88%, white);
 }
 
 .c-modal-frame__action:focus-visible {
-  outline: 0.125rem solid var(--ring, currentColor);
+  outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
@@ -129,7 +135,7 @@
   flex-direction: column;
   min-block-size: 16rem;
   overflow: hidden;
-  background: var(--panel-soft, rgb(0 0 0 / 12%));
+  background: var(--panel-soft);
 }
 
 .c-modal-media__stage {
@@ -145,7 +151,43 @@
   overflow: hidden;
 }
 
-.c-modal-media__outgoing {
+/*
+ * The control row over the image: up to two variant switches, the numbered
+ * switch in the space left, then the media action. The layer covers the image,
+ * so previews and a vertical switch size themselves from it; its empty space
+ * stays transparent to the preview trigger.
+ */
+.c-modal-media__controls {
+  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
+  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
+  --portrait-control-gap: 0.375rem;
+  --portrait-control-block-clearance: calc(
+    var(--modal-header-controls-offset, 1.125rem)
+    + var(--portrait-control-size)
+    + var(--portrait-control-gap)
+  );
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-modal-absolute, 2);
+  container-type: size;
+  display: grid;
+  /* The second row is the space below the controls: padding would shorten 100cqh. */
+  grid-template: auto var(--modal-header-controls-offset, 1.125rem) / auto auto minmax(0, 1fr) auto;
+  align-content: end;
+  align-items: end;
+  padding-inline: var(--portrait-control-edge-inset);
+  pointer-events: none;
+}
+
+.c-modal-media__action {
+  /* A landscape phone's cover is too short for both: the action stays above a vertical switch. */
+  position: relative;
+  z-index: var(--z-modal-absolute, 2);
+  grid-column: 4;
+  margin-inline-start: var(--portrait-control-gap);
+}
+
+.c-modal-media__layer {
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -155,16 +197,12 @@
   justify-content: center;
   inline-size: 100%;
   block-size: 100%;
-  pointer-events: none;
 }
 
 .c-modal-media__preview-trigger {
   z-index: 1;
   position: relative;
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  align-items: center;
-  justify-content: center;
+  display: block;
   inline-size: 100%;
   block-size: 100%;
   padding: 0;
@@ -175,11 +213,11 @@
   cursor: zoom-in;
 }
 
-.c-modal-media__preview-trigger.is-transition-pending {
+.c-modal-media__layer.is-transition-pending {
   opacity: 0.58;
 }
 
-.c-modal-media__preview-trigger.is-transitioning {
+.c-modal-media__layer.is-transitioning {
   animation: modal-media-reveal 0.22s ease both;
 }
 
@@ -208,10 +246,10 @@
   align-items: center;
   gap: 0.375rem;
   padding: 0.375rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--line-strong, currentColor) 72%, transparent);
+  border: 0.0625rem solid color-mix(in srgb, var(--line-strong) 72%, transparent);
   border-radius: var(--radius-full);
-  background: var(--panel-strong, Canvas);
-  box-shadow: 0 0.25rem 0.75rem -0.25rem color-mix(in srgb, var(--shadow-color, black) 50%, transparent);
+  background: var(--panel-strong);
+  box-shadow: 0 0.25rem 0.75rem -0.25rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
 }
 
 .c-modal-media__groups {
@@ -242,8 +280,8 @@
 
 .c-modal-media__groups button[aria-pressed='true'],
 .c-modal-media__items button[aria-pressed='true'] {
-  color: var(--primary-foreground, Canvas);
-  background: var(--gold, currentColor);
+  color: var(--primary-foreground);
+  background: var(--gold);
 }
 
 .c-modal-media__navigation button:disabled {
@@ -284,7 +322,7 @@
 }
 
 .c-modal-media__preview.is-closing {
-  animation: modal-media-preview-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: modal-media-preview-out var(--modal-media-preview-exit) cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .c-modal-media__preview-stage {
@@ -378,7 +416,6 @@
   .c-modal-frame__backdrop {
     --modal-frame-padding-block: 0.75rem;
     isolation: isolate;
-    place-items: center;
     padding: var(--modal-frame-padding-block) 0.625rem;
     background: transparent;
   }
@@ -389,7 +426,7 @@
     z-index: var(--z-local-bg, 0);
     display: block;
     contain: paint;
-    background: var(--modal-backdrop, rgb(0 0 0 / 72%));
+    background: var(--modal-backdrop);
     transform: translateZ(0);
     will-change: transform;
   }
@@ -441,7 +478,7 @@
  */
 .c-modal-entry {
   --modal-entry-desktop-height: min(calc(100dvh - clamp(1.5rem, 6vw, 3rem)), 46rem);
-  --modal-entry-line: var(--line, rgb(127 127 127 / 24%));
+  --modal-entry-line: var(--line);
   inline-size: min(56rem, 100%);
   block-size: var(--modal-entry-desktop-height);
   max-block-size: var(--modal-entry-desktop-height);
@@ -563,7 +600,6 @@
       calc(var(--modal-entry-mobile-width) / var(--modal-image-aspect, 1.333)),
       58dvh
     );
-    flex-direction: column;
     inline-size: var(--modal-entry-mobile-width);
     block-size: auto;
     max-block-size: var(--modal-frame-available-block-size);
@@ -571,11 +607,8 @@
 
   .c-modal-entry--media-top .c-modal-entry__media {
     flex: 0 0 auto;
-    inline-size: 100%;
     block-size: var(--modal-entry-mobile-media-height);
     min-block-size: 0;
-    border-inline-end: 0;
-    border-block-end: 0.0625rem solid var(--modal-entry-line);
   }
 
   .c-modal-entry--media-top.is-collapsed {
@@ -605,7 +638,7 @@
     justify-content: center;
     padding: 0.125rem 0.5rem;
     border: 0;
-    color: var(--gold-bright, currentColor);
+    color: var(--gold-bright);
     background: transparent;
     cursor: pointer;
     flex: 0 0 auto;
@@ -641,7 +674,7 @@
 @media (prefers-reduced-motion: reduce) {
   .c-modal-frame__dialog,
   .c-modal-frame__action,
-  .c-modal-media__preview-trigger,
+  .c-modal-media__layer,
   .c-modal-media__preview,
   .c-modal-media__preview-image,
   .c-modal-entry--media-top.c-modal-entry--cover-active .c-modal-entry__media,
@@ -702,14 +735,6 @@
 }
 
 .c-modal-portrait .c-modal-portrait__media {
-  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
-  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
-  --portrait-control-gap: 0.375rem;
-  --portrait-control-block-clearance: calc(
-    var(--modal-header-controls-offset, 1.125rem)
-    + var(--portrait-control-size)
-    + var(--portrait-control-gap)
-  );
   position: relative;
   isolation: isolate;
   contain: paint;
@@ -739,14 +764,42 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  --modal-column-end: var(--modal-content-padding, 1.5rem);
+  /* The dialog's controls float over the reading column's top edge; sticky offsets count from its padding. */
+  --code-viewer-start: calc(
+    2 * var(--modal-header-controls-offset, 1rem) + var(--modal-header-track-height, 2.125rem) - 0.5rem - var(--modal-column-end)
+  );
+  --code-viewer-end: var(--modal-column-end);
   padding: var(--modal-content-padding, 1.5rem);
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
+  scroll-padding-block-start: var(--modal-column-end);
   min-width: 0;
   min-height: 0;
   scrollbar-gutter: auto;
   background: var(--modal-canvas);
+}
+
+/* Code scrolls away under the controls, never between them and its viewer's head. */
+@media (min-width: 45.001rem) {
+  .c-modal-portrait__content:has([data-slot="code-viewer"])::before {
+    position: sticky;
+    inset-block-start: calc(-1 * var(--modal-column-end));
+    z-index: 1;
+    flex: none;
+    block-size: calc(var(--code-viewer-start) + var(--modal-column-end));
+    margin-block: calc(-1 * var(--modal-column-end)) calc(-1 * var(--code-viewer-start) - 1rem);
+    background: inherit;
+    content: "";
+  }
+
+  /* Keep the title above the strip. A bare :first-child here makes unrelated
+     :has() changes invalidate every descendant of the document root. */
+  .c-modal-portrait__content:has([data-slot="code-viewer"]) > .c-modal-portrait__summary > .c-modal-portrait__heading {
+    position: relative;
+    z-index: 2;
+  }
 }
 
 .c-modal-portrait .c-modal-portrait__body {
@@ -803,7 +856,6 @@
     height: var(--modal-mobile-expanded-frame-height);
     max-height: var(--modal-mobile-height-budget);
     min-height: 0;
-    position: relative;
   }
 
   .c-modal-portrait.is-collapsed {
@@ -812,7 +864,6 @@
   }
 
   .c-modal-portrait .c-modal-portrait__media {
-    position: relative;
     display: block;
     flex: 0 0 auto;
     width: 100%;
@@ -822,8 +873,6 @@
     min-height: 0;
     min-width: 0;
     border-right: 0;
-    background: var(--panel-soft);
-    overflow: hidden;
     container-type: size;
     transition: none;
   }
@@ -839,6 +888,9 @@
   }
 
   .c-modal-portrait .c-modal-portrait__content {
+    /* The portrait strip above the column carries the controls. */
+    --modal-column-end: var(--modal-mobile-content-padding-block);
+    --code-viewer-start: calc(-1 * var(--modal-column-end));
     padding: var(--modal-mobile-content-padding-block) var(--modal-mobile-content-padding-inline);
     gap: var(--modal-mobile-content-gap);
   }
@@ -850,9 +902,6 @@
 
   .c-modal-portrait .c-modal-portrait__content {
     flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    scrollbar-gutter: auto;
   }
 
   .c-modal-portrait.is-collapsed .c-modal-portrait__content {

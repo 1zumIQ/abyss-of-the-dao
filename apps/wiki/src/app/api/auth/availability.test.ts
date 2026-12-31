@@ -1,7 +1,6 @@
 import {
   AUTH_FAILURE_ID_HEADER,
   encodeAuthErrorResponse,
-  encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeRequest,
   readAuthFailureId,
 } from '@daoyuan/auth/contracts';
@@ -10,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GET as session } from './session/route';
 import { POST as logout } from './logout/route';
-import { POST as bootstrap } from './embed/bootstrap/route';
 import { PUT as synchronizeFallback, DELETE as clearFallback } from './embed/fallback/route';
 import { POST as cookieProbe } from './embed/cookie-probe/route';
 import { GET as avatar } from './discord/avatar/route';
@@ -25,7 +23,6 @@ describe('Auth service failure response correlation', () => {
   it.each([
     { path: 'session', method: 'GET', handler: session },
     { path: 'logout', method: 'POST', handler: logout },
-    { path: 'embed/bootstrap', method: 'POST', handler: bootstrap, body: encodeEmbedBootstrapRequest({ grant: 'g'.repeat(32) }) },
     { path: 'embed/fallback', method: 'PUT', handler: synchronizeFallback },
     { path: 'embed/fallback', method: 'DELETE', handler: clearFallback },
     { path: 'embed/cookie-probe', method: 'POST', handler: cookieProbe, body: encodeEmbedCookieProbeRequest({ operation: 'issue' }) },

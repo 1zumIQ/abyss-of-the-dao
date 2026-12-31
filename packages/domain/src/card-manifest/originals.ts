@@ -1,7 +1,7 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
-import { z } from 'zod';
+import * as z from 'zod';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { builtinEntryIdSchema, sourceContentHashSchema, type SourceContentHash } from './contracts';

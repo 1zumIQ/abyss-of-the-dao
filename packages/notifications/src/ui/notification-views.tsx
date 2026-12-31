@@ -1,16 +1,13 @@
 'use client';
 
-import { memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
-import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, Undo2, X } from 'lucide-react';
-import * as Clock from 'effect/Clock';
+import { memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { ArrowLeft, Bell, ChevronRight, CircleAlert, RefreshCw, Undo2, X } from 'lucide-react';
 import * as Effect from 'effect/Effect';
 
-import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type {
   NotificationDetails,
-  NotificationOptionImage,
   NotificationPollDetails,
   NotificationSummary,
   VoteNotificationCommand,
@@ -19,11 +16,12 @@ import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
-import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import { ImageLightbox, type LightboxImage } from '@daoyuan/ui/image-lightbox';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Markdown } from '@daoyuan/ui/markdown';
 import { useToast } from '@daoyuan/ui/toast';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { NotificationRequestError, notificationWriteOutcome } from './notification-request-error';
 import type { NotificationsClient } from './use-notifications';
@@ -56,7 +54,7 @@ function writeFailureToast(
   operation: 'dismiss' | 'restore',
   diagnostics: NotificationFailureDiagnostics,
 ) {
-  const unconfirmed = notificationWriteOutcome(error) === 'unconfirmed';
+  const unconfirmed = notificationWriteOutcome(error) === 'unknown';
   const key = operation === 'dismiss'
     ? unconfirmed ? 'dismissUnconfirmed' : 'dismissFailed'
     : unconfirmed ? 'restoreUnconfirmed' : 'restoreFailed';
@@ -131,7 +129,7 @@ function NotificationChips({ item }: { item: NotificationSummary | NotificationD
           <span className={cn('c-notifications__chip', item.currentStage === 1 && 'c-notifications__chip--active')}>
             {t(item.currentStage === 1 ? 'active' : 'ended')}
           </span>
-          <span className="c-notifications__chip">{t('participation', { count: item.participatedPolls, total: pollCount })}</span>
+          <span className="c-notifications__chip">{t(pollCount === 1 ? 'participationOne' : 'participation', { count: item.participatedPolls, total: pollCount })}</span>
         </>
       ) : null}
     </span>
@@ -153,8 +151,10 @@ function NotificationListSkeleton() {
   );
 }
 
-function NotificationListEntry({ item, index, dismissible, itemButtons, onOpenDetail, onDismiss }: {
+function NotificationListEntry({ item, index, now, dismissible, itemButtons, onOpenDetail, onDismiss }: {
   item: NotificationSummary;
+  /** The server's clock, which also decides `item.currentStage`. */
+  now(): number;
   index: number;
   dismissible: boolean;
   itemButtons: RefObject<Map<string, HTMLButtonElement>>;
@@ -163,11 +163,9 @@ function NotificationListEntry({ item, index, dismissible, itemButtons, onOpenDe
 }) {
   const t = useTranslations(notificationMessages);
   const entry = useRef<HTMLLIElement>(null);
-  const readClock = useClock();
-  const closed = useClosedDeadline(item.closesAt);
-  const activePoll = item.pollCount > 0 && item.currentStage === 1 && !closed;
+  const activePoll = item.pollCount > 0 && item.currentStage === 1;
   const votingProgress = activePoll && item.closesAt !== null && item.closesAt > item.publishedAt
-    ? Math.min(1, Math.max(0, (readClock() - item.publishedAt) / (item.closesAt - item.publishedAt)))
+    ? Math.min(1, Math.max(0, (now() - item.publishedAt) / (item.closesAt - item.publishedAt)))
     : null;
   return (
     <li
@@ -321,6 +319,7 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
               key={item.id}
               item={item}
               index={index}
+              now={client.now}
               dismissible={client.canDismiss(item.id)}
               itemButtons={itemButtons}
               onOpenDetail={onOpenDetail}
@@ -340,7 +339,7 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
               disabled={client.loadingMore}
               onClick={() => { void client.loadMore(); }}
             >
-              {client.loadingMore ? <LoaderCircle aria-hidden="true" className="c-notifications__spin" /> : null}
+              {client.loadingMore ? <LoadingIcon /> : null}
               {t(client.loadingMore ? 'loadingMore' : 'loadMore')}
             </Button>
           ) : (
@@ -351,36 +350,6 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
     </div>
   );
 }
-
-/** Platform timers overflow past this; a later deadline is re-armed when the timer fires. */
-const MAX_TIMER_MS = 2_147_483_647;
-
-function useClock(): () => number {
-  const runner = useEffectRunner();
-  return () => runner.runSync(Clock.currentTimeMillis);
-}
-
-function useClosedDeadline(closesAt: number | null) {
-  const readClock = useClock();
-  const [now, setNow] = useState(readClock);
-  useScopedEffect(() => Effect.gen(function* () {
-    const current = yield* Clock.currentTimeMillis;
-    if (closesAt === null || closesAt <= current) return;
-    yield* Effect.sleep(Math.min(closesAt - current, MAX_TIMER_MS));
-    setNow(yield* Clock.currentTimeMillis);
-  }), [closesAt, now]);
-  return closesAt !== null && closesAt <= Math.max(now, readClock());
-}
-
-type PollGalleryEntry = {
-  key: string;
-  label: string;
-  number: number;
-  image: NotificationOptionImage;
-};
-
-/** Navigation direction: 1 forward, -1 backward, 0 initial opening with scale/fade only. */
-type PollPreviewDirection = -1 | 0 | 1;
 
 function Poll({
   poll,
@@ -397,95 +366,28 @@ function Poll({
   const [selected, setSelected] = useState(poll.selectedOptionIds);
   const [pending, setPending] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
-  const [previewDirection, setPreviewDirection] = useState<PollPreviewDirection>(0);
-  const [previewLeaving, setPreviewLeaving] = useState<PollGalleryEntry | null>(null);
-  const previewTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const maxVotes = Math.max(1, ...poll.options.map((option) => option.votes));
 
   // All option illustrations form one gallery so the preview can move across options for comparison.
-  const { entries: gallery, offsets: galleryOffsets } = useMemo(() => {
-    const entries: PollGalleryEntry[] = [];
+  const { images: gallery, offsets: galleryOffsets } = useMemo(() => {
+    const images: LightboxImage[] = [];
     const offsets = new Map<string, number>();
     for (const option of poll.options) {
-      offsets.set(option.id, entries.length);
+      offsets.set(option.id, images.length);
       for (const [imageIndex, image] of (option.images ?? []).entries()) {
-        entries.push({ key: `${option.id}:${image.src}`, label: option.label, number: imageIndex + 1, image });
+        const label = t('optionImage', { label: option.label, number: imageIndex + 1 });
+        images.push({ url: image.src, label, alt: image.alt || label });
       }
     }
-    return { entries, offsets };
-  }, [poll.options]);
-  const previewEntry = previewIndex === null ? undefined : gallery[previewIndex];
-
-  function openPreview(index: number) {
-    setPreviewDirection(0);
-    setPreviewIndex(index);
-  }
-
-  function closePreview() {
-    setPreviewLeaving(null);
-    setPreviewIndex(null);
-  }
-
-  function navigatePreview(target: number) {
-    if (previewIndex === null || target < 0 || target >= gallery.length) return;
-    setPreviewDirection(target > previewIndex ? 1 : -1);
-    setPreviewLeaving(gallery[previewIndex] ?? null);
-    setPreviewIndex(target);
-  }
-
-  // Prefetch adjacent images so navigation transitions are not interrupted by loading.
-  useEffect(() => {
-    if (previewIndex === null) return;
-    for (const slot of [previewIndex - 1, previewIndex + 1]) {
-      const entry = gallery[slot];
-      if (entry) {
-        const preload = new Image();
-        preload.src = entry.image.src;
-      }
-    }
-  }, [previewIndex, gallery]);
-
-  function handlePreviewKeyDown(event: KeyboardEvent) {
-    if (previewIndex === null) return;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      event.preventDefault();
-      navigatePreview(event.key === 'ArrowRight' ? previewIndex + 1 : previewIndex - 1);
-    }
-  }
-
-  // The stage spans the viewport; clicking outside the media closes the preview.
-  function handlePreviewBackdropClick(event: MouseEvent) {
-    if (event.target === event.currentTarget) closePreview();
-  }
-
-  function handlePreviewTouchStart(event: TouchEvent) {
-    const touch = event.touches[0];
-    previewTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
-  }
-
-  function handlePreviewTouchEnd(event: TouchEvent) {
-    const start = previewTouchStartRef.current;
-    previewTouchStartRef.current = null;
-    if (start === null || previewIndex === null) return;
-    const touch = event.changedTouches[0];
-    const deltaX = touch.clientX - start.x;
-    const deltaY = touch.clientY - start.y;
-    // Handle only clear horizontal swipes to avoid confusing taps or vertical scrolling.
-    if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) {
-      return;
-    }
-    navigatePreview(deltaX < 0 ? previewIndex + 1 : previewIndex - 1);
-  }
+    return { images, offsets };
+  }, [poll.options, t]);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     return runPromise(Effect.gen(function* () {
       event.preventDefault();
       if (closed || pending || selected.length === 0) return;
       setPending(true);
-      yield* Effect.gen(function* () {
-        yield* awaitPort(onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision }));
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
+      yield* portStep(() => onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision })).pipe(
         // onVote has already reported the failure through the store and shown it with its
         // diagnostics above the polls; the form only ends its pending state.
         Effect.ignore,
@@ -527,7 +429,7 @@ function Poll({
                         key={image.src}
                         type="button"
                         className="c-notifications__choice-image-button"
-                        onClick={() => openPreview((galleryOffsets.get(option.id) ?? 0) + imageIndex)}
+                        onClick={() => setPreviewIndex((galleryOffsets.get(option.id) ?? 0) + imageIndex)}
                       >
                         <img
                           className="c-notifications__choice-image"
@@ -551,76 +453,15 @@ function Poll({
           ) : null}
         </fieldset>
       </form>
-      <Dialog open={previewEntry !== undefined} onOpenChange={(open) => { if (!open) closePreview(); }}>
-        {previewEntry !== undefined && previewIndex !== null ? (
-          <DialogContent
-            className="c-notifications__image-preview"
-            overlayClassName="c-notifications__image-preview-overlay"
-            closeLabel={t('closeImagePreview')}
-            aria-describedby={undefined}
-            onKeyDown={handlePreviewKeyDown}
-            style={{ '--notifications-preview-direction': previewDirection } as CSSProperties}
-          >
-            <div
-              className="c-notifications__image-preview-stage"
-              onClick={handlePreviewBackdropClick}
-              onTouchStart={handlePreviewTouchStart}
-              onTouchEnd={handlePreviewTouchEnd}
-            >
-              {previewLeaving !== null ? (
-                /* Outgoing media overlays the incoming media for transition. */
-                <img
-                  key={`leaving-${previewLeaving.key}`}
-                  className="c-notifications__image-preview-img c-notifications__image-preview-img--out"
-                  src={previewLeaving.image.src}
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  onAnimationEnd={() => setPreviewLeaving(null)}
-                />
-              ) : null}
-              <img
-                key={previewEntry.key}
-                className="c-notifications__image-preview-img"
-                src={previewEntry.image.src}
-                alt={previewEntry.image.alt || t('optionImage', { label: previewEntry.label, number: previewEntry.number })}
-                decoding="async"
-                draggable={false}
-              />
-            </div>
-            <div className="c-notifications__image-preview-chrome">
-              <DialogTitle className="c-notifications__image-preview-title">
-                {t('optionImage', { label: previewEntry.label, number: previewEntry.number })}
-              </DialogTitle>
-              {gallery.length > 1 ? (
-                <div className="c-notifications__image-preview-controls">
-                  <button
-                    type="button"
-                    className="c-notifications__image-preview-nav"
-                    aria-label={t('previousImage')}
-                    disabled={previewIndex === 0}
-                    onClick={() => navigatePreview(previewIndex - 1)}
-                  >
-                    <ChevronLeft aria-hidden="true" />
-                  </button>
-                  <span className="c-notifications__image-preview-counter">
-                    {previewIndex + 1} / {gallery.length}
-                  </span>
-                  <button
-                    type="button"
-                    className="c-notifications__image-preview-nav"
-                    aria-label={t('nextImage')}
-                    disabled={previewIndex === gallery.length - 1}
-                    onClick={() => navigatePreview(previewIndex + 1)}
-                  >
-                    <ChevronRight aria-hidden="true" />
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </DialogContent>
-        ) : null}
-      </Dialog>
+      <ImageLightbox
+        className="c-notifications__image-preview"
+        overlayClassName="c-notifications__image-preview-overlay"
+        closeLabel={t('closeImagePreview')}
+        images={gallery}
+        index={previewIndex}
+        onClose={() => setPreviewIndex(null)}
+        onNavigate={setPreviewIndex}
+      />
       {poll.selectedOptionIds.length > 0 ? <p className="c-notifications__hint">{t('voted')}</p> : null}
       <div className="c-notifications__results" aria-label={t('result')}>
         <h3>{t('result')}</h3>
@@ -631,7 +472,7 @@ function Poll({
               <li key={option.id}>
                 <span className="c-notifications__rank">{t('rank', { rank: option.rank })}</span>
                 <span className="c-notifications__rank-label">{option.label}</span>
-                <strong className="c-notifications__rank-votes">{t('votes', { count: option.votes })}</strong>
+                <strong className="c-notifications__rank-votes">{t(option.votes === 1 ? 'voteOne' : 'votes', { count: option.votes })}</strong>
                 <span className="c-notifications__rank-bar" aria-hidden="true">
                   <span
                     className="c-notifications__rank-fill"
@@ -657,7 +498,6 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   const [rereading, setRereading] = useState(false);
   // Remounts the polls so drafts match the saved choices the recovery read returned.
   const [pollRecovery, setPollRecovery] = useState(0);
-  const closed = useClosedDeadline(item.closesAt);
 
   function acknowledgeDisplayed() {
     return runPromise(Effect.gen(function* () {
@@ -666,10 +506,8 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
       if (!item.unread || document.visibilityState === 'hidden' || attempted.current.has(key)) return;
       attempted.current.add(key);
       setReadFailed(false);
-      yield* Effect.gen(function* () {
-        yield* awaitPort(client.acknowledge(item.id, item.currentStage));
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
+      yield* portStep(() => client.acknowledge(item.id, item.currentStage)).pipe(
+        // The store has reported the failure.
         Effect.catch(() => Effect.sync(() => {
           setReadFailed(true);
         })),
@@ -688,10 +526,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   function vote(command: VoteNotificationCommand) {
     return runPromise(Effect.gen(function* () {
       setVoteFailure(undefined);
-      yield* Effect.gen(function* () {
-        yield* awaitPort(client.vote(item.id, command));
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
+      yield* portStep(() => client.vote(item.id, command)).pipe(
         Effect.tapError((error) => Effect.sync(() => {
           const reread = error instanceof NotificationRequestError && error.voteRecovery === 'reread';
           setVoteFailure({ error, reread });
@@ -717,7 +552,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
     }));
   }
 
-  const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unconfirmed';
+  const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unknown';
   // The poll stays usable after a failed vote, so the inline note offers only the copy.
   const voteDiagnostics = useNotificationFailureDiagnostics(voteFailure?.error);
 
@@ -769,7 +604,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
         <Poll
           key={`${poll.id}:${item.contentRevision}:${poll.selectedOptionIds.join(',')}:${pollRecovery}`}
           poll={poll}
-          closed={closed || item.currentStage === 2}
+          closed={item.currentStage === 2}
           contentRevision={item.contentRevision}
           onVote={vote}
         />
@@ -788,7 +623,7 @@ export function NotificationDetailView({ client, detailId }: {
     <>
       {client.detailLoading ? (
         <p className="c-notifications__status" role="status">
-          <LoaderCircle aria-hidden="true" className="c-notifications__spin" />
+          <LoadingIcon />
           {t('loading')}
         </p>
       ) : null}

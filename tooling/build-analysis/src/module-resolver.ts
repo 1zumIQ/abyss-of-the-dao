@@ -274,6 +274,7 @@ function resolvePackageTargets(
     const output = resolveExports({ exports: entries }, specifier, providerConditions);
     return output ?? [];
   } catch {
+    // The resolver throws for a specifier the map does not declare under these conditions.
     return [];
   }
 }
@@ -292,6 +293,7 @@ export function resolvePackageImportsTargets(
     const output = resolveImports({ imports: entries }, specifier, providerConditions);
     return output ?? [];
   } catch {
+    // As for exports: the map does not declare the specifier under these conditions.
     return [];
   }
 }

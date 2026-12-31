@@ -2,7 +2,13 @@ import fc from 'fast-check';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 
+import { APPLAUSE_API_PATHS } from '@daoyuan/applause/protocol';
+import { SHARE_OG_IMAGE_PATH } from '@daoyuan/sharing/domain';
+
+import { checkApplauseIngress } from './applause-ingress';
+import { checkShareIngress } from './share-ingress';
 import { rejectDirectModalRouteRequest } from './modal-route-boundary';
 import { rejectMissingStaticAssetRequest } from './static-asset-boundary';
 import { handleWikiProviderZoneRequest } from './zone-proxy';
@@ -50,7 +56,7 @@ describe('Wiki Worker request boundaries', () => {
     );
   });
 
-  it('for every modal path shape and transport, lets only RSC requests through the current Modal namespace', () => {
+  it.each(['', ...SUPPORTED_LOCALES.map((locale) => `/${locale}`)])('for every modal path and transport under "%s", lets only RSC requests through the current Modal namespace', (prefix) => {
     const versions = [REGISTERED_VERSION_KEYS[0]!, 'not-a-version'];
     const shapes = [
       '/modal',
@@ -65,7 +71,7 @@ describe('Wiki Worker request boundaries', () => {
     ];
     for (const path of shapes) {
       for (const rscHeader of [false, true]) {
-        const request = new Request(`${ORIGIN}${path}`, { headers: rscHeader ? { RSC: '1' } : {} });
+        const request = new Request(`${ORIGIN}${prefix}${path}`, { headers: rscHeader ? { RSC: '1' } : {} });
         const current = path === '/modal' || path.startsWith('/modal/');
         const legacy = path.split('/')[2] === 'modal' && path.split('/')[1] === versions[0];
         const rsc = rscHeader || path.endsWith('.rsc');
@@ -73,6 +79,54 @@ describe('Wiki Worker request boundaries', () => {
         expect(rejectDirectModalRouteRequest(request)?.status ?? null, `${path} rsc=${rscHeader}`).toBe(rejected ? 404 : null);
       }
     }
+  });
+
+  it('still refuses a document request whose encoded suffix only looks like the modal transport', () => {
+    const request = new Request(`${ORIGIN}/modal/${REGISTERED_VERSION_KEYS[0]}/characters/a%2Ersc`);
+    expect(rejectDirectModalRouteRequest(request)?.status).toBe(404);
+  });
+
+  // Every spelling the framework, or anything before it, could resolve to the guarded path.
+  const spelled = (path: string) => fc.record({
+    picks: fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }),
+    upper: fc.boolean(),
+    slash: fc.constantFrom('/', '//', '/%2F', '%2F'),
+    trailing: fc.constantFrom('', '/', '//', '%2F'),
+  }).map(({ picks, upper, slash, trailing }) => (
+    `/${path.slice(1).split('/').map((part) => encodeSomeUnreserved(part, picks, upper)).join(slash)}${trailing}`
+  ));
+
+  it('meters an anonymous endpoint and closes the modal namespace however the path is spelled', async () => {
+    const limited = { limit: vi.fn(async () => ({ success: false })) };
+    const guarded = [
+      { method: 'POST', path: APPLAUSE_API_PATHS.write, check: (request: Request) => checkApplauseIngress(request, { APPLAUSE_WRITE_RATE_LIMITER: limited }), status: 429 },
+      ...Object.entries(APPLAUSE_API_PATHS).filter(([name]) => name !== 'write').map(([, path]) => (
+        { method: 'GET', path, check: (request: Request) => checkApplauseIngress(request, { APPLAUSE_READ_RATE_LIMITER: limited }), status: 429 }
+      )),
+      { method: 'GET', path: SHARE_OG_IMAGE_PATH, check: (request: Request) => checkShareIngress(request, { SHARE_IMAGE_RATE_LIMITER: limited }), status: 429 },
+      { method: 'GET', path: `/modal/${REGISTERED_VERSION_KEYS[0]}/characters/a`, check: async (request: Request) => rejectDirectModalRouteRequest(request), status: 404 },
+      { method: 'GET', path: `/${REGISTERED_VERSION_KEYS[0]}/modal/characters/a`, check: async (request: Request) => rejectDirectModalRouteRequest(request), status: 404 },
+    ];
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...guarded).chain((guard) => spelled(guard.path).map((path) => ({ ...guard, path }))),
+        async ({ method, path, check, status }) => {
+          expect((await check(new Request(`${ORIGIN}${path}`, { method })))?.status, `${method} ${path}`).toBe(status);
+        },
+      ),
+      { numRuns: 300, seed: 20261234 },
+    );
+  });
+
+  it('leaves neighbouring paths and other methods unmetered', async () => {
+    const limiter = { limit: vi.fn(async () => ({ success: false })) };
+    const bindings = { APPLAUSE_WRITE_RATE_LIMITER: limiter, APPLAUSE_READ_RATE_LIMITER: limiter, SHARE_IMAGE_RATE_LIMITER: limiter };
+    for (const [method, path] of [['PUT', APPLAUSE_API_PATHS.write], ['POST', `${APPLAUSE_API_PATHS.write}x`], ['POST', SHARE_OG_IMAGE_PATH], ['GET', `${SHARE_OG_IMAGE_PATH}/x`], ['GET', '/%ff']] as const) {
+      const request = new Request(`${ORIGIN}${path}`, { method });
+      expect(await checkApplauseIngress(request, bindings)).toBeUndefined();
+      expect(await checkShareIngress(request, bindings)).toBeUndefined();
+    }
+    expect(limiter.limit).not.toHaveBeenCalled();
   });
 
   it('proxies Scripts paths only to a loopback HTTP origin, and only for reads', async () => {

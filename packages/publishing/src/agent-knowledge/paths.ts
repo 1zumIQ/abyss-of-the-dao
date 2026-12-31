@@ -51,6 +51,7 @@ export function parseAgentKnowledgeCanonicalPath(
   try {
     return parseCanonicalPath(value);
   } catch {
+    // A value that is not a canonical path names no entry.
     return null;
   }
 }

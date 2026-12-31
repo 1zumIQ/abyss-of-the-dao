@@ -19,17 +19,19 @@ export function TavernTaskLine({ preview }: Readonly<{ preview: WorkshopPreviewC
   const hasCard = preview.state.card !== null;
   const [title, detail] = bridge.status === 'unavailable' || bridge.status === 'connecting'
     ? [t('tavern.line.connecting'), t('tavern.line.noneDetail')]
-    : bridge.status === 'invalidated'
-      ? [t('tavern.line.expired'), t('tavern.line.expiredDetail')]
-      : operation.status === 'capturing'
-        ? [t(hasCard ? 'tavern.line.read' : 'tavern.line.none'), t('tavern.line.reading')]
-        : operation.status === 'applying'
-          ? [t('tavern.line.read'), t('tavern.line.saving')]
-          : operation.status === 'prepared'
-            ? [t('tavern.line.read'), t('tavern.line.prepared')]
-            : hasCard
-              ? [t('tavern.line.read'), t('tavern.line.readDetail')]
-              : [t('tavern.line.none'), t('tavern.line.noneDetail')];
+    : bridge.status === 'failed'
+      ? [t('tavern.line.failed'), t('tavern.line.failedDetail')]
+      : bridge.status === 'invalidated'
+        ? [t('tavern.line.expired'), t('tavern.line.expiredDetail')]
+        : operation.status === 'capturing'
+          ? [t(hasCard ? 'tavern.line.read' : 'tavern.line.none'), t('tavern.line.reading')]
+          : operation.status === 'applying'
+            ? [t('tavern.line.read'), t('tavern.line.saving')]
+            : operation.status === 'prepared'
+              ? [t('tavern.line.read'), t('tavern.line.prepared')]
+              : hasCard
+                ? [t('tavern.line.read'), t('tavern.line.readDetail')]
+                : [t('tavern.line.none'), t('tavern.line.noneDetail')];
   return (
     <p aria-live="polite">
       {/* The card's icon leads the line, as the file's does. */}

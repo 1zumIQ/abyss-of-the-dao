@@ -1,29 +1,37 @@
 'use client';
 
-import type { ComponentProps, MouseEvent } from 'react';
-import Link from 'next/link';
+import type { ComponentProps } from 'react';
+import type { Route } from 'next';
+import type { RankingsBoardPresentationEntry } from './rankings-presentation';
+import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
 export function RankingsCharacterLink({
-  href,
+  entry,
   onClick,
   ...props
-}: ComponentProps<typeof Link> & { href: import('next').Route }) {
-  const { openRouteModal } = useRouteModalActions();
+}: Omit<ComponentProps<typeof IntentLink>, 'href' | 'onIntent' | 'prefetch'> & { entry: RankingsBoardPresentationEntry }) {
+  const { openRouteModal, prefetchRouteModal } = useRouteModalActions();
+  const targetRoute = resolveRootSlotModalRoute(entry.href);
 
   return (
-    <Link
+    <IntentLink
       {...props}
-      href={href}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+      href={entry.href as Route}
+      prefetch={false}
+      onIntent={() => prefetchRouteModal(targetRoute)}
+      onClick={(event) => {
         onClick?.(event);
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!isPlainPrimaryClick(event)) return;
         event.preventDefault();
-        const backgroundPath = `${window.location.pathname}${window.location.search}` as import('next').Route;
+        const backgroundPath = `${window.location.pathname}${window.location.search}` as Route;
         openRouteModal({
-          source: 'rankings',
-          targetRoute: resolveRootSlotModalRoute(href),
+          targetRoute,
+          targetName: entry.name,
+          portrait: entry.portrait,
+          trigger: event.currentTarget,
           backgroundPath,
           context: {
             variant: 'rankings',

@@ -8,8 +8,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import type {
-  WorkshopExistingActorOutcome,
-  WorkshopIdentityMutationOutcome,
+  WorkshopActorOutcome,
   WorkshopIdentityService,
 } from './profile-service';
 import { verifyWorkshopOperatorBearer } from './operator-credential';
@@ -38,12 +37,12 @@ export type WorkshopRequestIdentity<Transaction> = Readonly<{
     request: Request,
     callback: WorkshopExistingProfileCallback<Transaction, Result>,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<WorkshopExistingActorOutcome<Result> | null>;
+  ) => Promise<WorkshopActorOutcome<Result> | null>;
   withMutationActor: <Result>(
     request: Request,
     mutation: WorkshopProfileMutation<Transaction, Result>,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
 }>;
 
 export type WorkshopCallerLockedRequestIdentity<Transaction> = Readonly<{
@@ -52,7 +51,7 @@ export type WorkshopCallerLockedRequestIdentity<Transaction> = Readonly<{
     request: Request,
     mutation: WorkshopProfileMutation<Transaction, Result>,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
 }>;
 
 /**

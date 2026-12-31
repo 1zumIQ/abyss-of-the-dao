@@ -6,11 +6,13 @@ import { Badge } from '@daoyuan/ui/badge';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { getPublishedChangelog, projectChangelogNavigation } from '@/app/[locale]/(route-modal)/changelog/_lib/changelog-projection';
 import { ChangelogTimeline } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogTimeline';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 
 export function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   return runPromise(Effect.gen(function* () {
@@ -55,20 +57,11 @@ export default function ChangelogPage() {
                     <LocalizedMessage message={selectMessage(messages, 'characterChangeTracking')} /></p>
                 </div>
                 <div className="c-character-detail__meta-badges c-character-detail__hero-badges">
-                  <Badge variant="secondary"><LocalizedMessage message={selectMessage(messages, 'wikiTool')} /></Badge>
                   <Badge variant="outline"><LocalizedMessage message={selectMessage(messages, 'changelog')} /></Badge>
                 </div>
               </div>
 
-              <div
-                className="c-character-detail__separator"
-                role="separator"
-                aria-orientation="horizontal"
-              >
-                <div className="c-character-detail__separator-line" />
-                <span className="c-character-detail__separator-icon">✦</span>
-                <div className="c-character-detail__separator-line" />
-              </div>
+              <ReaderSeparator />
 
               <div className="c-changelog__layout">
                 <aside className="c-changelog__sidebar c-scroll-region">

@@ -5,12 +5,21 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  httpsOriginSchema,
   requireCloudflareZoneId,
   requireTargetEnvironmentFile,
   resolveCloudflareAccountCredentials,
 } from './target';
 
 const accountId = 'a'.repeat(32);
+
+it.each(['', 'example.com', 'http://example.com', 'https://example.com/', 'https://user@example.com', ' https://example.com'])(
+  'reports %j as an invalid HTTPS origin instead of throwing',
+  (value) => {
+    expect(httpsOriginSchema.safeParse(value).success).toBe(false);
+    expect(httpsOriginSchema.safeParse('https://example.com:8443').success).toBe(true);
+  },
+);
 
 describe('requireCloudflareZoneId', () => {
   it('prefers the flag, falls back to CLOUDFLARE_ZONE_ID and blocks without either', () => {
@@ -32,6 +41,14 @@ describe('requireTargetEnvironmentFile', () => {
       status: 'blocked',
       missing: ['apps/example/.env.cloudflare.production'],
     });
+  });
+
+  it('does not call a file that cannot be read missing', async () => {
+    const workspaceRoot = join(await mkdtemp(join(tmpdir(), 'daoyuan-target-')), 'not-a-directory');
+    await writeFile(workspaceRoot, '');
+    const failure = await requireTargetEnvironmentFile({ workspaceRoot, workspace: 'apps/example', kind: 'cloudflare', target: 'preview' })
+      .catch((error: unknown) => error);
+    expect(failure).toMatchObject({ status: 'blocked', message: expect.stringContaining('ENOTDIR'), missing: [] });
   });
 
   it('reads an override variable and reports it instead of the default file', async () => {

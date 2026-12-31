@@ -10,9 +10,9 @@ import {
   type DevelopmentZone,
 } from '@daoyuan/config/development-ports';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { killPort } from './kill-port';
+import { runDevelopmentCommand } from './run-command';
 import { wikiDevelopmentOrigins } from './development-origins';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -22,6 +22,7 @@ const zonePorts = {
   scripts: developmentPort('scripts', process.env),
   'check-ip': developmentPort('check-ip', process.env),
   notifications: developmentPort('notifications', process.env),
+  og: developmentPort('og', process.env),
 } satisfies Record<DevelopmentZone, number>;
 const developmentDirectories = [
   'apps/wiki/.next/dev',
@@ -37,6 +38,7 @@ const developmentZonePackages = {
   scripts: '@daoyuan/scripts',
   'check-ip': '@daoyuan/check-ip',
   notifications: '@daoyuan/notification-worker',
+  og: '@daoyuan/og-worker',
 } as const satisfies Record<DevelopmentZone, string>;
 
 function isDevelopmentZone(value: string): value is DevelopmentZone {
@@ -70,14 +72,14 @@ function developmentEnvironment(): NodeJS.ProcessEnv {
     DAOYUAN_WORKSHOP_PORT: String(zonePorts.workshop),
     DAOYUAN_SCRIPTS_PORT: String(zonePorts.scripts),
     DAOYUAN_CHECK_IP_PORT: String(zonePorts['check-ip']),
-    DAOYUAN_NOTIFICATIONS_PORT: String(zonePorts.notifications),
-    // `wrangler dev` (the notification Worker) and the Cloudflare Vite plugin
-    // (the other Workers) default to different local Worker registries, so a
-    // Workshop service binding would not find the notification Worker. One
-    // registry per checkout also keeps another worktree's Workers out of it.
+    // `wrangler dev` (the notification and OG Workers) and the Cloudflare Vite
+    // plugin (the other Workers) default to different local Worker registries,
+    // so a service binding between them would find nothing. One registry per
+    // checkout also keeps another worktree's Workers out of it.
     CLOUDFLARE_DEV_REGISTRY_PATH: process.env.CLOUDFLARE_DEV_REGISTRY_PATH
       || resolve(root, '.wrangler/dev-registry'),
     NOTIFICATIONS_ZONE_ORIGIN: developmentOrigin('notifications'),
+    OG_ZONE_ORIGIN: developmentOrigin('og'),
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
     WORKSHOP_ZONE_ORIGIN: developmentOrigin('workshop'),
     DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
@@ -95,7 +97,12 @@ function developmentEnvironment(): NodeJS.ProcessEnv {
 
 function releaseZonePorts(): void {
   for (const port of Object.values(zonePorts)) {
-    killPort(String(port));
+    try {
+      killPort(String(port));
+    } catch (error) {
+      // The zones may still start; a port that stays taken is then reported by its server.
+      console.warn((error as Error).message);
+    }
   }
 }
 
@@ -161,8 +168,10 @@ const main = Effect.gen(function* () {
   // Resolve (and validate) the zones and the environment before any
   // destructive cleanup so an unsupported combination fails without killing
   // ports or deleting caches.
-  const filters = zoneFilters(launcherArguments);
-  const environment = developmentEnvironment();
+  const { filters, environment } = yield* Effect.try({
+    try: () => ({ filters: zoneFilters(launcherArguments), environment: developmentEnvironment() }),
+    catch: (cause) => cause,
+  });
   if (clean) {
     releaseZonePorts();
     yield* removeDevelopmentArtifacts;
@@ -170,14 +179,4 @@ const main = Effect.gen(function* () {
   runDevelopmentServer(environment, [...filters, ...forwardedArguments]);
 });
 
-void runPromise(main.pipe(
-  Effect.catchDefect(Effect.fail),
-  Effect.catch((error) => Effect.sync(() => {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : 'Daoyuan development command failed',
-    );
-    process.exitCode = 1;
-  })),
-));
+void runDevelopmentCommand(main);

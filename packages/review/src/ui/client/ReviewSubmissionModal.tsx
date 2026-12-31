@@ -3,23 +3,25 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { ModalEntryLayout } from '@daoyuan/modal/entry';
-
-import { OPENING_MODE_LABELS } from '@daoyuan/release-presentation/domain/opening-preset-fields';
+import { replacementLabel } from '@daoyuan/domain/entry-content/facts';
+import { EntryChangeFrame } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryChanges';
+import { EntryModalFrame, type PreviewWork } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryModalFrame';
+import { OpeningPresetModal } from '@daoyuan/release-presentation/ui/client/entry-preview/OpeningPresetModal';
+import { StyleFileModal } from '@daoyuan/release-presentation/ui/client/entry-preview/StyleFileModal';
+import { LeadingBadge } from '@daoyuan/release-presentation/ui/client/entry-preview/entry-parts';
 import type {
   ReviewSubmissionEntryRawTransport,
   ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
-import { OpeningPresetDetails } from '@daoyuan/release-presentation/ui/OpeningPresetValues';
-import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
-import { Badge } from '@daoyuan/ui/badge';
-import { EntryView } from '@daoyuan/review/ui/display/EntryView';
+import { InvalidEntryContent } from '@daoyuan/review/ui/display/InvalidEntryContent';
 import { ReplacementEntryView } from '@daoyuan/review/ui/display/ReplacementEntryView';
+import { reviewSubmissionEntryApiPath, reviewSubmissionStyleApiPath } from '@daoyuan/review/ui/routes';
 import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
+import { FileText } from 'lucide-react';
 
-import { ModalSummaryHead, reviewEntryKind } from '../kinds';
+import { reviewEntryKind } from '../kinds';
 
 import '@daoyuan/release-presentation/ui/workshop-modal.css';
 
@@ -36,7 +38,6 @@ type ReviewStyleSection = Extract<
 export type ReviewSubmissionModalDetail =
   | Readonly<{
       kind: 'entry';
-      entryId: string;
       raw: ReviewSubmissionEntryRawTransport;
     }>
   | Readonly<{
@@ -54,11 +55,13 @@ export interface ReviewSubmissionModalProps {
   onClose(): void;
   onRetry(): void;
   submissionId: string;
-  /** List-row label used as the title fallback during loading or parse fallback. */
+  /** The row's label, the title while the content is not read or cannot be. */
   title: string;
+  /** The submitted release, as the page names it. */
+  work: PreviewWork;
 }
 
-/** Review content modals share the package entry layout and styling. Characters and worldbooks include a media gallery and Markdown, using private review image routes. Regex and invalid content use structured/raw views. The modal performs no requests; its data owner supplies parsed content. */
+/** Submitted content in the previews of the package page, with Review's private image routes and links to the raw source. It performs no requests; its data owner supplies parsed content. */
 export function ReviewSubmissionModal({
   assetPreviewById,
   detail,
@@ -67,19 +70,17 @@ export function ReviewSubmissionModal({
   onRetry,
   submissionId,
   title,
+  work,
 }: ReviewSubmissionModalProps) {
   const translateCopy = useTranslations(messages);
 
   if (detail === null) {
-    const label = failed ? title : translateCopy("reviewsubmissionmodal.loadingDetails");
     return (
-      <ModalEntryLayout
-        ariaLabel={label}
-        dialogClassName="c-workshop-modal"
-        onRequestClose={onClose}
+      <EntryModalFrame
+        badges={<LeadingBadge icon={FileText}>{translateCopy("reviewsubmissionmodal.submittedContent")}</LeadingBadge>}
+        title={failed ? title : translateCopy("reviewsubmissionmodal.loadingDetails")}
         resetKey={`review-modal:${title}`}
-        summaryClassName="c-workshop-modal__summary"
-        summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.submittedContent")} title={label} />}
+        onClose={onClose}
       >
         {failed ? (
           <div className="c-workshop-notice c-review-failure" data-tone="error" role="alert">
@@ -90,105 +91,74 @@ export function ReviewSubmissionModal({
           <p className="c-feedback-text" aria-live="polite" role="status">
             {translateCopy("reviewsubmissionmodal.loadingDetails")}</p>
         )}
-      </ModalEntryLayout>
+      </EntryModalFrame>
     );
   }
 
   if (detail.kind === 'opening-preset') {
-    const { preset } = detail;
     return (
-      <ModalEntryLayout
-        ariaLabel={preset.displayName}
-        dialogClassName="c-workshop-modal"
-        onRequestClose={onClose}
+      <OpeningPresetModal
         resetKey={`review-modal:preset:${detail.entryId}`}
-        summaryClassName="c-workshop-modal__summary"
-        summary={(
-          <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.openingPresets")} title={preset.displayName}>
-            <Badge variant="outline">
-              {preset.scope === 'complete'
-                ? translateCopy("reviewsubmissionmodal.completeOpeningMode", { value1: String(OPENING_MODE_LABELS[preset.values.mode]) })
-                : translateCopy("reviewsubmissionmodal.partialCombination")}
-            </Badge>
-          </ModalSummaryHead>
-        )}
-      >
-        <OpeningPresetDetails preset={preset} />
-      </ModalEntryLayout>
+        onClose={onClose}
+        preset={detail.preset}
+      />
     );
   }
 
   if (detail.kind === 'style') {
     const { section } = detail;
     return (
-      <ModalEntryLayout
-        ariaLabel={section.path}
-        dialogClassName="c-workshop-modal"
-        onRequestClose={onClose}
+      <StyleFileModal
         resetKey={`review-modal:style:${section.path}`}
-        summaryClassName="c-workshop-modal__summary"
-        summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.style")} title={section.path} />}
-      >
-        <ConsumerReleaseTextFragment
-          caption={translateCopy("reviewsubmissionmodal.styleSourceBytes", { value1: String(section.sourceByteLength) })}
-          nextOffset={null}
-          onNext={() => {}}
-          onPrevious={() => {}}
-          pending={false}
-          previousAvailable={false}
-          source={section.preview}
-        />
-        {section.truncated ? (
-          <p className="c-workshop-notice" data-tone="neutral">{translateCopy("reviewsubmissionmodal.onlyPartOfThisStyleIsShownOpenThe")}</p>
-        ) : null}
-        <div>
-          <a
-            href={`/workshop/api/review/submissions/${submissionId}/styles/${section.path}`}
-            rel="noopener"
-            target="_blank"
-          >
-            {translateCopy("reviewsubmissionmodal.openCompleteStyleSource")}</a>
-        </div>
-      </ModalEntryLayout>
+        onClose={onClose}
+        path={section.path}
+        css={section.preview}
+        wholeByteLength={section.truncated ? section.sourceByteLength : undefined}
+        footer={(
+          <>
+            {section.truncated ? (
+              <p className="c-workshop-notice" data-tone="neutral">{translateCopy("reviewsubmissionmodal.onlyPartOfThisStyleIsShownOpenThe")}</p>
+            ) : null}
+            <div>
+              <a
+                href={reviewSubmissionStyleApiPath(submissionId, section.path)}
+                rel="noopener"
+                target="_blank"
+              >
+                {translateCopy("reviewsubmissionmodal.openCompleteStyleSource")}</a>
+            </div>
+          </>
+        )}
+      />
     );
   }
 
   const { raw } = detail;
+  const frame = {
+    resetKey: `review-modal:entry:${raw.entryId}`,
+    onClose,
+    footer: (
+      <div>
+        <a href={reviewSubmissionEntryApiPath(submissionId, raw.entryId)} rel="noopener" target="_blank">
+          {translateCopy("entrymodalbody.openCompleteEntryJson")}</a>
+      </div>
+    ),
+  };
   // An in-place replacement has no entry of its own: it presents its target and patch.
   if (raw.operation === 'replace') {
     return (
-      <ModalEntryLayout
-        ariaLabel={raw.target.entryId}
-        dialogClassName="c-workshop-modal"
-        onRequestClose={onClose}
-        resetKey={`review-modal:entry:${raw.entryId}`}
-        summaryClassName="c-workshop-modal__summary"
-        summary={(
-          <ModalSummaryHead badge={reviewEntryKind(raw.type).label} title={raw.target.entryId}>
-            <div className="c-pub-entry-modal__badges">
-              <Badge variant="outline">{translateCopy("reviewsubmissionmodal.inPlaceReplacement")}</Badge>
-            </div>
-          </ModalSummaryHead>
-        )}
+      <EntryChangeFrame
+        {...frame}
+        kind={raw.type}
+        source={{ work, entryId: raw.entryId, targetEntryId: raw.target.entryId }}
+        targetName={raw.effect.status === 'original-unavailable' ? null : replacementLabel(raw.type, raw.effect.original)}
       >
         <ReplacementEntryView entry={raw} submissionId={submissionId} />
-      </ModalEntryLayout>
+      </EntryChangeFrame>
     );
   }
-  const modal = reviewEntryKind(raw.type).modal({ raw, submissionId, assetPreviewById, onClose });
-  if (modal !== null) return modal;
-
-  // If parsing fails, use the existing structured/raw JSON read-only view.
-  return (
-    <ModalEntryLayout
-      ariaLabel={title}
-      dialogClassName="c-workshop-modal"
-      onRequestClose={onClose}
-      resetKey={`review-modal:entry:${raw.entryId}`}
-      summaryClassName="c-workshop-modal__summary"
-      summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.entry")} title={title} />}
-    >
-      <EntryView entry={raw} submissionId={submissionId} />
-    </ModalEntryLayout>
+  const added = { ...frame, source: { work, entryId: raw.entryId } };
+  return reviewEntryKind(raw.type).modal({ raw, submissionId, assetPreviewById, frame: added }) ?? (
+    <EntryModalFrame {...added} kind={raw.type} title={title}><InvalidEntryContent content={raw.content} /></EntryModalFrame>
   );
 }

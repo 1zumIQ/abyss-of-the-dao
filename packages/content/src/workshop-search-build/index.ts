@@ -13,7 +13,7 @@ import {
   type CatalogSearchScopeDescriptor,
 } from '@daoyuan/search/contracts';
 import { projectSearchDocument } from '@daoyuan/search/document';
-import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, wikiEntrySearchKey, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_SCOPE_ENTRY_KIND, WIKI_ENTRY_SEARCH_SCOPES, wikiEntrySearchKey, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import {
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
   type WikiDatasetSearchReference,
@@ -25,11 +25,7 @@ import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacets,
 } from '@daoyuan/content/wiki-dataset/character-facets';
-import {
-  WORKSHOP_SEARCH_SOURCE,
-  WORKSHOP_SEARCH_MAX_PREFIX,
-  workshopSearchArtifactPolicy,
-} from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_MAX_PREFIX, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 
 /**
  * A search manifest keeps a timestamp outside its revision. The Workshop
@@ -50,23 +46,18 @@ export type WorkshopSearchEntry = Pick<
   'id' | 'kind' | 'title' | 'aliases' | 'keywords' | 'summary'
 > & Readonly<{ category?: string; facets?: WikiCharacterFacets; extras?: Readonly<Record<string, string>> }>;
 
-type ArtifactReference = Readonly<{
-  scope: string;
-  kind: WikiDatasetSearchReference['kind'];
-  revision: string;
-}>;
-export type WorkshopSearchArtifact = ArtifactReference & Readonly<{ bytes: string }>;
+export type WorkshopSearchArtifact = WikiDatasetSearchReference & Readonly<{ bytes: string }>;
 
 export type WorkshopSearch = Readonly<{
   /** Bytes of the search manifest. */
   manifest: string;
   searchRevision: `sha256:${string}`;
   failures: readonly string[];
-  artifacts: readonly ArtifactReference[];
+  artifacts: readonly WikiDatasetSearchReference[];
 }>;
 
-function artifactReference(scope: string, kind: CatalogSearchArtifactKind, sha256: string): ArtifactReference {
-  return { scope, kind: WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind], revision: sha256.slice('sha256:'.length) };
+function artifactReference(scope: string, kind: CatalogSearchArtifactKind, sha256: string): WikiDatasetSearchReference {
+  return { scope, kind: WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind], resource: sha256.slice('sha256:'.length) };
 }
 
 /** What a reader searches a list by; entry bodies stay out. */
@@ -113,7 +104,7 @@ export function buildWorkshopSearch(
         writeShard: (name, payloads) => writeArtifacts(artifactKinds.map((kind) => ({
           ...artifactReference(name, kind, payloads[kind].sha256), bytes: payloads[kind].bytes,
         }))),
-      }).pipe(Effect.catchDefect(Effect.fail)));
+      }));
       if (Result.isSuccess(built)) {
         groups.push({ scope, leaves: built.success });
         continue;
@@ -130,7 +121,7 @@ export function buildWorkshopSearch(
         generatedAt: WORKSHOP_SEARCH_GENERATED_AT,
         scopes: Object.fromEntries(leaves.map(({ name, descriptor }) => [name, descriptor])),
         policy: workshopSearchArtifactPolicy,
-      }).pipe(Effect.catchDefect(Effect.fail)));
+      }));
       if (Result.isSuccess(built)) {
         const { manifestPayload, searchRevision } = built.success;
         const artifacts = leaves.flatMap(({ name, descriptor }) => artifactKinds.map((kind) =>

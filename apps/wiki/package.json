@@ -3,12 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./testing/messages": "./tooling/testing/messages.ts"
+  },
   "scripts": {
     "dev": "pnpm dev:cloudflare",
-    "predev:cloudflare": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public && pnpm seed:wiki-datasets",
+    "predev:cloudflare": "pnpm verify:vinext-patches && (bash ../../tooling/agent-environment/lfs.sh || true) && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public && pnpm seed:wiki-datasets",
     "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file-if-exists=.env.local node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port ${DAOYUAN_WIKI_PORT:-3000}",
     "build": "tsx tooling/build/platform/run-build.ts",
     "sync:catalog-public": "pnpm --filter @daoyuan/data sync:wiki-public",
+    "font-corpus": "NODE_OPTIONS=--conditions=react-server tsx tooling/build/font-corpus.ts",
     "seed:wiki-datasets": "NODE_OPTIONS=--conditions=react-server tsx tooling/build/seed-wiki-datasets.ts",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
     "check:vinext": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
@@ -22,7 +26,7 @@
     "cloudflare-builds:prepare": "tsx tooling/build/workers-builds.ts prepare",
     "cloudflare-builds:deploy": "tsx tooling/build/workers-builds.ts deploy",
     "cloudflare-builds:upload": "tsx tooling/build/workers-builds.ts upload",
-    "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsx ../../tooling/verification/run-parallel.ts 'tsrs -p tsconfig.json --noEmit' 'tsrs -p tsconfig.test.json --noEmit' 'tsrs -p tsconfig.cloudflare.json --noEmit'",
+    "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsx ../../tooling/verification/run-parallel.ts 'tsrs -p tsconfig.json --noEmit' 'tsrs -p tsconfig.test.json --noEmit' 'tsrs -p tsconfig.cloudflare.json --noEmit' 'tsrs -p tsconfig.cloudflare.test.json --noEmit'",
     "lint": "node ../../tooling/verification/lint.mjs src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts --project node --project browser",
     "test:probes": "VITEST_MAX_WORKERS=1 vitest run --config vitest.config.ts --project probes",
@@ -33,8 +37,8 @@
     "build:cloudflare:compile": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare tsx tooling/build/platform/run-build.ts"
   },
   "imports": {
-    "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.mjs",
-    "#publishing/public-discovery-cache": "./src/platform/publishing/config/public-discovery-cache.mjs",
+    "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.ts",
+    "#publishing/public-discovery-cache": "./src/platform/publishing/config/public-discovery-cache.ts",
     "#wiki/provider/analytics": "./src/app/composition/providers/cloudflare/analytics.tsx",
     "#wiki/provider/assets": "./src/platform/providers/cloudflare/assets.ts",
     "#wiki/provider/cache-headers": "./src/platform/providers/cloudflare/cache-headers.ts",
@@ -46,9 +50,9 @@
     "#wiki/provider/observability": "./src/platform/providers/cloudflare/observability.ts",
     "#wiki/provider/page-cache": "./src/platform/providers/cloudflare/page-cache.ts",
     "#wiki/provider/ranking-cache": "./src/platform/providers/cloudflare/ranking-cache.ts",
-    "#wiki/provider/request-identity": "./src/platform/providers/cloudflare/request-identity.ts",
     "#wiki/provider/static-asset-boundary": "./src/platform/providers/cloudflare/static-asset-boundary.ts",
     "#wiki/provider/wiki-datasets": "./src/platform/providers/cloudflare/wiki-datasets.ts",
+    "#wiki/provider/wiki-flags": "./src/platform/providers/cloudflare/wiki-flags.ts",
     "#wiki/provider/zone-proxy": "./src/platform/providers/cloudflare/zone-proxy.ts"
   },
   "dependencies": {
@@ -74,9 +78,9 @@
     "@daoyuan/term-popover": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/wiki-observability": "workspace:*",
+    "@daoyuan/world-map": "workspace:*",
     "@sentry/cloudflare": "catalog:",
     "@sentry/core": "catalog:",
-    "@sentry/nextjs": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",
     "@vinext/cloudflare": "catalog:",

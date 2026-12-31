@@ -1,16 +1,18 @@
 import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   assetIdSchema,
   assetPathSchemaV1,
   blobIdSchema,
   entryIdSchema,
+  stylePathSchemaV1,
+  workshopRelationKindSchema,
 } from '@daoyuan/domain/mod-content/primitives';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-import { packageIdentitySchemaV1, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import { packageIdentitySchemaV1 } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindSchemaAt,
@@ -43,37 +45,37 @@ const reviewTextDiffPartSchemaV1 = z.strictObject({
   lineCount: z.number().int().nonnegative().safe(),
 });
 
+/** An added file has no earlier position, a removed one no later position. */
+export function textFileChangeMatchesPositions(change: Readonly<{
+  kind: 'added' | 'removed' | 'changed';
+  beforeIndex: number | null;
+  afterIndex: number | null;
+}>): boolean {
+  return (change.beforeIndex === null) === (change.kind === 'added')
+    && (change.afterIndex === null) === (change.kind === 'removed');
+}
+
 const reviewTextFileDiffSchemaV1 = z.strictObject({
-  path: z.union([z.literal('README.md'), draftStylePathSchemaV1]),
+  path: z.union([z.literal('README.md'), stylePathSchemaV1]),
   kind: z.enum(['added', 'removed', 'changed']),
   beforeIndex: z.number().int().nonnegative().safe().nullable(),
   afterIndex: z.number().int().nonnegative().safe().nullable(),
   moved: z.boolean(),
   parts: z.array(reviewTextDiffPartSchemaV1),
 }).superRefine((change, context) => {
-  const validIndices = change.kind === 'added'
-    ? change.beforeIndex === null && change.afterIndex !== null
-    : change.kind === 'removed'
-      ? change.beforeIndex !== null && change.afterIndex === null
-      : change.beforeIndex !== null && change.afterIndex !== null;
-  if (!validIndices) {
+  if (!textFileChangeMatchesPositions(change)) {
     context.addIssue({
       code: 'custom',
       path: ['kind'],
       message: 'Text change kind must match its before and after file positions',
     });
   }
-  if (
-    change.moved
-    && (
-      change.kind !== 'changed'
-      || change.beforeIndex === change.afterIndex
-    )
-  ) {
+  // A move is relative to the other files, so its index can stay the same.
+  if (change.moved && change.kind !== 'changed') {
     context.addIssue({
       code: 'custom',
       path: ['moved'],
-      message: 'Only an existing file with a changed position can be marked moved',
+      message: 'Only an existing file can be marked moved',
     });
   }
   if (change.path === 'README.md' && change.moved) {
@@ -87,7 +89,7 @@ const reviewTextFileDiffSchemaV1 = z.strictObject({
 
 const reviewRelationDiffSchemaV1 = z.strictObject({
   kind: z.enum(['added', 'removed', 'changed']),
-  relation: z.enum(['dependency', 'conflict']),
+  relation: workshopRelationKindSchema,
   targetId: workshopNormalizedLabelSchema,
   beforeRange: semverRangeSchema.nullable(),
   afterRange: semverRangeSchema.nullable(),
@@ -116,7 +118,7 @@ const reviewRelationDiffSchemaV1 = z.strictObject({
  */
 const entryKindSchema = workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 
-const projectedEntrySchemaV1 = z.strictObject({
+export const projectedEntrySchemaV1 = z.strictObject({
   entryId: entryIdSchema,
   type: entryKindSchema,
   /** Absent for an addition; a replacement's `content` holds its target and edits. */
@@ -124,7 +126,7 @@ const projectedEntrySchemaV1 = z.strictObject({
   content: z.json(),
 });
 
-const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
+export const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('added'),
     entryId: entryIdSchema,
@@ -167,12 +169,21 @@ const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
   }
 });
 
-const projectedAssetSchemaV1 = z.strictObject({
+export const projectedAssetSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
   label: workshopNormalizedLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
 });
+
+/** Every side of an asset change is the asset it names. */
+export function assetChangeMatchesIdentity(change: Readonly<{
+  assetId: string;
+  before?: Readonly<{ assetId: string }>;
+  after?: Readonly<{ assetId: string }>;
+}>): boolean {
+  return [change.before, change.after].every((asset) => asset === undefined || asset.assetId === change.assetId);
+}
 
 const reviewAssetDiffSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -206,12 +217,7 @@ const reviewAssetDiffSchemaV1 = z.discriminatedUnion('kind', [
     { message: 'Changed assets must describe at least one concrete change' },
   ),
 ]).superRefine((change, context) => {
-  const identityMatches = change.kind === 'added'
-    ? change.after.assetId === change.assetId
-    : change.kind === 'removed'
-      ? change.before.assetId === change.assetId
-      : change.before.assetId === change.assetId && change.after.assetId === change.assetId;
-  if (!identityMatches) {
+  if (!assetChangeMatchesIdentity(change)) {
     context.addIssue({
       code: 'custom',
       path: ['assetId'],
@@ -228,6 +234,12 @@ export const reviewDiffSummarySchemaV1 = z.strictObject({
   textFileChanges: z.number().int().nonnegative().safe(),
 });
 
+export type ReviewDiffSummaryV1 = z.infer<typeof reviewDiffSummarySchemaV1>;
+
+/**
+ * What the diff engine promises. Its tests check every result against this;
+ * a request never parses what the engine just computed.
+ */
 export const reviewDiffDataSchemaV1 = z.object({
   isInitialRelease: z.boolean(),
   baselinePackage: packageIdentitySchemaV1.nullable(),

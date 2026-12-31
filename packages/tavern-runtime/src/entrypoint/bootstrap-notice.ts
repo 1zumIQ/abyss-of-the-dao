@@ -1,10 +1,8 @@
-import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import { findTavernPageWindow } from '@daoyuan/embed/host/parent-window';
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { tavernText } from '../messages';
-import {
-  readWorkshopTavernFailureReason,
-  type WorkshopRuntimeAdmissionReason,
-} from '../runtime/contracts';
+import { readHostFailureReason } from '../host-operations/report';
+import type { WorkshopRuntimeAdmissionReason } from '../runtime/contracts';
 import {
   copyWorkshopTavernFailureReport,
   formatWorkshopTavernFailureReport,
@@ -20,7 +18,7 @@ export type WorkshopBootstrapFailureReference = Readonly<{
 
 /**
  * JS-Slash-Runner exposes the host's Toastr in its script iframe; a missing
- * one shows nothing. The notice names the failure ID and copies the report
+ * one shows nothing. Unexpected failures name the failure ID and copy the report
  * when clicked. Toastr hides it after that click, so a denied clipboard
  * leaves a persistent warning that repeats the ID.
  */
@@ -30,13 +28,17 @@ export function showWorkshopBootstrapFailure(
   reference: WorkshopBootstrapFailureReference,
 ): void {
   try {
-    const { title, message } = describeWorkshopBootstrapFailure(failure);
+    const reason = readHostFailureReason(failure);
+    const { title, message } = describeWorkshopBootstrapFailure(reason);
     const frame = connectTavernFrame(source);
-    const report = bootstrapFailureReport(failure, reference);
+    if (reason === 'legacy' || reason === 'disposing' || reason === 'different-release') {
+      frame.toast('warning', message, title, { escapeHtml: true, preventDuplicates: true });
+      return;
+    }
     const copy = (): void => {
       // The click lands on the Tavern page, which holds the gesture's activation.
-      const page = findAccessibleParentWindow(source, isTavernChatWindow)?.document.defaultView ?? source;
-      void copyWorkshopTavernFailureReport(page, report)
+      const page = findTavernPageWindow(source) ?? source;
+      void copyWorkshopTavernFailureReport(page, bootstrapFailureReport(failure, reference))
         .then((copied) => {
           if (copied) {
             frame.toast('success', tavernText("Details copied."), title, { escapeHtml: true });
@@ -58,10 +60,13 @@ export function showWorkshopBootstrapFailure(
         // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The click only presents the copy result; the failure itself was already reported under this ID before the notice showed.
         .catch(() => undefined);
     };
-    frame.toast('error', `${message} ${tavernText(
-      "If Workshop still does not open, report failure ID {failureId}. Click this notice to copy its details.",
-      { failureId: reference.failureId },
-    )}`, title, {
+    const copyHint = reason === 'helper-api-missing' || reason === 'host-api-missing' || reason === 'browser-capabilities-missing'
+      ? tavernText("Copy diagnostics")
+      : tavernText(
+          "If Workshop still does not open, report failure ID {failureId}. Click this notice to copy its details.",
+          { failureId: reference.failureId },
+        );
+    frame.toast('error', `${message} ${copyHint}`, title, {
       timeOut: 0,
       extendedTimeOut: 0,
       closeButton: true,
@@ -76,21 +81,20 @@ export function showWorkshopBootstrapFailure(
 }
 
 function bootstrapFailureReport(failure: unknown, reference: WorkshopBootstrapFailureReference): string {
-  const presentation = presentWorkshopTavernFailure('bootstrap', failure, reference.failureId);
-  const reason = readWorkshopTavernFailureReason(failure);
+  const capability = readMissingCapability(failure);
+  return formatWorkshopTavernFailureReport(
+    presentWorkshopTavernFailure('bootstrap', failure, reference.failureId),
+    reference.releaseId,
+    capability === undefined ? {} : { Capability: capability },
+  );
+}
+
+/** The missing interface or browser feature a bootstrap failure names. */
+function readMissingCapability(failure: unknown): string | undefined {
   const capability = typeof failure === 'object' && failure !== null
     ? (failure as { capability?: unknown }).capability
     : undefined;
-  return formatWorkshopTavernFailureReport({
-    surface: 'bootstrap',
-    failureId: reference.failureId,
-    stage: presentation.operation,
-    reason: presentation.reason,
-    code: typeof reason === 'string' ? reason : presentation.code,
-    releaseId: reference.releaseId,
-    ...(typeof capability === 'string' && capability !== '' ? { facts: { capability } } : {}),
-    details: presentation.details,
-  });
+  return typeof capability === 'string' && capability !== '' ? capability : undefined;
 }
 
 type FailureNotice = Readonly<{ title: string; message: string }>;
@@ -153,6 +157,10 @@ const notices: Record<
     title: "Tavern character refresh unavailable",
     message: "Workshop cannot access character refresh. Check Tavern version compatibility and whether its scripts loaded successfully.",
   },
+  'character-refresh-load-failed': {
+    title: "Tavern character refresh unavailable",
+    message: "Tavern’s own script could not be loaded. Check your connection, save your work, and refresh the Tavern page.",
+  },
   'character-refresh-timeout': {
     title: "Tavern connection timed out",
     message: "Character refresh did not become available within 20 seconds. Check Tavern script loading, save your work, and refresh the Tavern page to retry.",
@@ -193,17 +201,11 @@ const notices: Record<
 
 const noticesByReason = new Map(Object.entries(notices));
 
-function describeWorkshopBootstrapFailure(failure: unknown): FailureNotice {
-  const reason = readWorkshopTavernFailureReason(failure);
-  const notice = (typeof reason === 'string' ? noticesByReason.get(reason) : undefined)
-    ?? notices.unknown;
-  const capability = typeof failure === 'object' && failure !== null
-    ? (failure as { capability?: unknown }).capability
-    : undefined;
+function describeWorkshopBootstrapFailure(reason: string): FailureNotice {
+  // The reason the event and the copied report carry; one this release has no notice for escalates.
+  const notice = noticesByReason.get(reason) ?? notices.unknown;
   return {
     title: tavernText(notice.title),
-    message: tavernText(notice.message, {
-      capability: typeof capability === 'string' && capability !== '' ? capability : tavernText("Unknown"),
-    }),
+    message: tavernText(notice.message),
   };
 }

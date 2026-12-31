@@ -1,9 +1,10 @@
+import { dymodTrustDomainSchema } from '@daoyuan/domain/dymod/contracts';
 import {
   createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { dymodKeyIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
@@ -24,9 +25,6 @@ import {
   dymodContentCompilerProfileSchemaV1V3,
   dymodPublishedImagePathnameVersion,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import {
-  dymodTrustDomainSchema,
-} from '@daoyuan/domain/dymod/key-registry';
 import {
   trustedCardManifestSchemaV1,
   trustedCatalogSnapshotDataSchemaV2,

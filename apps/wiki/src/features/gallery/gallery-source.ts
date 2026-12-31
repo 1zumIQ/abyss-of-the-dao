@@ -3,7 +3,7 @@ import { characterPath } from '@daoyuan/content/character/routes';
 import { catalogListPath } from '@/shared/routing/catalog-list-path';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
-import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import type { CatalogSearchIdentity } from '@/shared/search/search-source';
 import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
 import {

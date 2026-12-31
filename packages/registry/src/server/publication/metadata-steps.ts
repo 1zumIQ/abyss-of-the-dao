@@ -5,6 +5,7 @@ import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import * as Effect from 'effect/Effect';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
@@ -15,14 +16,12 @@ import {
   type RegistryMaintenancePreparationInputV1,
   type RegistryMaintenancePreparedRequestV1,
 } from './maintenance';
-import type {
-  RegistryMetadataPublicationRequestKind,
-  RegistryQueueWriteResult,
-} from './metadata-queue';
+import type { RegistryQueueWriteResult } from './metadata-queue';
 import {
   type RegistryPublicationRequestRead,
 } from './persistence';
 import type { RegistryPublicationContext } from './publication-context';
+import { prepareRetryableRequest } from './request-preparation';
 import {
   classifyRegistryPublicationFailure,
   registryFailureEnvelope,
@@ -37,28 +36,8 @@ import {
 } from './verified-current';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-function nextMaintenanceRetryIncarnation(
-  request: RegistryPublicationRequestRead,
-  visitedRequestIds: Set<string>,
-): string {
-  if (request.failure?.data.retryable !== true) {
-    throw serviceError(
-      'REGISTRY_MAINTENANCE_TERMINAL_FAILURE',
-      'finalization',
-      false,
-      'Registry maintenance stopped after a non-retryable failure',
-    );
-  }
-  if (visitedRequestIds.has(request.requestId)) {
-    throw serviceError(
-      'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
-      'source_integrity',
-      false,
-      'Registry maintenance retry lineage is invalid',
-    );
-  }
-  visitedRequestIds.add(request.requestId);
-  return request.requestId;
+function maintenanceRequestDiverged(message: string) {
+  return serviceError('REGISTRY_MAINTENANCE_REQUEST_DIVERGED', 'source_integrity', false, message);
 }
 
 /** Metadata queue draining, descriptor renewal and maintenance request preparation. */
@@ -72,7 +51,6 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
     runTransaction,
     blobPlatform,
     signingKeys,
-    publicationBusiness,
     generateId,
     loadCardManifests,
   } = context;
@@ -103,62 +81,42 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
     );
     const decodedSource = sourceEnvelope.data;
     if (decodedSource.kind === 'release_published') {
-      throw serviceError(
+      return yield* Effect.fail(serviceError(
         'REGISTRY_MAINTENANCE_REQUEST_INVALID',
         'source_integrity',
         false,
         'Registry maintenance cannot prepare a release-owned request',
-      );
+      ));
     }
-    return yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
-      let retryIncarnation = 'initial';
-      const visitedRequestIds = new Set<string>();
-      for (;;) {
-        const idempotencyKey = `${input.idempotencyPrefix}:retry:${retryIncarnation}`;
-        if (idempotencyKey.length > 255) {
-          throw serviceError(
-            'REGISTRY_MAINTENANCE_REQUEST_INVALID',
-            'source_integrity',
-            false,
-            'Registry maintenance request identity is invalid',
-          );
-        }
-        const existing = yield* awaitPort(registryPersistence.readRequestByIdempotencyKey(
-          transaction,
-          { environment: blobPlatform.environment, idempotencyKey },
-        ));
-        if (existing !== null && (
+    return yield* awaitPort(runTransaction((transaction) => runPromise(prepareRetryableRequest(transaction, {
+      persistence: registryPersistence,
+      generateId,
+      kind: decodedSource.kind,
+      targetPrefix: input.idempotencyPrefix,
+      input: {
+        environment: blobPlatform.environment,
+        trustDomain: signingKeys.trustDomain,
+        sourceChangedAt: input.sourceChangedAt,
+        sourceEnvelope,
+        expectedHeadDescriptorHash: input.expectedHeadDescriptorHash,
+      },
+      assertSameTarget: (existing) => {
+        if (
           existing.trustDomain !== signingKeys.trustDomain
           || existing.kind !== decodedSource.kind
           || existing.sourceChangedAt !== input.sourceChangedAt
           || !canonicalJsonEquals(existing.source, decodedSource)
-        )) {
-          throw serviceError(
-            'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
-            'source_integrity',
-            false,
-            'Registry maintenance request identity has different frozen facts',
-          );
+        ) {
+          throw maintenanceRequestDiverged('Registry maintenance request identity has different frozen facts');
         }
-
-        const request = existing ?? (yield* awaitPort(registryPersistence.prepareRequest(transaction, {
-          requestId: generateId(),
-          environment: blobPlatform.environment,
-          trustDomain: signingKeys.trustDomain,
-          idempotencyKey,
-          sourceChangedAt: input.sourceChangedAt,
-          sourceEnvelope,
-          expectedHeadDescriptorHash: input.expectedHeadDescriptorHash,
-        }))).request;
-        if (request.status !== 'failed') {
-          return Object.freeze({
-            requestId: request.requestId,
-            kind: request.kind as RegistryMetadataPublicationRequestKind,
-            status: request.status,
-          });
-        }
-        retryIncarnation = nextMaintenanceRetryIncarnation(request, visitedRequestIds);
-      }
+      },
+      permanentFailure: () => serviceError(
+        'REGISTRY_MAINTENANCE_TERMINAL_FAILURE',
+        'finalization',
+        false,
+        'Registry maintenance stopped after a non-retryable failure',
+      ),
+      invalidLineage: () => maintenanceRequestDiverged('Registry maintenance retry lineage is invalid'),
     }))));
   });
 
@@ -167,8 +125,8 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
   ): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
     const { requestId, kind, source } = request;
     if (kind === 'release_published') {
-      throw serviceError('REGISTRY_METADATA_REQUEST_INVALID', 'source_integrity', false,
-        'A release request must use Publication finalization');
+      return yield* Effect.fail(serviceError('REGISTRY_METADATA_REQUEST_INVALID', 'source_integrity', false,
+        'A release request must use Publication finalization'));
     }
     let manifestTarget: ReturnType<typeof createRegistryCardManifestSetV1> | undefined;
 
@@ -184,7 +142,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           if (head?.indexSha256 !== source.indexIdentity.sha256) return true;
           const snapshot = yield* awaitPort(registryPersistence.readSnapshot(transaction, head.snapshotId));
           if (snapshot?.descriptor === null || snapshot?.descriptor === undefined) {
-            throw serviceError('REGISTRY_HEAD_INVALID', 'source_integrity', false, 'Registry head descriptor is missing');
+            return yield* Effect.fail(serviceError('REGISTRY_HEAD_INVALID', 'source_integrity', false, 'Registry head descriptor is missing'));
           }
           return snapshot.descriptor.createdAt !== request.sourceChangedAt;
         }))));
@@ -270,9 +228,9 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
       return undefined;
     });
     const settled = yield* compose.pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((cause) => Effect.gen(function* (): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
-        const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
+        const { failure } = classifyRegistryPublicationFailure(cause);
         if (failure.retryable) return yield* Effect.fail(cause);
         const failureEnvelope = registryFailureEnvelope(failure, phase);
         yield* awaitPort(runTransaction(transaction => registryPersistence.recordPreCasFailure(transaction, {

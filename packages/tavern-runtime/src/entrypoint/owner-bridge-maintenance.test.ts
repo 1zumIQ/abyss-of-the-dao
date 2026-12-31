@@ -1,16 +1,64 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
-import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
+import { HOST_READ_TIMEOUT_MS } from '../host-operations/errors';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { createOwnerHost, jsonResponse } from './__fixtures__/owner-host';
+import { createWorkshopTavernControlEntry } from '../domain';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 const prefix = 'DaoYuan Workshop · ';
+
+type ResetExtensions = {
+  regex_scripts: Record<string, unknown>[];
+  tavern_helper: { scripts: Record<string, unknown>[] };
+};
+
+const marker = '[MOD][One][1.0.0][mod:pub.one#0123456789abcdef][entry_one]';
+const recordedScriptId = '123e4567-e89b-42d3-a456-426614174001';
+
+/** A Workshop book whose Ledger records `recordedScriptId`. */
+function recordedScriptBook() {
+  const { extra } = createWorkshopTavernControlEntry('ledger', 1, {
+    kind: 'installation-ledger', installationId: '123e4567-e89b-42d3-a456-426614174000', revision: 1,
+    registry: { trustDomain: 'preview', generation: '1', indexSha256: 'a'.repeat(64) }, planHash: 'a'.repeat(64),
+    packages: [{
+      packageId: 'mod:pub.one', displayName: 'One', installationOwnership: 'manual', version: '1.0.0',
+      artifactSha256: 'a'.repeat(64), releaseDocumentSha256: 'a'.repeat(64),
+      entries: [{ entryId: 'entry_script', kind: 'script', scriptId: recordedScriptId }],
+    }],
+    replacements: [],
+  });
+  return { entries: { 1: { uid: 1, extra } } };
+}
+
+/** Saves merged card extensions as SillyTavern does, and records each write by avatar. */
+function persistMerges(page: ReturnType<typeof tavernPage>, extensions: Readonly<Record<string, Record<string, unknown>>>) {
+  const merges: [string, unknown][] = [];
+  const respond = page.host.hooks.respond!;
+  page.host.hooks.respond = (request) => {
+    if (request.pathname !== '/api/characters/merge-attributes') return respond(request);
+    const { avatar, data } = request.body as { avatar: string; data: { extensions: Record<string, unknown> } };
+    const target = extensions[avatar];
+    if (!target) return { ok: false, status: 400 };
+    merges.push([avatar, structuredClone(data.extensions)]);
+    Object.assign(target, data.extensions);
+    return jsonResponse({});
+  };
+  return merges;
+}
+
+const prepareReset = (page: ReturnType<typeof tavernPage>) => (
+  page.bridge.prepareWorkshopGlobalReset as () => Promise<{ planHash: string; summary: Readonly<Record<string, number>> }>
+)();
+const applyReset = (page: ReturnType<typeof tavernPage>, planHash: string) => (
+  page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>
+)(planHash);
 
 /** A SillyTavern page with Tavern Helper, persisted settings and Worldbook files behind `fetch`. */
 function tavernPage(input: Readonly<{
@@ -87,6 +135,164 @@ describe('Workshop owner bridge installation maintenance', () => {
     expect(page.worldbooks.has(name)).toBe(false);
   });
 
+  it.each([
+    ['a Regex the user added', (extensions: ResetExtensions) => { extensions.regex_scripts.push({ id: 'mine', scriptName: 'Mine', findRegex: '/b/', disabled: false }); }, false],
+    ['a script\'s changed code', (extensions: ResetExtensions) => { extensions.tavern_helper.scripts[0]!.content = 'other()'; }, false],
+    ['data a running script saved', (extensions: ResetExtensions) => { extensions.tavern_helper.scripts[0]!.data = { played: 3 }; }, true],
+  ] as const)('checks a confirmed global reset against %s since its preview', async (_change, change, applies) => {
+    const extensions: ResetExtensions = {
+      regex_scripts: [{ id: 'workshop', scriptName: marker, findRegex: '/a/', disabled: false }],
+      tavern_helper: { scripts: [{ type: 'script', id: 'user-script', name: 'Mine', content: 'start()', data: {} }] },
+    };
+    const card = { avatar: 'alice.png', name: 'Alice', data: { name: 'Alice', extensions } };
+    const page = tavernPage({ roster: [card], characters: [card], persistedCharacters: { 'alice.png': card }, worldbooks: {} });
+    const merged: unknown[] = [];
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = (request) => {
+      if (request.pathname !== '/api/characters/merge-attributes') return respond(request);
+      const { extensions: next } = (request.body as { data: { extensions: ResetExtensions } }).data;
+      merged.push(structuredClone(next));
+      Object.assign(extensions, next);
+      return jsonResponse({});
+    };
+    const prepare = page.bridge.prepareWorkshopGlobalReset as () => Promise<{ planHash: string }>;
+    const { planHash } = await prepare();
+    change(extensions);
+    // The controller reads again before it applies the plan the user confirmed.
+    expect((await prepare()).planHash === planHash).toBe(applies);
+    const applied = (page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(planHash);
+    if (applies) {
+      await applied;
+      expect(merged).toEqual([{ regex_scripts: [] }]);
+    } else {
+      await expect(applied).rejects.toMatchObject({ code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT' });
+      expect(merged).toEqual([]);
+    }
+  });
+
+  it('writes only the cards that hold Workshop content, and only the parts it changes', async () => {
+    const book = `${prefix}global`;
+    const own = { type: 'script', id: 'own', name: 'Mine', content: 'start()' };
+    const extensions: Record<string, Record<string, unknown>> = {
+      'regex.png': { world: 'Private', regex_scripts: [{ scriptName: marker }, { scriptName: 'Mine' }], tavern_helper: { scripts: [own] } },
+      'script.png': { regex_scripts: [{ scriptName: 'Mine' }], tavern_helper: { scripts: [{ ...own, id: recordedScriptId }, own] } },
+      'primary.png': { world: book },
+      // Its scripts are unreadable, which must not keep its Regexes.
+      'broken.png': { regex_scripts: [{ scriptName: marker }], tavern_helper: { scripts: 'broken' } },
+      'linked.png': {},
+    };
+    const cards = [...Object.entries(extensions), ['plain.png', { world: 'Private', regex_scripts: [{ scriptName: 'Mine' }] }] as const]
+      .map(([avatar, saved]) => ({ avatar, name: avatar, data: { extensions: saved } }));
+    const page = tavernPage({
+      charLore: [{ name: 'linked', extraBooks: ['Private', book] }],
+      characters: cards,
+      persistedCharacters: Object.fromEntries(cards.map((card) => [card.avatar, card])),
+      worldbooks: { [book]: recordedScriptBook() },
+      beforeOwner: (host) => {
+        const load = host.loadWorldInfoModule;
+        host.loadWorldInfoModule = async () => ({
+          ...await load(),
+          charSetAuxWorlds: (name: string, extraBooks: string[]) => { host.server.charLore = [{ name, extraBooks }]; },
+        });
+      },
+    });
+    // `plain.png` is absent here, so the page refuses a write to it.
+    const merges = persistMerges(page, extensions);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const { planHash, summary } = await prepareReset(page);
+    expect(summary).toMatchObject({ characters: 6, worldbooks: 1, regexes: 2, scripts: 1, retained: 2, unrecognized: 1, failures: 0 });
+    expect(page.host.requestPaths()).not.toContain('/api/characters/get');
+    await applyReset(page, planHash);
+    expect(merges).toEqual([
+      ['regex.png', { regex_scripts: [{ scriptName: 'Mine' }] }],
+      ['script.png', { tavern_helper: { scripts: [own] } }],
+      ['primary.png', { world: null }],
+      ['broken.png', { regex_scripts: [] }],
+    ]);
+    expect(page.host.server.charLore).toEqual([{ name: 'linked', extraBooks: ['Private'] }]);
+    expect(page.worldbooks.has(book)).toBe(false);
+  });
+
+  it('reads incomplete roster rows from the card, four at a time, and checks each written card there', async () => {
+    const extensions = Object.fromEntries(Array.from({ length: 10 }, (_, index) => (
+      [`card-${index}.png`, { regex_scripts: index === 7 ? [{ scriptName: marker }] : [] }]
+    )));
+    const page = tavernPage({
+      roster: Object.keys(extensions).map((avatar) => ({ avatar, name: avatar, shallow: true, data: { extensions: {} } })),
+      persistedCharacters: Object.fromEntries(Object.entries(extensions).map(([avatar, saved]) => [avatar, { avatar, data: { extensions: saved } }])),
+      worldbooks: {},
+    });
+    const merges = persistMerges(page, extensions);
+    const respond = page.host.hooks.respond!;
+    let reading = 0;
+    let most = 0;
+    page.host.hooks.respond = (request) => {
+      if (request.pathname !== '/api/characters/get') return respond(request);
+      reading += 1;
+      most = Math.max(most, reading);
+      return new Promise((resolve) => {
+        setImmediate(() => {
+          reading -= 1;
+          resolve(respond(request)!);
+        });
+      });
+    };
+    const reads = () => page.host.requestPaths().filter((path) => path === '/api/characters/get').length;
+
+    const { planHash } = await prepareReset(page);
+    expect({ reads: reads(), most }).toEqual({ reads: 10, most: 4 });
+    await applyReset(page, planHash);
+    expect(merges).toEqual([['card-7.png', { regex_scripts: [] }]]);
+    expect(reads()).toBe(11);
+  });
+
+  it('applies each prepared global reset once', async () => {
+    const page = tavernPage({ worldbooks: {} });
+    const { planHash } = await prepareReset(page);
+    await applyReset(page, planHash);
+    await expect(applyReset(page, planHash)).rejects.toMatchObject({ reason: 'host-capability-unavailable' });
+  });
+
+  it('names what a global reset could not read and what it left behind', async () => {
+    const book = `${prefix}global`;
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: book } } };
+    const page = tavernPage({
+      roster: [card, { avatar: 'gone.png', name: 'Gone' }], characters: [card], persistedCharacters: { 'alice.png': card },
+      worldbooks: { [book]: { entries: {} } },
+    });
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = (request) => request.pathname === '/api/characters/merge-attributes'
+      ? { ok: false, status: 500 } : respond(request);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { planHash, summary } = await (page.bridge.prepareWorkshopGlobalReset as () => Promise<{ planHash: string; summary: object }>)();
+    const unread = { step: 'character-read', reason: 'host-http-error', count: 1 };
+    expect(summary).toMatchObject({ failures: 1 });
+    expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(expect.any(String), [unread]);
+    await expect((page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(planHash)).rejects.toMatchObject({
+      reason: 'readback-mismatch',
+      cause: { reason: 'host-http-error', providerStatus: 404 },
+      failedSteps: [unread, { step: 'character-write', reason: 'host-http-error', count: 1 }],
+    });
+    // A failed card does not stop the rest of the reset.
+    expect(page.worldbooks.has(book)).toBe(false);
+  });
+
+  it('does not report additional bindings as reset when the page cannot save them', async () => {
+    const book = `${prefix}global`;
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: {} } };
+    const page = tavernPage({
+      charLore: [{ name: 'alice', extraBooks: [book] }],
+      roster: [card], characters: [card], persistedCharacters: { 'alice.png': card }, worldbooks: {},
+    });
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = (request) => request.pathname === '/api/characters/merge-attributes' ? jsonResponse({}) : respond(request);
+    const { planHash } = await (page.bridge.prepareWorkshopGlobalReset as () => Promise<{ planHash: string }>)();
+    await expect((page.bridge.applyWorkshopGlobalReset as (hash: string) => Promise<void>)(planHash)).rejects.toMatchObject({
+      reason: 'readback-mismatch', cause: { reason: 'host-capability-unavailable' },
+    });
+  });
+
   it('describes every card\'s saved Workshop links and the requested cards', async () => {
     const { bridge } = tavernPage({
       charLore: [
@@ -125,6 +331,80 @@ describe('Workshop owner bridge installation maintenance', () => {
     expect(page.host.requestPaths().filter((path) => path === '/api/settings/get')).toHaveLength(1);
   });
 
+  it.each([
+    ['complete', 0],
+    ['shallow', 1],
+    ['omitted', 1],
+    ['invalid', 1],
+  ] as const)('shares a %s roster with the current card during maintenance', async (kind, addressed) => {
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({
+      characters: [card],
+      persistedCharacters: { 'alice.png': card },
+      roster: kind === 'invalid' ? {} : kind === 'omitted' ? [] : [{ ...card, shallow: kind === 'shallow' }],
+    });
+    page.host.page.characterName = card.name;
+    const reader = createSillyTavernWorkshopAdapter(page.bridge).createReadScope();
+    const scan = await runPromise(reader.scanInstallations());
+    const links = await runPromise(reader.describeCharacterLinks([]));
+    reader.close();
+    expect(scan.bindings.primary).toBe('Primary');
+    expect(links.complete).toBe(kind !== 'invalid');
+    const paths = page.host.requestPaths();
+    expect(paths.filter((path) => path === '/api/characters/all')).toHaveLength(1);
+    expect(paths.filter((path) => path === '/api/characters/get')).toHaveLength(addressed);
+  });
+
+  it('keeps the current card and saved links without fetching every card after a roster timeout', async () => {
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const other = { avatar: 'bob.png', name: 'Bob', data: { extensions: {} } };
+    const page = tavernPage({
+      characters: [card, other],
+      persistedCharacters: { 'alice.png': card, 'bob.png': other },
+      charLore: [{ name: 'bob', extraBooks: [prefix + 'saved'] }],
+    });
+    page.host.page.characterName = card.name;
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = (request) => request.pathname === '/api/characters/all'
+      ? new Promise<never>(() => undefined) : respond(request);
+    const reader = createSillyTavernWorkshopAdapter(page.bridge, { timers: page.timers.port }).createReadScope();
+    const scan = runPromise(reader.scanInstallations());
+    await vi.waitFor(() => expect(page.host.requestPaths()).toContain('/api/characters/all'));
+    page.timers.advance(HOST_READ_TIMEOUT_MS);
+    expect((await scan).bindings.primary).toBe('Primary');
+    expect(await runPromise(reader.describeCharacterLinks([]))).toMatchObject({
+      complete: false,
+      diagnostic: { reason: 'host-operation-timeout' },
+      cards: [{ characterId: 'bob.png', worldbookNames: [prefix + 'saved'] }],
+    });
+    reader.close();
+    expect(page.host.requestPaths().filter((path) => path === '/api/characters/all')).toHaveLength(1);
+    expect(page.host.requests.filter(r => r.pathname === '/api/characters/get').map(r => r.body))
+      .toEqual([{ avatar_url: 'alice.png' }]);
+  });
+
+  it('uses only the remaining roster time to fill missing card links', async () => {
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({ characters: [card, { avatar: 'bob.png', name: 'Bob' }] });
+    page.host.page.characterName = card.name;
+    const remaining = 500;
+    page.host.hooks.respond = ({ pathname }) => {
+      if (pathname === '/api/characters/all') {
+        page.timers.advance(HOST_READ_TIMEOUT_MS - remaining);
+        return jsonResponse([card]);
+      }
+      if (pathname === '/api/characters/get') return new Promise<never>(() => undefined);
+    };
+    const reader = createSillyTavernWorkshopAdapter(page.bridge, { timers: page.timers.port }).createReadScope();
+    await runPromise(reader.scanInstallations());
+    const links = runPromise(reader.describeCharacterLinks([]));
+    await vi.waitFor(() => expect(page.host.requestPaths()).toContain('/api/characters/get'));
+    page.timers.advance(remaining);
+    await expect(links).resolves.toMatchObject({ complete: false, diagnostic: { reason: 'host-operation-timeout' } });
+    expect(page.host.requests.find(r => r.pathname === '/api/characters/get')?.signal?.aborted).toBe(true);
+    reader.close();
+  });
+
   it('finds switch-only sources from durable primary links only for migration', async () => {
     const page = tavernPage({
       characters: [
@@ -150,7 +430,7 @@ describe('Workshop owner bridge installation maintenance', () => {
         'source.png': { name: '《道渊》v5.6', data: { extensions: { world: 'Source', regex_scripts: [
           { id, scriptName, disabled: true },
           // A renamed built-in Regex is no longer the reviewed one.
-          { id: creatorId, scriptName: 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name + 1), disabled: false },
+          { id: creatorId, scriptName: 'x'.repeat(WORKSHOP_CONTENT_LIMITS.name + 1), disabled: false },
           { id: '123e4567-e89b-42d3-a456-426614174000', scriptName: 'Player Regex', disabled: false },
         ] } } },
       },
@@ -227,6 +507,7 @@ describe('Workshop owner bridge installation maintenance', () => {
         'bob.png': { data: { extensions: { world: `${prefix}b` } } },
       },
     });
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await expect((page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>)(
       { characterIds: [] },
     )).resolves.toEqual({
@@ -237,6 +518,11 @@ describe('Workshop owner bridge installation maintenance', () => {
       complete: false,
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-http-error', providerStatus: 404 },
     });
+    // The page names the first failure; the Console counts them all, without card names.
+    expect(consoleWarn.mock.calls.map(([, rows]) => rows)).toEqual([[
+      { step: 'character-read', reason: 'host-http-error', count: 1 },
+      { step: 'character-read', reason: 'character-response-invalid', count: 1 },
+    ]]);
   });
 
   it('keeps primary links when saved settings cannot be read', async () => {
@@ -485,14 +771,14 @@ describe('Workshop owner bridge installation maintenance', () => {
     const page = tavernPage({ worldbooks: { [`${prefix}e`]: book, 'Personal notes': { entries: {} } } });
     const remove = page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>;
 
-    await expect(remove('Personal notes', requireCanonicalJson({ entries: {} })))
+    await expect(remove('Personal notes', canonicalizeJson({ entries: {} })))
       .rejects.toThrow(TypeError);
-    await expect(remove(`${prefix}e`, requireCanonicalJson({ entries: {} }))).rejects.toMatchObject({
+    await expect(remove(`${prefix}e`, canonicalizeJson({ entries: {} }))).rejects.toMatchObject({
       code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
     });
     expect(page.deleteWorldbook).not.toHaveBeenCalled();
 
-    await remove(`${prefix}e`, requireCanonicalJson(book));
+    await remove(`${prefix}e`, canonicalizeJson(book));
     expect(page.deleteWorldbook).toHaveBeenCalledWith(`${prefix}e`);
     expect([...page.worldbooks.keys()]).toEqual(['Personal notes']);
   });
@@ -539,13 +825,13 @@ describe('Workshop owner bridge installation maintenance', () => {
     const page = tavernPage({ worldbooks: { [`${prefix}e`]: book } });
     const detach = page.bridge.detachWorkshopWorldbookBinding as (name: unknown, expected: unknown) => Promise<void>;
 
-    await expect(detach(`${prefix}e`, requireCanonicalJson({ entries: {} }))).rejects.toMatchObject({
+    await expect(detach(`${prefix}e`, canonicalizeJson({ entries: {} }))).rejects.toMatchObject({
       code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
     });
     expect(page.host.requestPaths()).not.toContain('/api/worldinfo/edit');
 
     page.host.requests.length = 0;
-    await detach(`${prefix}e`, requireCanonicalJson(book));
+    await detach(`${prefix}e`, canonicalizeJson(book));
     // One pre-write read of the index and the book; the final inspection verifies the save.
     expect(page.host.requestPaths()).toEqual(['/api/settings/get', '/api/worldinfo/get', '/api/worldinfo/edit']);
     expect(page.worldbooks.get(`${prefix}e`)).toEqual({
@@ -571,7 +857,7 @@ describe('Workshop owner bridge installation maintenance', () => {
     const page = tavernPage({ worldbooks: { [`${prefix}e`]: book }, deleteWorldbook: () => false });
     await expect((page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>)(
       `${prefix}e`,
-      requireCanonicalJson(book),
+      canonicalizeJson(book),
     )).rejects.toMatchObject({ reason: 'host-response-invalid' });
   });
 
@@ -584,7 +870,7 @@ describe('Workshop owner bridge installation maintenance', () => {
 
     await (page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>)(
       `${prefix}e`,
-      requireCanonicalJson(book),
+      canonicalizeJson(book),
     );
 
     expect(page.updateWorldInfoList).toHaveBeenCalledTimes(reloads);
@@ -597,7 +883,7 @@ describe('Workshop owner bridge installation maintenance', () => {
 
     await (page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>)(
       `${prefix}e`,
-      requireCanonicalJson(book),
+      canonicalizeJson(book),
     );
 
     expect(page.updateWorldInfoList).not.toHaveBeenCalled();
@@ -609,7 +895,7 @@ describe('Workshop owner bridge installation maintenance', () => {
 
     await expect((page.bridge.deleteWorldbook as (name: unknown, expected: unknown) => Promise<void>)(
       `${prefix}e`,
-      requireCanonicalJson(book),
+      canonicalizeJson(book),
     )).rejects.toMatchObject({ reason: 'host-response-invalid' });
     expect(page.updateWorldInfoList).toHaveBeenCalledTimes(2);
     expect(page.worldbooks.get(`${prefix}e`)).toEqual(book);

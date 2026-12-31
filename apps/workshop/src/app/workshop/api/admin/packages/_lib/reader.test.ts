@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
-  WorkshopExistingActorOutcome,
+  WorkshopActorOutcome,
   WorkshopExistingProfileCallback,
 } from '@daoyuan/workshop-governance/identity/server';
 import type {
@@ -70,12 +70,10 @@ WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
   const withExistingActor = async <Result>(
     _request: Request,
     callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
-  ): Promise<WorkshopExistingActorOutcome<Result> | null> => {
+  ): Promise<WorkshopActorOutcome<Result> | null> => {
     if (actor === null) return null;
     return {
       actor,
-      created: false as const,
-      lookupKeyRotated: false,
       result: await callback(actor, transaction),
     };
   };

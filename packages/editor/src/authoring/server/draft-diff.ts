@@ -1,5 +1,9 @@
 import 'server-only';
 
+import { draftPackageIdentity } from '@daoyuan/domain/submission/content';
+import { isWorkshopReplacementEntry, workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
+import { ENTRY_LIST_LABEL_LENGTH } from '@daoyuan/editor/domain/kinds';
+import { truncateCodePoints } from '@daoyuan/schema/text';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   workshopDraftIdSchema,
@@ -7,10 +11,6 @@ import {
 import {
   type WorkshopAuthoringDraftDiffReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
-import {
-  workshopPackageNameOf,
-  workshopPublisherIdOf,
-} from '@daoyuan/content/workshop-identity';
 import {
   createReviewDiffFromProjections,
   projectContentForReviewDiff,
@@ -44,37 +44,13 @@ export class WorkshopAuthoringDraftDiffError extends Error {
   }
 }
 
-function packageProjection(source: CurrentDraftSource) {
-  const name = workshopPackageNameOf(source.packageId);
-  return source.packageType === 'dlc'
-    ? {
-        type: 'dlc' as const,
-        id: source.packageId,
-        name,
-        version: source.draft.version,
-        displayName: source.draft.displayName,
-        summary: source.draft.summary,
-        tags: source.draft.tags,
-      }
-    : {
-        type: 'mod' as const,
-        id: source.packageId,
-        name,
-        version: source.draft.version,
-        displayName: source.draft.displayName,
-        publisherId: workshopPublisherIdOf(source.packageId),
-        summary: source.draft.summary,
-        tags: source.draft.tags,
-      };
-}
-
 /** Drafts may be incomplete, so the projection schema is their comparison gate. */
 function projectAuthoringDraftForReviewDiff(
   source: CurrentDraftSource,
 ): ReviewDiffProjectionV1 {
   try {
     return reviewDiffProjectionSchemaV1.parse({
-      package: packageProjection(source),
+      package: { ...draftPackageIdentity(source), summary: source.draft.summary, tags: source.draft.tags },
       ...projectContentForReviewDiff(source.draft),
     });
   } catch (cause) {
@@ -103,7 +79,7 @@ export function readDraftDiff(
         throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
       }
       try {
-        baseline = projectSubmissionForReviewDiff(persisted);
+        baseline = projectSubmissionForReviewDiff(persisted.content);
       } catch (cause) {
         throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
       }
@@ -114,6 +90,13 @@ export function readDraftDiff(
       revision: source.revision,
       baseReleaseId: source.baseReleaseId,
       diff: createReviewDiffFromProjections({ baseline, current }),
+      entryLabel(entryId) {
+        const entry = source.draft.entries[entryId];
+        if (!entry) return undefined;
+        return isWorkshopReplacementEntry(entry)
+          ? entry.target.entryId
+          : truncateCodePoints(workshopEntryLabel(entry), ENTRY_LIST_LABEL_LENGTH);
+      },
     };
   }));
 }

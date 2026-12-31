@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * What the catalog pointer asks the Wiki to refresh, shared by the pointer

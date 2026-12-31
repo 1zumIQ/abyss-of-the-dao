@@ -5,7 +5,6 @@ import {
   type LocalPreviewReplacementPreview,
   type LocalPreviewReplacementTarget,
 } from '@daoyuan/previewer/domain/replacements';
-import type { LocalPreviewClosureBudgetNameV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   projectLocalPreviewPackageContentEntryDetailV1,
   LocalPreviewPackageContentInvariantError,
@@ -14,6 +13,7 @@ import {
 import {
   LocalPreviewViewModelProfileError,
   type LocalPreviewInteractionNodeV1,
+  type LocalPreviewRestoreChanges,
   type LocalPreviewProfileViolationV1,
 } from '@daoyuan/previewer/view-model';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
@@ -26,16 +26,6 @@ import type {
 } from './detail-protocol';
 import { projectWorkshopWorkerException } from './worker-exception';
 
-/** The closure error speaks the registry protocol's budget names. */
-const closureBudgetNameByRegistryName = Object.freeze({
-  previewReleases: 'releases',
-  previewEntries: 'entries',
-  previewReleaseDocumentBytes: 'releaseDocumentBytes',
-} as const satisfies Readonly<Record<
-  RegistryClientProfileLimitExceededError['budget'],
-  LocalPreviewClosureBudgetNameV1
->>);
-
 /**
  * The one place a thrown limit becomes the reported dimension: the action
  * failure carries it as a diagnostic, and the node-detail channel uses it to
@@ -47,7 +37,7 @@ export function profileViolationForError(
 ): LocalPreviewProfileViolationV1 | null {
   if (error instanceof RegistryClientProfileLimitExceededError) {
     return Object.freeze({
-      budget: closureBudgetNameByRegistryName[error.budget],
+      budget: error.budget,
       actual: error.actual,
       limit: error.limit,
     });
@@ -69,6 +59,8 @@ type WorkshopLocalPreviewDetailRequestState = Readonly<{
   reportFailure: WorkshopPreviewWorkerFailureReporter;
   /** The exact published original a proposed target's patches were merged onto, or null when unavailable. */
   replacementOriginal(target: LocalPreviewReplacementTarget): WorkshopEntryPatchJson | null;
+  /** What writing `content`, or the published original without it, over a built-in entry changes. */
+  restoreChanges(entryId: string, content?: WorkshopEntryPatchJson): LocalPreviewRestoreChanges['changes'] | null;
   interactionNode(
     request: Readonly<{
       nodeKind: LocalPreviewInteractionNodeV1['kind'];
@@ -137,10 +129,26 @@ export function respondToLocalPreviewDetailRequest(
       };
     }
 
+    if (request.kind === 'restore-changes') {
+      const { target } = request;
+      const key = localPreviewReplacementTargetKey(target);
+      const patched = state.replacements?.comparisons.get(key)?.after;
+      const changes = state.replacements?.restores.has(key) && (!patched || patched.status === 'merged')
+        ? state.restoreChanges(target.entryId, patched?.content) : null;
+      if (!changes) return fail('ENTRY_NOT_FOUND');
+      return {
+        channel: 'local-preview-detail',
+        requestId: request.requestId,
+        sessionRevision: request.sessionRevision,
+        status: 'success',
+        result: { kind: request.kind, detail: { target, changes } },
+      };
+    }
+
     const content = state.readPackageContent(request.packageId, request.version);
     if (!content) return fail('PACKAGE_NOT_FOUND');
-    const detail = projectLocalPreviewPackageContentEntryDetailV1(content, request.entryId);
-    if (detail.entry.actualContentStatus === 'unverified') return fail('CONTENT_UNVERIFIED');
+    const entry = content.entries.find(({ entryId }) => entryId === request.entryId);
+    if (entry?.actual.contentStatus === 'unverified') return fail('CONTENT_UNVERIFIED');
     return {
       channel: 'local-preview-detail',
       requestId: request.requestId,
@@ -148,7 +156,7 @@ export function respondToLocalPreviewDetailRequest(
       status: 'success',
       result: {
         kind: 'package-entry-content',
-        detail,
+        detail: projectLocalPreviewPackageContentEntryDetailV1(content, request.entryId),
       },
     };
   } catch (error) {
@@ -159,8 +167,8 @@ export function respondToLocalPreviewDetailRequest(
     if (profileViolation !== null) return fail('CLIENT_PROFILE_LIMIT_EXCEEDED', error);
     // The page reports this failure under the Worker record's ID.
     const failureId = state.reportFailure(error, {
-      subsystem: 'local-preview',
-      operation: 'worker detail projection',
+      subsystem: 'session',
+      operation: 'preview_detail',
     });
     return fail('INTERNAL', error, failureId);
   }

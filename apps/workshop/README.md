@@ -18,9 +18,16 @@ pnpm cloudflare-builds:upload
 ```
 
 Before activation, Workers Builds and manual deployments run the candidate's
-`dist/registry-gate.mjs` with the target's public trust configuration. It checks
-the current signed Index against the bundled Card Data and resolver even when
-the Manifests are unchanged. A changed pointer repeats the check. A 404 alone
+`dist/registry-gate.mjs` with the target's public trust configuration. It first
+reads the target database's columns from the running Worker's
+`/workshop/api/healthz/database` and stops when a table or column the candidate's
+schema declares is missing. An unreadable answer also stops it; a running version
+that predates the route skips only this check. If the running version cannot
+answer because it is broken, roll it back first. While Production admission is
+closed for maintenance the route answers 403 and deployments stop, so reopen
+admission before deploying. The gate then checks the current
+signed Index against the bundled Card Data and resolver even when the Manifests
+are unchanged. A changed pointer repeats the check. A 404 alone
 cannot bootstrap a Registry. Confirming first use requires read access to the
 target database and private R2 bucket. Missing evidence blocks activation.
 The deployment resolves the target Registry metadata Queue before activation
@@ -70,4 +77,4 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
 | Deployment artifact | same-build provider/target/config SHA-256, no Envelope | Strict plain manifest the build writes and the same deployment execution reads back in its isolated `dist` artifact; never published or referenced by runtime; any mismatch, including a manifest an earlier build wrapped in an Envelope, rejects the artifact and the next build regenerates it |
-| Wiki package publication answer (`GET /workshop/api/registry/packages/<packageId>/wiki`) | v1 | Public, shared-cached answer the package page reads after load. Each published entry names its document's source `version` and, as an optional v1 addition, `contentVersions`: the releases that hold the same entry content, resolved on the server by the Wiki content-equivalence rule. A reader treats an answer without it, such as a cached copy written earlier, as naming the source version alone; an earlier reader ignores it. `app/workshop/_lib/wiki-package-publication` |
+| Share creation (`POST /workshop/api/shares`) | current-only v1 | Signed-in visitors send one package or release with an optional message and receive its landing address. A closed [personalized sharing flag](../../docs/architecture/og-image-worker.md#personalized-shares) rejects creation with 403. Sender and route ship in one Worker; a page left open across a change reports that no link was made. The stored record is [Sharing's lineage](../../packages/sharing/README.md). `app/workshop/_lib/share-contract` |

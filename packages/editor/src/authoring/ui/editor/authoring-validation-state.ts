@@ -1,87 +1,7 @@
-import type {
-  WorkshopAuthoringValidationReadModelV1,
-} from '@daoyuan/editor/authoring/domain';
-import type {
-  ValidationInfrastructureFailureV1,
-  WorkshopAuthorValidationRunTransportV1,
-} from '@daoyuan/validation/domain';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 
-type ValidationIdentity = Pick<
-  WorkshopAuthoringValidationReadModelV1,
-  | 'purpose'
-  | 'validationRunId'
-  | 'revision'
-  | 'rulesetVersion'
-  | 'matchesDraftRevision'
-  | 'staleReasons'
-  | 'isStale'
->;
-
-type CompletedValidation = Extract<
-  WorkshopAuthoringValidationReadModelV1,
-  { status: 'completed' }
->;
-
-export type AuthoringValidationView =
-  | (ValidationIdentity & Readonly<{
-      status: 'queued';
-      canSubmit: false;
-    }>)
-  | (ValidationIdentity & Readonly<{
-      status: 'running';
-      canSubmit: false;
-    }>)
-  | (ValidationIdentity & Readonly<{
-      status: 'completed';
-      summary: CompletedValidation['summary'];
-      canSubmit: boolean;
-    }>)
-  | (ValidationIdentity & Readonly<{
-      status: 'failed';
-      failure: ValidationInfrastructureFailureV1;
-      canSubmit: false;
-    }>);
-
-export type AuthoringValidationResult = Readonly<{
-  validation: AuthoringValidationView;
-}>;
-
-export function authoringValidationFromRun(
-  run: WorkshopAuthorValidationRunTransportV1,
-): AuthoringValidationResult {
-  const identity: ValidationIdentity = {
-    purpose: run.purpose,
-    validationRunId: run.validationRunId,
-    revision: run.revision,
-    rulesetVersion: run.rulesetVersion,
-    matchesDraftRevision: run.matchesDraftRevision,
-    staleReasons: run.staleReasons,
-    isStale: run.isStale,
-  };
-  if (run.status === 'queued' || run.status === 'running') {
-    return {
-      validation: { ...identity, status: run.status, canSubmit: false },
-    };
-  }
-  if (run.status === 'failed') {
-    return {
-      validation: {
-        ...identity,
-        status: 'failed',
-        failure: run.failure,
-        canSubmit: false,
-      },
-    };
-  }
-  return {
-    validation: {
-      ...identity,
-      status: 'completed',
-      summary: run.summary,
-      canSubmit: run.canSubmit,
-    },
-  };
-}
+/** The editor shows a run as the transport states it, whichever read supplied it. */
+export type AuthoringValidationView = WorkshopAuthorValidationRunTransportV1;
 
 export function isAuthoringValidationCurrent(
   validation: AuthoringValidationView | null,
@@ -111,16 +31,4 @@ export function isAuthoringValidationStale(
       || !validation.matchesDraftRevision
       || validation.isStale
     );
-}
-
-export function authoringValidationStaleReasons(
-  validation: AuthoringValidationView | null,
-  currentRevision: number,
-): AuthoringValidationView['staleReasons'] {
-  if (!validation || validation.purpose !== 'draft_gate') return [];
-  if (
-    validation.revision === currentRevision
-    || validation.staleReasons.includes('revision_changed')
-  ) return validation.staleReasons;
-  return ['revision_changed', ...validation.staleReasons];
 }

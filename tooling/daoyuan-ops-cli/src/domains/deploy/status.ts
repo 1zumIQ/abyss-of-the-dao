@@ -1,5 +1,6 @@
 import { relative } from 'node:path';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { resolveCloudflareBuildsApiToken } from '@daoyuan/cli/target';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -46,7 +47,7 @@ export default defineOperation(deployStatusContract, Effect.fn('ops-cli.deploy.s
     })),
     Effect.catch((error) => Effect.succeed({
       available: false as const,
-      reason: `the Worker's build inputs could not be derived: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `the Worker's build inputs could not be derived: ${formatCliFailure(error, 'unknown error')}`,
     })),
   ));
   return {

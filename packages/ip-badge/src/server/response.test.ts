@@ -77,6 +77,15 @@ describe('IP badge response', () => {
     expect(svg).toContain('SG 新加坡');
   });
 
+  it('ignores a malformed city header, which the badge never shows', async () => {
+    const svg = await createIpBadgeResponse(requestWith({
+      'x-real-ip': '203.0.113.7',
+      'x-vercel-ip-country': 'SG',
+      'x-vercel-ip-city': '%',
+    })).text();
+    expect(svg).toContain('SG Singapore');
+  });
+
   it('returns a visible failure badge for a missing or malformed IP', async () => {
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const response = createIpBadgeResponse(requestWith({

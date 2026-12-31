@@ -1,9 +1,9 @@
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
+import { DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { interpretReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import type { ConsumerExactReleaseV1 } from './public-index-query';
 import type { Route } from 'next';
-import { registryPresentationMessages } from './translations';
 import {
   workshopExactReleasePagePath,
   workshopPackageLocalNameOf,
@@ -11,39 +11,36 @@ import {
   workshopPackageTypeOf,
 } from '@daoyuan/content/workshop-identity';
 
-import {
-  packageListQueryCodec,
-  type PublicReleaseEntry,
-} from './contracts';
+import type { PackageListQueryScopeV1 } from './contracts';
 import {
   workshopPublisherPagePath,
 } from './routes';
 
+/**
+ * The owners one signed relation constrains on the chosen card, when they
+ * differ from the declared target. Without a card, the published no-card
+ * reading stands.
+ */
 export function interpretedReleaseTarget(
-  kind: 'dependency' | 'conflict',
+  kind: WorkshopRelationKind,
   relation: ConsumerExactReleaseV1['relations']['dependencies'][number],
   coreVersion?: string | null,
 ) {
   if (!coreVersion) return relation.interpretedTargetId;
   const declared = { [relation.targetId]: relation.range };
-  const relations = normalizeReleaseRelations({
+  const [interpreted] = interpretReleaseRelations({
     dependencies: kind === 'dependency' ? declared : {}, conflicts: kind === 'conflict' ? declared : {},
   }, { coreVersion });
-  const owners = kind === 'dependency' ? relations.dependencies : relations.conflicts;
-  return owners.map(item => item.targetId).filter(id => id !== relation.targetId).join(', ');
+  return interpreted!.targetIds.filter(id => id !== relation.targetId).join(', ');
 }
 
-export type PublicDirectoryQuery = ReturnType<
-  typeof packageListQueryCodec.decode
->['data'];
-
-const publishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+const publishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale, {
   dateStyle: 'medium',
   timeZone: 'Asia/Shanghai',
 });
 const publishedDateFormatters = { en: publishedDateFormatter('en'), zh: publishedDateFormatter('zh') };
 
-const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale, {
   year: '2-digit',
   month: 'numeric',
   day: 'numeric',
@@ -51,18 +48,18 @@ const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeForma
 });
 const compactPublishedDateFormatters = { en: compactPublishedDateFormatter('en'), zh: compactPublishedDateFormatter('zh') };
 
-const compactCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+const compactCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale, {
   compactDisplay: 'short',
   maximumFractionDigits: 1,
   notation: 'compact',
 });
 const compactCountFormatters = { en: compactCountFormatter('en'), zh: compactCountFormatter('zh') };
 
-const fullCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US');
+const fullCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale);
 const fullCountFormatters = { en: fullCountFormatter('en'), zh: fullCountFormatter('zh') };
 
 export function workshopDirectoryPath(
-  query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>,
+  query: PackageListQueryScopeV1,
 ): Route {
   const search = new URLSearchParams();
   if (query.query) search.set('query', query.query);
@@ -111,28 +108,4 @@ export function publisherInitial(displayName: string): string {
  */
 export function replacementTargetOwnerLabel(packageId: string): string {
   return workshopPackageTypeOf(packageId) === undefined ? packageId : workshopPackageLocalNameOf(packageId);
-}
-
-/** Entry kind labels are keyed by the kind itself. */
-export function entryKindLabelForLocale(kind: PublicReleaseEntry['kind'], locale: Locale = DEFAULT_LOCALE): string {
-  return translate(registryPresentationMessages, locale, kind);
-}
-
-/** Worldbook insertion-position labels for extensions.position 0–7. */
-export function worldbookPositionLabelsForLocale(locale: Locale = DEFAULT_LOCALE) {
-  return [
-    'position_0', 'position_1', 'position_2', 'position_3',
-    'position_4', 'position_5', 'position_6', 'position_7',
-  ].map((key) => translate(registryPresentationMessages, locale, key as keyof typeof registryPresentationMessages.en));
-}
-
-/** Regex placement labels for placement 1, 2, 3, 5, and 6. */
-export function regexPlacementLabelsForLocale(locale: Locale = DEFAULT_LOCALE): Readonly<Record<number, string>> {
-  return {
-    1: translate(registryPresentationMessages, locale, 'placement_1'),
-    2: translate(registryPresentationMessages, locale, 'placement_2'),
-    3: translate(registryPresentationMessages, locale, 'placement_3'),
-    5: translate(registryPresentationMessages, locale, 'placement_5'),
-    6: translate(registryPresentationMessages, locale, 'placement_6'),
-  };
 }

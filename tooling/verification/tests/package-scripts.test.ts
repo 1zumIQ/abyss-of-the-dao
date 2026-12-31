@@ -2,13 +2,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { dirname, resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { fullWorkloads } from '../ci-plan/full.ts';
 import { groupedWorkspaces } from '../test-groups/plan.ts';
-import { pathInventory, pathInventoryCommand, pathInventoryVariable } from '../path-inventory.ts';
+import { listRepositoryFiles, pathInventory, pathInventoryCommand, pathInventoryVariable } from '../path-inventory.ts';
 import { unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import { browserSuiteOwners, browserSuites, browserSuiteTasks, hashedFiles, wikiSuiteTasks } from './support/browser-suites.ts';
 
@@ -116,6 +117,17 @@ const groupTasks = [...new Set(groupedWorkspaces.flatMap((workspace) => Object.k
 ).filter((name) => name.startsWith('test:unit:'))))].sort();
 const testTasks = ['test:unit', ...groupTasks, 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
 const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
+
+/** The files TypeScript checks for the configs a workspace's `typecheck` script names. */
+function typecheckedFiles(workspace: string): Set<string> {
+  const { typecheck = '' } = readJson<PackageJson>(`${workspace}/package.json`).scripts ?? {};
+  return new Set([...typecheck.matchAll(/ -p (\S+\.json)/gu)].flatMap(([, config]) => {
+    const pathname = resolve(root, workspace, config!);
+    const { config: json, error } = ts.readConfigFile(pathname, ts.sys.readFile);
+    if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+    return ts.parseJsonConfigFileContent(json, ts.sys, dirname(pathname), undefined, pathname).fileNames;
+  }));
+}
 
 /** Runs the affected gate's static and test tasks in every workspace with extra Turbo flags. */
 function gate(flags: readonly string[]): string {
@@ -349,6 +361,8 @@ describe('monorepo operational safety', () => {
     ['previewer#test:e2e', 'apps/workshop/public/daoyuan-logo.png'],
     ['registry#test:e2e', 'packages/config/testing/fixture-app-router.ts'],
     ['tavern-runtime#test:e2e:transport', 'packages/previewer/src/domain/tavern-apply-rejection.ts'],
+    ['tavern-runtime#test:e2e:transport', 'apps/workshop/tooling/testing/e2e/tavern-response-diagnostics.ts'],
+    ['tavern-runtime#test:e2e:transport', 'apps/workshop/src/platform/observability/client/bootstrap.ts'],
     ['tavern-runtime#test:e2e:transport', 'packages/workshop-observability/src/failure/browser-reporter.ts'],
   ])('invalidates %s when its browser input %s changes', (task, file) => {
     expect(hashedFiles(browserSuiteTasks(), `@daoyuan/${task}`)).toContain(resolve(root, file));
@@ -368,12 +382,15 @@ describe('monorepo operational safety', () => {
     ['Workshop route the DPoP fixture serves', 'apps/workshop/src/platform/registry/artifact-consumer.ts', ['dpop', 'crossZone', 'cloudflarePreview']],
     ['Workshop database schema', 'packages/database/src/workshop/schema/index.ts', ['crossZone', 'cloudflarePreview']],
     ['authoring UI', 'packages/editor/src/authoring/ui/api/request.ts', ['crossZone', 'cloudflarePreview']],
-    ['Workshop stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop globals stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop document stylesheet', 'apps/workshop/src/app/document.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop site stylesheet', 'apps/workshop/src/app/site.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop entry stylesheet', 'apps/workshop/src/app/entry.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
     // The Auth fixtures bundle only the stylesheets their modules import (#1190).
     ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie' && suite !== 'dpop')],
     ['UI stylesheet the DPoP fixture bundles', 'packages/ui/src/components/template-markdown.module.css', everySuite.filter((suite) => suite !== 'cookie')],
     ['UI stylesheet no Auth fixture bundles', 'packages/ui/src/components/help-hint.module.css', everySuite.filter((suite) => suite !== 'cookie' && suite !== 'dpop')],
-    ['schema module only the Workshop DPoP fixture bundles', 'packages/schema/src/discord-avatar.ts', everySuite.filter((suite) => suite !== 'cookie')],
+    ['schema module only the Workshop DPoP fixture bundles', 'packages/schema/src/canonical-json.ts', everySuite.filter((suite) => suite !== 'cookie')],
     ['P-256 signing', 'packages/crypto/src/p256.ts', everySuite],
     ['auth contract', 'packages/auth/src/contracts/dpop-consumer.ts', everySuite],
     ['Wiki auth route', 'apps/wiki/src/app/api/auth/session/route.ts', ['cookie', 'dpop', 'wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
@@ -401,7 +418,6 @@ describe('monorepo operational safety', () => {
     expect(rootPackage.scripts?.['build:data'])
       .toMatch(/^pnpm\s+--filter\s+@daoyuan\/card-data\s+validate:version-artifacts\s*&&/u);
     expect(cardDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
-    expect(cardDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
   });
 
   it('shares non-mutating Catalog freshness validation with builds and checks', () => {
@@ -827,11 +843,13 @@ describe('monorepo operational safety', () => {
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/tooling/verification/lint.mjs',
+        '$TURBO_ROOT$/tooling/verification/workspace-dirs.mjs',
         '$TURBO_ROOT$/tooling/verification/lint-config/oxlint.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
         '$TURBO_ROOT$/tooling/verification/typed-rule-parser.mjs',
         '$TURBO_ROOT$/tooling/verification/isolate-state/eslint-plugin.mjs',
+        '$TURBO_ROOT$/tooling/verification/effect-rules/effect-bindings.mjs',
         '$TURBO_ROOT$/tooling/verification/effect-rules/oxlint-plugin.mjs',
         '$TURBO_ROOT$/tooling/verification/lint-baseline/baseline.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
@@ -966,10 +984,10 @@ describe('monorepo operational safety', () => {
   it('includes shared configuration in the unfiltered gate', () => {
     const graph = gateTasks();
     expect(selectedBy([])).toEqual(new Set(graph.map(({ taskId }) => taskId)));
-    // Knip reads the root agent hooks, GitHub workflows and .gitignore; the CLI
+    // Knip reads GitHub workflows and .gitignore; the CLI
     // suite imports every declaration, which reads its App's Wrangler file.
     expect([...hashedFiles(graph, '@daoyuan/verification#validate:unused')]).toEqual(expect.arrayContaining(
-      ['.agents/hooks/prevent.cjs', '.github/workflows/check.yml', '.gitignore'].map((file) => resolve(root, file)),
+      ['.github/workflows/check.yml', '.gitignore'].map((file) => resolve(root, file)),
     ));
     // The lint ratchet suites read the root Oxlint configuration.
     expect(hashedFiles(graph, '@daoyuan/verification#test:repo-config')).toContain(resolve(root, '.oxlintrc.json'));
@@ -1052,8 +1070,8 @@ describe('monorepo operational safety', () => {
     const workspaces = new Set(Array.from(smoke.matchAll(/'((?:apps|packages|tooling)\/[^/']+)\/[^']*'/gu), (match) => match[1]!));
     const overrides = [...workspaces].map((workspace) => resolve(root, workspace, 'oxlint-overrides.json')).filter((file) => existsSync(file));
     expect(overrides.map((file) => file.slice(root.length + 1)).sort()).toEqual([
-      'packages/auth/oxlint-overrides.json',
       'packages/character-creator/oxlint-overrides.json',
+      'packages/effect-kit/oxlint-overrides.json',
     ]);
     const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
       'run', 'test:smoke:native-lint', '--filter=@daoyuan/verification', '--dry=json',
@@ -1369,6 +1387,19 @@ describe('monorepo operational safety', () => {
     for (const task of ['test:repo-sources', 'test:repo-references']) {
       expect(after.get(`@daoyuan/verification#${task}`), task).toBe(before.get(`@daoyuan/verification#${task}`));
     }
+  });
+
+  it('typechecks every test file of a workspace', () => {
+    // A test config that inherits an `exclude` can match no test and still pass.
+    const files = listRepositoryFiles(root);
+    const unchecked = files.filter((file) => /^(?:e2e|(?:apps|packages|tooling)\/[^/]+)\/package\.json$/u.test(file))
+      .map((file) => dirname(file))
+      .flatMap((workspace) => {
+        const checked = typecheckedFiles(workspace);
+        return files.filter((file) => file.startsWith(`${workspace}/`) && /\.(?:test|spec)\.tsx?$/u.test(file)
+          && !checked.has(resolve(root, file)));
+      });
+    expect(unchecked).toEqual([]);
   });
 
   it('keeps apps sharing cloudflare-runtime.d.ts aligned on compatibility date and flags', () => {

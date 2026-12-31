@@ -21,6 +21,7 @@ declare global {
   interface Window {
     __directorySample: SampleReport | null;
     releaseDownloadCounts: () => void;
+    restoreDownloadCounts: () => void;
   }
 }
 
@@ -42,6 +43,8 @@ function indexOfPackage(packageId: string): number {
  * state. The hook still runs its ordinary fetch, decode and SWR path.
  */
 export function installDownloadCountsStub(pending?: Promise<void>): void {
+  let failing = new URLSearchParams(location.search).get('counts') === 'fail';
+  window.restoreDownloadCounts = () => { failing = false; };
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -58,6 +61,8 @@ export function installDownloadCountsStub(pending?: Promise<void>): void {
       },
     };
     await pending;
+    // `?counts=fail` refuses every read until a test clears it.
+    if (failing) return new Response(null, { status: 404 });
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { 'content-type': 'application/json' },

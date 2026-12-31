@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { findAccessibleParentWindow, isTavernChatWindow } from './parent-window';
+import { findAccessibleParentWindow, findTavernPageWindow, isTavernChatWindow } from './parent-window';
 
 describe('findAccessibleParentWindow', () => {
   it('returns the first accessible parent accepted by the caller predicate', () => {
@@ -67,5 +67,19 @@ describe('isTavernChatWindow', () => {
     const currentWindow = { parent: chatWindow(false) } as unknown as Window;
 
     expect(findAccessibleParentWindow(currentWindow, isTavernChatWindow)).toBeUndefined();
+  });
+});
+
+describe('findTavernPageWindow', () => {
+  const page = { name: 'page' } as unknown as Window;
+  const frameOf = (document: object) => ({ parent: { document } }) as unknown as Window;
+  const chat = { querySelector: () => ({}) };
+
+  it('reaches the page behind Tavern Helper\'s parent proxy', () => {
+    expect(findTavernPageWindow(frameOf({ ...chat, defaultView: page }))).toBe(page);
+  });
+
+  it('finds no page outside Tavern', () => {
+    expect(findTavernPageWindow(frameOf({ querySelector: () => null, defaultView: page }))).toBeUndefined();
   });
 });

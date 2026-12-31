@@ -1,4 +1,5 @@
 'use client';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -21,15 +22,19 @@ import {
 import type {
   WorkshopAuthoringEditorRelationsV1,
 } from '@daoyuan/editor/authoring/domain';
+import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getRelationsSection,
+  relationsSectionValue,
   saveRelationsSection,
   type AuthoringRelationTarget,
 } from '../../api/relations';
+import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import {
   useAutosave,
@@ -48,30 +53,24 @@ import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
 import {
   CommonRelationShortcuts,
   initialRelationRange,
-  type RelationKind,
   relationTargetName,
   targetLabel,
   useRelationTarget,
-  useRelationTargetName,
 } from './CommonRelationShortcuts';
 import { RelationsPreview } from './RelationsPreview';
 import {
   applyRetiredComponentRelationFix,
-  CHARACTER_POOL_DLC_ID,
   declaredRelationKind,
   isRetiredComponentRelation,
   retiredComponentRelationFix,
+  type RelationKind,
   type RetiredComponentRelationFix,
 } from './retired-component-relations';
 import { retryRead } from '../data/retry-read';
 
-export type RelationsValue = Pick<
-  WorkshopAuthoringEditorRelationsV1,
-  'dependencies' | 'conflicts'
->;
 type RangeType = 'fixed' | 'compatible' | 'custom' | 'all';
 type RelationLocator = Readonly<{
-  kind: 'dependency' | 'conflict';
+  kind: WorkshopRelationKind;
   targetId: string;
 }>;
 
@@ -89,7 +88,7 @@ const RANGE_TYPE_LABELS = {
 const FALLBACK_VERSION = '1.0.0';
 
 function isValidRelationRange(range: string): boolean {
-  return range.length > 0 && semver.validRange(range) !== null;
+  return semverRangeSchema.safeParse(range).success;
 }
 
 /** The version type a stored range reads as; anything else is a custom range. */
@@ -210,7 +209,7 @@ function RelationRow({
           <TooltipContent side="top">{targetId}</TooltipContent>
         </Tooltip>
       </span>
-      <div aria-label={translateCopy('row.versionType')} className="c-segmented" role="group">
+      <div aria-label={translateCopy('row.versionType')} className="c-segmented c-segmented--fill" role="group">
         {RANGE_TYPES[kind].map((option) => (
           <button
             aria-pressed={type === option}
@@ -284,7 +283,11 @@ function RelationRow({
   );
 }
 
-/** Why a relation that still names a card component is no longer valid, with its one-step fix. */
+/**
+ * Why a relation that still names a card component is no longer valid, and
+ * what it means on the cards the Draft supports. Only an equivalent target
+ * gets a one-step fix; anything else is the author's edit.
+ */
 function RetiredRelationNotice({
   editable,
   fix,
@@ -297,10 +300,13 @@ function RetiredRelationNotice({
   onFix: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const replacementName = useRelationTargetName(fix.targetId ?? '');
-  const message = fix.kind === 'replace' ? translateCopy('row.componentRetired')
-    : fix.reason === 'conflict' ? translateCopy('row.componentConflictRetired')
-      : translateCopy('row.componentReplacementDeclared', { name: replacementName });
+  const { locale } = useLocale();
+  // Named locally: the repair never looks a target up in the directory.
+  const replacementName = fix.kind === 'review' ? '' : relationTargetName(fix.targetId, undefined, locale);
+  const message = fix.kind === 'replace' ? translateCopy('row.componentRetired', { name: replacementName })
+    : fix.kind === 'remove' ? translateCopy('row.componentReplacementDeclared', { name: replacementName })
+      : fix.targetIds.length ? translateCopy('row.componentCardDependent', { targets: fix.targetIds.join(', ') })
+        : translateCopy('row.componentConflictRetired');
   return (
     <div className="c-relations-row__retired">
       <p id={id}>{message}</p>
@@ -313,7 +319,7 @@ function RetiredRelationNotice({
           type="button"
           variant="outline"
         >
-          {translateCopy(fix.targetId === CHARACTER_POOL_DLC_ID ? 'row.replaceWithCharacterPool' : 'row.replaceWithCore')}
+          {translateCopy('row.replaceWith', { name: replacementName })}
         </Button>
       ) : null}
     </div>
@@ -394,16 +400,16 @@ export function RelationsEditor({
       const loaded = yield* awaitPort(getRelationsSection(initial.draftId));
       return {
         revision: loaded.revision,
-        value: { dependencies: loaded.dependencies, conflicts: loaded.conflicts },
+        value: relationsSectionValue(loaded),
       };
     })),
-    save: (value: RelationsValue, expectedRevision: number) => (
+    save: (value: AuthoringDraftRelationsValue, expectedRevision: number) => (
       saveRelationsSection(initial.draftId, expectedRevision, value)
     ),
   }), [initial.draftId]);
-  const controller = useDraftSection<RelationsValue>('relations', {
+  const controller = useDraftSection<AuthoringDraftRelationsValue>('relations', {
     revision: initial.revision,
-    value: { dependencies: initial.dependencies, conflicts: initial.conflicts },
+    value: relationsSectionValue(initial),
   }, adapter);
   useAutosave(controller);
   useDraftWebMcpSectionPort({
@@ -644,6 +650,7 @@ export function RelationsEditor({
               ) : searchMessage ? (
                 <div className="c-relations-search-error">
                   <p className="c-relations-hint is-error" id="relation-search-error" role="alert">{searchMessage}</p>
+                  <AuthoringFailureReport error={searchState.error} operation="list_targets" />
                   <Button
                     onClick={() => { retryRead(() => searchState.mutate()); }}
                     size="sm"

@@ -3,11 +3,14 @@
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { useLocale } from '@daoyuan/i18n/react';
 import {
+  authFailureReason,
   createBrowserAuthFacade,
   getAuthMessage,
+  type AuthAdapterFailure,
+  type AuthFailureStage,
   type AuthMessageKey,
   isBrowserAuthLoginPending,
   type BrowserAuthFacade,
@@ -21,6 +24,7 @@ import {
   type AuthSessionResponse,
   type AuthStatus,
   type ConsumerPolicyId,
+  hasConsumerAuthorization,
 } from '@daoyuan/auth/contracts';
 import {
   createContext,
@@ -58,30 +62,30 @@ export type AuthNotice = {
   tone: 'info' | 'success' | 'error';
 };
 
-type AuthLoginDialogRenderProps = {
-  loginPending: boolean;
-  continuation?: BrowserAuthSnapshot['flow']['continuation'];
-  onContinueLogin(): void;
-};
-
-export type AuthSettingsDialogRenderProps = AuthLoginDialogRenderProps & {
+export type AuthSettingsDialogRenderProps = {
   open: boolean;
   onOpenChange(open: boolean): void;
   status: AuthStatus;
   session?: Extract<AuthSessionResponse, { authenticated: true }>;
   consumerAuthorizations: readonly BrowserConsumerAuthorization[];
   error?: string;
-  notice?: string;
+  loginPending: boolean;
   logoutPending: boolean;
   logoutFailed: boolean;
   onLogin(): void;
   onLogout(): void;
 };
 
-type AuthPromptDialogRenderProps = AuthLoginDialogRenderProps & {
+type AuthPromptDialogRenderProps = {
+  loginPending: boolean;
+  /** What the click that a sign-in in an embed waits for will do. */
+  continuation?: BrowserAuthSnapshot['flow']['continuation'];
+  onContinueLogin(): void;
   state: AuthPromptState;
   consumerPolicyId?: ConsumerPolicyId;
   onOpenChange(open: boolean): void;
+  /** The user accepted the terms, or took that back, before signing in. */
+  onLegalAcceptedChange(accepted: boolean): void;
   onLogin(): void;
 };
 
@@ -93,7 +97,10 @@ export type AuthDialogsRenderProps = {
 
 /** An unexpected Auth failure, with the diagnostics the browser flow collected. */
 export type AuthFailureReport = Readonly<{
-  failureId?: string;
+  stage: AuthFailureStage;
+  /** Absent for a flow that threw instead of answering; its exception is the evidence. */
+  reason?: AuthAdapterFailure['reason'] | undefined;
+  failureId?: string | undefined;
   details: Readonly<Record<string, unknown>>;
 }>;
 
@@ -141,12 +148,13 @@ export function AuthProvider({
     runner,
     onFailure(failure) {
       if (!failure.diagnostics || failure.kind === 'capability-unavailable') return;
-      reportFailure?.(failure.diagnostics.error, { failureId: failure.diagnostics.failureId, details: {
+      const { error, failureId, request, ...facts } = failure.diagnostics;
+      reportFailure?.(error, {
         stage: failure.stage,
-        reason: failure.reason,
-        status: failure.diagnostics.status,
-        ...failure.diagnostics.request,
-      } });
+        reason: authFailureReason(failure),
+        failureId,
+        details: { ...facts, ...request },
+      });
     },
   }));
 
@@ -199,12 +207,8 @@ export function AuthProvider({
       }
       if (outcome.kind === 'superseded') {
         const latest = facade.getSnapshot();
-        const authorized = Boolean(
-          latest.session
-          || latest.consumerAuthorizations.some(
-            (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-          ),
-        );
+        const authorized = latest.session !== undefined
+          || hasConsumerAuthorization(latest.consumerAuthorizations, consumerPolicyId);
         if (authorized) {
           promptConsumerPolicyId.current = undefined;
           setPrompt((current) => ({
@@ -266,9 +270,7 @@ export function AuthProvider({
     const consumerPolicyId = promptConsumerPolicyId.current;
     if (
       !consumerPolicyId
-      || (!session && !snapshot.consumerAuthorizations.some(
-        (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-      ))
+      || (!session && !hasConsumerAuthorization(snapshot.consumerAuthorizations, consumerPolicyId))
     ) return;
     promptConsumerPolicyId.current = undefined;
     setPrompt((current) => ({
@@ -339,12 +341,9 @@ export function AuthProvider({
     consumerPolicyId: ConsumerPolicyId,
   ): Promise<boolean> => {
     const current = facade.getSnapshot();
-    if (
-      current.session
-      || current.consumerAuthorizations.some(
-        (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-      )
-    ) return Promise.resolve(true);
+    if (current.session || hasConsumerAuthorization(current.consumerAuthorizations, consumerPolicyId)) {
+      return Promise.resolve(true);
+    }
     return requestConsumerPrompt(consumerPolicyId, 'required');
   }, [facade, requestConsumerPrompt]);
 
@@ -390,7 +389,7 @@ export function AuthProvider({
     facade.startLogin(intent, consumerPolicyId ? { consumerPolicyId } : undefined);
   }, [facade]);
 
-  const logout = useCallback((): Promise<boolean> => runPromise(Effect.gen(function* () {
+  const signOut = useMemo(() => Effect.gen(function* () {
       promptRequestGeneration.current += 1;
       setSettingsError(undefined);
       setLogoutPending(true);
@@ -402,7 +401,8 @@ export function AuthProvider({
         return false;
       }
       return true;
-    }), { runner }), [facade, runner]);
+    }), [facade]);
+  const logout = useCallback((): Promise<boolean> => runPromise(signOut, { runner }), [runner, signOut]);
 
   const context = useMemo<AuthContextValue>(() => ({
     status,
@@ -429,11 +429,6 @@ export function AuthProvider({
   ]);
 
   const loginPending = isBrowserAuthLoginPending(snapshot.flow);
-  const loginFlow = {
-    loginPending,
-    continuation: snapshot.flow.continuation,
-    onContinueLogin: () => facade.continueLogin(),
-  };
 
   const promptState: AuthPromptState = {
     open: prompt.open,
@@ -455,8 +450,7 @@ export function AuthProvider({
                 if (!open) facade.cancelLogin();
                 setSettingsOpen(open);
               },
-              ...loginFlow,
-              notice: snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey, locale) : undefined,
+              loginPending,
               status,
               consumerAuthorizations: snapshot.consumerAuthorizations,
               logoutPending,
@@ -465,12 +459,15 @@ export function AuthProvider({
               ...(settingsError ? { error: getAuthMessage(settingsError, locale) } : {}),
               onLogin: () => startDiscordLogin('settings'),
               onLogout: () => {
-                void logout();
+                // Nothing awaits this sign-out, so its interruption must not reject.
+                fork(signOut, { runner });
               },
             },
           } : {})}
           prompt={{
-            ...loginFlow,
+            loginPending,
+            continuation: snapshot.flow.continuation,
+            onContinueLogin: () => facade.continueLogin(),
             state: promptState,
             consumerPolicyId: prompt.consumerPolicyId,
             onOpenChange: (open) => {
@@ -480,6 +477,10 @@ export function AuthProvider({
               }
               dismissPrompt();
               if (isEmbed) onPromptDismiss?.();
+            },
+            onLegalAcceptedChange: (accepted) => {
+              if (accepted) facade.prepareLogin('prompt');
+              else facade.cancelLogin();
             },
             onLogin: () => startDiscordLogin('prompt'),
           }}

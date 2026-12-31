@@ -13,12 +13,31 @@ import {
   workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
   workshopDymodReleaseAssetPathnameSchemaV2,
+  workshopReleaseArtifactPathname,
+  workshopReleaseDocumentPathname,
+  workshopReleaseKeyedAssetPathname,
 } from './release-object-pathname';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
 const version = '12.34.56';
 const sha256 = 'a'.repeat(64);
 const pathname = `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`;
+
+describe('Workshop release object pathnames', () => {
+  it.each([
+    ['release-document.json', workshopReleaseDocumentPathname, WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN],
+    ['artifact.dymod', workshopReleaseArtifactPathname, WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN],
+  ])('writes the %s pathname its pattern reads', (name, format, pattern) => {
+    const formatted = format({ packageRecordId, version });
+    expect(formatted).toBe(`packages/${packageRecordId}/releases/${version}/${name}`);
+    expect(pattern.exec(formatted)?.groups).toEqual({ packageRecordId, version });
+    expect(pattern.test(format({ packageRecordId, version: '1.0.0-rc.1' }))).toBe(false);
+  });
+
+  it('writes the release-keyed image pathname its schema reads', () => {
+    expect(workshopReleaseKeyedAssetPathname({ packageRecordId, version, sha256 })).toBe(pathname);
+  });
+});
 
 describe('Workshop Dymod release asset pathname V1', () => {
   it('builds and parses one canonical public release asset identity', () => {

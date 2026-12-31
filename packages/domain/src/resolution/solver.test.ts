@@ -11,7 +11,7 @@ import {
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
 } from './contracts';
-import { prepareWorkshopCatalog, resolveWorkshopConfiguration } from './solver';
+import { prepareWorkshopCatalog } from './solver';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const alphaId = `mod:${publisherId}.alpha` as const;
@@ -107,7 +107,7 @@ function resolve(
   trustedCatalog: TrustedCatalogSnapshotDataV2,
 ): ResolverResponse {
   return resolverResponseDataSchema.parse(
-    resolveWorkshopConfiguration(resolverRequest, trustedCatalog),
+    prepareWorkshopCatalog(trustedCatalog).resolve(resolverRequest).response,
   );
 }
 
@@ -356,9 +356,10 @@ describe('historical relations in resolution', () => {
     const replacement = availablePackage(betaId, [release('1.0.0', { 'daoyuan.core': '*' },
       { conflicts: { 'daoyuan.character_creator': '*' } })]);
     const requiresOriginal = availablePackage(omegaId, [release('1.0.0', { 'daoyuan.character_creator': '*' })]);
-    const { resolve } = prepareWorkshopCatalog(catalog([dependent, replacement, requiresOriginal], {
+    const prepared = prepareWorkshopCatalog(catalog([dependent, replacement, requiresOriginal], {
       coreVersions: ['5.4.0', '5.6.0', '5.7.0'],
     }));
+    const resolve = (resolverRequest: ResolverRequest) => prepared.resolve(resolverRequest).response;
     // The core still owns the creator on 5.4.0; from 5.4.2 it is a removable built-in DLC.
     expect(resolve(request({ coreVersion: '5.4.0', packages: solve(alphaId) })).status).toBe('failed');
     for (const coreVersion of ['5.6.0', '5.7.0']) {

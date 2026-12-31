@@ -51,6 +51,16 @@ function whole(source: string): RegExp {
 
 export const WORKSHOP_PUBLISHER_ID_PATTERN = whole(PUBLISHER_ID);
 
+const CARD_ID_NAME = '[\\p{L}\\p{N}_-]+(?:\\.[\\p{L}\\p{N}_-]+)*';
+
+/** The ID of a card's component or Entry Group, `daoyuan.<name>`, whose name may be dotted. */
+export const CARD_COMPONENT_ID_PATTERN = whole(`${DLC_NAMESPACE}\\.${CARD_ID_NAME}`);
+
+/** The ID of a built-in card entry, `daoyuan.<kind>.<name>`. The first group is the kind, which `kind` admits. */
+export function builtinEntryIdPattern(kind: string): RegExp {
+  return whole(`${DLC_NAMESPACE}\\.(${kind})\\.${CARD_ID_NAME}`);
+}
+
 /** The local name that ends a package's name, as a new package's creation input takes it alone. */
 export const WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN = whole(PACKAGE_LOCAL_NAME);
 
@@ -165,6 +175,30 @@ export const WORKSHOP_RELEASE_ENTRY_ID_PREFIX = 'entry_';
 export const WORKSHOP_RELEASE_ENTRY_ID_SOURCE = `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${LOWERCASE_UUID_V7}`;
 export const WORKSHOP_RELEASE_ENTRY_ID_PATTERN = whole(WORKSHOP_RELEASE_ENTRY_ID_SOURCE);
 
+/** The ID a package gives an image: `asset_` and the UUIDv7 Workshop issued, stored bare like an entry's. */
+const WORKSHOP_ASSET_ID_PREFIX = 'asset_';
+export const WORKSHOP_ASSET_ID_PATTERN = whole(`${WORKSHOP_ASSET_ID_PREFIX}${LOWERCASE_UUID_V7}`);
+
+/**
+ * The document ID of a stored UUID, and the stored UUID of a document ID.
+ * None of these validates: decode the ID with its pattern first.
+ */
+export function workshopEntryId(uuid: string): string {
+  return `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${uuid}`;
+}
+
+export function workshopEntryUuid(entryId: string): string {
+  return entryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length);
+}
+
+export function workshopAssetId(uuid: string): string {
+  return `${WORKSHOP_ASSET_ID_PREFIX}${uuid}`;
+}
+
+export function workshopAssetUuid(assetId: string): string {
+  return assetId.slice(WORKSHOP_ASSET_ID_PREFIX.length);
+}
+
 /** Prefix of a Workshop Dataset ID (`workshop:<packageId>`) and a Workshop entry ID (`workshop:<uuid>`). */
 export const WORKSHOP_WIKI_ID_PREFIX = 'workshop:';
 /** Prefix of a builtin Dataset ID (`builtin:<versionKey>`). */
@@ -188,6 +222,9 @@ export function decodeCanonicalWorkshopRouteSegment(value: string): string | nul
     return null;
   }
 }
+
+/** The Workshop's own XML sitemap, which the site's `robots.txt` names beside the Wiki's. */
+export const WORKSHOP_SITEMAP_PATH = '/workshop/sitemap.xml';
 
 /**
  * Workshop's pages that other zones and capabilities link to, frame or
@@ -221,6 +258,8 @@ export function workshopModalEntryEmbedPath(
 
 /** The embed page that hands Character Creator the opening-preset directory. */
 export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/opening-presets` as const;
+/** Where the running Workshop reports its database's columns to the next version's deployment gate. */
+export const WORKSHOP_DATABASE_COLUMNS_PATH = '/workshop/api/healthz/database';
 
 /** The paths a Workshop embed reports when its content is missing or failed to render. */
 export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;
@@ -231,7 +270,7 @@ export function isCardOwner(packageId: string): boolean {
 }
 
 export {
-  registeredCardHash, historicalOwners, injectionId, injectionForCard, cardDlcs, installedBuiltinDlcsOn, builtinDlcDefinitions, builtinDlcsForManifest, isBuiltinDlc,
+  registeredCardHash, historicalOwners, injectionId, declaresInjection, injectionForCard, cardDlcs, installedBuiltinDlcsOn, effectiveBuiltinDlcs, builtinDlcDefinitions, builtinDlcsForManifest, isBuiltinDlc,
   bundleOwnerByEntryId, bundleUid, cardBundles, cardBuiltinRegexes, builtinDlcs,
   BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, hasFullBuiltinDlcs, builtinDlcOffers,
 } from './bundles';

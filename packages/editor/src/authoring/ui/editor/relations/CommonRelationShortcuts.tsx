@@ -8,15 +8,12 @@ import { Button } from '@daoyuan/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { Check } from 'lucide-react';
 
-import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
+import type { AuthoringDraftRelationsValue } from '@daoyuan/domain/mod-content/draft';
 
 import type { AuthoringRelationTarget } from '../../api/relations';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
-import { CHARACTER_POOL_DLC_ID, declaredRelationKind } from './retired-component-relations';
-
-type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
-export type RelationKind = keyof RelationsValue;
+import { CHARACTER_POOL_DLC_ID, declaredRelationKind, type RelationKind } from './retired-component-relations';
 
 type CommonRelation = Readonly<{
   kind: RelationKind;
@@ -91,7 +88,7 @@ function CommonRelationShortcut({
   onAdd,
 }: Readonly<{
   item: CommonRelation;
-  value: RelationsValue;
+  value: AuthoringDraftRelationsValue;
   editable: boolean;
   onAdd: (kind: RelationKind, targetId: string, range: string) => void;
 }>) {
@@ -155,7 +152,7 @@ export function CommonRelationShortcuts({
   editable,
   onAdd,
 }: Readonly<{
-  value: RelationsValue;
+  value: AuthoringDraftRelationsValue;
   editable: boolean;
   onAdd: (kind: RelationKind, targetId: string, range: string) => void;
 }>) {

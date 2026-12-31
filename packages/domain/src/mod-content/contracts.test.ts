@@ -7,7 +7,7 @@ import { draftSourceImageSchemaV1 } from '@daoyuan/domain/entry-content/draft-co
 import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { createDymodTestManifestV1, createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
-  dymodManifestSchemaV1,
+  historicalManifestShapeSchemaV1,
   newPackageLocalNameSchema,
   packageLocalNameSchema,
 } from './manifest';
@@ -300,7 +300,7 @@ describe('authoring draft codec', () => {
 describe('Dymod V1 manifest contracts', () => {
   it('bounds release display fields before artifact construction', () => {
     const manifest = createDymodTestManifestV1();
-    expect(dymodManifestSchemaV1.safeParse({
+    expect(historicalManifestShapeSchemaV1.safeParse({
       ...manifest,
       payload: {
         ...manifest.payload,
@@ -310,7 +310,7 @@ describe('Dymod V1 manifest contracts', () => {
         },
       },
     }).success).toBe(false);
-    expect(dymodManifestSchemaV1.safeParse({
+    expect(historicalManifestShapeSchemaV1.safeParse({
       ...manifest,
       payload: {
         ...manifest.payload,
@@ -347,7 +347,7 @@ describe('package local names', () => {
     expect(packageLocalNameSchema.safeParse('snow-theme').success).toBe(false);
     const manifest = createDymodTestManifestV1();
     const name = `${manifest.payload.package.name.split('.')[0]}.${longer}`;
-    expect(dymodManifestSchemaV1.safeParse({
+    expect(historicalManifestShapeSchemaV1.safeParse({
       ...manifest,
       payload: {
         ...manifest.payload,

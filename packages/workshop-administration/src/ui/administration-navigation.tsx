@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import {
   createContext,
   useContext,
@@ -41,7 +41,9 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import {
+  canReviewersOpenWorkshopAdministrationDestination,
   WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT,
+  type WorkshopAdministrationDestination,
   type WorkshopAdministrationNavigationViewV1,
 } from '@daoyuan/workshop-administration/domain';
 import {
@@ -61,15 +63,9 @@ import {
   type EmbedMode,
 } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
-export type AdministrationSection =
-  | 'card-manifests'
-  | 'cleanup'
-  | 'packages'
-  | 'notifications'
-  | 'publishers'
-  | 'wiki';
+export type ManagementNavigationSection = WorkshopAdministrationDestination;
 
-export type ManagementNavigationSection = 'review' | AdministrationSection;
+export type AdministrationSection = Exclude<ManagementNavigationSection, 'review'>;
 
 const workshopReviewPath = '/workshop/review' as Route;
 
@@ -119,9 +115,6 @@ type ManagementNavigationGroup = Readonly<{
 /** The section of the page being shown, for the states inside it that name the page. */
 const ManagementSectionContext = createContext<ManagementNavigationSection | undefined>(undefined);
 
-/** Sections a reviewer's capabilities open; every other one is for administrators. */
-const reviewerSections: ReadonlySet<ManagementNavigationSection> = new Set(['review', 'packages', 'wiki']);
-
 /**
  * The destination the current page belongs to, by its rail label, and who it is for. A refusal
  * names it ("Publishers is for administrators"); undefined outside a sectioned page.
@@ -139,7 +132,7 @@ export function useManagementPageDestination(): Readonly<{
       .find((candidate) => candidate.section === section);
     return destination && {
       label: destination.label,
-      audience: reviewerSections.has(section) ? 'reviewers' : 'administrators',
+      audience: canReviewersOpenWorkshopAdministrationDestination(section) ? 'reviewers' : 'administrators',
     };
   }, [locale, section]);
 }
@@ -166,15 +159,20 @@ function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonl
   ];
 }
 
+/** A queue count as shown: reads stop at the navigation limit, so a count there reads "99+". */
+export function shownManagementCount(count: number, locale: Locale): string {
+  return count >= WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT
+    ? translate(messages, locale, "managementNavigationCounts.overflow")
+    : String(count);
+}
+
 function navigationCount(
   count: number | null,
   words: (shown: string) => string,
   locale: Locale,
 ): ManagementNavigationCount | undefined {
   if (count === null || count === 0) return undefined;
-  const shown = count >= WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT
-    ? translate(messages, locale, "managementNavigationCounts.overflow")
-    : String(count);
+  const shown = shownManagementCount(count, locale);
   return { shown, label: words(shown) };
 }
 
@@ -188,7 +186,7 @@ function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
   return useMemo(() => {
     if (!navigation || navigation.destinations.length === 0) return [];
     const groups = getManagementNavigationGroups(locale);
-    const open = new Set<string>(navigation.destinations);
+    const open = new Set(navigation.destinations);
     const counts: Partial<Record<ManagementNavigationSection, ManagementNavigationCount>> = {
       review: navigationCount(
         navigation.counts.pendingReviews,
@@ -197,7 +195,7 @@ function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
       ),
       wiki: navigationCount(
         navigation.counts.failedWikiRuns,
-        (count) => translate(messages, locale, "managementNavigationCounts.failedRuns", { count }),
+        (count) => translate(messages, locale, navigation.counts.failedWikiRuns === 1 ? "managementNavigationCounts.failedRunsOne" : "managementNavigationCounts.failedRuns", { count }),
         locale,
       ),
       cleanup: navigationCount(
@@ -234,12 +232,13 @@ function opensAdministrationInNewWindow(
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
 
-/** Register management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
+/** Register the page's own rows, then the management destinations, in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
 function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
+  pageItems: readonly MobileShellMenuItem[] | undefined,
 ): MobileShellMenuRegistration {
   const translateCopy = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const embedMode = useEmbedMode();
   const groups = useManagementNavigationGroups();
 
@@ -272,7 +271,14 @@ function useManagementNavigationMenu(
 
   const label = translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings");
   // The ⋯ button takes the menu's own name, as the boards give it.
-  return { label, triggerLabel: () => label, items, variant: 'administration' };
+  return {
+    label,
+    triggerLabel: () => label,
+    items: pageItems && pageItems.length > 0
+      ? [...pageItems, ...(items.length > 0 ? [{ kind: 'separator', key: 'page' } as const] : []), ...items]
+      : items,
+    variant: 'administration',
+  };
 }
 
 /** Desktop rail: destinations grouped by job; the current one carries aria-current. */
@@ -360,6 +366,7 @@ export function ManagementPage({
   entityHead = false,
   actions,
   crumbs,
+  menuItems,
   children,
 }: Readonly<{
   title: string;
@@ -378,9 +385,11 @@ export function ManagementPage({
   actions?: ReactNode;
   /** The lists above this page, outermost first, shown over the title. */
   crumbs?: readonly AdministrationCrumb[];
+  /** The page's own rows, which lead the phone menu above the destinations. */
+  menuItems?: readonly MobileShellMenuItem[];
   children?: ReactNode;
 }>) {
-  const mobileMenu = useManagementNavigationMenu(section);
+  const mobileMenu = useManagementNavigationMenu(section, menuItems);
   const [entityChrome, setEntityChrome] = useState<ManagementEntityChromeRegistration>();
 
   return (

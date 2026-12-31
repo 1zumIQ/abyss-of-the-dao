@@ -27,4 +27,4 @@ and who relies on it.
 
 Verify that changing a shared field or judgment requires editing its definition
 only once. Test observable behavior, including a mismatch that must still fail,
-and run the relevant [checks by change](../../README.md#checks-by-change).
+and run the relevant [checks by change](../development/verification.md#checks-by-change).

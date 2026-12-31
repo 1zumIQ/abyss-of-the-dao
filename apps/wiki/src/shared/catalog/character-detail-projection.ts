@@ -3,56 +3,47 @@ import 'server-only';
 import type { CharacterNavigationEntry } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
-import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
-import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
-import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import { bodyLinkSources, type BodyLinkSources } from '@/shared/catalog/body-link-sources';
 import type { CatalogReader, CharacterRouteContext } from '@/shared/catalog/reader';
-import type { CharacterRouteResolution } from '@/shared/catalog/character-reads';
-import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
+import { listNeighbours, type CharacterNeighbour, type ListNeighbours } from '@/shared/catalog/list-neighbours';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 export type CharacterDetailRouteData = CharacterRouteContext & {
   version: VersionKey;
-  loreEntriesForLinks: LoreIndexEntry[];
+  bodyLinks: BodyLinkSources;
 };
 
 export function getCharacterDetailRouteData(
   catalog: CatalogReader,
-  versionValue: unknown,
+  version: VersionKey,
   rawName: string,
 ): Promise<CharacterDetailRouteData | null> {
   return runPromise(Effect.gen(function* () {
     const [context, loreData] = yield* Effect.all([
-      portStep(() => catalog.getCharacterRouteContext(versionValue, rawName)),
-      portStep(() => catalog.getLoreIndexData(versionValue)),
+      portStep(() => catalog.getCharacterRouteContext(version, rawName)),
+      portStep(() => catalog.getLoreIndexData(version)),
     ], { concurrency: 'unbounded' });
     if (!context) return null;
 
     return {
       ...context,
-      version: loreData.version,
-      loreEntriesForLinks: loreData.entries,
+      version,
+      bodyLinks: bodyLinkSources(version, context.character.rawText, context.charactersForNavigation, loreData.entries),
     };
   }));
 }
 
-/** A character beside the page's in its version's order, which the bottom bar links. */
-type CharacterNeighbour = Readonly<{ name: string; path: string }>;
-
 /**
  * A standalone character page's data: the character, the neighbours its
- * bottom bar steps to in its version's order, and of its version's
- * characters and Lore only those its body can link. Unlike the Modal, which
- * steps through the whole version, the page does not carry the version.
+ * bottom bar steps to in its version's order, and what its body links. Unlike
+ * the Modal, which steps through the whole version, the page does not carry
+ * the version.
  */
-export type CharacterPageRouteData = CharacterRouteResolution & {
-  version: VersionKey;
+export type CharacterPageRouteData = Omit<CharacterDetailRouteData, 'charactersForNavigation' | 'versionsWithCharacter'> & {
   neighbours: ListNeighbours<CharacterNeighbour>;
-  characterLinks: CharacterTermLinkSource[];
-  loreEntriesForLinks: LoreTermLinkSource[];
 };
 
 function characterNeighbours(
@@ -72,27 +63,23 @@ function characterNeighbours(
 
 export function getCharacterPageRouteData(
   catalog: CatalogReader,
-  versionValue: unknown,
+  version: VersionKey,
   rawName: string,
 ): Promise<CharacterPageRouteData | null> {
   return runPromise(Effect.gen(function* () {
-    const routeData = yield* portStep(() => getCharacterDetailRouteData(catalog, versionValue, rawName));
-    if (!routeData) return null;
-
-    const { version, character, canonicalName, matchedBy, charactersForNavigation } = routeData;
-    const linkable = versionTermLinkSourcesInBody(version, character.rawText, {
-      characters: charactersForNavigation,
-      lore: routeData.loreEntriesForLinks,
-    });
+    // Only a Modal offers version switches. An unrelated version may be unavailable.
+    const [character, navigation, lore] = yield* Effect.all([
+      portStep(() => catalog.findDatasetCharacterByName(version, rawName)),
+      portStep(() => catalog.getCharacterNavigationEntries(version)),
+      portStep(() => catalog.getLoreIndexData(version)),
+    ], { concurrency: 'unbounded' });
+    if (!character) return null;
 
     return {
       character,
-      canonicalName,
-      matchedBy,
       version,
-      neighbours: characterNeighbours(version, character, charactersForNavigation),
-      characterLinks: linkable.characters.map(({ name, aliases }) => ({ name, aliases })),
-      loreEntriesForLinks: linkable.lore,
+      neighbours: characterNeighbours(version, character, navigation),
+      bodyLinks: bodyLinkSources(version, character.rawText, navigation, lore.entries),
     };
   }));
 }

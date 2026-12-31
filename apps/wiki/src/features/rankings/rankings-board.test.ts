@@ -11,7 +11,6 @@ import {
   enumerateWeeklyBoardParams,
   enumerateYearlyBoardParams,
   isBoardPeriodId,
-  monthIdFor,
   resolveWeeklyRankingsBoard,
   tryResolveRankingsBoard,
 } from "./rankings-board";
@@ -36,7 +35,7 @@ describe('rankings board period enumeration', () => {
     expect(enumerateYearlyBoardParams(NOW)).toEqual(['2026']);
   });
 
-  it('accepts only well-formed period ids', () => {
+  it('accepts only ids of real calendar periods', () => {
     expect(isBoardPeriodId('weekly', '2026-W31')).toBe(true);
     expect(isBoardPeriodId('weekly', '2026-W1')).toBe(false);
     expect(isBoardPeriodId('weekly', '2026-07')).toBe(false);
@@ -44,11 +43,8 @@ describe('rankings board period enumeration', () => {
     expect(isBoardPeriodId('monthly', '2026-W31')).toBe(false);
     expect(isBoardPeriodId('yearly', '2026')).toBe(true);
     expect(isBoardPeriodId('yearly', '26')).toBe(false);
-  });
-
-  it('formats month ids with zero padding', () => {
-    expect(monthIdFor(2026, 7)).toBe('2026-07');
-    expect(monthIdFor(2026, 12)).toBe('2026-12');
+    expect(isBoardPeriodId('weekly', '2026-W54')).toBe(false);
+    expect(isBoardPeriodId('monthly', '2026-13')).toBe(false);
   });
 });
 
@@ -108,13 +104,22 @@ describe('rankings board resolvers', () => {
     expect(board?.entries[0].count).toBe(4);
   });
 
-  it('resolves runtime or repository failures to undefined instead of throwing', async () => {
+  it('leaves the board out when its read fails: a warning for an outage, an error for a bug', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const weekly = (readWeekly: () => Promise<never>) => tryResolveRankingsBoard('weekly', '2026-W31', () => ({
+      repository: { readPeriodRankings: async () => new Map() },
+      rankingSnapshots: { readWeekly },
+    }));
+
     await expect(tryResolveRankingsBoard('weekly', '2026-W31', () => {
       throw new Error('Applause runtime is not configured');
     })).resolves.toBeUndefined();
-    await expect(tryResolveRankingsBoard('weekly', '2026-W31', () => ({
-      repository: { readPeriodRankings: async () => new Map() },
-      rankingSnapshots: { readWeekly: async () => { throw new Error('Redis unavailable'); } },
-    }))).resolves.toBeUndefined();
+    await expect(weekly(async () => { throw new Error('Redis unavailable'); })).resolves.toBeUndefined();
+    expect(warnings).toHaveBeenCalledOnce();
+    expect(errors).not.toHaveBeenCalled();
+
+    await expect(weekly(async () => ({}) as never)).resolves.toBeUndefined();
+    expect(errors).toHaveBeenCalledOnce();
   });
 });

@@ -4,6 +4,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubInertResizeObserver } from '@daoyuan/config/testing/resize-observer';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
@@ -89,7 +90,7 @@ function Providers({ children }: Readonly<{ children: ReactNode }>) {
   return <WorkshopConsumerRegistryContext.Provider value={registry}>{children}</WorkshopConsumerRegistryContext.Provider>;
 }
 
-type CollectionState = Readonly<{ loading?: boolean; failed?: boolean }>;
+type CollectionState = Readonly<{ loading?: boolean; failed?: boolean; onRetry?: () => void }>;
 
 function directory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}, list = items) {
   return <ConsumerPackageDirectory
@@ -98,6 +99,7 @@ function directory(sort: 'random' | 'downloads' | 'latest', collection: Collecti
     onSortChange={() => undefined}
     collectionLoading={collection.loading ?? false}
     collectionFailed={collection.failed ?? false}
+    onRetryCollection={collection.onRetry}
     title={t('directory_content')}
     titleId="workshop-directory-title"
   />;
@@ -124,6 +126,8 @@ function entranceState() {
  */
 const settle = () => act(async () => {});
 
+const retryButton = () => screen.getByRole('button', { name: t('retry_download_counts') });
+
 async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}, list = items) {
   const view = render(directory(sort, collection, list), { wrapper: Providers });
   await settle();
@@ -132,13 +136,12 @@ async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collecti
 
 beforeEach(() => {
   installSynchronousAnimationFrame();
+  stubInertResizeObserver();
   registry = {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    readOnly: false,
-    consumerRegistry: { query: vi.fn() },
-    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
   };
@@ -197,7 +200,7 @@ describe('consumer package directory site preloader', () => {
     await renderDirectory('downloads');
 
     expect(entranceState()).toBe('dismissed');
-    expect(screen.getByRole('alert')).toHaveTextContent(t('download_counts_failed_to_load'));
+    expect(retryButton()).toBeEnabled();
   });
 
   it('releases the site preloader when collecting a nonempty download-sorted directory fails', async () => {
@@ -209,20 +212,16 @@ describe('consumer package directory site preloader', () => {
     await settle();
 
     expect(entranceState()).toBe('dismissed');
-    // An incomplete collection still cannot claim to be ranked by download count.
-    expect(screen.getByText(cardTitle)).not.toBeVisible();
+    expect(screen.getByText(cardTitle)).toBeVisible();
   });
 });
 
 describe('consumer package directory order reveal', () => {
   it.each([
-    ['downloads', 'in the hydration frame with counts pending', true, 'hold', {}, 'arranging_directory_content'],
-    ['downloads', 'with counts pending', false, 'hold', {}, 'loading_download_counts'],
-    ['random', 'in the hydration frame', true, 'serve', {}, 'arranging_directory_content'],
-    ['random', 'while the collection loads', false, 'serve', { loading: true }, 'arranging_directory_content'],
-    ['random', 'while the collection loads after counts fail', false, 'fail', { loading: true }, 'arranging_directory_content'],
-  ] as const)('withholds %s order %s', async (sort, _, hydrating, counts, collection, status) => {
-    if (hydrating) hydrationFrame();
+    ['downloads', 'with counts pending', 'hold', {}, 'loading_download_counts'],
+    ['random', 'while the collection loads', 'serve', { loading: true }, 'arranging_directory_content'],
+    ['random', 'while the collection loads after counts fail', 'fail', { loading: true }, 'arranging_directory_content'],
+  ] as const)('withholds %s order %s', async (sort, _, counts, collection, status) => {
     serveCounts(counts, { [items[0].packageId]: 12 });
 
     await renderDirectory(sort, collection);
@@ -230,6 +229,18 @@ describe('consumer package directory order reveal', () => {
     expect(screen.getByRole('status')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent(t(status));
     expect(screen.getByText(cardTitle)).not.toBeVisible();
+  });
+
+  it.each(['random', 'downloads', 'latest'] as const)('shows the first page in Registry order while a %s document hydrates', async (sort) => {
+    hydrationFrame();
+    startDocumentEntrance();
+
+    await renderDirectory(sort, { loading: true });
+
+    expect(screen.getByRole('link', { name: cardTitle })).toBeVisible();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    // The site preloader keeps covering it until the visit's own order is ready.
+    expect(entranceState()).toBe('pending');
   });
 
   it('reveals downloads order once its counts arrive', async () => {
@@ -260,7 +271,7 @@ describe('consumer package directory order reveal', () => {
     expect(screen.getByText(cardTitle)).toBeVisible();
   });
 
-  it('reveals the latest order as soon as the seed is ready, collection or not', async () => {
+  it('shows the latest order without waiting for the collection', async () => {
     await renderDirectory('latest', { loading: true });
 
     // Registry ordering only appends, so the initial page need not wait for the complete collection.
@@ -285,21 +296,69 @@ describe('consumer package directory partial download ranking', () => {
 
     await renderDirectory('downloads', {}, [withdrawn, ...items]);
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('status'))
-      .toHaveTextContent(t('some_works_changed_after_this_page_loaded_refresh_to_sort_by_downloads'));
+    // Reading the same counts again cannot help, so the action refreshes instead of retrying.
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('the_list_is_out_of_date'));
+    expect(screen.getByRole('button', { name: t('refresh_page') })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: t('retry_download_counts') })).not.toBeInTheDocument();
     // Registry order, not a ranking that counts the withdrawn work as zero downloads.
     expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
   });
 
-  it('ranks the directory once a retry recovers a failed count request', async () => {
-    serveCounts('fail');
-    await renderDirectory('downloads', {}, [withdrawn, ...items]);
+  it('keeps a partly loaded directory in Registry order without claiming a ranking', async () => {
     serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
 
-    fireEvent.click(screen.getByRole('button', { name: t('retry_download_counts') }));
+    const onRetry = vi.fn();
+    await renderDirectory('downloads', { failed: true, onRetry }, [withdrawn, ...items]);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('some_works_did_not_load'));
+    expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
+
+    fireEvent.click(screen.getByRole('button', { name: t('retry_loading') }));
+
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('offers no action while the page recovers the collection elsewhere', async () => {
+    await renderDirectory('downloads', { failed: true });
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('some_works_did_not_load'));
+    expect(screen.queryByRole('button', { name: t('retry_loading') })).not.toBeInTheDocument();
+  });
+
+  it('keeps the works in Registry order after a failed count request until a retry can rank them', async () => {
+    serveCounts('fail');
+    await renderDirectory('downloads', {}, [withdrawn, ...items]);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(t('download_counts_did_not_load'));
+    expect(screen.getByText(/Operation: get_package_counts/u)).toBeInTheDocument();
+    expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
+    serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
+
+    fireEvent.click(retryButton());
 
     await waitFor(() => expect(cardTitles()).toEqual([cardTitle, withdrawn.latestRelease.displayName]));
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('retry_download_counts') })).not.toBeInTheDocument();
+  });
+
+  it('keeps the works readable and sends one request while a retry waits', async () => {
+    serveCounts('fail');
+    await renderDirectory('downloads');
+    serveCounts('hold');
+    fireEvent.click(retryButton());
+    await waitFor(() => expect(retryButton()).toHaveAttribute('aria-disabled', 'true'));
+
+    fireEvent.click(retryButton());
+    await settle();
+
+    expect(countApi.held).toHaveLength(1);
+    expect(screen.getByText(cardTitle)).toBeVisible();
+  });
+
+  it('leaves another chosen sort without an action when the counts fail', async () => {
+    serveCounts('fail');
+
+    await renderDirectory('latest');
+
+    expect(screen.getByRole('radio', { name: t('sort_by_downloads') })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: t('retry_download_counts') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });

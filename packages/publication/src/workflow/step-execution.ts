@@ -11,10 +11,21 @@ import {
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { readFailureKind, recordFailureRun } from '@daoyuan/effect-kit/failure-run';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
-type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
+export type PublicationWorkflowOperationContext = Readonly<{
+  /** The Workflow instance, reported with failures of this attempt. */
+  executionId: string;
+  /** The release publication, when the run's durable input names one. */
+  workItemId?: string;
+  attempt: number;
+  /** The Workflow step will not retry this attempt. */
+  finalAttempt: boolean;
+}>;
+
+export type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
   classifyFailure(
     phase: Phase,
     error: unknown,
@@ -26,28 +37,20 @@ function classifyPublicationWorkflowOperationFailure<Phase>(
   phase: Phase,
   error: unknown,
 ): ClassifiedPublicationWorkflowFailure | null {
-  let classifiedValue: unknown;
   try {
-    classifiedValue = service.classifyFailure(phase, error);
-  } catch {
-    classifiedValue = null;
+    return classifiedPublicationWorkflowFailureSchema.parse(service.classifyFailure(phase, error));
+  } catch (classifierError) {
+    // The operation's failure stays the one reported, with the classifier's own beside it.
+    recordFailureRun(error, { kind: readFailureKind(error) ?? 'failure', related: [classifierError] });
+    return null;
   }
-  const classified = classifiedPublicationWorkflowFailureSchema.safeParse(
-    classifiedValue,
-  );
-  return classified.success ? classified.data : null;
 }
 
-type PublicationWorkflowOperationOptions<Value, Phase> = Readonly<{
+type PublicationWorkflowOperationOptions<Value, Phase> = PublicationWorkflowOperationContext & Readonly<{
   service: PublicationWorkflowFailureClassifier<Phase>;
   phase: Phase;
   valueSchema: z.ZodType<Value>;
   operation: () => Promise<unknown>;
-  attempt: number;
-  /** Provider execution identity, reported with failures of this attempt. */
-  executionId?: string;
-  /** The Workflow step will not retry this attempt. */
-  finalAttempt: boolean;
 }>;
 
 /**
@@ -90,7 +93,9 @@ function operationFailureOutcome<Value, Phase extends PublicationWorkflowOperati
     subsystem: 'publication',
     operation,
     attempt: options.attempt,
-    ...(options.executionId === undefined ? {} : { executionId: options.executionId }),
+    terminal: level === 'error',
+    executionId: options.executionId,
+    ...(options.workItemId === undefined ? {} : { workItemId: options.workItemId }),
     ...(classified === undefined ? {} : {
       retryable: classified.failure.retryable,
       errorProjection: {
@@ -124,6 +129,7 @@ function operationFailureOutcome<Value, Phase extends PublicationWorkflowOperati
     return Object.freeze({
       status: 'retry' as const,
       failure: classified.failure,
+      cause: error,
       ...(classified.retryAfterMs === undefined
         ? {}
         : { retryAfterMs: classified.retryAfterMs }),

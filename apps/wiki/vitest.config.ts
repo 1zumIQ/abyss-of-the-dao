@@ -28,7 +28,6 @@ const browserTests = [
   'tooling/**/*.test.tsx',
   'src/app/api/auth/discord/callback/route.test.ts',
   'src/app/api/auth/discord/start/route.test.ts',
-  'src/instrumentation-client.test.ts',
   'tooling/build/vinext/browser-route-manifest.test.ts',
   'tooling/build/vinext/interception-ownership.test.ts',
   'tooling/build/vinext/prefetch-cache.test.ts',
@@ -52,7 +51,7 @@ export default defineDaoyuanVitestConfig({
       },
       {
         find: /^#publishing\/agent-friendly$/u,
-        replacement: fromProjectRoot('./src/platform/publishing/config/agent-friendly.mjs'),
+        replacement: fromProjectRoot('./src/platform/publishing/config/agent-friendly.ts'),
       },
       {
         find: /^#test\/global-css$/u,
@@ -61,10 +60,6 @@ export default defineDaoyuanVitestConfig({
       {
         find: /^.+\.png\?inline$/u,
         replacement: fromProjectRoot('./src/shared/testing/png-inline-data-url.ts'),
-      },
-      {
-        find: /^.+\.woff\?inline$/u,
-        replacement: fromProjectRoot('./src/shared/testing/font-inline-bytes.ts'),
       },
       {
         find: /^cloudflare:workers$/u,

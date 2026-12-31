@@ -38,7 +38,7 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
   submissionId: string,
   content: ScriptReviewReplacementContent,
   readOriginal: ScriptReviewReplacementOriginalReader | undefined,
-): Effect.fn.Return<ScriptReviewPersistenceResult<Readonly<Record<string, ScriptReviewScriptBody>>>, unknown> {
+): Effect.fn.Return<ScriptReviewPersistenceResult<Readonly<Record<string, ScriptReviewScriptBody>>>> {
   const targets = workshopReplacementEntries(content.entries).flatMap(([entryId, entry]) =>
     isWorkshopScriptEntry(entry) ? [[entryId, entry] as const] : []);
   if (targets.length === 0) return Object.freeze({ ok: true, value: Object.freeze({}) });
@@ -51,7 +51,6 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
   for (const [entryId, entry] of targets) {
     const key = workshopEntryPatchTargetKey(entry.target);
     const original = originals.get(key) ?? (yield* portStep(() => readOriginal({ submissionId, target: entry.target })).pipe(
-      Effect.catchDefect(Effect.fail),
       Effect.catch((cause) => Effect.succeed<ScriptReviewReplacementOriginal | Readonly<{ status: 'failed'; cause: unknown }>>(
         { status: 'failed', cause },
       )),

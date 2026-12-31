@@ -155,7 +155,7 @@ This was an incompatible stop-the-world cutover, not cross-system atomic deploym
 
 The initial pair assigned Drizzle-expressible enum/table/key/check/index/FK structures to baseline and final hardened/deferred SQL to integrity. Forward-only evolution resumed after launch.
 
-Verification has four layers: immutable source provenance; a reviewed per-object source→target diff; PGlite/official PostgreSQL 17 target parity, schema/snapshot ownership, and second apply zero; and behavior for URL/API/Auth, winners/fences, rollback, start failure/explicit retry, and authenticated Registry adoption. Old and new schemas intentionally differ. Do not overwrite the historical `workshopPrelaunchCatalogReference` or refresh unknown differences into success.
+Verification has four layers: immutable source provenance; a reviewed per-object source→target diff; PGlite/official PostgreSQL 17 target parity, schema/snapshot ownership, and second apply zero; and behavior for URL/API/Auth, winners/fences, rollback, start failure/explicit retry, and authenticated Registry adoption. Old and new schemas intentionally differ. Do not refresh unknown differences into success. The historical `workshopPrelaunchCatalogReference` was removed because no verifier read it; Git commit `55493fa3f` holds its last version.
 
 Relevant commands are `db:check`, `db:verify-rebaseline`, `db:verify-current-lineage`, `db:verify:pg17`, Workshop tests, root `pnpm check`, and both platform builds. Security verification covers enabled triggers, validated constraints, valid/ready indexes, invoker functions with fixed `search_path`, object owner/ACL/default privileges, and no accidental expansion of EXECUTE grants.
 

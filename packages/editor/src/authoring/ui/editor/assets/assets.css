@@ -6,7 +6,6 @@
 
 /* Section head: the Images / CSS styles switch with counts. ---------------------------------------------- */
 .c-assets .c-seg-count {
-  margin-inline-start: 0.375rem;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -261,18 +260,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.c-filter-pop .c-segmented {
-  display: flex;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.c-filter-pop .c-segmented__item {
-  min-width: 0;
-  min-height: 1.5rem;
-  flex: 1 1 0;
-}
-
 .c-filter-pop__foot {
   display: grid;
 }
@@ -373,7 +360,7 @@
 }
 
 .c-filter-chips > .c-filter-chip button:hover {
-  background: var(--gold-soft, var(--gold-softer));
+  background: var(--gold-soft);
 }
 
 .c-filter-chips > .c-filter-chip svg {
@@ -873,32 +860,6 @@
 /* Phone: the image rail moves into the crumb row's folder menu, the CSS rail turns into a scrolling row of files,
    the inspector follows the images, and the switch fills the width under the title. */
 @media (max-width: 40rem) {
-  .c-ed-content .c-assets > .c-section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: var(--space-3);
-    row-gap: var(--space-2);
-  }
-
-  .c-ed-content .c-assets > .c-section-head h2 {
-    font-size: var(--text-xl);
-    white-space: nowrap;
-  }
-
-  .c-ed-content .c-assets > .c-section-head .c-section-head__actions {
-    width: 100%;
-    flex: 1 1 100%;
-  }
-
-  .c-ed-content .c-assets > .c-section-head .c-section-head__actions > .c-segmented {
-    width: 100%;
-  }
-
-  .c-ed-content .c-assets > .c-section-head .c-segmented__item {
-    flex: 1 1 0;
-  }
-
   .c-assets .c-feedback,
   .c-assets .c-kbd {
     display: none;

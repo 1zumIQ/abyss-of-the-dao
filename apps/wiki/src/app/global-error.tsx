@@ -4,7 +4,7 @@ import { LocaleProvider, useLocale, useTranslations } from '@daoyuan/i18n/react'
 import { messages } from './composition/route-messages';
 import { WikiRouteError } from './composition/WikiRouteError';
 
-import './globals.css';
+import './document.css';
 
 type WikiGlobalErrorProps = Readonly<{
   error: Error & { digest?: string };

@@ -1,0 +1,23 @@
+<!-- What lies about where the coffer stands, drawn by hand over the restored ground, 48 pixels to a map unit.
+     The near front paw stands at 624,678. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024">
+  <g fill="none" stroke="#ff7a18" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The hollow that it has worn into the turf, with tufts along its near edge. -->
+    <path d="M548 662 Q566 640 622 632 Q690 624 742 642 Q766 656 744 674 Q700 694 634 696 Q566 692 548 662Z"/>
+    <path d="M560 696 l-6 -17 M566 699 l1 -20 M573 700 l9 -17 M646 708 l-7 -15 M652 709 l2 -18 M659 708 l9 -14
+      M722 696 l-5 -15 M728 696 l3 -18 M735 694 l9 -14"/>
+    <!-- Three claws have scratched the slabs. -->
+    <path d="M592 706 L566 722 M602 708 L577 725 M612 710 L589 727"/>
+    <!-- A warning on a crooked post. -->
+    <path d="M511 674 L504 604 L511 603 L519 673Z"/>
+    <path d="M474 592 L540 580 L545 614 L479 627Z M480 598 L535 588"/>
+    <!-- What is left of those who could read it: a bitten straw hat, a cloth shoe, half a sword. -->
+    <path d="M430 706 Q452 684 474 682 Q500 688 512 706 Q498 714 484 709 L476 716 L466 708 Q444 714 430 706Z"/>
+    <path d="M690 722 Q692 712 704 712 L712 718 Q726 720 732 728 Q720 734 704 731 Q692 732 690 722Z"/>
+    <path d="M560 640 L548 592 L554 590 L566 638Z M543 594 L560 589 M551 590 L548 577 L553 576 L555 589 M548 582 Q536 586 530 598"/>
+    <!-- A trail of coins that leads to it. -->
+    <path d="M764 690 a7 3.6 0 1 0 14 0 a7 3.6 0 1 0 -14 0 M790 699 a7 3.6 0 1 0 14 0 a7 3.6 0 1 0 -14 0
+      M824 692 a7 3.6 0 1 0 14 0 a7 3.6 0 1 0 -14 0 M862 701 a7 3.6 0 1 0 14 0 a7 3.6 0 1 0 -14 0
+      M912 694 a7 3.6 0 1 0 14 0 a7 3.6 0 1 0 -14 0"/>
+  </g>
+</svg>

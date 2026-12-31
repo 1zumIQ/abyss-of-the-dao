@@ -1,12 +1,12 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { defineMessages, parseLocale } from '@daoyuan/i18n/core';
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
+import { parseLocale } from '@daoyuan/i18n/core';
 
 import {
   CircleCheck,
   ExternalLink,
-  LoaderCircle,
   LogIn,
   LogOut,
   Languages,
@@ -21,6 +21,7 @@ import {
 } from 'react';
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
@@ -28,49 +29,6 @@ import {
   LegalConsent,
   LegalDocumentLink,
 } from '@daoyuan/ui/legal-consent';
-
-const accountSettingsMessages = defineMessages({
-  en: {
-    connectingDiscord: 'Connecting…',
-    signIn: 'Sign in with {provider}',
-    settings: 'Settings',
-    account: 'Account',
-    accountOverview: 'Overview',
-    connected: 'Connected',
-    loading: 'Loading account…',
-    logout: 'Sign out',
-    retryLogout: 'Retry',
-    sections: 'Settings sections',
-    providerAccount: '{provider} account',
-    loggingOut: 'Signing out…',
-    language: 'Language',
-    displayLanguage: 'Language',
-    english: 'English',
-    chinese: 'Chinese',
-    browserLanguageDefault: 'Defaults to your browser language. Your choice is saved in this browser.',
-    interfacePreferences: 'Interface',
-  },
-  zh: {
-    connectingDiscord: '正在连接…',
-    signIn: '使用 {provider} 登录',
-    settings: '设置',
-    account: '账户',
-    accountOverview: '概览',
-    connected: '已连接',
-    loading: '正在加载账户…',
-    logout: '退出登录',
-    retryLogout: '重试',
-    sections: '设置分区',
-    providerAccount: '{provider} 账户',
-    loggingOut: '正在退出…',
-    language: '语言',
-    displayLanguage: '语言',
-    english: 'English',
-    chinese: '中文',
-    browserLanguageDefault: '默认跟随浏览器语言，选择后保存在此浏览器。',
-    interfacePreferences: '界面',
-  },
-});
 
 export type AccountSettingsIdentity = Readonly<{
   identityKey: string;
@@ -111,6 +69,8 @@ type AccountSettingsDialogCommonProps = Readonly<{
   notice?: string;
   loginPending?: boolean;
   loginContinuation?: Readonly<{ label: ReactNode; onContinue(): void }>;
+  /** The user accepted the terms, or took that back, before signing in. */
+  onLegalAcceptedChange?(accepted: boolean): void;
   logoutPending?: boolean;
   logoutFailed?: boolean;
   onLogout(): void;
@@ -201,6 +161,7 @@ function DisconnectedAccount({
   loginHref,
   loginPending,
   loginContinuation,
+  onLegalAcceptedChange,
   onLogin,
   privacyDescription,
   providerLabel,
@@ -211,6 +172,7 @@ function DisconnectedAccount({
   loginHref?: string;
   loginPending: boolean;
   loginContinuation?: AccountSettingsDialogCommonProps['loginContinuation'];
+  onLegalAcceptedChange?: AccountSettingsDialogCommonProps['onLegalAcceptedChange'];
   onLogin?: () => void;
   privacyDescription: ReactNode;
   providerLabel: string;
@@ -228,7 +190,10 @@ function DisconnectedAccount({
             checked={legalAccepted}
             document={legalDocument}
             version={legalVersion}
-            onCheckedChange={setLegalAccepted}
+            onCheckedChange={(accepted) => {
+              setLegalAccepted(accepted);
+              onLegalAcceptedChange?.(accepted);
+            }}
           />
         </>
       ) : null}
@@ -321,6 +286,7 @@ export function AccountSettingsDialog({
   notice,
   loginPending = false,
   loginContinuation,
+  onLegalAcceptedChange,
   logoutPending = false,
   logoutFailed = false,
   onLogout,
@@ -407,7 +373,7 @@ export function AccountSettingsDialog({
               />
               {loading ? (
                 <div className="c-settings-account__loading" role="status">
-                  <LoaderCircle aria-hidden="true" />
+                  <LoadingIcon />
                   {t('loading')}
                 </div>
               ) : isConnected ? (
@@ -442,6 +408,7 @@ export function AccountSettingsDialog({
                   loginHref={loginHref}
                   loginPending={loginPending}
                   loginContinuation={loginContinuation}
+                  onLegalAcceptedChange={onLegalAcceptedChange}
                   onLogin={onLogin}
                   privacyDescription={privacyDescription}
                   providerLabel={providerLabel}

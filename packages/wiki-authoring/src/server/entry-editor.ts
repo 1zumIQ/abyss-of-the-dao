@@ -4,7 +4,7 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { WORKSHOP_READ_SNAPSHOT, type WorkshopDatabase, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
@@ -71,8 +71,6 @@ export type WikiEntryHistoryItem = WikiEntryRevision & Readonly<{
 }>;
 
 export type WikiPackageEntries = Readonly<{
-  packageId: string;
-  withdrawn: boolean;
   /** The highest available release, whose entries are listed. */
   release: WikiEntryRelease | null;
   entries: readonly Readonly<{
@@ -81,16 +79,13 @@ export type WikiPackageEntries = Readonly<{
     head: Readonly<{
       revisionId: string;
       title: string | null;
-      visibility: 'listed' | 'hidden';
-      contentAuthor: 'agent' | 'human';
-      sourceReleaseId: string;
+      visibility: typeof wikiEntryRevisions.$inferSelect.visibility;
+      contentAuthor: typeof wikiEntryRevisions.$inferSelect.contentAuthor;
       /** Whether the head's source release holds the same content of the entry as `release`. */
       sourceCurrent: boolean;
     }> | null;
   }>[];
 }>;
-
-const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
 const documentTitle = sql<string | null>`${wikiEntryRevisions.document} -> 'data' ->> 'title'`;
 
@@ -98,7 +93,24 @@ export function readWikiEntryEditorState(
   database: WorkshopDatabase,
   entryId: string,
 ): Promise<WikiEntryEditorState | null> {
-  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
+  return runPromise(inTransaction(database, (transaction) => editorState(transaction, entryId), WORKSHOP_READ_SNAPSHOT));
+}
+
+/** The head and its history must describe the same selection. */
+export function readWikiEntryEditor(
+  transaction: WorkshopDatabaseTransaction,
+  entryId: string,
+) {
+  return runPromise(Effect.gen(function* () {
+    const state = yield* editorState(transaction, entryId);
+    if (state === null) return null;
+    const history = yield* portStep(() => readWikiEntryHistory(transaction, entryId));
+    return { state, history };
+  }));
+}
+
+function editorState(transaction: WorkshopDatabaseTransaction, entryId: string): Effect.Effect<WikiEntryEditorState | null, unknown> {
+  return Effect.gen(function* () {
     const [entry] = yield* portStep(() => transaction
       .select({
         packageRecordId: workshopPackages.packageRecordId,
@@ -179,12 +191,12 @@ export function readWikiEntryEditorState(
         member: wikiEntryMember(latest, latestContainsEntry, yankedAgentSources),
       }),
     };
-  }), SNAPSHOT));
+  });
 }
 
 /** An entry's revisions, newest first, without their documents. */
-export function readWikiEntryHistory(
-  database: WorkshopDatabase,
+function readWikiEntryHistory(
+  database: WorkshopDatabaseTransaction,
   entryId: string,
   limit = 100,
 ): Promise<WikiEntryHistoryItem[]> {
@@ -230,24 +242,14 @@ export function readWikiEntryRevision(
 
 /**
  * The character and Worldbook entries of a package's highest available
- * release, in release order, each with its editorial head.
+ * release, in release order, each with its editorial head. The caller
+ * already read the published work in this snapshot.
  */
 export function readWikiPackageEntries(
-  database: WorkshopDatabase,
+  transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
-): Promise<WikiPackageEntries | null> {
-  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
-    const [found] = yield* portStep(() => transaction
-      .select({
-        packageRecordId: workshopPackages.packageRecordId,
-        packageId: workshopPackages.packageId,
-        deletedAt: workshopPackages.deletedAt,
-      })
-      .from(workshopPackages)
-      .where(eq(workshopPackages.packageRecordId, packageRecordId)));
-    if (found === undefined) return null;
-    const { packageId } = found;
-
+): Promise<WikiPackageEntries> {
+  return runPromise(Effect.gen(function* () {
     const release = highestRelease((yield* portStep(() => transaction
       .select({
         releaseId: workshopPackageReleases.releaseId,
@@ -256,11 +258,10 @@ export function readWikiPackageEntries(
       })
       .from(workshopPackageReleases)
       .where(and(
-        eq(workshopPackageReleases.packageRecordId, found.packageRecordId),
+        eq(workshopPackageReleases.packageRecordId, packageRecordId),
         isNull(workshopPackageReleases.yankedAt),
       )))));
-    const withdrawn = found.deletedAt !== null;
-    if (release === null) return { packageId, withdrawn, release, entries: [] };
+    if (release === null) return { release, entries: [] };
 
     const rows = yield* portStep(() => transaction
       .select({
@@ -270,7 +271,6 @@ export function readWikiPackageEntries(
         title: documentTitle,
         visibility: wikiEntryRevisions.visibility,
         contentAuthor: wikiEntryRevisions.contentAuthor,
-        sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
         sourceCurrent: wikiEntryContentEquals(
           workshopPackageReleaseEntries.entryId,
           workshopPackageReleaseEntries.releaseId,
@@ -286,8 +286,6 @@ export function readWikiPackageEntries(
       ))
       .orderBy(asc(workshopPackageReleaseEntries.ordinal)));
     return {
-      packageId,
-      withdrawn,
       release,
       entries: rows.map((row) => {
         const kind = workshopEntryWikiKind(row.kind);
@@ -295,19 +293,17 @@ export function readWikiPackageEntries(
         return {
           entryId: row.entryId,
           kind,
-          head: row.revisionId === null || row.visibility === null
-            || row.contentAuthor === null || row.sourceReleaseId === null
+          head: row.revisionId === null || row.visibility === null || row.contentAuthor === null
             ? null
             : {
               revisionId: row.revisionId,
               title: row.title,
               visibility: row.visibility,
               contentAuthor: row.contentAuthor,
-              sourceReleaseId: row.sourceReleaseId,
               sourceCurrent: row.sourceCurrent,
             },
         };
       }),
     };
-  }), SNAPSHOT));
+  }));
 }

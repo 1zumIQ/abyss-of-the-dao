@@ -1,20 +1,18 @@
 import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
+import { redirectInLocale } from '@daoyuan/i18n/redirect';
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
-import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
+import { notFound } from 'next/navigation';
+import { PageSources } from '@/app/composition/PageSources';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
+import { loreEntryBodySource } from '@/features/lore/lore-entry';
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
-import {
-  absoluteAgentUrl,
-} from '@/platform/publishing/server/agent-markdown-paths';
-import {
-  loreMarkdownPath,
-} from '@daoyuan/publishing/paths';
-import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { wikiCatalog } from '@/platform/catalog';
-import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
+import { bodyLinkSources } from '@/shared/catalog/body-link-sources';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -49,20 +47,14 @@ export function generateMetadata({ params }: { params: Promise<LoreEntryPagePara
     const data = yield* portStep(() => wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry));
     if (!data) return {};
 
-    const page = localizedPageMetadata(
-      loreEntryPath(version, data.entry),
-      locale,
-      isAgentFriendlyEnabled(process.env)
-        ? { 'text/markdown': absoluteAgentUrl(loreMarkdownPath(version, data.entry)) }
-        : undefined,
-    );
+    const page = localizedPageMetadata(loreEntryPath(version, data.entry), locale);
     const description = (yield* portStep(() => wikiCatalog.findLoreSummary(version, data.entry)))
       ?? translate(messages, locale, 'loreEntryDescription', { p0: VERSION_LABELS[version], p1: data.entry.title, p2: data.entry.category });
 
     return {
       title: formatWikiTitle(data.entry.title, data.entry.category, VERSION_LABELS[version]),
       description,
-      alternates: page.alternates,
+      ...page,
       openGraph: {
         ...page.openGraph,
         title: formatWikiTitle(data.entry.title),
@@ -72,35 +64,35 @@ export function generateMetadata({ params }: { params: Promise<LoreEntryPagePara
   }));
 }
 
-export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEntryPageParams> }) {
+export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEntryPageParams & { locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { version: rawVersion, category: rawCategory, entry: rawEntry } = yield* portStep(() => params);
+    const { locale, version: rawVersion, category: rawCategory, entry: rawEntry } = yield* portStep(() => params);
     const version = normalizeVersionKey(rawVersion);
     if (!version) notFound();
 
-    const [data, characterLinks] = yield* Effect.all([
+    const [data, characters] = yield* Effect.all([
       portStep(() => wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry)),
       portStep(() => wikiCatalog.getCharacterNavigationEntries(version)),
     ], { concurrency: 'unbounded' });
     if (!data) notFound();
     if (!isCanonicalLoreCategory(rawCategory, data.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {
-      redirect(loreEntryPath(version, data.entry));
+      redirectInLocale(locale, loreEntryPath(version, data.entry));
     }
 
-    // Of the version's entries and characters, only those the body can link.
-    const linkable = versionTermLinkSourcesInBody(version, data.entry.rawText, {
-      characters: characterLinks,
-      lore: data.entries,
-    });
+    const source = { kind: 'builtin', version, entry: data.entry } as const;
+    const bodyLinks = bodyLinkSources(version, data.entry.rawText, characters, data.entries);
 
     return (
-      <LoreEntryPage
-        source={{ kind: 'builtin', version, entry: data.entry }}
-        entries={linkable.lore.map(({ id, category, title, keys }) => ({ id, category, title, keys }))}
-        characterLinks={linkable.characters.map(({ name, aliases }) => ({ name, aliases }))}
-        previousEntry={data.previousEntry}
-        nextEntry={data.nextEntry}
-      />
+      <>
+        <LoreEntryPage
+          source={source}
+          bodyLinks={bodyLinks}
+          body={renderMarkdownBody(loreEntryBodySource(source, bodyLinks))}
+          previousEntry={data.previousEntry}
+          nextEntry={data.nextEntry}
+        />
+        <PageSources locale={locale} page={loreEntryPath(version, data.entry)} section="lore" version={version} />
+      </>
     );
   }));
 }

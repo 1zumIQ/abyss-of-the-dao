@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';

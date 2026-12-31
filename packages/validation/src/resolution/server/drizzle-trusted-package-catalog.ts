@@ -2,6 +2,7 @@ import 'server-only';
 
 import { sql, type SQL } from 'drizzle-orm';
 
+import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssetLineage,
@@ -13,11 +14,9 @@ import {
   workshopTrustedCatalogIdentity,
 } from '@daoyuan/database/workshop/schema';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
-  projectTrustedPackage,
   WorkshopTrustedPackageCatalogIntegrityError,
   type WorkshopCatalogPackageRecord,
   type WorkshopCatalogReleaseEntryRecord,
@@ -87,7 +86,7 @@ function groupByRelease<Row extends Readonly<{ releaseId: string }>>(
 
 /** The table's shape check makes each operation's own columns present. */
 function projectEntryRow(row: EntryRow): WorkshopCatalogReleaseEntryRecord {
-  const entryId = 'entry_' + row.entryId;
+  const entryId = workshopEntryId(row.entryId);
   if (row.operation === 'replace') {
     if (row.targetOwnerId === null || row.targetEntryId === null) {
       throw new WorkshopTrustedPackageCatalogIntegrityError();
@@ -244,29 +243,30 @@ function groupCatalogRecords(
   };
 }
 
-const integrityFailure = <A, R>(effect: Effect.Effect<A, unknown, R>) => effect.pipe(
-  Effect.catchDefect(Effect.fail),
-  Effect.catch((error) => Effect.fail(error instanceof WorkshopTrustedPackageCatalogIntegrityError
+/** Projects rows a statement returned. Only rows can break the catalog's integrity; a failed statement keeps its own error. */
+const projectRows = <A>(project: () => A) => Effect.try({
+  try: project,
+  catch: (error) => (error instanceof WorkshopTrustedPackageCatalogIntegrityError
     ? error
-    : new WorkshopTrustedPackageCatalogIntegrityError({ cause: error }))),
-);
+    : new WorkshopTrustedPackageCatalogIntegrityError({ cause: error })),
+});
 
 /** Reads every catalog row in one statement and so one MVCC snapshot. */
 const loadCompleteRecords = Effect.fn('validation.load-catalog')(function* (
   transaction: WorkshopDatabaseTransaction,
   identity: SQL<string> = sql`''`,
 ) {
-  return yield* integrityFailure(Effect.gen(function* () {
-    // Every bounded subquery and the optional cache identity share this SQL
-    // statement's MVCC snapshot, including under Read Committed.
-    const [rows] = yield* awaitPort(transaction.select({
-      identity,
-      packages: packageRows,
-      ...releaseFactRows(),
-    }).from(sql`(select 1) as catalog_snapshot`));
+  // Every bounded subquery and the optional cache identity share this SQL
+  // statement's MVCC snapshot, including under Read Committed.
+  const [rows] = yield* awaitPort(transaction.select({
+    identity,
+    packages: packageRows,
+    ...releaseFactRows(),
+  }).from(sql`(select 1) as catalog_snapshot`));
+  return yield* projectRows(() => {
     requireWithinLimits(rows);
     return groupCatalogRecords(rows.identity, rows.packages, rows.releases, projectReleaseFacts(rows));
-  }));
+  });
 });
 
 /**
@@ -279,76 +279,53 @@ const loadRecordsReusing = Effect.fn('validation.load-catalog-reusing')(function
   transaction: WorkshopDatabaseTransaction,
   known: WorkshopCatalogReleaseFactsById,
 ) {
-  const current = yield* integrityFailure(Effect.gen(function* () {
-    const [rows] = yield* awaitPort(transaction.select({
-      identity: catalogIdentity,
-      packages: packageRows,
-      releases: aggregateRows<JsonDates<ReleaseStateRow>>(sql`
-        select release_id as "releaseId", package_record_id as "packageRecordId",
-          yanked_at as "yankedAt"
-        from ${workshopPackageReleases}
-        order by package_record_id, published_at, release_id
-        limit ${WORKSHOP_TRUSTED_CATALOG_LIMITS.releases + 1}
-      `),
-    }).from(sql`(select 1) as catalog_state`));
-    requireWithinLimits({ packages: rows.packages, releases: rows.releases });
-    return rows;
-  }));
+  const [current] = yield* awaitPort(transaction.select({
+    identity: catalogIdentity,
+    packages: packageRows,
+    releases: aggregateRows<JsonDates<ReleaseStateRow>>(sql`
+      select release_id as "releaseId", package_record_id as "packageRecordId",
+        yanked_at as "yankedAt"
+      from ${workshopPackageReleases}
+      order by package_record_id, published_at, release_id
+      limit ${WORKSHOP_TRUSTED_CATALOG_LIMITS.releases + 1}
+    `),
+  }).from(sql`(select 1) as catalog_state`));
+  yield* projectRows(() => requireWithinLimits({ packages: current.packages, releases: current.releases }));
   const unknownReleaseIds = current.releases
     .filter(({ releaseId }) => !known.has(releaseId))
     .map(({ releaseId }) => releaseId);
   if (unknownReleaseIds.length === 0) {
-    return yield* integrityFailure(Effect.sync(() => groupCatalogRecords(
+    return yield* projectRows(() => groupCatalogRecords(
       current.identity, current.packages, current.releases, known,
-    )));
+    ));
   }
   if (unknownReleaseIds.length > MAX_REUSED_CATALOG_NEW_RELEASES) {
     return yield* loadCompleteRecords(transaction, catalogIdentity);
   }
-  const added = yield* integrityFailure(Effect.gen(function* () {
-    const [rows] = yield* awaitPort(transaction.select({
-      identity: catalogIdentity,
-      ...releaseFactRows(unknownReleaseIds),
-    }).from(sql`(select 1) as catalog_release_facts`));
-    return rows;
-  }));
+  const [added] = yield* awaitPort(transaction.select({
+    identity: catalogIdentity,
+    ...releaseFactRows(unknownReleaseIds),
+  }).from(sql`(select 1) as catalog_release_facts`));
   if (added.identity !== current.identity) {
     return yield* loadCompleteRecords(transaction, catalogIdentity);
   }
-  return yield* integrityFailure(Effect.sync(() => groupCatalogRecords(
+  return yield* projectRows(() => groupCatalogRecords(
     current.identity,
     current.packages,
     current.releases,
     new Map([...known, ...projectReleaseFacts(added)]),
-  )));
+  ));
 });
 
-const loadCatalog = Effect.fn('validation.load-trusted-packages')(function* (
+/**
+ * The current rows and their catalog identity. With `known`, the facts of
+ * releases recorded there are reused instead of read again.
+ */
+export function loadTrustedCatalogRecords(
   transaction: WorkshopDatabaseTransaction,
+  known?: WorkshopCatalogReleaseFactsById,
 ) {
-  const records = yield* loadCompleteRecords(transaction);
-  return yield* integrityFailure(Effect.sync(() => Object.freeze(records.packages.flatMap((record) => {
-    const projected = projectTrustedPackage(record);
-    return projected === null ? [] : [projected];
-  }))));
-});
-
-export function createDrizzleWorkshopTrustedPackageCatalogReadPort() {
-  return Object.freeze({
-    loadTrustedPackages(transaction: WorkshopDatabaseTransaction) {
-      return runPromise(loadCatalog(transaction));
-    },
-    /**
-     * The current rows and their catalog identity. With `known`, the facts of
-     * releases recorded there are reused instead of read again.
-     */
-    loadRecords(
-      transaction: WorkshopDatabaseTransaction,
-      known?: WorkshopCatalogReleaseFactsById,
-    ) {
-      return known === undefined || known.size === 0
-        ? loadCompleteRecords(transaction, catalogIdentity)
-        : loadRecordsReusing(transaction, known);
-    },
-  });
+  return known === undefined || known.size === 0
+    ? loadCompleteRecords(transaction, catalogIdentity)
+    : loadRecordsReusing(transaction, known);
 }

@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
-import { WORKSHOP_OPENING_PRESETS_EMBED_PATH } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_DATABASE_COLUMNS_PATH, WORKSHOP_OPENING_PRESETS_EMBED_PATH, WORKSHOP_SITEMAP_PATH } from '@daoyuan/content/workshop-identity';
 import { REGISTRY_DISCOVERY_PATH_V1 } from '@daoyuan/domain/registry/authority';
 import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import {
@@ -18,8 +18,13 @@ import { readWorkshopAccess } from './policy';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import {
+  isWorkshopZoneEnabled,
+  readWorkshopRuntimeEnvironment,
+} from '@daoyuan/schema/workshop-runtime-environment';
+import { WORKSHOP_CONSUMER_CACHE_REFRESH_PATH } from '@/platform/maintenance';
 import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
+import { acceptsRscResponse } from '@daoyuan/i18n/middleware';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
@@ -42,19 +47,19 @@ export const WORKSHOP_REGISTRY_PACKAGE_LIST_PATH =
 // cookies, so a closed access gate cannot lock the operator out of recovery.
 export const WORKSHOP_OPERATOR_ROOT_PATH = '/workshop/api/operator';
 
-const WORKSHOP_MAINTENANCE_PATHS = new Set([
-  '/workshop/api/internal/maintenance/consumer-cache',
-]);
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
-const PUBLIC_REFERENCE_PATHS = new Set([
+/** Documents served as they are: public to read and never localized. */
+export const PUBLIC_REFERENCE_PATHS: ReadonlySet<string> = new Set([
   '/workshop/authoring-guide.md',
   '/workshop/mvu-fields.md',
+  WORKSHOP_SITEMAP_PATH,
 ]);
 const RETRY_AFTER_SECONDS = '60';
 
-// Published projections and the browser-owned configuration shell are public.
+// Published projections, the share links that open them and the browser-owned
+// configuration shell are public.
 // Keep APIs, embed and authoring/review routes behind their existing gates.
-const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/configurations|\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+)?\/?$/u;
+const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/configurations|\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+|\/share\/[^/]+)?\/?$/u;
 
 const ACCESS_GATE_VISIBILITY_HEADERS = Object.freeze({
   'X-Daoyuan-Zone': 'workshop',
@@ -79,18 +84,18 @@ export type WorkshopAccessRouteClass =
   | 'registry-public-read'
   | 'registry-artifact-consumer'
   | 'registry-preview-consumer'
-  | 'consumer-preview-shell'
+  | 'consumer-preview-document'
   | 'public-reference-read';
 
 // Keep the published read boundary exact; artifact and future routes are not public by prefix.
-const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:rankings|counts)|packages(?:\/[^\/]+(?:\/downloads|\/wiki|\/releases(?:\/[^\/]+(?:\/(?:readme(?:\/raw)?|entries|assets|relations))?)?)?)?|publishers\/[^\/]+(?:\/packages)?|targets)\/?$/u;
+const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:rankings|counts)|packages(?:\/[^\/]+(?:\/downloads|\/wiki|\/releases(?:\/[^\/]+(?:\/(?:readme(?:\/raw)?|entries|assets|relations|browse))?)?)?)?|publishers\/[^\/]+(?:\/packages)?|targets)\/?$/u;
 
 // The handler owns canonical parameters and Cookie/DPoP authentication. This
 // classification only delegates registered reads; it never trusts auth headers.
 const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
 
-// These documents contain no projection. Only Production's published APIs are public.
-const CONSUMER_ENTRY_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/?$/u;
+// The entry document carries published content only in Production.
+const CONSUMER_ENTRY_PREVIEW_PATH = /^\/workshop\/embed\/packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/?$/u;
 // The trailing slash matches the Proxy matcher, which skips both spellings.
 const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)\/?$/u;
 
@@ -98,10 +103,10 @@ function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
 }
 
-function isConsumerPreviewShell(pathname: string): boolean {
+function isConsumerPreviewDocument(pathname: string): boolean {
   return pathname === WORKSHOP_OPENING_PRESETS_EMBED_PATH
     || pathname === `${WORKSHOP_OPENING_PRESETS_EMBED_PATH}/`
-    || CONSUMER_ENTRY_PREVIEW_SHELL_PATH.test(pathname);
+    || CONSUMER_ENTRY_PREVIEW_PATH.test(pathname);
 }
 
 export function classifyWorkshopAccessRequest(
@@ -120,11 +125,12 @@ export function classifyWorkshopAccessRequest(
   }
   if (
     pathname === WORKSHOP_HEALTHZ_PATH
+    || pathname === WORKSHOP_DATABASE_COLUMNS_PATH
     || isPathOrDescendant(pathname, WORKSHOP_READINESS_ROOT_PATH)
   ) {
     return 'monitoring-machine';
   }
-  if (WORKSHOP_MAINTENANCE_PATHS.has(pathname)) {
+  if (pathname === WORKSHOP_CONSUMER_CACHE_REFRESH_PATH) {
     return 'maintenance-machine';
   }
   if (isPathOrDescendant(pathname, WORKSHOP_OPERATOR_ROOT_PATH)) {
@@ -146,7 +152,7 @@ export function classifyWorkshopAccessRequest(
     return 'registry-public-read';
   }
   if (method === 'GET' || method === 'HEAD') {
-    if (isConsumerPreviewShell(pathname)) return 'consumer-preview-shell';
+    if (isConsumerPreviewDocument(pathname)) return 'consumer-preview-document';
     if (CONSUMER_PREVIEW_READ_PATH.test(pathname)) return 'registry-preview-consumer';
   }
   if ((method === 'GET' || method === 'HEAD') && REGISTRY_ARTIFACT_READ_PATH.test(pathname)) {
@@ -186,15 +192,6 @@ function isUserApi(pathname: string): boolean {
 
 function assertNever(_value: never): never {
   throw new Error('Unhandled Workshop access state');
-}
-
-export function isRscTransportRequest(request: Pick<NextRequest, 'headers'>): boolean {
-  // Next-compatible middleware removes internal Flight headers before Proxy;
-  // the negotiated response media type remains visible in current vinext.
-  return request.headers.get('Accept')
-    ?.split(',')
-    .some((value) => value.trim().split(';', 1)[0]?.toLowerCase() === 'text/x-component')
-    === true;
 }
 
 function rejectedApiResponse(
@@ -278,7 +275,7 @@ function rejectedPageResponse(
     NextResponse.rewrite(destination, {
       // Current vinext treats a non-2xx Flight response as an invalid payload
       // and hard-navigates. The full document and APIs retain their real status.
-      status: isRscTransportRequest(request) ? 200 : status,
+      status: acceptsRscResponse(request) ? 200 : status,
     }),
     ACCESS_GATE_REJECTION_HEADERS,
   );
@@ -308,16 +305,13 @@ export function createWorkshopAccessProxy(
       );
       if (routeClass === 'outside') return NextResponse.next();
       const environment = dependencies.environment ?? process.env;
-      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      if (!isWorkshopZoneEnabled(environment)) {
         return disabledZoneResponse();
       }
-      if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), {
-        'X-Daoyuan-Zone': 'workshop',
-        'X-Robots-Tag': 'noindex, nofollow, noarchive',
-      });
+      if (routeClass === 'consumer-preview-document') return setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS);
       const databaseConsumer = routeClass === 'registry-artifact-consumer'
         || (routeClass === 'monitoring-machine'
-          && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));
+          && request.nextUrl.pathname !== WORKSHOP_HEALTHZ_PATH);
       let checkDatabaseAdmission = databaseConsumer;
       if (databaseConsumer) {
         try {
@@ -342,7 +336,7 @@ export function createWorkshopAccessProxy(
       }
 
       const access = yield* portStep(() => dependencies.readAccess(request, environment, {
-        // Artifact and readiness handlers retain their own credential
+        // Artifact, readiness and database column handlers retain their own credential
         // verification. Flag admission never replaces those owners.
         allowAnonymous: checkDatabaseAdmission,
       }));

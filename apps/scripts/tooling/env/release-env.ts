@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse as parseDotenv } from 'dotenv';
 
-import type { ScriptChannel } from '../build/build-script-assets';
+import { scriptDeploymentTarget, type ScriptChannel } from '../release/script-release-manifest';
 
 export type ReleaseEnvValueResolution = {
   value: string;
@@ -16,7 +16,7 @@ const monorepoRoot = path.resolve(scriptsAppRoot, '..', '..');
 
 /** Monorepo-relative env files a release channel reads, in precedence order. */
 export function releaseEnvFileHints(channel: ScriptChannel): readonly string[] {
-  const environment = environmentNameForChannel(channel);
+  const environment = scriptDeploymentTarget(channel);
   return [
     `apps/scripts/.env.${environment}.local`,
     `apps/workshop/.env.cloudflare.${environment}`,
@@ -49,8 +49,4 @@ export function readReleaseEnvValues(
     }
   }
   return values;
-}
-
-function environmentNameForChannel(channel: ScriptChannel): string {
-  return channel === 'prod' ? 'production' : 'preview';
 }

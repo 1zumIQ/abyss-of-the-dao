@@ -7,7 +7,7 @@ import {
   publishWikiCatalog,
   readCurrentWikiCatalog,
   retainWikiDatasets,
-  wikiEntryDocumentRevision,
+  readWikiEntryRevisionDocument,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
@@ -169,7 +169,7 @@ describe('retainWikiDatasets', () => {
 
     await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(400) }));
 
-    expect(store.values.has(wikiDatasetKeys.entry(wikiEntryDocumentRevision(edition.document)!))).toBe(true);
+    expect(store.values.has(wikiDatasetKeys.entry(readWikiEntryRevisionDocument(edition.document)!.revision))).toBe(true);
   });
 
   it('keeps the named resources and search artifacts of a selected builtin manifest', async () => {
@@ -274,7 +274,7 @@ describe('retainWikiDatasets', () => {
     const size = store.values.size;
     store.values.set(wikiDatasetKeys.catalog(catalog), { value: 'corrupt', metadata: undefined });
 
-    await expect(runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) }))).rejects.toThrow('cannot read');
+    await expect(runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) }))).rejects.toMatchObject({ reason: 'undecodable' });
     expect(store.values.size).toBe(size);
   });
 });

@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseWikiQueueQuery } from '@/app/workshop/_lib/wiki-query';
+import {
+  enabledWorkshopEnvironment,
+  fromForeignOrigin,
+  jsonMutationRequest,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import type { WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
 import {
@@ -20,6 +26,7 @@ const runs = vi.hoisted(() => ({
 const queue = vi.hoisted(() => ({
   countWikiQueues: vi.fn(),
   listWikiQueue: vi.fn(),
+  listWikiQueueWorks: vi.fn(),
   markWikiRevisionsReviewed: vi.fn(),
   readWikiQueueEntries: vi.fn(),
   readWikiQueueTargets: vi.fn(),
@@ -50,8 +57,7 @@ const release = {
 
 function handlers(overrides: Partial<Dependencies> = {}) {
   const dependencies = {
-    environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    evaluateMutationRequest: vi.fn(() => ({ ok: true }) as never),
+    environment: enabledWorkshopEnvironment,
     requireAccess: vi.fn(async () => ACTOR),
     database: (async (operation: (database: never) => Promise<unknown>) => operation({} as never)) as Dependencies['database'],
     loadRelease: vi.fn(async () => release),
@@ -65,15 +71,11 @@ function handlers(overrides: Partial<Dependencies> = {}) {
 }
 
 function get(path: string): Request {
-  return new Request(`https://workshop.example${path}`);
+  return workshopRequest(path);
 }
 
 function post(path: string, body: unknown): Request {
-  return new Request(`https://workshop.example${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return jsonMutationRequest(path, body);
 }
 
 const runRow = {
@@ -90,6 +92,20 @@ beforeEach(() => {
 });
 
 describe('the Wiki queue read', () => {
+  it('offers works to the generation dialog without loading entries or their releases', async () => {
+    const works = [{
+      packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', publisherDisplayName: null,
+      version: '0.9.4', entries: 5, missing: 1, outdated: 0,
+    }];
+    queue.listWikiQueueWorks.mockResolvedValue(works);
+    const { http, dependencies } = handlers();
+    const response = await http.listQueue(get('/workshop/api/admin/wiki/queue?view=works'));
+
+    expect(await response.json()).toEqual({ schemaVersion: 1, data: { works } });
+    expect(queue.listWikiQueue).not.toHaveBeenCalled();
+    expect(dependencies.loadRelease).not.toHaveBeenCalled();
+  });
+
   it('reads a queue page with its counts and the entries\' names from their release', async () => {
     queue.listWikiQueue.mockResolvedValue({
       items: [{
@@ -115,6 +131,31 @@ describe('the Wiki queue read', () => {
     }));
   });
 
+  it('reads a release only for entries whose page has no title', async () => {
+    const item = (entryId: string, version: string, head: unknown) => ({
+      entryId, kind: 'character', packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展',
+      version, releaseId: RELEASE, head, sortAt: NOW,
+    });
+    const page = (title: string | null) => ({
+      revisionId: HEAD, title, visibility: 'listed', contentAuthor: 'agent', sourceCurrent: true,
+      model: null, sourceVersion: '0.9.4', writtenAt: NOW, reviewedAt: null,
+    });
+    queue.listWikiQueue.mockResolvedValue({
+      items: [item(B, '0.9.3', page('Titled page')), item(A, '0.9.4', page(null))],
+      total: 2,
+      counts: { unreviewed: 2, missing: 0, outdated: 0, hidden: 0, all: 2 },
+      works: [],
+      models: [],
+      nextCursor: null,
+    });
+    const { http, dependencies } = handlers();
+
+    const view = wikiQueueResponseSchema.parse(await (await http.listQueue(get('/workshop/api/admin/wiki/queue'))).json()).data;
+
+    expect(view.items.map(({ name }) => name)).toEqual([null, '云中子']);
+    expect(dependencies.loadRelease).toHaveBeenCalledExactlyOnceWith({ packageId: 'dlc:daoyuan.pack', version: '0.9.4' });
+  });
+
   it('refuses a query it does not take', async () => {
     expect(parseWikiQueueQuery(get('/q?queue=runs'))).toBeNull();
     expect(parseWikiQueueQuery(get('/q?q=a&q=b'))).toBeNull();
@@ -123,6 +164,13 @@ describe('the Wiki queue read', () => {
 });
 
 describe('the Wiki bulk actions', () => {
+  it('hides an action from another site before checking access', async () => {
+    const { http, dependencies } = handlers();
+    const response = await http.bulk(fromForeignOrigin(post('/workshop/api/admin/wiki/queue/bulk', {})));
+    expect(response.status).toBe(404);
+    expect(dependencies.requireAccess).not.toHaveBeenCalled();
+  });
+
   it('marks the rows of a page reviewed by their shown revisions', async () => {
     queue.markWikiRevisionsReviewed.mockResolvedValue(1);
     const response = await handlers().http.bulk(post('/workshop/api/admin/wiki/queue/bulk', {

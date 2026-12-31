@@ -1,3 +1,4 @@
+import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 
@@ -6,10 +7,16 @@ import {
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
+import { directoryControllerUids } from '@daoyuan/card-data/bundles';
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
+import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
+import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import {
-  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
+import { REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/protocol/regional-availability';
 import * as regionalAvailability from '@daoyuan/embed/host/regional-availability';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
@@ -25,6 +32,7 @@ import {
   type WorkshopTavernHostMessage,
   type WorkshopTavernStartupFailureReason,
 } from '@daoyuan/domain/tavern';
+import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
@@ -50,7 +58,7 @@ import {
   type BuiltinCharacter,
   type WorkshopRuntimeEntity,
 } from './content';
-import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolReplaceString,
@@ -62,7 +70,7 @@ import { getHostLifecycle } from './host-lifecycle';
 import * as sentryReporter from './sentry-reporter';
 import { workshopTavernFailureReporter } from './console-diagnostics';
 import { createHostFailureReport } from '../host-operations/report';
-import { HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
+import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS, WorkshopTavernHostError } from '../host-operations/errors';
 import { tavernText } from '../messages';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 import { createOwnerHost, jsonResponse } from '../entrypoint/__fixtures__/owner-host';
@@ -381,6 +389,73 @@ function capturedRuntimeState(character: WorkshopRuntimeEntity): CapturedWorksho
   };
 }
 
+/**
+ * SillyTavern showing a registered card that reads its directories from this
+ * runtime, with its Workshop book linked and 桃幽 switched off.
+ */
+async function injectedCard() {
+  const version = '5.7.1';
+  const installationId = '123e4567-e89b-42d3-a456-426614174000';
+  const managedName = workshopTavernWorldbookName(installationId);
+  const sha256 = 'a'.repeat(64);
+  const cardName = getCardManifestRegistration(version)!.formalName;
+  const host = createOwnerHost();
+  host.page.characterName = cardName;
+  host.page.bindings = { primary: 'Primary', additional: [managedName] };
+  host.page.listedWorldbooks = ['Primary', managedName];
+  host.context.extensionSettings = { disabledExtensions: [], character_allowed_regex: [], preset_allowed_regex: {}, regex: [] };
+  host.context.characterId = 0;
+  host.context.characters = [{ avatar: 'character.png', name: cardName, data: { extensions: { world: 'Primary', regex_scripts: [] } } }];
+
+  const { controllers } = workshopDirectoryController;
+  const source = await readRegisteredCardSourceFile(version) as Readonly<{ data: { character_book: { entries: readonly Readonly<{
+    id: number; comment: string; content: string; enabled: boolean; keys: readonly string[];
+  }>[] } } }>;
+  const injectedReads = new Map(controllers.map(({ entryId, reads }) => [directoryControllerUids[entryId] as number, reads]));
+  host.server.worldbooks.set('Primary', {
+    entries: Object.fromEntries(source.data.character_book.entries.map(({ id: uid, comment, content, enabled, keys }) => [uid, persistedWorldbookEntry({
+      uid, comment, key: keys, disable: !enabled || comment === '人物详情：桃幽',
+      content: (injectedReads.get(uid) ?? []).reduce((text, { before, after }) => text.replace(before, () => after), content),
+    })])),
+  });
+  const controls = [
+    createWorkshopTavernControlEntry('binding', 1, { kind: 'character-binding', installationId, characterId: 'character.png' }),
+    createWorkshopTavernControlEntry('ledger', 2, {
+      kind: 'installation-ledger', installationId, revision: 1, planHash: sha256, packages: [],
+      registry: { trustDomain: 'preview', generation: '1', indexSha256: sha256 },
+      replacements: controllers.map(({ entryId }) => ({
+        target: { packageId: 'daoyuan.core', entryId }, kind: 'worldbook', ownerVersion: version,
+        declarations: [{ packageId: injectionId, version: '1.0.0', entryId }],
+      })),
+    }),
+  ];
+  host.server.worldbooks.set(managedName, {
+    entries: Object.fromEntries(controls.map(({ uid, name, extra }) => [uid, persistedWorldbookEntry({
+      uid, comment: name, disable: true, content: '', extra,
+    })])),
+  });
+
+  return {
+    host,
+    managedName,
+    install: () => {
+      Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+      return installWorkshopTavernHost(registration('release-1'));
+    },
+    /** The books requested so far. One complete read of the installation asks for each once. */
+    worldbookReads: () => host.requests.flatMap(({ pathname, body }) => (
+      pathname === '/api/worldinfo/get' ? [(body as { name: string }).name] : []
+    )),
+    /** What the card's controllers read during one generation. */
+    directories: async ({ directories }: DaoyuanWorkshopRuntime) => {
+      const [factions, characters, immortalCharacters] = await Promise.all([
+        directories!.factions(), directories!.characters(), directories!.immortalCharacters(),
+      ]);
+      return { factions, characters, immortalCharacters };
+    },
+  };
+}
+
 /** Controls the verified-readback boundary independently of terminal transport. */
 function captureApplyReadbackHooks() {
   const Controller = workshopController.WorkshopTavernController;
@@ -514,6 +589,27 @@ async function openMaintenance(runtime: DaoyuanWorkshopRuntime) {
   }));
   const { inspection } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'installations'));
   return { modal, childPort, offer, base, replies, inspection };
+}
+
+/** Opens Workshop; the returned function reads the installation as the page's Reread does. */
+async function openSnapshots(runtime: DaoyuanWorkshopRuntime) {
+  runtime.open();
+  const { childPort, offer } = await connectOpenModal();
+  let reads = 0;
+  return () => {
+    const actionId = `action_capture_${String(reads += 1).padStart(4, '0')}`;
+    const reply = new Promise<WorkshopTavernHostMessage>((resolve) => {
+      childPort.addEventListener('message', (event) => {
+        const message = workshopTavernHostMessageCodec.decode((event as MessageEvent<unknown>).data).data;
+        if (message.actionId === actionId) resolve(message);
+      });
+    });
+    childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: offer.channelId, sessionNonce: offer.sessionNonce,
+      type: 'capture-snapshot', actionId,
+    }));
+    return reply;
+  };
 }
 
 async function applyOfferedRepairs(
@@ -1172,6 +1268,10 @@ describe('Workshop Tavern parent host', () => {
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
+    expect(Object.isFrozen(publicApi)).toBe(true);
+    expect(Object.entries(publicApi).map(([name, member]) => [name, typeof member]).sort()).toEqual([
+      ['getEntry', 'function'], ['getImages', 'function'], ['open', 'function'],
+    ]);
     const { open } = publicApi;
     open();
 
@@ -1822,8 +1922,9 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it.each([
-    'bridge-unavailable', 'bridge-activation-failed',
-  ] as const)('offers a reload as soon as the loaded frame reports %s', async (reason) => {
+    ['bridge-unavailable', "Workshop did not finish loading. Check your connection, then reload."],
+    ['bridge-activation-failed', "Workshop loaded but could not start its Tavern connection. Please reload."],
+  ] as const)('offers a reload as soon as the loaded frame reports %s', async (reason, message) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     openWorkshopHost();
     const { frameWindow } = await loadOpenModal();
@@ -1831,9 +1932,7 @@ describe('Workshop Tavern parent host', () => {
     reportStartupFailure(frameWindow, reason);
 
     const dialog = screen.getByRole('dialog');
-    expect(screen.getByRole('status')).toHaveTextContent(
-      tavernText("Workshop did not finish loading. Check your connection, then reload."),
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(tavernText(message));
     expect(dialog).toHaveTextContent('frame-startup-failed');
     expect(dialog).toHaveTextContent('frame startup');
     expect(dialog).toHaveTextContent(reason);
@@ -1964,7 +2063,7 @@ describe('Workshop Tavern parent host', () => {
     const statusFrame = modal.querySelector<HTMLIFrameElement>(
       'iframe[title="DaoYuan service status"]',
     );
-    const ipCheck = modal.querySelector<HTMLImageElement>('img[alt="ip-check"]');
+    const ipCheck = modal.querySelector<HTMLImageElement>(`img[alt="${resolveEmbedFrameCopy(document.documentElement.lang).ipCheckAlt}"]`);
     expect(statusFrame?.src).toBe(
       'https://status.daoyuan.mayuworld.com/badge?theme=light',
     );
@@ -2018,10 +2117,10 @@ describe('Workshop Tavern parent host', () => {
       expect(announced.at(-2)).toBe('');
       expect(liveRegion).toHaveTextContent(tavernText('Details copied.'));
       expect(String(writeText.mock.calls[0]?.[0]).split('\n')).toEqual(expect.arrayContaining([
-        `failureId: ${trace}`,
-        'stage: frame startup',
-        'code: connection-timeout',
-        'release: release-1',
+        `Diagnostic ID: ${trace}`,
+        'Operation: frame_startup',
+        'Code: connection-timeout',
+        'Release: release-1',
       ]));
     } finally {
       Reflect.deleteProperty(navigator, 'clipboard');
@@ -2400,6 +2499,132 @@ describe('Workshop Tavern parent host', () => {
     expect(worldbookReads()).toMatchObject([{ body: { name: 'Primary' } }]);
   });
 
+  it('filters directories in chat after one more read when the first one times out', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const { host, managedName, install, worldbookReads, directories } = await injectedCard();
+    host.hooks.respond = ({ signal }) => {
+      host.hooks.respond = undefined;
+      return new Promise((_, reject) => { signal!.addEventListener('abort', () => { reject(signal!.reason as Error); }); });
+    };
+    const runtime = install();
+    const generation = directories(runtime);
+    await vi.waitFor(() => expect(worldbookReads()).toEqual([managedName]));
+    await clock.advance(HOST_READ_TIMEOUT_MS);
+
+    const { characters } = await generation;
+    expect(characters).toContain('圣女·林雪');
+    expect(characters).not.toContain('桃幽');
+    expect(await directories(runtime)).toEqual(await generation);
+    expect(worldbookReads()).toEqual([managedName, managedName, 'Primary']);
+    expect(report.mock.calls).toMatchObject([[{ reason: 'host-operation-timeout', diagnostics: { recovery: 'read-recovered' } }]]);
+  });
+
+  it('drops the second read of a timed-out attempt when the chat changes during it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let finishOld!: (content: ReturnType<typeof runtimeContent>) => void;
+    const old = new Promise<ReturnType<typeof runtimeContent>>((resolve) => { finishOld = resolve; });
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockReturnValueOnce(Effect.fail(new WorkshopTavernHostError('host-operation-timeout', 'timed out')))
+      .mockReturnValueOnce(fromAsync(() => old))
+      .mockReturnValue(Effect.succeed(runtimeContent([runtimeCharacter('新角色', 'current')])));
+    let changeChat: () => void = () => undefined;
+    installBridge({ captureChatChanged: (listener) => { changeChat = listener; } });
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(2));
+
+    changeChat();
+    finishOld(runtimeContent([runtimeCharacter('旧角色', 'running')]));
+    expect(Object.keys((await runtime.api.getImages()).data.entities)).toEqual(['新角色']);
+    expect(reader).toHaveBeenCalledTimes(3);
+  });
+
+  it('filters directories in chat after a Reread once the host recovers from a lasting failure', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { host, managedName, install, worldbookReads, directories } = await injectedCard();
+    host.hooks.respond = () => Promise.reject(new TypeError('Failed to fetch'));
+    const runtime = install();
+    const original = { factions: null, characters: null, immortalCharacters: null };
+    expect(await directories(runtime)).toEqual(original);
+    expect(await directories(runtime)).toEqual(original);
+    expect(worldbookReads()).toEqual([managedName, managedName]);
+    expect(consoleError).toHaveBeenCalledOnce();
+
+    host.hooks.respond = undefined;
+    host.requests.length = 0;
+    const reread = await openSnapshots(runtime);
+    await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+    const { characters } = await directories(runtime);
+    expect(characters).toContain('圣女·林雪');
+    expect(characters).not.toContain('桃幽');
+    const captured = [managedName, 'Primary'];
+    expect(worldbookReads()).toEqual([...captured, managedName, 'Primary']);
+
+    // Chat has its content, so the next Reread reads for the page alone.
+    host.requests.length = 0;
+    await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+    expect((await directories(runtime)).characters).toBe(characters);
+    expect(worldbookReads()).toEqual(captured);
+  });
+
+  it('filters directories in chat after a Reread during a second read that also times out', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const { host, managedName, install, worldbookReads, directories } = await injectedCard();
+    host.hooks.respond = () => {
+      host.hooks.respond = ({ signal }) => {
+        host.hooks.respond = undefined;
+        return new Promise((_, reject) => { signal!.addEventListener('abort', () => { reject(signal!.reason as Error); }); });
+      };
+      return Promise.reject(new TypeError('Failed to fetch'));
+    };
+    const runtime = install();
+    await vi.waitFor(() => expect(worldbookReads()).toEqual([managedName, managedName]));
+    const reread = await openSnapshots(runtime);
+    await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+    await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+
+    const generation = directories(runtime);
+    host.requests.length = 0;
+    await clock.advance(HOST_READ_TIMEOUT_MS);
+    const { characters } = await generation;
+    expect(characters).toContain('圣女·林雪');
+    expect(characters).not.toContain('桃幽');
+    // Both Rereads share the one read that restores chat.
+    expect(worldbookReads()).toEqual([managedName, 'Primary']);
+    expect(report.mock.calls.map(([{ reason }]) => reason)).toEqual(['host-request-failed', 'host-operation-timeout']);
+  });
+
+  it('filters directories in chat after a Reread lists the primary Worldbook missing at first', async () => {
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { host, managedName, install, directories } = await injectedCard();
+    host.page.listedWorldbooks = [managedName];
+    const runtime = install();
+    expect((await directories(runtime)).characters).toBeNull();
+    expect(consoleWarn.mock.calls.map(([, detail]) => detail)).toMatchObject([{ reason: 'primary-worldbook-missing' }]);
+
+    host.page.listedWorldbooks = [managedName, 'Primary'];
+    const reread = await openSnapshots(runtime);
+    await reread();
+    expect((await directories(runtime)).characters).toContain('圣女·林雪');
+  });
+
+  it('reads nothing more for chat when a Reread finds the Workshop Worldbook still unlinked', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { host, install, worldbookReads, directories } = await injectedCard();
+    host.page.bindings = { primary: 'Primary', additional: [] };
+    const runtime = install();
+    expect((await directories(runtime)).characters).toBeNull();
+
+    const reread = await openSnapshots(runtime);
+    host.requests.length = 0;
+    await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+    expect((await directories(runtime)).characters).toBeNull();
+    expect(worldbookReads().filter((name) => name === 'Primary')).toHaveLength(1);
+    expect(consoleError).toHaveBeenCalledOnce();
+  });
+
   it('shares a running read with saves during it and reads afresh after it settles', async () => {
     let finishRunning!: (content: ReturnType<typeof runtimeContent>) => void;
     const running = new Promise<ReturnType<typeof runtimeContent>>((resolve) => { finishRunning = resolve; });
@@ -2426,7 +2651,11 @@ describe('Workshop Tavern parent host', () => {
   it('isolates only injected primary-book directory rows during the scan and keeps the originals readable', async () => {
     const content = runtimeContent([]);
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockReturnValue(Effect.succeed({ ...content, directories: { factions: 'one faction', characters: '', immortalCharacters: '玖柒' } }));
+      .mockReturnValue(Effect.succeed({ ...content, directories: { reason: null, recovery: null, resolutions: {
+        factions: { status: 'filtered', text: 'one faction' },
+        characters: { status: 'filtered', text: '' },
+        immortalCharacters: { status: 'filtered', text: '玖柒' },
+      } } }));
     const host = createOwnerHost();
     host.context.eventTypes = { WORLDINFO_ENTRIES_LOADED: 'worldinfo_entries_loaded' };
     const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
@@ -2449,6 +2678,77 @@ describe('Workshop Tavern parent host', () => {
     await host.events.emit('worldinfo_entries_loaded', standalone);
     expect(standalone.characterLore).toEqual([characters, faction]);
     expect(await runtime.directories?.characters()).toBeNull();
+  });
+
+  it('says once why directories are not isolated or filtered', async () => {
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const toast = vi.fn();
+    Reflect.set(window, 'toastr', { warning: toast });
+    try {
+      const filtered = { status: 'filtered', text: '' } as const;
+      const resolutions = { factions: filtered, characters: filtered, immortalCharacters: filtered };
+      const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+        .mockReturnValue(Effect.succeed({ ...runtimeContent([]), directories: { reason: null, recovery: null, resolutions } }));
+      let saved: (name: unknown) => void = () => undefined;
+      // This bridge has no World Info hook.
+      installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      expect(await runtime.directories?.characters()).toBe('');
+      const broken = { status: 'unfiltered', reason: 'rows-invalid', missingRows: 1, repeatedRows: 0 } as const;
+      reader.mockReturnValue(Effect.succeed({
+        ...runtimeContent([]), directories: { reason: broken.reason, recovery: null, resolutions: { ...resolutions, characters: broken } },
+      }));
+      for (let read = 0; read < 2; read += 1) {
+        saved('Primary');
+        expect(await runtime.directories?.characters()).toBeNull();
+        expect(await runtime.directories?.factions()).toBe('');
+      }
+      const { status: _status, ...facts } = broken;
+      expect(consoleWarn.mock.calls.map(([, detail]) => detail)).toEqual([
+        { reason: 'isolation-hook-missing' },
+        { reason: broken.reason, directories: [{ directory: 'characters', ...facts }] },
+      ]);
+      expect(new Set(toast.mock.calls.map(([message]) => message)).size).toBe(2);
+      expect(toast).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(window, 'toastr');
+    }
+  });
+
+  it('names an unlinked Workshop book once per outage in chat and stops once it is linked', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const toast = vi.fn();
+    Reflect.set(window, 'toastr', { warning: toast });
+    try {
+      const unread = { status: 'not-injected', reason: 'managed-worldbook-unbound' } as const;
+      const status = { reason: unread.reason, recovery: 'relink' } as const;
+      const unlinked = Effect.fail(new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(unread.reason, undefined, {
+        ...status, resolutions: { factions: unread, characters: unread, immortalCharacters: unread },
+      }));
+      const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent').mockReturnValue(unlinked);
+      let saved: (name: unknown) => void = () => undefined;
+      installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      expect(await runtime.directories?.characters()).toBeNull();
+      saved('Primary');
+      expect(await runtime.directories?.characters()).toBeNull();
+      const guidance = [describeDirectoryInjection(status, 'en')];
+      expect(toast.mock.calls.map(([message]) => message)).toEqual(guidance);
+
+      const linked = { status: 'filtered', text: 'one faction' } as const;
+      reader.mockReturnValue(Effect.succeed({ ...runtimeContent([]), builtins: new Map(), directories: {
+        reason: null, recovery: null, resolutions: { factions: linked, characters: linked, immortalCharacters: linked },
+      } }));
+      saved('Primary');
+      expect(await runtime.directories?.factions()).toBe('one faction');
+      reader.mockReturnValue(unlinked);
+      saved('Primary');
+      expect(await runtime.directories?.factions()).toBeNull();
+      expect(toast.mock.calls.map(([message]) => message)).toEqual([...guidance, ...guidance]);
+    } finally {
+      Reflect.deleteProperty(window, 'toastr');
+    }
   });
 
   it('scans authored keys and retains confirmed names across content refresh', async () => {
@@ -2588,6 +2888,7 @@ describe('Workshop Tavern parent host', () => {
     ).mockReturnValueOnce(fromAsync(() => initialScan));
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
@@ -2692,16 +2993,22 @@ describe('Workshop Tavern parent host', () => {
       data: { entries: [{}, {}] },
     });
     await expect(publicApi.getImages()).rejects.toMatchObject({
-      code: 'WORKSHOP_IMAGES_INVALID',
+      code: 'WORKSHOP_IMAGES_INVALID', cause: { reason: 'entity-type-ambiguous' },
     });
 
-    reader.mockReturnValueOnce(Effect.fail(
-      new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(),
+    reader.mockReturnValue(Effect.fail(
+      new workshopController.WorkshopTavernRuntimeEntitiesInvalidError('worldbook-inventory-mismatch'),
     ));
     notifyChatChanged();
     await expect(publicApi.getEntry()).rejects.toMatchObject({
-      code: 'WORKSHOP_ENTRIES_INVALID',
+      code: 'WORKSHOP_ENTRIES_INVALID', cause: { reason: 'worldbook-inventory-mismatch' },
     });
+    const reported = consoleError.mock.calls.length;
+    expect(reported).toBeGreaterThan(0);
+    // The same broken installation is reported once, not on every chat change.
+    notifyChatChanged();
+    await expect(publicApi.getEntry()).rejects.toMatchObject({ code: 'WORKSHOP_ENTRIES_INVALID' });
+    expect(consoleError).toHaveBeenCalledTimes(reported);
     await expect(publicApi.getImages()).rejects.toMatchObject({
       code: 'WORKSHOP_IMAGES_INVALID',
     });
@@ -2723,6 +3030,10 @@ describe('Workshop Tavern parent host', () => {
       expect.stringContaining('content runtime refresh'),
       refreshError,
     );
+    expect(consoleWarn.mock.calls.map(([, facts]) => facts)).toEqual([
+      expect.objectContaining({ reason: 'entity-type-ambiguous' }),
+      { reason: 'content-unavailable', content: 'read-failed' },
+    ]);
   });
 
   it('reuses entry state when only images change', async () => {
@@ -3654,7 +3965,7 @@ describe('Workshop Tavern parent host', () => {
     api.registerBridge(registration('release-1'));
     expect(modal?.hidden).toBe(false);
     expect(modal?.querySelector('iframe')).toBeNull();
-    expect(modal?.textContent).toContain('Workshop reloaded');
+    expect(modal?.textContent).toContain(tavernText('The controller reloaded. Reload this session to continue.'));
     const reload = screen.getByRole('button', { name: tavernText('Reload') });
     reload.click();
     const reloadedFrame = await findWorkshopFrame();

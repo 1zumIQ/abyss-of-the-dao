@@ -2,6 +2,7 @@ import { jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import {
   type EditorTextPosition,
 } from '@daoyuan/editor/authoring/domain';
+import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 
 export function basicFieldIdForPointer(pointer: string | null): string | null {
   const field = jsonPointerSegments(pointer)[0];
@@ -58,7 +59,7 @@ export function focusEditorElement(elementId: string | null): void {
     if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
   }
   target.focus({ preventScroll: true });
-  target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  target.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
 export function focusTextPosition(
@@ -69,5 +70,5 @@ export function focusTextPosition(
   const offset = textOffsetAtPosition(textarea.value, position);
   textarea.focus({ preventScroll: true });
   textarea.setSelectionRange(offset, offset);
-  textarea.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  textarea.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }

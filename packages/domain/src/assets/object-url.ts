@@ -1,3 +1,23 @@
+/**
+ * Parses an HTTPS URL that has one spelling and no credentials or fragment, or
+ * returns null. Every stored, signed or rendered object URL must be one; the
+ * caller adds what it knows of the query and pathname.
+ */
+export function canonicalHttpsUrl(value: string): URL | null {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:'
+      && parsed.username === ''
+      && parsed.password === ''
+      && parsed.hash === ''
+      && parsed.toString() === value
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function workshopPublicDownloadUrl(url: string): string {
   const parsed = new URL(url);
   parsed.searchParams.set('download', '1');
@@ -39,17 +59,6 @@ export function isCanonicalWorkshopPrivateObjectUrl(
   url: string,
   pathname: string,
 ): boolean {
-  try {
-    const parsed = new URL(url);
-    const suffix = `/${pathname}`;
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.toString() === url
-      && (parsed.pathname === suffix || parsed.pathname.endsWith(suffix));
-  } catch {
-    return false;
-  }
+  const parsed = canonicalHttpsUrl(url);
+  return parsed !== null && parsed.search === '' && parsed.pathname.endsWith(`/${pathname}`);
 }

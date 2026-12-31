@@ -35,7 +35,7 @@ import {
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 export type CurrentPointerObservation = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -123,8 +123,8 @@ export function createVerifiedRegistryReader<Transaction>(
     untrusted: () => Error,
   ): Effect.fn.Return<void, unknown> {
     const publicKey = trustedPublicKeys.getPublicKey(descriptor.signature.keyId);
-    if (!publicKey) throw untrusted();
-    yield* awaitPort(verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
+    if (!publicKey) return yield* Effect.fail(untrusted());
+    yield* portStep(() => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
       trustDomain: descriptor.trustDomain,
       keyId: descriptor.signature.keyId,
       rawPublicKey: rawEd25519PublicKey(publicKey),
@@ -147,7 +147,7 @@ export function createVerifiedRegistryReader<Transaction>(
       || indexBlob.metadata.size !== descriptor.indexByteLength
     ) {
       if (indexBlob !== null) yield* awaitPort(indexBlob.stream.cancel());
-      throw unavailable();
+      return yield* Effect.fail(unavailable());
     }
     const indexBytes = yield* awaitPort(readWorkshopBlobWithinLimit(
       indexBlob,
@@ -175,7 +175,7 @@ export function createVerifiedRegistryReader<Transaction>(
       descriptor.trustDomain !== signingKeys.trustDomain
       || descriptor.contentBaseUrl !== contentBaseUrl
     ) {
-      throw untrusted();
+      return yield* Effect.fail(untrusted());
     }
     yield* verifyDescriptorSignature(descriptor, untrusted);
     return Object.freeze({
@@ -206,12 +206,12 @@ export function createVerifiedRegistryReader<Transaction>(
       || pointer.descriptor.indexPath !== head.indexPathname
       || pointer.descriptor.indexSha256 !== head.indexSha256
     ) {
-      throw serviceError(
+      return yield* Effect.fail(serviceError(
         'REGISTRY_CURRENT_POINTER_DIVERGED',
         'source_integrity',
         false,
         'The Registry current pointer diverged from its durable head',
-      );
+      ));
     }
     const verifiedIndex = yield* readDescriptorIndex(pointer.descriptor, () => serviceError(
       'REGISTRY_CURRENT_INDEX_UNAVAILABLE',
@@ -233,7 +233,7 @@ export function createVerifiedRegistryReader<Transaction>(
     ));
     if (head === null) return null;
     const snapshot = yield* awaitPort(registryPersistence.readSnapshot(transaction, head.snapshotId));
-    if (snapshot === null) throw durableHeadInvalid();
+    if (snapshot === null) return yield* Effect.fail(durableHeadInvalid());
     return Object.freeze({ head, snapshot });
   });
 
@@ -259,10 +259,14 @@ export function createVerifiedRegistryReader<Transaction>(
       const current = yield* readVerifiedCurrentIndex(durable.head, durable.snapshot);
       return Object.freeze({ kind: 'current', ...current });
     }
-    classifyRegistryHistory({
-      durableHead: false,
-      publishedReleases: durable.hasPublishedReleases,
-      currentPointer: (yield* readCurrentPointer()) !== null,
+    const currentPointer = (yield* readCurrentPointer()) !== null;
+    yield* Effect.try({
+      try: () => classifyRegistryHistory({
+        durableHead: false,
+        publishedReleases: durable.hasPublishedReleases,
+        currentPointer,
+      }),
+      catch: (cause) => cause,
     });
     return Object.freeze({ kind: 'empty' });
   });
@@ -270,7 +274,7 @@ export function createVerifiedRegistryReader<Transaction>(
   const verifyDurableHeadPointer = Effect.fn('registry.publication.verify-durable-head-pointer')(function* (): Effect.fn.Return<void, unknown> {
     const durable = yield* awaitPort(runTransaction((transaction) => runPromise(readDurableHead(transaction))));
     if (durable === null) {
-      if ((yield* readCurrentPointer()) !== null) throw pointerUncertain();
+      if ((yield* readCurrentPointer()) !== null) return yield* Effect.fail(pointerUncertain());
       return;
     }
     yield* readVerifiedCurrentIndex(durable.head, durable.snapshot);

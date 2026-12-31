@@ -1,4 +1,5 @@
 import type { TavernHelperHost } from '@daoyuan/tavern-runtime/host-operations';
+import { DAO_TERM_POPOVER_TAG_NAME } from '@daoyuan/term-popover/element';
 import { findTavernMessageElement, getMetadataMessageEligibility, isEligibleScanRoot, messageIdForElement } from './scan-eligibility';
 import {
   scanBoundaryContains,
@@ -6,7 +7,8 @@ import {
   type CompiledScanRules,
   type ScanBoundary,
 } from '../../highlighting/scan-rules';
-import { WIDGET_ID_ATTRIBUTE } from '../../highlighting/dom-attributes';
+import type { ReportTermWidgetFailure } from '../../installation/widget-failures';
+import { MODAL_FRAME_TAG, WIDGET_ID_ATTRIBUTE } from '../../highlighting/dom-attributes';
 
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 
@@ -15,6 +17,7 @@ export type ScanScope = Readonly<{
   root: ScanBoundary;
   scanRules: CompiledScanRules;
   tavernHelper?: TavernHelperHost;
+  reportFailure?: ReportTermWidgetFailure;
 }>;
 
 /** Resolves eligible scan roots inside one widget's boundary. */
@@ -31,6 +34,7 @@ export function createScanRootResolver({
   root,
   scanRules,
   tavernHelper,
+  reportFailure,
 }: ScanScope): ScanRootResolver {
   // Rows may be reused for another ID. Keep only metadata, so a DOM fallback
   // always reflects the row's current visibility attributes.
@@ -41,7 +45,7 @@ export function createScanRootResolver({
       if (id === undefined) return undefined;
       const previous = facts.get(row);
       if (previous?.id === id) return previous.eligible;
-      const eligible = batch?.has(id) ? batch.get(id) : getMetadataMessageEligibility(row, tavernHelper);
+      const eligible = batch?.has(id) ? batch.get(id) : getMetadataMessageEligibility(row, tavernHelper, reportFailure);
       batch?.set(id, eligible);
       facts.set(row, { id, eligible });
       return eligible;
@@ -161,8 +165,8 @@ function isWidgetOwnedNode(node: Node): boolean {
   }
 
   const tagName = node.tagName.toLowerCase();
-  return tagName === 'dao-term-popover'
-    || tagName === 'dao-modal-frame'
+  return tagName === DAO_TERM_POPOVER_TAG_NAME
+    || tagName === MODAL_FRAME_TAG
     || node.hasAttribute(WIDGET_ID_ATTRIBUTE);
 }
 

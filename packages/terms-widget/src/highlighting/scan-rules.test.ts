@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,
@@ -34,9 +35,9 @@ describe('scan rules', () => {
     });
 
     expect(rootMatches).toEqual(['.mes_text']);
-    expect(compiled.shouldSkipClosestAncestor(document.querySelector('#existing-term')!, document.body)).toBe(true);
-    expect(compiled.shouldSkipClosestAncestor(document.querySelector('#ignored-child')!, document.body)).toBe(true);
-    expect(compiled.shouldSkipClosestAncestor(document.querySelector('#applause-visual')!, document.body)).toBe(true);
+    for (const id of ['existing-term', 'ignored-child', 'applause-visual']) {
+      expect(extractNormalizedTextSnapshot(document.getElementById(id)!, { scanRules: compiled }).status).toBe('skipped');
+    }
   });
 
   it('keeps the optimized default skip predicate equivalent to the declared rules', () => {

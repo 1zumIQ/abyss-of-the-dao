@@ -4,34 +4,29 @@ import type { CSSProperties, ReactNode } from 'react';
 
 import type { PublicThumbnailV1 } from '@daoyuan/registry/domain/contracts';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
+import { packageCoverTone } from '@daoyuan/ui/package-cover-tone';
 
 import type { PackageCoverState } from './use-package-cover';
-
-/** Flat cover tones; the light ink sits on every one of them. */
-const PLACEHOLDER_PALETTES = Object.freeze([
-  { background: '#302719', text: '#f4e8cf' },
-  { background: '#1f2d32', text: '#e1f0ef' },
-  { background: '#31242d', text: '#f3e5ed' },
-  { background: '#252d21', text: '#e8f0e1' },
-] as const);
 
 /** The cover sets at most this many characters of the title; the body heading owns the complete name. */
 const COVER_TITLE_LENGTH = 5;
 
+/**
+ * A cover has the shape of its image and loads lazily, so its width comes from the layout where the browser can take it from there.
+ * The rest is as wide as a card of the directory gets beside its sidebar or without that, whichever is wider. From 64rem on a
+ * column more only counts once it fits beside a scroll bar of 1rem.
+ */
 const PACKAGE_CARD_IMAGE_SIZES = [
-  '(min-width: 64rem) 11.5rem,',
-  '(min-width: 40rem) 17vw,',
-  '36vw',
-].join(' ');
-
-function paletteForPackage(packageId: string) {
-  let hash = 2_166_136_261;
-  for (const character of packageId) {
-    hash ^= character.codePointAt(0) ?? 0;
-    hash = Math.imul(hash, 16_777_619);
-  }
-  return PLACEHOLDER_PALETTES[(hash >>> 0) % PLACEHOLDER_PALETTES.length];
-}
+  'auto',
+  '(width <= 40rem) calc((100vw - 2.125rem) / 2)',
+  '(width < 45.75rem) calc(100vw - 15rem)',
+  '(width < 48.5rem) calc((100vw - 2.75rem) / 2)',
+  '(width < 65.5rem) calc((100vw - 15.75rem) / 2)',
+  '(width < 81.25rem) max(15.25rem, (100vw - 19.5rem) / 3)',
+  '(width < 97rem) max(15.25rem, (100vw - 20.25rem) / 4)',
+  '(width < 112.75rem) max(15.25rem, (100vw - 21rem) / 5)',
+  '17.75rem',
+].join(', ');
 
 /** Optional marks set beside the vertical title: a seal glyph and the release version. */
 export type PackageCoverArtMarks = Readonly<{
@@ -53,7 +48,7 @@ function TitlePlaceholder({
   packageId: string;
   title: string;
 }> & PackageCoverArtMarks) {
-  const palette = paletteForPackage(packageId);
+  const tone = packageCoverTone(packageId);
   const coverTitle = Array.from(title.trim()).slice(0, COVER_TITLE_LENGTH).join('').trimEnd();
   const marks = seal !== undefined || version !== undefined;
 
@@ -61,8 +56,8 @@ function TitlePlaceholder({
     <div
       className="c-pub-card__media-placeholder"
       style={{
-        '--package-cover-tone': palette.background,
-        '--package-cover-ink': palette.text,
+        '--package-cover-tone': tone.background,
+        '--package-cover-ink': tone.ink,
       } as CSSProperties}
     >
       <div className="c-pub-card__art">
@@ -81,24 +76,25 @@ function TitlePlaceholder({
 export function PackageCardMedia({
   packageId,
   thumbnail,
+  deferImage = false,
   title,
   children,
-  sizes = PACKAGE_CARD_IMAGE_SIZES,
   seal,
   version,
 }: Readonly<{
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
+  /** Keeps the image's shape over the placeholder art without loading it. */
+  deferImage?: boolean;
   title: string;
   /** Cover overlays (badges, metadata) laid over media and placeholders alike. */
   children?: ReactNode;
-  sizes?: string;
 }> & PackageCoverArtMarks) {
   return (
     <div className="c-pub-card__media" style={{
       '--package-media-ratio': thumbnail ? `${thumbnail.width} / ${thumbnail.height}` : '2 / 3',
     } as CSSProperties}>
-      <CoverImage sizes={sizes} thumbnail={thumbnail} />
+      <CoverImage sizes={PACKAGE_CARD_IMAGE_SIZES} thumbnail={deferImage ? null : thumbnail} />
       <TitlePlaceholder packageId={packageId} seal={seal} title={title} version={version} />
       {children}
     </div>
@@ -145,7 +141,6 @@ function CoverImage({
         event.currentTarget.hidden = true;
       }}
       placeholder="blur"
-      quality={75}
       sizes={sizes}
       src={thumbnail.url}
     />

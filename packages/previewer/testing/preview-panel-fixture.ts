@@ -1,10 +1,10 @@
-import {
-  localPreviewProjectionSchemaV1,
-  type LocalPreviewGraphEdgeViewModelV1,
-  type LocalPreviewGraphNodeViewModelV1,
-  type LocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewInteractionNodeV1,
+import type {
+  LocalPreviewGraphEdgeViewModelV1,
+  LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewInteractionNodeV1,
 } from '@daoyuan/previewer/view-model';
+import { localPreviewProjectionSchemaV1 } from '@daoyuan/previewer/view-model/projection-schema';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
@@ -56,9 +56,7 @@ const graphNodes: LocalPreviewGraphNodeViewModelV1[] = ([
   hardExcluded: false,
   provenance: kind === 'package' ? 'actual' : null,
   attention: 'none',
-  blocked: false,
   diagnosticCodes: [],
-  statusTokens: ['actual', 'proposed'],
   statusLabels: [kind === 'core' ? 'runtime-enabled' : 'installed'],
 }));
 
@@ -74,11 +72,8 @@ const graphEdges: LocalPreviewGraphEdgeViewModelV1[] = graphNodes
       targetNodeId,
       declarations: { actual: declarations, proposed: declarations },
       change: 'preserved',
-      presence: { actual: 'installed', proposed: 'installed' },
       satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
-      verification: 'verified',
       attention: 'none',
-      statusLabels: ['dependency'],
     };
   });
 
@@ -100,9 +95,7 @@ export const previewProjection = localPreviewProjectionSchemaV1.parse({
     nodes: graphNodes,
     edges: graphEdges,
     verdict: { status: 'verdict', verdict: 'valid', reason: null, diagnosticCodes: [] },
-    summary: { ...emptyProjection.graph.summary, nodeCount: graphNodes.length, edgeCount: graphEdges.length },
   },
-  diff: { ...emptyProjection.diff, summary: { ...emptyProjection.diff.summary, unchangedNodes: graphNodes.length } },
   overlay: { ...emptyProjection.overlay, state: 'clear' },
 });
 
@@ -148,7 +141,6 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
       editable: false,
       canResetSwitchDefaults: false,
       canRestoreAllOriginal: false,
-      contentStatus: 'exact',
       notice: null,
       entries: ownerId === packageId ? entries.map((entry) => ({
         entryId: entry.entryId,
@@ -166,6 +158,7 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
           detailAvailable: false,
           canRestoreOriginal: false,
         },
+        originalRestore: null,
         replacement: null,
       })) : [],
       entryGroups: [],
@@ -173,6 +166,9 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
     };
   },
   loadEntryContent: unavailable,
+  reportFailure: () => null,
+  loadReplacementBody: unavailable,
+  loadRestoreChanges: unavailable,
 };
 
 /**
@@ -215,10 +211,6 @@ export function configurationPreviewProjection(): WorkshopPreviewContextValue['s
       omittedDetailCount: 0,
       explanations: [],
     }],
-    minimumConflict: null,
-    highlightedNodeIds: [id.qingyun, id.leijie],
-    highlightedEdgeIds: [],
-    highlightedUnresolvedRelationIds: [],
   };
   return {
     ...emptyProjection,
@@ -235,4 +227,7 @@ export function configurationPreviewProjection(): WorkshopPreviewContextValue['s
 export const configurationPreviewDetails: WorkshopPreviewContextValue['localDetails'] = {
   loadNode: async (request) => configurationNodeDetailFixture(heavyConfigurationGraph(), request),
   loadEntryContent: unavailable,
+  reportFailure: () => null,
+  loadReplacementBody: unavailable,
+  loadRestoreChanges: unavailable,
 };

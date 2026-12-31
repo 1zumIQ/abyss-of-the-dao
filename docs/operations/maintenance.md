@@ -2,8 +2,8 @@
 
 Use this guide to add or update DaoYuan game versions: exact cards, version
 registration, catalog inputs, images and generated data. The
-[README](../../README.md) covers project structure, development, validation and
-releases; the [contribution guide](../../CONTRIBUTING.md) owns engineering and
+[documentation index](../README.md) links to setup, verification and releases.
+The [contribution guide](../../CONTRIBUTING.md) owns engineering and
 commit conventions.
 
 ## Version maintenance commands
@@ -127,7 +127,7 @@ explicitly required (both must be registered and published). `pnpm build:script`
 generates only published term indexes, with latest from `termIndexLatest`. Never
 commit `apps/scripts/public/scripts/*/latest/`. Complete data/version/type/lint/
 test/script/site validation and follow the
-[README release guidance](../../README.md#contributions-and-releases) for
+[release guidance](./releases.md) for
 publication to the selected, authorized environment.
 
 ## Wiki Dataset publication
@@ -160,7 +160,7 @@ upload or the manifest would change. `sync --apply` updates `image-assets.json`;
 authorize actual R2 writes separately (`--all` in place of `--versions`).
 `sync --apply` and `daoyuan assets images clean --apply` are distinct external
 writes. No build, CI or deployment runs them automatically. See the
-[operations CLI](../../README.md#operations-cli).
+[operations CLI](./releases.md#operations-cli).
 
 ## Deterministic catalog builds
 

@@ -1,0 +1,12 @@
+<!-- The ledge on which 苏灿灿 stands, drawn by hand over the restored ridge, 16 pixels to an 亿里. Her feet are at 704,586. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024">
+  <g fill="none" stroke="#ff7a18" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Its far edge against the mist, and its near one, from which it breaks off into the crags. -->
+    <path d="M600 574 Q622 566 650 569 Q680 565 706 568 Q738 565 768 570 Q782 573 790 580"/>
+    <path d="M600 574 Q596 586 606 596 Q628 599 646 605 Q664 603 684 608 Q706 606 726 608 Q742 603 758 605 Q778 600 790 580"/>
+    <!-- Cracks. -->
+    <path d="M634 571 Q640 582 632 592 L638 602 M668 567 L672 578 L664 588 M728 567 Q724 580 734 588 L730 606 M734 588 L756 592"/>
+    <!-- Its front. -->
+    <path d="M606 596 L612 612 M646 605 L642 622 M684 608 L688 628 M726 608 L722 626 M758 605 L764 620"/>
+  </g>
+</svg>

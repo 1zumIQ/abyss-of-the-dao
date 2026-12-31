@@ -1,6 +1,10 @@
 'use client';
 import {
   cardManifestAdministrationResponseCodec,
+  listWorkshopPrivateObjectCleanupQuerySchemaV1,
+  listWorkshopPublicationCleanupQuerySchemaV1,
+  listWorkshopScriptReviewReportCleanupQuerySchemaV1,
+  listWorkshopUploadCleanupQuerySchemaV1,
   workshopAdministrationNavigationResponseCodec,
   workshopPrivateObjectCleanupListResponseCodec,
   workshopPublicationCleanupListResponseCodec,
@@ -18,12 +22,21 @@ import {
   type WorkshopUploadCleanupReadModelV1,
 } from '@daoyuan/workshop-administration/domain';
 import {
+  packageGovernanceParameters,
+  packageReleaseParameters,
+  publisherListParameters,
+  withSearch,
+} from '@daoyuan/workshop-administration/routes';
+import {
   requestWorkshopData,
 } from '@daoyuan/workshop-client/data';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 import {
+  listWorkshopAdminHistoryQuerySchemaV1,
+  listWorkshopPublisherWorksQuerySchemaV1,
+  listWorkshopPublishersQuerySchemaV1,
   workshopPublisherDetailResponseSchemaV1,
   workshopPublisherListResponseSchemaV1,
   workshopPublisherPunishmentHistoryResponseSchemaV1,
@@ -32,13 +45,11 @@ import {
   type ListWorkshopAdminHistoryQueryV1,
   type ListWorkshopPublisherWorksQueryV1,
   type ListWorkshopPublishersQueryV1,
-  type WorkshopPublisherDetailReadModelV1,
   type WorkshopPublisherListReadModelV1,
-  type WorkshopPublisherPunishmentHistoryReadModelV1,
-  type WorkshopPublisherWorksReadModelV1,
-  type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  listWorkshopPackageGovernanceQuerySchemaV1,
+  listWorkshopPackageReleaseGovernanceQuerySchemaV1,
   workshopPackageGovernanceResponseCodec,
   workshopPackageReleaseGovernanceResponseCodec,
   type ListWorkshopPackageGovernanceQueryV1,
@@ -53,56 +64,45 @@ export type PublisherAdministrationDetailQueries = Readonly<{
   works: ListWorkshopPublisherWorksQueryV1;
 }>;
 
-export type PublisherAdministrationDetailData = Readonly<{
-  publisher: WorkshopPublisherDetailReadModelV1;
-  punishments: WorkshopPublisherPunishmentHistoryReadModelV1;
-  roleHistory: WorkshopPublisherRoleHistoryReadModelV1;
-  works: WorkshopPublisherWorksReadModelV1;
-}>;
-
-function withSearch(pathname: string, search: URLSearchParams): string {
-  const value = search.toString();
-  return value ? `${pathname}?${value}` : pathname;
+/** A list's `limit` parameter; the server reads its own schema's default when it is left out. */
+function limitParameter(
+  querySchema: Readonly<{ shape: Readonly<{ limit: Readonly<{ parse(value: unknown): number }> }> }>,
+  limit: number,
+): string | undefined {
+  return limit === querySchema.shape.limit.parse(undefined) ? undefined : String(limit);
 }
 
 function publisherListPath(query: ListWorkshopPublishersQueryV1): string {
-  const search = new URLSearchParams();
-  if (query.search) search.set('q', query.search);
-  if (query.status !== 'all') search.set('status', query.status);
-  if (query.role !== 'all') search.set('role', query.role);
-  if (query.cursor) search.set('cursor', query.cursor);
-  if (query.limit !== 50) search.set('limit', String(query.limit));
-  return withSearch('/workshop/api/admin/publishers', search);
+  return withSearch('/workshop/api/admin/publishers', {
+    ...publisherListParameters(query),
+    limit: limitParameter(listWorkshopPublishersQuerySchemaV1, query.limit),
+  });
 }
 
 function historyPath(
   pathname: string,
   query: ListWorkshopAdminHistoryQueryV1,
 ): string {
-  const search = new URLSearchParams();
-  if (query.cursor) {
-    search.set('cursorOccurredAt', query.cursor.occurredAt);
-    search.set('cursorEventId', query.cursor.eventId);
-  }
-  if (query.limit !== 50) search.set('limit', String(query.limit));
-  return withSearch(pathname, search);
+  return withSearch(pathname, {
+    cursorOccurredAt: query.cursor?.occurredAt,
+    cursorEventId: query.cursor?.eventId,
+    limit: limitParameter(listWorkshopAdminHistoryQuerySchemaV1, query.limit),
+  });
 }
 
 function worksPath(
   pathname: string,
   query: ListWorkshopPublisherWorksQueryV1,
 ): string {
-  const search = new URLSearchParams();
-  if (query.cursor) {
-    search.set('cursorLastPublishedAt', query.cursor.lastPublishedAt);
-    search.set('cursorPackageId', query.cursor.packageId);
-  }
-  if (query.limit !== 50) search.set('limit', String(query.limit));
-  return withSearch(pathname, search);
+  return withSearch(pathname, {
+    cursorLastPublishedAt: query.cursor?.lastPublishedAt,
+    cursorPackageId: query.cursor?.packageId,
+    limit: limitParameter(listWorkshopPublisherWorksQuerySchemaV1, query.limit),
+  });
 }
 
 /** Waits for one Workshop data envelope and returns its data. */
-function envelopeData<Value>(
+export function envelopeData<Value>(
   request: Promise<{ readonly data: Value }>,
 ): Promise<Value> {
   return runPromise(Effect.map(awaitPort(request), (response) => response.data));
@@ -114,55 +114,53 @@ export function getAdministrationPublishers(
   return envelopeData(requestWorkshopData(
     publisherListPath(query),
     workshopPublisherListResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_publishers' },
   ));
 }
 
-export function getAdministrationPublisherDetail(
-  publisherId: string,
-  queries: PublisherAdministrationDetailQueries,
-): Promise<PublisherAdministrationDetailData> {
-  const base = `/workshop/api/admin/publishers/${encodeURIComponent(publisherId)}`;
-  return runPromise(Effect.gen(function* () {
-    const [publisher, punishments, works, roleHistory] = yield* Effect.all([
-      awaitPort(requestWorkshopData(base, workshopPublisherDetailResponseSchemaV1)),
-      awaitPort(requestWorkshopData(
-        historyPath(`${base}/punishments`, queries.punishments),
-        workshopPublisherPunishmentHistoryResponseSchemaV1,
-      )),
-      awaitPort(requestWorkshopData(
-        worksPath(`${base}/works`, queries.works),
-        workshopPublisherWorksResponseSchemaV1,
-      )),
-      awaitPort(requestWorkshopData(
-        historyPath(
-          `/workshop/api/admin/roles/${encodeURIComponent(publisherId)}`,
-          queries.roles,
-        ),
-        workshopPublisherRoleHistoryResponseSchemaV1,
-      )),
-    ], { concurrency: 'unbounded' });
-    return {
-      publisher: publisher.data,
-      punishments: punishments.data,
-      roleHistory: roleHistory.data,
-      works: works.data,
-    };
-  }));
+function publisherPath(publisherId: string) {
+  return `/workshop/api/admin/publishers/${encodeURIComponent(publisherId)}`;
+}
+
+export function getAdministrationPublisher(publisherId: string) {
+  return envelopeData(requestWorkshopData(
+    publisherPath(publisherId),
+    workshopPublisherDetailResponseSchemaV1,
+    { subsystem: 'administration', operation: 'get_publisher' },
+  ));
+}
+
+export function getAdministrationPunishments(publisherId: string, query: ListWorkshopAdminHistoryQueryV1) {
+  return envelopeData(requestWorkshopData(
+    historyPath(`${publisherPath(publisherId)}/punishments`, query),
+    workshopPublisherPunishmentHistoryResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_punishments' },
+  ));
+}
+
+export function getAdministrationPublisherWorks(publisherId: string, query: ListWorkshopPublisherWorksQueryV1) {
+  return envelopeData(requestWorkshopData(
+    worksPath(`${publisherPath(publisherId)}/works`, query),
+    workshopPublisherWorksResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_publisher_works' },
+  ));
+}
+
+export function getAdministrationRoleHistory(publisherId: string, query: ListWorkshopAdminHistoryQueryV1) {
+  return envelopeData(requestWorkshopData(
+    historyPath(`/workshop/api/admin/roles/${encodeURIComponent(publisherId)}`, query),
+    workshopPublisherRoleHistoryResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_role_history' },
+  ));
 }
 
 function packageGovernancePath(
   query: ListWorkshopPackageGovernanceQueryV1,
 ): string {
-  const search = new URLSearchParams();
-  if (query.search) search.set('q', query.search);
-  if (query.packageType !== 'all') search.set('packageType', query.packageType);
-  if (query.deletion !== 'all') search.set('deletion', query.deletion);
-  if (query.cursor) {
-    search.set('cursorFirstPublishedAt', query.cursor.firstPublishedAt);
-    search.set('cursorPackageId', query.cursor.packageId);
-  }
-  if (query.limit !== 50) search.set('limit', String(query.limit));
-  return withSearch('/workshop/api/admin/packages', search);
+  return withSearch('/workshop/api/admin/packages', {
+    ...packageGovernanceParameters(query),
+    limit: limitParameter(listWorkshopPackageGovernanceQuerySchemaV1, query.limit),
+  });
 }
 
 export function getAdministrationPackages(
@@ -171,6 +169,7 @@ export function getAdministrationPackages(
   return envelopeData(requestWorkshopData(
     packageGovernancePath(query),
     workshopPackageGovernanceResponseCodec.decodedSchema,
+    { subsystem: 'moderation', operation: 'list_published_packages' },
   ));
 }
 
@@ -178,18 +177,10 @@ function packageReleasePath(
   packageRecordId: string,
   query: ListWorkshopPackageReleaseGovernanceQueryV1,
 ): string {
-  const search = new URLSearchParams();
-  if (query.cursor) {
-    search.set('cursorPublishedAt', query.cursor.publishedAt);
-    search.set('cursorReleaseId', query.cursor.releaseId);
-  }
-  if (query.limit !== 50) search.set('limit', String(query.limit));
-  return withSearch(
-    `/workshop/api/admin/packages/${
-      encodeURIComponent(packageRecordId)
-    }/releases`,
-    search,
-  );
+  return withSearch(`/workshop/api/admin/packages/${encodeURIComponent(packageRecordId)}/releases`, {
+    ...packageReleaseParameters(query),
+    limit: limitParameter(listWorkshopPackageReleaseGovernanceQuerySchemaV1, query.limit),
+  });
 }
 
 export function getAdministrationPackageReleases(
@@ -199,64 +190,50 @@ export function getAdministrationPackageReleases(
   return envelopeData(requestWorkshopData(
     packageReleasePath(packageRecordId, query),
     workshopPackageReleaseGovernanceResponseCodec.decodedSchema,
+    { subsystem: 'moderation', operation: 'read_package_releases' },
   ));
 }
 
 export function getAdministrationCardManifest(
   coreVersion?: string,
 ): Promise<CardManifestAdministrationView> {
-  const search = new URLSearchParams();
-  if (coreVersion) search.set('coreVersion', coreVersion);
   return envelopeData(requestWorkshopData(
-    withSearch('/workshop/api/admin/card-manifests', search),
+    withSearch('/workshop/api/admin/card-manifests', { coreVersion: coreVersion || undefined }),
     cardManifestAdministrationResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'get_card_manifest' },
   ));
 }
 
 function uploadCleanupPath(query: ListWorkshopUploadCleanupQueryV1): string {
-  const search = new URLSearchParams();
-  if (query.cursor) {
-    search.set('cursorPlannedAt', query.cursor.plannedAt);
-    search.set('cursorUploadIntentId', query.cursor.uploadIntentId);
-  }
-  if (query.limit !== 30) search.set('limit', String(query.limit));
-  return withSearch('/workshop/api/admin/uploads', search);
+  return withSearch('/workshop/api/admin/uploads', {
+    cursorPlannedAt: query.cursor?.plannedAt,
+    cursorUploadIntentId: query.cursor?.uploadIntentId,
+    limit: limitParameter(listWorkshopUploadCleanupQuerySchemaV1, query.limit),
+  });
 }
 
-function privateObjectCleanupPath(
-  query: ListWorkshopPrivateObjectCleanupQueryV1,
-): string {
-  const search = new URLSearchParams();
-  if (query.cursor) {
-    search.set('cursorPlannedAt', query.cursor.plannedAt);
-    search.set('cursorPrivateObjectId', query.cursor.privateObjectId);
-  }
-  if (query.limit !== 30) search.set('limit', String(query.limit));
-  return withSearch('/workshop/api/admin/private-objects', search);
+function privateObjectCleanupPath(query: ListWorkshopPrivateObjectCleanupQueryV1): string {
+  return withSearch('/workshop/api/admin/private-objects', {
+    cursorPlannedAt: query.cursor?.plannedAt,
+    cursorPrivateObjectId: query.cursor?.privateObjectId,
+    limit: limitParameter(listWorkshopPrivateObjectCleanupQuerySchemaV1, query.limit),
+  });
 }
 
-function publicationCleanupPath(
-  query: ListWorkshopPublicationCleanupQueryV1,
-): string {
-  const search = new URLSearchParams();
-  if (query.cursor) {
-    search.set('cursorPlannedAt', query.cursor.plannedAt);
-    search.set('cursorCleanupBatchId', query.cursor.cleanupBatchId);
-  }
-  if (query.limit !== 30) search.set('limit', String(query.limit));
-  return withSearch('/workshop/api/admin/publication-cleanups', search);
+function publicationCleanupPath(query: ListWorkshopPublicationCleanupQueryV1): string {
+  return withSearch('/workshop/api/admin/publication-cleanups', {
+    cursorPlannedAt: query.cursor?.plannedAt,
+    cursorCleanupBatchId: query.cursor?.cleanupBatchId,
+    limit: limitParameter(listWorkshopPublicationCleanupQuerySchemaV1, query.limit),
+  });
 }
 
-function scriptReviewReportCleanupPath(
-  query: ListWorkshopScriptReviewReportCleanupQueryV1,
-): string {
-  const search = new URLSearchParams();
-  if (query.cursor) {
-    search.set('cursorPlannedAt', query.cursor.plannedAt);
-    search.set('cursorPackageRecordId', query.cursor.packageRecordId);
-  }
-  if (query.limit !== 30) search.set('limit', String(query.limit));
-  return withSearch('/workshop/api/admin/script-review-report-cleanups', search);
+function scriptReviewReportCleanupPath(query: ListWorkshopScriptReviewReportCleanupQueryV1): string {
+  return withSearch('/workshop/api/admin/script-review-report-cleanups', {
+    cursorPlannedAt: query.cursor?.plannedAt,
+    cursorPackageRecordId: query.cursor?.packageRecordId,
+    limit: limitParameter(listWorkshopScriptReviewReportCleanupQuerySchemaV1, query.limit),
+  });
 }
 
 export function getAdministrationUploadCleanup(
@@ -265,6 +242,7 @@ export function getAdministrationUploadCleanup(
   return envelopeData(requestWorkshopData(
     uploadCleanupPath(query),
     workshopUploadCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_upload_cleanup' },
   ));
 }
 
@@ -274,6 +252,7 @@ export function getAdministrationPrivateObjectCleanup(
   return envelopeData(requestWorkshopData(
     privateObjectCleanupPath(query),
     workshopPrivateObjectCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_private_object_cleanup' },
   ));
 }
 
@@ -283,6 +262,7 @@ export function getAdministrationPublicationCleanup(
   return envelopeData(requestWorkshopData(
     publicationCleanupPath(query),
     workshopPublicationCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_publication_cleanup' },
   ));
 }
 
@@ -292,6 +272,7 @@ export function getAdministrationScriptReviewReportCleanup(
   return envelopeData(requestWorkshopData(
     scriptReviewReportCleanupPath(query),
     workshopScriptReviewReportCleanupListResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'list_script_review_report_cleanup' },
   ));
 }
 
@@ -300,5 +281,6 @@ export function getAdministrationNavigation(): Promise<WorkshopAdministrationNav
   return envelopeData(requestWorkshopData(
     '/workshop/api/admin/navigation',
     workshopAdministrationNavigationResponseCodec.decodedSchema,
+    { subsystem: 'administration', operation: 'get_navigation' },
   ));
 }

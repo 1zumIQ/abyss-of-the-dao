@@ -1,11 +1,15 @@
 import 'server-only';
 
-import { workshopContainsPattern, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  timestampMilliseconds,
+  workshopContainsPattern,
+  type WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
+import { latestReleaseOfPackage } from '@daoyuan/workshop-governance/identity/server/latest-release';
 import {
   workshopPackageGovernanceReadModelSchemaV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import {
-  workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
@@ -33,26 +37,7 @@ type ListPublishedPackagesQuery = Parameters<
   WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction>['listPublishedPackages']
 >[1];
 
-export const firstPublishedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackages.firstPublishedAt}
-)`.mapWith(workshopPackages.firstPublishedAt);
-
-/**
- * A work's most recently published release, which names it. The window
- * counts every release of the work before the limit keeps the latest.
- */
-export function latestReleaseOfPackage(transaction: WorkshopDatabaseTransaction) {
-  return transaction.select({
-    version: workshopPackageReleases.version,
-    displayName: workshopPackageReleases.displayName,
-    releaseCount: sql<number>`(count(*) over ())::integer`.as('release_count'),
-  }).from(workshopPackageReleases).where(
-    eq(workshopPackageReleases.packageRecordId, workshopPackages.packageRecordId),
-  ).orderBy(
-    desc(workshopPackageReleases.publishedAt),
-    desc(workshopPackageReleases.releaseId),
-  ).limit(1).as('latest_release');
-}
+export const firstPublishedAtMilliseconds = timestampMilliseconds(workshopPackages.firstPublishedAt);
 
 function queryConditions(
   query: ListPublishedPackagesQuery,

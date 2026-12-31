@@ -57,7 +57,7 @@ describe('Workshop content of the request catalog', () => {
   it('finds an entry and its package only as the kind it is published as', async () => {
     const found = await datasets().requireEntry(workshopEntryUuid(1), 'character');
     expect(found.document).toEqual(lin);
-    expect(found.workshopPackage).toEqual({ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' });
+    expect(found.workshopPackage).toMatchObject({ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' });
 
     await expect(datasets().requireEntry(workshopEntryUuid(2), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
     await expect(datasets().requireEntry(workshopEntryUuid(1), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
@@ -84,6 +84,37 @@ describe('Workshop content of the request catalog', () => {
       summary: expect.objectContaining({ id: sect.id, kind: 'lore', title: 'Sky Sect', category: 'Factions' }),
     }]);
     expect((await datasets().requireEntry(workshopEntryUuid(1), 'character')).citedEntries).toEqual([]);
+  });
+
+  it('reads the Datasets a document cites together and keeps the order it cites them in', async () => {
+    const cite = (packageId: string, id: string) => (
+      { kind: 'entry' as const, datasetId: workshopWikiDatasetId(packageId), id, entryKind: 'lore' as const }
+    );
+    const secondPackage = 'dlc:daoyuan.second_pack';
+    publishWorkshopDatasets(memory, [
+      { ...template, documents: [{ ...city, sources: [...city.sources, cite(MOD_PACKAGE_ID, sect.id), cite(secondPackage, elder.id)] }] },
+      { packageId: MOD_PACKAGE_ID, title: 'First cited', documents: [sect] },
+      { packageId: secondPackage, title: 'Second cited', documents: [elder] },
+    ]);
+    const { datasets: listed } = await createWikiDatasetReader({ store: memory }).catalog();
+    const manifestOf = (packageId: string) => wikiDatasetKeys.dataset(
+      listed.find(({ datasetId }) => datasetId === workshopWikiDatasetId(packageId))!.manifest,
+    );
+    // The first cited manifest arrives only once the second one was asked for.
+    const secondAsked = Promise.withResolvers<void>();
+    const content = createWorkshopDatasets(createWikiDatasetReader({
+      store: {
+        ...memory,
+        async getReferenced(key) {
+          if (key === manifestOf(secondPackage)) secondAsked.resolve();
+          if (key === manifestOf(MOD_PACKAGE_ID)) await secondAsked.promise;
+          return memory.getReferenced(key);
+        },
+      },
+    }));
+
+    const found = await content.requireEntry(workshopEntryUuid(3), 'lore');
+    expect(found.citedEntries.map(({ summary }) => summary.id)).toEqual([sect.id, elder.id]);
   });
 
   it('names the releases an entry has a document of and reads its edition of an earlier one', async () => {
@@ -122,10 +153,10 @@ describe('Workshop content of the request catalog', () => {
     expect(memory.pointerReads).toBe(0);
   });
 
-  it('reads the same entries for metadata without answering 404', async () => {
-    await expect(datasets().findEntry(workshopEntryUuid(2), 'lore')).resolves.toMatchObject({ document: sect });
-    await expect(datasets().findEntry(workshopEntryUuid(2), 'character')).resolves.toBeNull();
-    await expect(datasets().findEntry('v55', 'character')).resolves.toBeNull();
+  it('reads the same subjects for metadata without answering 404', async () => {
+    await expect(datasets().findSubject(workshopEntryUuid(2), 'lore')).resolves.toMatchObject({ document: sect });
+    await expect(datasets().findSubject(workshopEntryUuid(2), 'character')).resolves.toBeNull();
+    await expect(datasets().findSubject('v55', 'character')).resolves.toBeNull();
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
@@ -137,7 +168,7 @@ describe('Workshop content of the request catalog', () => {
     };
     publishWorkshopDatasets(memory, [template, mod]);
 
-    const characters = await datasets().requireIndex('character');
+    const characters = await datasets().findIndex('character');
     expect(characters?.characters.map(({ title, packageId }) => [title, packageId]))
       .toEqual([['Lin', TEMPLATE_PACKAGE_ID], ['Mayor', MOD_PACKAGE_ID]]);
     expect(characters?.packages.map(({ packageId }) => packageId)).toEqual([TEMPLATE_PACKAGE_ID, MOD_PACKAGE_ID]);
@@ -151,7 +182,7 @@ describe('Workshop content of the request catalog', () => {
 
   it('reads no index from a catalog without Workshop Datasets', async () => {
     publishWorkshopDatasets(memory, []);
-    await expect(datasets().requireIndex('character')).resolves.toBeNull();
+    await expect(datasets().findIndex('character')).resolves.toBeNull();
     await expect(datasets().findIndex('lore')).resolves.toBeNull();
     expect(cacheLife).not.toHaveBeenCalled();
   });
@@ -161,7 +192,7 @@ describe('Workshop content of the request catalog', () => {
 
     await expect(datasets().requireEntry(workshopEntryUuid(1), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
     await expect(datasets().requireEntry(workshopEntryUuid(4), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');
-    await expect(datasets().requireIndex('character')).resolves.toEqual({ packages: [], characters: [] });
+    await expect(datasets().findIndex('character')).resolves.toEqual({ packages: [], characters: [] });
   });
 
   it('fails with the retryable reader error when referenced bytes are unusable', async () => {
@@ -175,6 +206,6 @@ describe('Workshop content of the request catalog', () => {
     await expect(fresh.requireEntry(workshopEntryUuid(2), 'lore')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
 
     memory.pointer = null;
-    await expect(fresh.requireIndex('character')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    await expect(fresh.findIndex('character')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });

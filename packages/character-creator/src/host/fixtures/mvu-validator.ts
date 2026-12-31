@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { jsonObjectSchema } from '../../persistence/contracts';
 import type { ValidateOpeningMvu } from '../mvu-update';
 

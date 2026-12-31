@@ -5,13 +5,15 @@ import * as Fiber from 'effect/Fiber';
 import * as FiberHandle from 'effect/FiberHandle';
 import * as FiberSet from 'effect/FiberSet';
 import * as Scope from 'effect/Scope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
-import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
+import { failWithRaisedDefects, fork, liveRunner, raiseDefects, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_PATHS,
-  compareNotificationReminderFacts,
+  NOTIFICATION_WINDOW_SIZE,
+  compareNotificationReminders,
   getNotificationStage,
   notificationDetailResponseSchema,
   notificationFeedFrameSchema,
@@ -23,15 +25,18 @@ import {
   type NotificationDetails,
   type NotificationFeedFrame,
   type NotificationFeedPage,
+  type NotificationFeedRequest,
   type NotificationMark,
   type NotificationReadStage,
   type NotificationRow,
   type NotificationSummary,
   type NotificationUserFrame,
+  type NotificationUserRequest,
   type NotificationUserSnapshot,
   type VoteNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 
+import { connectionRequestError, type NotificationConnectionFailure } from './connection-failure';
 import { NotificationChannel, NotificationTicketSource } from './notification-channel';
 import {
   NotificationRequestError,
@@ -42,14 +47,22 @@ import {
 
 const CONNECT_DELAY_MS = 3_000;
 const ARRIVAL_FLUSH_MS = 200;
-/** Platform timers overflow past this; a later deadline is re-armed when the timer fires. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 const BADGE_KEY = 'daoyuan:notification-badge';
 const cachedBadgeSchema = z.object({ scope: z.string(), count: z.number().int().nonnegative() });
 
 type FeedRow = NotificationFeedPage['rows'][number];
 type Cursor = NotificationFeedPage['next'];
 type ArrivalListener = (arrivals: readonly NotificationSummary[]) => void;
+
+/** Match the feed's (sort_at, id) descending cursor order before ranking reminders. */
+function feedCursor(row: NotificationRow): NonNullable<Cursor> {
+  return { sortAt: row.closesAt ?? row.publishedAt, id: row.id };
+}
+
+function beforeCursor(row: NotificationRow, cursor: NonNullable<Cursor>): boolean {
+  const time = row.closesAt ?? row.publishedAt;
+  return time < cursor.sortAt || (time === cursor.sortAt && row.id < cursor.id);
+}
 
 /** What one `start` holds until `stop`: page listeners, both timers and background reads. */
 type Run = Readonly<{
@@ -87,14 +100,14 @@ export type NotificationStoreView = Readonly<{
 export class NotificationStore {
   private readonly listeners = new Set<() => void>();
   private readonly arrivalListeners = new Set<ArrivalListener>();
-  private readonly feed: NotificationChannel<NotificationFeedFrame>;
-  private readonly user: NotificationChannel<NotificationUserFrame>;
+  private readonly feed: NotificationChannel<NotificationFeedFrame, NotificationFeedRequest>;
+  private readonly user: NotificationChannel<NotificationUserFrame, NotificationUserRequest>;
 
   private rows = new Map<string, FeedRow>();
   private marks = new Map<string, NotificationMark>();
   private history: FeedRow[] = [];
   private next: Cursor = null;
-  private historyNext: Cursor = null;
+  private windowSize = NOTIFICATION_WINDOW_SIZE;
   private historyGeneration = 0;
   private feedReady = false;
   private userReady = false;
@@ -109,14 +122,14 @@ export class NotificationStore {
 
   private detailId: string | null = null;
   private readonly details = new Map<string, NotificationDetailResponse>();
-  private detailLoading = false;
+  // A vote may recover its original detail while the reader opens another one.
+  private readonly pendingDetails = new Map<string, { revision: number | undefined }>();
   private detailError: unknown;
-  private detailGeneration = 0;
 
   private run: Run | null = null;
   private pendingArrivals: NotificationSummary[] = [];
   private arrivalsArmed = false;
-  private readonly announced = new Set<string>();
+  private readonly announced = new Map<string, NotificationReadStage>();
   private view: NotificationStoreView;
 
   constructor(
@@ -136,9 +149,9 @@ export class NotificationStore {
         this.authRejected = true;
         this.publish();
       },
-      onUnavailable: () => {
+      onUnavailable: (failure: NotificationConnectionFailure) => {
         if (this.feedReady && this.userReady) return;
-        this.listError = new NotificationRequestError('UNAVAILABLE', null, { stage: 'transport', operation: 'read_list' });
+        this.listError = connectionRequestError('read_list', 'socket-not-open', failure);
         this.publish();
       },
     };
@@ -172,6 +185,7 @@ export class NotificationStore {
     const run = this.run;
     if (!run) return;
     this.run = null;
+    this.pendingDetails.clear();
     this.feed.stop();
     this.user.stop();
     this.arrivalsArmed = false;
@@ -183,9 +197,9 @@ export class NotificationStore {
    * Rereads a detail in the background. Its failure is already the detail's
    * shown and reported error, so the read's own rejection carries nothing more.
    */
-  private rereadInBackground(id: string): void {
+  private rereadInBackground(id: string, revision?: number): void {
     // The detail already shows and reports this failure.
-    const fiber = fork(this.readDetail(id).pipe(Effect.ignore), { runner: this.runner });
+    const fiber = fork(this.readDetail(id, revision).pipe(Effect.ignore), { runner: this.runner });
     if (this.run) FiberSet.addUnsafe(this.run.reads, fiber);
   }
 
@@ -211,7 +225,6 @@ export class NotificationStore {
     if (detailChanged) {
       this.detailError = undefined;
       if (detailId) this.rereadInBackground(detailId);
-      else this.detailLoading = false;
     }
     this.publish();
   }
@@ -229,9 +242,8 @@ export class NotificationStore {
     return this.wallClock();
   }
 
-  private now(): number {
-    return this.wallNow() + this.clockOffset;
-  }
+  /** The server's clock, by which every notice's stage and voting progress is read. */
+  readonly now = (): number => this.wallNow() + this.clockOffset;
 
   private receiveFeed(frame: Exclude<NotificationFeedFrame, Readonly<{ type: 'res' }>>): void {
     switch (frame.type) {
@@ -242,49 +254,96 @@ export class NotificationStore {
         this.applyUpsert(frame.row);
         break;
       case 'remove':
-        this.rows.delete(frame.id);
-        this.history = this.history.filter((row) => row.id !== frame.id);
+        if (this.rows.delete(frame.id)) {
+          this.announced.delete(frame.id);
+          this.fillWindow();
+          if (this.rows.size < this.windowSize && this.next && !this.loadingMore && this.run) {
+            FiberSet.addUnsafe(this.run.reads, fork(this.readPage(true), { runner: this.runner }));
+          }
+        } else this.history = this.history.filter((row) => row.id !== frame.id);
         this.details.delete(frame.id);
+        this.pendingDetails.delete(frame.id);
         if (frame.id === this.detailId) {
-          this.detailError = new NotificationRequestError('NOT_FOUND', 404, { stage: 'rejected', operation: 'read_detail' });
+          this.detailError = new NotificationRequestError('NOT_FOUND', 404, { reason: 'http-status', operation: 'read_detail' });
         }
         break;
-      case 'voted': {
-        const row = this.rows.get(frame.id);
-        if (row) this.rows.set(frame.id, { ...row, participatedPolls: frame.participatedPolls });
+      case 'voted':
+        if (!this.updateParticipation(frame.id, frame.participatedPolls)) return;
         break;
-      }
     }
     this.publish();
+  }
+
+  private updateParticipation(id: string, participatedPolls: number): boolean {
+    const row = this.rows.get(id) ?? this.history.find((entry) => entry.id === id);
+    if (!row || row.participatedPolls === participatedPolls) return false;
+    row.participatedPolls = participatedPolls;
+    return true;
   }
 
   private applyFeedPage(page: NotificationFeedPage): void {
     this.clockOffset = page.now - this.wallNow();
     this.rows = new Map(page.rows.map((row) => [row.id, row]));
     this.next = page.next;
+    this.windowSize = page.next && page.rows.length ? page.rows.length : NOTIFICATION_WINDOW_SIZE;
     // History rows were read from an older timeline; the next Load more starts over.
     this.history = [];
-    this.historyNext = null;
     this.historyError = undefined;
     this.historyGeneration += 1;
     this.feedReady = true;
     if (this.userReady) this.listError = undefined;
     this.baselineAnnouncements();
-    if (this.detailId) this.rereadInBackground(this.detailId);
+    if (this.detailId) {
+      const pending = this.pendingDetails.get(this.detailId);
+      const revision = this.rows.get(this.detailId)?.revision;
+      // Opening a detail can already be waiting on this connection's first hello.
+      if (pending && pending.revision === undefined) pending.revision = revision;
+      else if (!pending || pending.revision !== revision) this.rereadInBackground(this.detailId);
+    }
+  }
+
+  /** Deletions can make room for older rows, including rows that a page read has yet to return. */
+  private fillWindow(): void {
+    while (this.rows.size < this.windowSize && this.history.length > 0) {
+      const promoted = this.history.shift()!;
+      this.rows.set(promoted.id, promoted);
+      this.announced.set(promoted.id, getNotificationStage(promoted.closesAt, this.now()));
+    }
   }
 
   private applyUpsert(row: NotificationRow): void {
-    const existing = this.rows.get(row.id);
-    if (row.id === this.detailId && this.details.get(row.id)?.contentRevision !== row.revision) {
-      this.rereadInBackground(row.id);
+    if (row.id === this.detailId) {
+      const knownRevision = this.pendingDetails.get(row.id)?.revision ?? this.details.get(row.id)?.contentRevision;
+      if (knownRevision !== row.revision) this.rereadInBackground(row.id, row.revision);
     }
-    // An edit to a row older than the window stays history: it is no arrival and no badge.
-    if (!existing && this.next !== null && (row.closesAt ?? row.publishedAt) < this.next.sortAt) {
-      this.history = this.history.map((known) => known.id === row.id ? { ...row, participatedPolls: known.participatedPolls } : known);
+    const existing = this.rows.get(row.id);
+    if (existing && existing.closesAt === row.closesAt) {
+      this.rows.set(row.id, { ...row, participatedPolls: existing.participatedPolls });
       return;
     }
-    this.rows.set(row.id, { ...row, participatedPolls: existing?.participatedPolls ?? 0 });
-    if (!existing) this.announceIfUnread(row.id);
+    const cursor = feedCursor(row);
+    const loaded = [...this.rows.values(), ...this.history];
+    const index = loaded.findIndex((known) => known.id === row.id);
+    if (index < 0 && this.next && beforeCursor(row, this.next)) return;
+
+    // Keep the loaded prefix in feed order. A new arrival can push its last
+    // row onto the next page, even when the previous page had no successor.
+    const capacity = Math.max(this.windowSize, loaded.length);
+    const previous = index < 0 ? undefined : loaded.splice(index, 1)[0];
+    const position = loaded.findIndex((known) => beforeCursor(known, cursor));
+    loaded.splice(position < 0 ? loaded.length : position, 0, { ...row, participatedPolls: previous?.participatedPolls ?? 0 });
+    // A pending page starts at the old cursor. Keep the intervening rows and
+    // any history the reader has open. Background pushes cannot grow the list.
+    const readingHistory = this.history.length > 0 && (this.listVisible || this.detailId !== null)
+      && document.visibilityState !== 'hidden';
+    if (loaded.length > capacity && !this.loadingMore && !readingHistory) {
+      loaded.pop();
+      this.next = feedCursor(loaded.at(-1)!);
+    }
+    this.rows = new Map(loaded.slice(0, this.windowSize).map((entry) => [entry.id, entry]));
+    this.history = loaded.slice(this.windowSize);
+    for (const id of this.announced.keys()) if (!this.rows.has(id)) this.announced.delete(id);
+    if (!previous) this.announceIfUnread(row.id);
   }
 
   private receiveUser(frame: Exclude<NotificationUserFrame, Readonly<{ type: 'res' }>>): void {
@@ -304,9 +363,10 @@ export class NotificationStore {
   /** Anything already unread when both snapshots land is history, not an arrival. */
   private baselineAnnouncements(): void {
     if (!this.feedReady || !this.userReady) return;
+    this.announced.clear();
     const now = this.now();
     for (const row of this.rows.values()) {
-      this.announced.add(`${row.id}:${getNotificationStage(row.closesAt, now)}`);
+      this.announced.set(row.id, getNotificationStage(row.closesAt, now));
     }
   }
 
@@ -315,9 +375,8 @@ export class NotificationStore {
     const row = this.rows.get(id);
     if (!row) return;
     const summary = this.toSummary(row, this.now(), true);
-    const key = `${id}:${summary.currentStage}`;
-    if (!summary.unread || this.announced.has(key)) return;
-    this.announced.add(key);
+    if (!summary.unread || this.announced.get(id) === summary.currentStage) return;
+    this.announced.set(id, summary.currentStage);
     this.pendingArrivals.push(summary);
     const run = this.run;
     if (!run || this.arrivalsArmed) return;
@@ -353,13 +412,10 @@ export class NotificationStore {
     const visible = (id: string) => !this.marks.get(id)?.dismissed;
     const windowRows = [...this.rows.values()].filter((row) => visible(row.id));
     const windowItems = ready
-      ? windowRows.map((row) => this.toSummary(row, now, true)).sort((left, right) => compareNotificationReminderFacts(
-        { ...left, voting: left.pollCount > 0, stage: left.currentStage },
-        { ...right, voting: right.pollCount > 0, stage: right.currentStage },
-      ))
+      ? windowRows.map((row) => this.toSummary(row, now, true)).sort(compareNotificationReminders)
       : [];
     const historyItems = this.history
-      .filter((row) => visible(row.id) && !this.rows.has(row.id))
+      .filter((row) => visible(row.id))
       .map((row) => this.toSummary(row, now, false));
     const unreadCount = ready ? windowItems.filter((item) => item.unread).length : this.cachedBadge ?? 0;
     const response = this.detailId ? this.details.get(this.detailId) : undefined;
@@ -367,12 +423,12 @@ export class NotificationStore {
       items: this.authRejected ? [] : [...windowItems, ...historyItems],
       unreadCount: this.authRejected ? 0 : unreadCount,
       countLoaded: !this.authRejected && ready,
-      hasMore: ready && (this.history.length > 0 ? this.historyNext : this.next) !== null,
+      hasMore: ready && this.next !== null,
       loading: !this.authRejected && this.listVisible && !ready && this.listError === undefined,
       loadingMore: this.loadingMore,
       error: this.listError ?? this.historyError,
       detail: this.authRejected || isDetailGone(this.detailError) || !response ? undefined : this.toDetails(response, now),
-      detailLoading: !this.authRejected && this.detailId !== null && this.detailLoading,
+      detailLoading: !this.authRejected && !response && this.detailId !== null && this.pendingDetails.has(this.detailId),
       detailError: this.detailError,
       authRejected: this.authRejected,
     };
@@ -394,14 +450,18 @@ export class NotificationStore {
     for (const listener of this.listeners) listener();
   }
 
-  /** One timer for the nearest deadline: it re-derives stages and announces the results reminder. */
+  /**
+   * One timer for the nearest deadline on show, in the window, loaded history or the open detail:
+   * it re-derives stages and announces the results reminder, which only window rows have.
+   */
   private scheduleDeadline(): void {
     const run = this.run;
     if (!run) return;
     const now = this.now();
+    const detail = this.detailId ? this.details.get(this.detailId) : undefined;
     let nearest: number | null = null;
-    for (const row of this.rows.values()) {
-      if (row.closesAt !== null && row.closesAt > now && (nearest === null || row.closesAt < nearest)) nearest = row.closesAt;
+    for (const { closesAt } of [...this.rows.values(), ...this.history, ...(detail ? [detail] : [])]) {
+      if (closesAt !== null && closesAt > now && (nearest === null || closesAt < nearest)) nearest = closesAt;
     }
     if (nearest === null) {
       fork(FiberHandle.clear(run.deadline), { runner: this.runner });
@@ -409,14 +469,14 @@ export class NotificationStore {
     }
     const reached = Effect.sync(() => {
       // After a sleep several deadlines can pass at once; announcing is deduplicated by stage.
-      const passed = (row: FeedRow | undefined) => row?.closesAt != null && row.closesAt <= this.now();
+      const passed = (notice: Pick<FeedRow, 'closesAt'> | undefined) => notice?.closesAt != null && notice.closesAt <= this.now();
       for (const row of this.rows.values()) {
         if (passed(row)) this.announceIfUnread(row.id);
       }
-      if (this.detailId && passed(this.rows.get(this.detailId))) this.rereadInBackground(this.detailId);
+      if (this.detailId && (passed(this.rows.get(this.detailId)) || passed(detail))) this.rereadInBackground(this.detailId);
       this.publish();
     });
-    FiberHandle.setUnsafe(run.deadline, fork(Effect.delay(reached, Math.min(nearest - now, MAX_TIMER_MS)), { runner: this.runner }));
+    FiberHandle.setUnsafe(run.deadline, fork(Effect.delay(reached, nearest - now), { runner: this.runner }));
   }
 
   private readCachedBadge(): number | null {
@@ -447,31 +507,39 @@ export class NotificationStore {
     return error;
   }
 
-  private readDetail(id: string): Effect.Effect<void, NotificationRequestError> {
+  private readDetail(id: string, revision = this.rows.get(id)?.revision): Effect.Effect<void, NotificationRequestError> {
     return Effect.gen({ self: this }, function* () {
-      const generation = ++this.detailGeneration;
-      this.detailLoading = !this.details.has(id);
-      this.publish();
+      const pending = { revision };
+      this.pendingDetails.set(id, pending);
+      if (id === this.detailId) this.publish();
       const response = yield* this.feed.request('read_detail', { op: 'detail', notificationId: id }, notificationDetailResponseSchema).pipe(
         Effect.tapError((error) => Effect.sync(() => {
-          if (generation !== this.detailGeneration) return;
-          this.detailError = this.reported(error);
-          this.detailLoading = false;
-          this.publish();
+          if (pending !== this.pendingDetails.get(id)) return;
+          this.pendingDetails.delete(id);
+          const failure = this.reported(error);
+          if (id === this.detailId) {
+            this.detailError = failure;
+            this.publish();
+          }
         })),
       );
+      if (pending !== this.pendingDetails.get(id)) return;
+      this.pendingDetails.delete(id);
       this.details.set(id, response);
-      if (generation === this.detailGeneration) {
+      if (id === this.detailId) {
         this.detailError = undefined;
-        this.detailLoading = false;
+        this.publish();
       }
-      this.publish();
     });
   }
 
-  /** Runs one operation for a caller that awaits it, on this store's clock. */
+  /**
+   * Runs one operation for a caller that awaits it, on this store's clock.
+   * The caller shows what it rejects with, and `reported` files only request
+   * failures, so a defect is also raised for the page's own reporter.
+   */
   private perform<A>(operation: Effect.Effect<A, NotificationRequestError>): Promise<A> {
-    return runPromise(operation, { runner: this.runner });
+    return runPromise(failWithRaisedDefects(operation), { runner: this.runner });
   }
 
   /**
@@ -483,25 +551,25 @@ export class NotificationStore {
     this.connectNow();
     // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
     // A read keeps going after the other fails and still applies when it lands; only the first
-    // failure is shown, so a read's own fiber reports nothing.
-    const silent = { runner: this.runner, onFailure: () => undefined };
+    // failure is shown. A defect of either is raised for the page's reporter.
+    const options = { runner: this.runner, onFailure: raiseDefects };
     const reads = [
       fork(this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).pipe(
         Effect.map((page) => {
           this.applyFeedPage(page);
           this.publish();
         }),
-      ), silent),
+      ), options),
       fork(this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).pipe(
         Effect.map((snapshot) => {
           this.applyUserSnapshot(snapshot);
           this.publish();
         }),
-      ), silent),
+      ), options),
     ];
     return Effect.all(reads.map((read) => Fiber.join(read)), { concurrency: 'unbounded' }).pipe(
-      // A defect in a read is shown and reported like a failed read, as a rejection was.
-      Effect.catchDefect(Effect.fail),
+      // A defect was raised by its read; here it is shown like a failed one.
+      failWithRecordedDefects,
       Effect.match({
         onSuccess: () => { this.listError = undefined; },
         onFailure: (error) => { this.listError = this.reported(error); },
@@ -510,46 +578,54 @@ export class NotificationStore {
     );
   }), { runner: this.runner });
 
-  readonly loadMore = (): Promise<void> => this.perform(Effect.suspend(() => {
-    const before = this.history.length > 0 ? this.historyNext : this.next;
-    if (this.loadingMore || before === null) return Effect.void;
+  readonly loadMore = (): Promise<void> => this.perform(this.readPage(false));
+
+  /** Removals share the same in-flight page as Load more, but do not open history by themselves. */
+  private readonly readPage = Effect.fn('notifications.load-more')({ self: this }, function* (refill: boolean) {
+    if (this.loadingMore || this.next === null) return;
     const generation = this.historyGeneration;
     this.loadingMore = true;
     this.historyError = undefined;
     this.publish();
-    return this.feed.request('read_history', { op: 'page', before }, notificationFeedPageSchema).pipe(
-      Effect.match({
-        onSuccess: (page) => {
-          // A snapshot that landed meanwhile moved the cursor; this page could leave a gap.
-          if (generation !== this.historyGeneration) return;
-          const seen = new Set(this.history.map((row) => row.id));
-          this.history = [...this.history, ...page.rows.filter((row) => !seen.has(row.id))];
-          this.historyNext = page.next;
-        },
-        // The failure becomes the list's shown error under Load more.
-        onFailure: (error) => {
-          const failure = this.reported(error);
-          if (generation === this.historyGeneration) this.historyError = failure;
-        },
-      }),
+    yield* Effect.gen({ self: this }, function* () {
+      while (this.next) {
+        const page = yield* this.feed.request('read_history', { op: 'page', before: this.next }, notificationFeedPageSchema);
+        // A snapshot that landed meanwhile moved the cursor; this page could leave a gap.
+        if (generation !== this.historyGeneration) return;
+        const needed = this.windowSize - this.rows.size;
+        if (refill && needed === 0) return;
+        const seen = new Set(this.history.map((row) => row.id));
+        const rows = page.rows.filter((row) => !this.rows.has(row.id) && !seen.has(row.id));
+        if (refill && rows.length > needed) {
+          rows.length = needed;
+          this.next = feedCursor(rows.at(-1)!);
+        } else this.next = page.next;
+        this.history.push(...rows);
+        this.fillWindow();
+        if (this.rows.size === this.windowSize) return;
+      }
+    }).pipe(
+      Effect.catch((error) => Effect.sync(() => {
+        const failure = this.reported(error);
+        if (generation === this.historyGeneration) this.historyError = failure;
+      })),
       Effect.ensuring(Effect.sync(() => {
         this.loadingMore = false;
         this.publish();
       })),
     );
-  }).pipe(Effect.withSpan('notifications.load-more')));
+  });
 
   readonly vote = (id: string, command: VoteNotificationCommand): Promise<void> => this.perform(
     this.feed.request('vote', { op: 'vote', notificationId: id, vote: command }, notificationDetailResponseSchema).pipe(
       Effect.map((response) => {
         this.details.set(id, response);
-        const row = this.rows.get(id);
-        if (row) this.rows.set(id, { ...row, participatedPolls: response.participatedPolls });
+        this.updateParticipation(id, response.participatedPolls);
         this.publish();
       }),
       Effect.catch((error) => Effect.gen({ self: this }, function* () {
         const failure = this.reported(error);
-        if (notificationWriteOutcome(failure) === 'unconfirmed') {
+        if (notificationWriteOutcome(failure) === 'unknown') {
           failure.voteRecovery = (yield* this.reread(id)) ? 'reread' : 'failed';
         } else if (failure.code === 'CONTENT_REVISION_CONFLICT' || failure.code === 'POLL_CLOSED') {
           yield* this.reread(id);
@@ -560,8 +636,9 @@ export class NotificationStore {
     ),
   );
 
-  /** Whether the detail could be read again; its failure is already the detail's shown error. */
+  /** Whether the detail could be read again. */
   private reread(id: string): Effect.Effect<boolean> {
+    // The detail already shows and reports this failure.
     return this.readDetail(id).pipe(Effect.match({ onSuccess: () => true, onFailure: () => false }));
   }
 

@@ -12,6 +12,10 @@ import {
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
   CLOUDFLARE_PREVIEW_ORIGIN,
 } from './fixture-contract';
+import { messages } from '../../../../src/app/workshop/_lib/application-messages';
+
+const previewHeading = messages.en['localpreviewpageheader.configuration'];
+const previewTitle = messages.en['metadata.titleTemplate'].replace('%s', previewHeading);
 
 // Worker file names are hash-only; the built Preview Provider closure names the Preview Worker.
 const previewWorkerPath = () => readCloudflarePreviewWorkerPath(fileURLToPath(new URL('../../../..', import.meta.url)));
@@ -89,7 +93,7 @@ test('fresh Cloudflare dist Preview Worker replies keep their exception chain an
   const workerUrl = `${CLOUDFLARE_PREVIEW_ORIGIN}${await previewWorkerPath()}`;
 
   const { reply, violation } = await page.evaluate(async (url) => {
-    const worker = new window.Worker(url, { name: 'daoyuan-workshop-preview' });
+    const worker = new window.Worker(url, { type: 'module', name: 'daoyuan-workshop-preview' });
     const nextEvent = () => new Promise<PreviewWorkerEvent>((resolve) => {
       const settle = (event: PreviewWorkerEvent) => {
         worker.removeEventListener('message', onMessage);
@@ -157,6 +161,52 @@ test('fresh Cloudflare dist Preview Worker replies keep their exception chain an
   });
 });
 
+test('fresh Cloudflare dist Preview Worker verifies the Registry without native Ed25519', async ({ page }) => {
+  await routeMissingPrimarySession(page);
+  await page.goto('/workshop/configurations');
+  const { descriptorBytes, indexBytes } = decodePublicRouteRegistryFixture(
+    await readFile(process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE]!, 'utf8'),
+  );
+  // An older WebView's Worker realm: the native algorithm is missing, so the split fallback chunk has to load.
+  const workerUrl = `${CLOUDFLARE_PREVIEW_ORIGIN}${await previewWorkerPath()}`;
+  const workerSource = await (await page.request.get(workerUrl)).text();
+  await page.route(workerUrl, (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    crypto.subtle.importKey = (format, key, algorithm, ...rest) => (algorithm.name ?? algorithm) === 'Ed25519'
+      ? Promise.reject(new DOMException('Unrecognized name.', 'NotSupportedError'))
+      : importKey(format, key, algorithm, ...rest);
+    ${workerSource}` }));
+
+  const replies = await page.evaluate(async ({ url, descriptor, index }) => {
+    const worker = new window.Worker(url, { type: 'module' });
+    const kinds: string[] = [];
+    const settled = (last: string) => new Promise<void>((resolve, reject) => {
+      worker.onmessage = ({ data }: MessageEvent<{ kind: string }>) => {
+        kinds.push(data.kind);
+        if (data.kind === last) resolve();
+      };
+      worker.onerror = (event) => reject(new Error(event.message));
+    });
+    try {
+      const accepted = settled('state');
+      worker.postMessage({ kind: 'bootstrap-registry', sessionRevision: 1, actionId: 'bootstrap',
+        descriptorBytes: Uint8Array.from(descriptor), indexBytes: Uint8Array.from(index) });
+      await accepted;
+      // The fallback chunk shares modules with the Worker's entry. A second copy of the entry would answer twice.
+      for (const sessionRevision of [2, 3]) {
+        const refused = settled('error');
+        worker.postMessage({ kind: 'undo', sessionRevision, actionId: `undo_${sessionRevision}` });
+        await refused;
+      }
+      return kinds;
+    } finally {
+      worker.terminate();
+    }
+  }, { url: workerUrl, descriptor: [...descriptorBytes], index: [...indexBytes] });
+
+  expect(replies).toEqual(['progress', 'state', 'progress', 'error', 'progress', 'error']);
+});
+
 test('fresh Cloudflare dist keeps the preloader visible until scripts and styles load', async ({ page }) => {
   const browserErrors = captureBrowserErrors(page);
   await routeMissingPrimarySession(page);
@@ -198,8 +248,8 @@ test('fresh Cloudflare dist keeps the preloader visible until scripts and styles
   await expect(progress).toBeHidden({ timeout: 4_000 });
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/Configuration/u);
-  await expect(page.getByRole('heading', { level: 1, name: 'Configuration', exact: true }))
+  await expect(page).toHaveTitle(previewTitle);
+  await expect(page.getByRole('heading', { level: 1, name: previewHeading, exact: true }))
     .toBeVisible();
   await expect(page.getByText('Select a character card', { exact: true }).first())
     .toBeVisible();
@@ -250,9 +300,9 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
     await route.abort();
   });
   await target.click();
-  await expect(page).toHaveTitle(/Configuration/u);
+  await expect(page).toHaveTitle(previewTitle);
   await expect(
-    page.getByRole('heading', { level: 1, name: "Configuration", exact: true }),
+    page.getByRole('heading', { level: 1, name: previewHeading, exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Select a character card", { exact: true }).first())
     .toBeVisible();
@@ -335,7 +385,7 @@ test('fresh Cloudflare dist shows the known Configuration loading shell before i
     releaseResponse();
   }
   await expect(page).toHaveURL(`${CLOUDFLARE_PREVIEW_ORIGIN}/workshop/configurations`);
-  await expect(page.getByRole('region', { name: 'Configuration', exact: true }))
+  await expect(page.getByRole('region', { name: previewHeading, exact: true }))
     .toBeVisible();
   expect(browserErrors).toEqual([]);
 });

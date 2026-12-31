@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
-  DYMOD_MAX_TRUSTED_PUBLIC_KEYS,
+  dymodRawPublicKeyValueSchema,
+  WORKSHOP_DYMOD_LIMITS,
+  workshopDymodPublicKeyRegistryEnvelopeSchemaV1,
+} from './contracts';
+import {
   dymodPublicKeyRegistryCodec,
   dymodPublicKeyRegistryDataSchemaV1,
-  dymodRawPublicKeyValueSchema,
   type DymodPublicKeyRegistryDataV1,
 } from './key-registry';
 
@@ -42,6 +45,12 @@ describe('dymod public key registry contract', () => {
       data: { ...registry, arbitrary: true },
       arbitraryRoot: true,
     })).toEqual({ schemaVersion: 1, data: registry });
+    // The strict envelope of builds and transport verification refuses the same additions.
+    expect(workshopDymodPublicKeyRegistryEnvelopeSchemaV1.safeParse({ schemaVersion: 1, data: registry }).success).toBe(true);
+    expect(workshopDymodPublicKeyRegistryEnvelopeSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { ...registry, arbitrary: true },
+    }).success).toBe(false);
     expect(dymodPublicKeyRegistryDataSchemaV1.safeParse({
       trustDomain: 'preview',
       keys: {},
@@ -60,7 +69,7 @@ describe('dymod public key registry contract', () => {
     expect(dymodPublicKeyRegistryDataSchemaV1.safeParse({
       trustDomain: 'production',
       keys: Object.fromEntries(Array.from(
-        { length: DYMOD_MAX_TRUSTED_PUBLIC_KEYS + 1 },
+        { length: WORKSHOP_DYMOD_LIMITS.trustedPublicKeys + 1 },
         (_, index) => [`key-${index}`, createRegistry().keys['workshop-preview-v1']],
       )),
     }).success).toBe(false);
@@ -68,13 +77,15 @@ describe('dymod public key registry contract', () => {
 
   it('does not allow aliases for the same public key material', () => {
     const registry = createRegistry();
-    expect(dymodPublicKeyRegistryDataSchemaV1.safeParse({
+    const data = {
       ...registry,
       keys: {
         ...registry.keys,
         'workshop-preview-alias': registry.keys['workshop-preview-v1'],
       },
-    }).success).toBe(false);
+    };
+    expect(dymodPublicKeyRegistryDataSchemaV1.safeParse(data).success).toBe(false);
+    expect(workshopDymodPublicKeyRegistryEnvelopeSchemaV1.safeParse({ schemaVersion: 1, data }).success).toBe(false);
   });
 
   it('reads the shipped frozen v1 registry bytes at the current reader', () => {

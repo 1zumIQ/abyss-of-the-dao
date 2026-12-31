@@ -1,38 +1,29 @@
 'use client';
 
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import useSWR from 'swr';
+import { createContext, useContext, useMemo, type ComponentType, type ReactNode } from 'react';
 
-/** Reads a script's submitted text for its comments' surrounding lines; `null` when it has none. */
-export type ScriptReviewSourceReader = (entryId: string) => Promise<string | null>;
-
-const ScriptSourceContext = createContext<Readonly<{
+export type ScriptReviewSourceProps = Readonly<{
   submissionId: string;
-  read: ScriptReviewSourceReader;
-}> | null>(null);
+  entryId: string;
+  /** Undefined while pending, null when no source is available. */
+  children(source: string | null | undefined): ReactNode;
+}>;
 
-export function ScriptSourceProvider({ children, read, submissionId }: Readonly<{
+type Source = ComponentType<ScriptReviewSourceProps>;
+const ScriptSourceContext = createContext<Readonly<{ submissionId: string; Source: Source }> | null>(null);
+
+export function ScriptSourceProvider({ children, source, submissionId }: Readonly<{
   children: ReactNode;
-  read: ScriptReviewSourceReader | undefined;
+  source: Source | undefined;
   submissionId: string;
 }>) {
-  const value = useMemo(() => (read === undefined ? null : { read, submissionId }), [read, submissionId]);
+  const value = useMemo(() => (source ? { submissionId, Source: source } : null), [source, submissionId]);
   return <ScriptSourceContext.Provider value={value}>{children}</ScriptSourceContext.Provider>;
 }
 
-/**
- * A script's submitted text, loaded once for all its comments: a submission's
- * snapshot never changes. `settled` stays false while the text may still come.
- */
-export function useScriptSource(entryId: string, enabled: boolean): Readonly<{ source: string | null; settled: boolean }> {
+/** Original comments use the host's entry read. Derived views have only the stored excerpts. */
+export function ScriptSource({ entryId, children }: Pick<ScriptReviewSourceProps, 'entryId' | 'children'>) {
   const context = useContext(ScriptSourceContext);
-  const { data, error } = useSWR<string | null, unknown>(
-    enabled && context !== null ? ['script-review-source', context.submissionId, entryId] : null,
-    () => context!.read(entryId),
-    { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false },
-  );
-  return {
-    source: data ?? null,
-    settled: !enabled || context === null || data !== undefined || error !== undefined,
-  };
+  if (!context) return children(null);
+  return <context.Source submissionId={context.submissionId} entryId={entryId}>{children}</context.Source>;
 }

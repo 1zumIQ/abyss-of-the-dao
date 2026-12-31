@@ -4,17 +4,6 @@
 import type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools } from '@daoyuan/domain/card-manifest';
 export type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools, WorkshopCharacterPoolSlot } from '@daoyuan/domain/card-manifest';
 
-export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze([
-  "RANDOM_NPC",
-  "RANDOM_NPC_HIGH",
-  "RANDOM_FAIRY_LOW",
-  "RANDOM_FAIRY_HIGH",
-  "RANDOM_BEAUTY",
-  "RANDOM_JUESE",
-  "RANDOM_XUAN",
-  "RANDOM_XIAN"
-] as const);
-
 function freezeSlot(slot: readonly string[]): readonly string[] {
   return Object.freeze(slot);
 }

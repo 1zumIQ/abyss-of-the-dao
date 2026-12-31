@@ -6,6 +6,8 @@ export interface PackageGridProps<
 > {
   items: readonly Item[];
   downloadCounts: ReadonlyMap<string, number> | null;
+  /** Cards of an order that is about to be replaced load no cover images. */
+  deferCovers?: boolean;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
   /** Installation status below card actions. */

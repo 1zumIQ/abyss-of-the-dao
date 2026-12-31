@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it, vi } from 'vitest';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type {
@@ -7,10 +9,7 @@ import type {
 } from './external-attempt-repository';
 import {
   EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS,
-  claimExternalEmbedAuthAttempt,
-  completeExternalEmbedAuthAttempt,
   createExternalEmbedAuthAttempt,
-  digestExternalAuthPollSecret,
   pollExternalEmbedAuthAttempt,
 } from './external-attempt';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -73,6 +72,8 @@ class MemoryRepository implements ExternalEmbedAttemptRepository {
 
 const NOW = new Date('2026-07-21T08:00:00.000Z');
 
+const sha256Hex = (secret: string) => createHash('sha256').update(secret).digest('hex');
+
 describe('external embed Auth attempt', () => {
   it('creates independent 192-bit and 256-bit values and a public start URL', async () => {
     const repository = new MemoryRepository();
@@ -103,7 +104,7 @@ describe('external embed Auth attempt', () => {
     expect(created.startUrl).not.toContain(created.pollSecret);
     expect(repository.attempts.get(created.attemptId)).toEqual({
       status: 'created',
-      secretDigest: digestExternalAuthPollSecret(created.pollSecret),
+      secretDigest: sha256Hex(created.pollSecret),
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
   });
@@ -151,8 +152,8 @@ describe('external embed Auth attempt', () => {
     expect(create).toHaveBeenCalledTimes(2);
     const [orphanId, orphanDigest] = create.mock.calls[0]!;
     expect(created.attemptId).not.toBe(orphanId);
-    expect(digestExternalAuthPollSecret(created.pollSecret)).not.toBe(orphanDigest);
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository))
+    expect(sha256Hex(created.pollSecret)).not.toBe(orphanDigest);
+    await expect(repository.claim(created.attemptId, CLAIM_DIGEST))
       .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     await expect(runPromise(pollExternalEmbedAuthAttempt(orphanId, created.pollSecret, repository)))
       .resolves.toEqual({ kind: 'invalid' });
@@ -200,8 +201,8 @@ describe('external embed Auth attempt', () => {
       repository,
       NOW,
     ));
-    await claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository);
-    if (completion) await completeExternalEmbedAuthAttempt(created.attemptId, completion, repository);
+    await repository.claim(created.attemptId, CLAIM_DIGEST);
+    if (completion) await repository.complete(created.attemptId, completion);
     const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
     vi.spyOn(repository, 'read').mockRejectedValueOnce(timeout);
 
@@ -221,12 +222,8 @@ describe('external embed Auth attempt', () => {
       repository,
       NOW,
     ));
-    await claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository);
-    await completeExternalEmbedAuthAttempt(
-      created.attemptId,
-      { ok: true, sessionToken: 'encrypted-session' },
-      repository,
-    );
+    await repository.claim(created.attemptId, CLAIM_DIGEST);
+    await repository.complete(created.attemptId, { ok: true, sessionToken: 'encrypted-session' });
     const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
     const consume = repository.consume.bind(repository);
     vi.spyOn(repository, 'consume').mockImplementationOnce(async (attemptId) => {
@@ -256,20 +253,12 @@ describe('external embed Auth attempt', () => {
       created.pollSecret,
       repository,
     ))).resolves.toEqual({ kind: 'pending' });
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository))
+    await expect(repository.claim(created.attemptId, CLAIM_DIGEST))
       .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, 'd'.repeat(64), repository))
+    await expect(repository.claim(created.attemptId, 'd'.repeat(64)))
       .resolves.toBeNull();
-    await expect(completeExternalEmbedAuthAttempt(
-      created.attemptId,
-      { ok: true, sessionToken: 'encrypted-session' },
-      repository,
-    )).resolves.toBe(true);
-    await expect(completeExternalEmbedAuthAttempt(
-      created.attemptId,
-      { ok: false, error: 'failed' },
-      repository,
-    )).resolves.toBe(false);
+    await expect(repository.complete(created.attemptId, { ok: true, sessionToken: 'encrypted-session' })).resolves.toBe(true);
+    await expect(repository.complete(created.attemptId, { ok: false, error: 'failed' })).resolves.toBe(false);
 
     await expect(runPromise(pollExternalEmbedAuthAttempt(
       created.attemptId,

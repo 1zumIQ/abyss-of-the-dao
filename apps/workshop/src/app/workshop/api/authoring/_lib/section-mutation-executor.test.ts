@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_LOCAL_JSON_MAX_ENTRIES } from '@daoyuan/domain/mod-content';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
@@ -17,11 +18,10 @@ import {
   type WorkshopAuthoringCommand,
 } from '@daoyuan/editor/authoring/server/section-commands';
 
-import type { AuthoringMutationBody } from './mutation-http';
 import { createWorkshopSectionMutationExecutor } from './section-mutation-executor';
 
 /** One of the commands a table of cases runs, whatever its contract. */
-type SectionCommand = WorkshopAuthoringCommand<AuthoringMutationBody>;
+type SectionCommand = WorkshopAuthoringCommand;
 
 const operations = vi.hoisted(() => ({
   updateBasic: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
@@ -72,7 +72,7 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
   return {
     readActor: vi.fn(async () => actor),
     async withExistingActor(_request, callback) {
-      return { actor, created: false, lookupKeyRotated: false, result: await callback(actor, transaction) };
+      return { actor, result: await callback(actor, transaction) };
     },
     async withMutationActor<Result>(
       _request: Request,
@@ -80,7 +80,7 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
     ) {
       const decision = await mutation(actor, transaction);
       if (decision.status === 'rollback') throw decision.error;
-      return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor, result: decision.value };
     },
   };
 }
@@ -486,7 +486,7 @@ describe('Workshop replacement command HTTP execution', () => {
   const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.creator' };
   const replacement = {
     expectedRevision: 3,
-    contentVersion: 4,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     ownerVersion: '5.2.0',
     entry: { operation: 'replace', type: 'regex', target, patch: [{ op: 'replace', path: '/findRegex', value: '/creator/' }] },
   };

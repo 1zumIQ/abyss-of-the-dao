@@ -49,4 +49,19 @@ describe('Workshop native character refresh', () => {
     await rejected;
     expect(Object.keys(window).filter((key) => key.startsWith('__daoyuanCharacterRefresh_'))).toEqual([]);
   });
+
+  it.each([
+    ['could not be loaded', new TypeError('Failed to fetch'), 'character-refresh-load-failed'],
+    ['has no refresh function', undefined, 'character-refresh-unavailable'],
+  ])('tells a native script that %s from the other', async (_case, cause, reason) => {
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = new URL('script.js', document.baseURI).href;
+    document.head.append(script);
+    const outcome = resolveWorkshopTavernCharacterRefresh(source({}), window, createVirtualTimers().port).catch((error: unknown) => error);
+    // The injected module answers through this callback.
+    const key = Object.getOwnPropertyNames(window).find((name) => name.startsWith('__daoyuanCharacterRefresh_'))!;
+    (Reflect.get(window, key) as (value: unknown, error?: unknown) => void)(undefined, cause);
+    expect(await outcome).toMatchObject({ reason, ...(cause && { cause }) });
+  });
 });

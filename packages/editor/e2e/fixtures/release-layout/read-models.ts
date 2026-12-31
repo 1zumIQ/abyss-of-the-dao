@@ -1,6 +1,5 @@
 import type {
   WorkshopAuthoringEditorReadModelV1,
-  WorkshopAuthoringEntryList,
 } from '@daoyuan/editor/authoring/domain';
 
 export type ReleaseLayoutFixtureSize = 'small' | 'large';
@@ -24,24 +23,8 @@ export function releaseLayoutEntryId(index: number): string {
   return `entry_019f7920-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
 }
 
-function releaseLayoutEntryLabel(index: number): string {
+export function releaseLayoutEntryLabel(index: number): string {
   return `${AREAS[index % AREAS.length]} · ${PLACES[Math.floor(index / AREAS.length) % PLACES.length]}`;
-}
-
-export function createReleaseLayoutEntryList(size: ReleaseLayoutFixtureSize): WorkshopAuthoringEntryList {
-  return {
-    draftId: RELEASE_LAYOUT_DRAFT_IDS[size],
-    revision: RELEASE_LAYOUT_REVISION,
-    contentVersion: 4,
-    entries: Array.from({ length: RELEASE_LAYOUT_ENTRY_COUNTS[size] }, (_, index) => ({
-      entryId: releaseLayoutEntryId(index),
-      type: 'worldbook' as const,
-      operation: 'add' as const,
-      localId: index,
-      label: releaseLayoutEntryLabel(index),
-      order: index,
-    })),
-  };
 }
 
 export function createReleaseLayoutEditor(size: ReleaseLayoutFixtureSize): WorkshopAuthoringEditorReadModelV1 {

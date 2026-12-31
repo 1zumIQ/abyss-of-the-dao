@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperation, defineOperationContract, eachWorker } from '../operation';
 import { step } from '../step';

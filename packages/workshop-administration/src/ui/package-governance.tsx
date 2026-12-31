@@ -4,6 +4,7 @@ import { messages } from './work-messages';
 import { messages as sharedMessages } from './shared-messages';
 import { Badge } from '@daoyuan/ui/badge';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
+import { ListRowMenu, ListRowMenuCopy } from '@daoyuan/ui/list-controls';
 import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { BookOpen, ExternalLink, EyeOff, Layers, RotateCcw } from 'lucide-react';
 import type { Route } from 'next';
@@ -22,9 +23,7 @@ import {
   AdministrationIdentity,
   AdministrationList,
   AdministrationResultCount,
-  AdministrationRowMenu,
   AdministrationRowMenuAction,
-  AdministrationRowMenuCopy,
   AdministrationRowMenuLink,
   AdministrationRowMenuSeparator,
   AdministrationSearchField,
@@ -84,7 +83,7 @@ export function PackageGovernance({
           ] as const).map(([value, label]) => ({
             value,
             label,
-            href: packageGovernanceRoute({ deletion: query.deletion, packageType: value, search: query.search }),
+            href: packageGovernanceRoute({ ...query, cursor: null, packageType: value }),
           }))}
           value={query.packageType}
         />
@@ -98,7 +97,7 @@ export function PackageGovernance({
             value,
             label,
             ...(value === 'all' ? { phoneLabel: translateCopy("packagegovernance.anyStatus") } : {}),
-            href: packageGovernanceRoute({ deletion: value, packageType: query.packageType, search: query.search }),
+            href: packageGovernanceRoute({ ...query, cursor: null, deletion: value }),
           }))}
           value={query.deletion}
         />
@@ -232,7 +231,7 @@ export function WorkMenu({
       }}
     >
       {(moderation) => (
-        <AdministrationRowMenu
+        <ListRowMenu
           disabled={actionsDisabled}
           label={translateCopy("packagegovernance.moreFor", { title: item.title })}
         >
@@ -256,7 +255,7 @@ export function WorkMenu({
               {translateCopy("packagegovernance.openInPublicDirectory")}
             </AdministrationRowMenuLink>
           ) : null}
-          <AdministrationRowMenuCopy
+          <ListRowMenuCopy
             label={translateCopy("packagegovernance.copyPackageId")}
             operation="copy-administration-package-id"
             value={item.packageId}
@@ -274,7 +273,7 @@ export function WorkMenu({
               ? translateCopy("packagegovernance.unlist")
               : translateCopy("packagegovernance.restore")}
           </AdministrationRowMenuAction>
-        </AdministrationRowMenu>
+        </ListRowMenu>
       )}
     </PackageModerationAction>
   );

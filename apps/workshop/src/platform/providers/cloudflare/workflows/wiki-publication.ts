@@ -5,10 +5,10 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from 'cloudflare:workers';
-import { NonRetryableError } from 'cloudflare:workflows';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
@@ -28,7 +28,7 @@ import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry
 import { wikiPublishedDatasets } from '@/platform/providers/cloudflare/wiki-publication';
 import { publishWorkshopWikiCatalog } from '@/platform/wiki/publication-source';
 
-import { workflowRejection } from './workflow-rejection';
+import { nonRetryableFailure, workflowRejection } from './workflow-rejection';
 
 // KV limits one key to one write per second; a retry must outwait it.
 const RETRIES = Object.freeze({
@@ -37,7 +37,7 @@ const RETRIES = Object.freeze({
   delay: 2_000,
 });
 
-/** Each task's step name, which running instances have recorded, and its failure report. */
+/** Each task's step name, which running instances have recorded, and the operation its failures are reported under. */
 const TASKS = Object.freeze({
   publish: { step: 'publish wiki catalog', operation: 'publish_wiki_catalog' },
   retain: { step: 'retain wiki datasets', operation: 'retain_wiki_datasets' },
@@ -125,20 +125,21 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
         () => runPromise(portStep(() => runWikiPublicationTask(input, published, publishWorkshopWikiCatalog)).pipe(
           Effect.mapError((error) => (isRetryableWikiPublicationFailure(error)
             ? error
-            : Object.assign(new NonRetryableError((error as Error).message), { cause: error }))),
+            : nonRetryableFailure(error))),
         )),
       )));
       recordRun(input, run, event);
       return run;
     }).pipe(
       // A thrown failure is reported and rethrown like a rejected one.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.tapError((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
           boundary: 'workflow',
           subsystem: 'publication',
           operation: input === undefined ? 'run_wiki_publication_workflow' : TASKS[input.task].operation,
           executionId: event.instanceId,
+          terminal: true,
         });
       })),
     ));
@@ -149,5 +150,6 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
 export const WikiPublicationWorkflow = workshopWorkflow(WikiPublicationWorkflowBase, {
   operation: 'run_wiki_publication_workflow',
   subsystem: 'publication',
+  operations: Object.fromEntries(Object.values(TASKS).map(({ step, operation }) => [step, operation])),
 });
 export type WikiPublicationWorkflow = WikiPublicationWorkflowBase;

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 
 /** Uses the existing Wiki → Workshop development servers and Preview database. */
 export default defineConfig({
@@ -17,7 +17,7 @@ export default defineConfig({
     locale: 'en-US',
     actionTimeout: 15_000,
     screenshot: 'only-on-failure',
-    trace: 'retain-on-failure',
+    trace,
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },

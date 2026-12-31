@@ -1,5 +1,6 @@
 'use client';
 
+import { CATALOG_SEARCH_QUERY_PARAM } from './search-query';
 import {
   createContext,
   type ReactNode,
@@ -50,9 +51,9 @@ export function replaceCatalogSearchQuery(query: string): void {
 
   const url = new URL(window.location.href);
   if (query.trim()) {
-    url.searchParams.set('q', query);
+    url.searchParams.set(CATALOG_SEARCH_QUERY_PARAM, query);
   } else {
-    url.searchParams.delete('q');
+    url.searchParams.delete(CATALOG_SEARCH_QUERY_PARAM);
   }
 
   window.history.replaceState(
@@ -97,8 +98,8 @@ export function SearchHighlightLocationProvider({
 }) {
   const locationSearch = useCatalogLocationSearch();
   const query = useMemo(() => (
-    new URLSearchParams(locationSearch).get('q')
-      ?? new URLSearchParams(fallbackSearch).get('q')
+    new URLSearchParams(locationSearch).get(CATALOG_SEARCH_QUERY_PARAM)
+      ?? new URLSearchParams(fallbackSearch).get(CATALOG_SEARCH_QUERY_PARAM)
       ?? ''
   ), [fallbackSearch, locationSearch]);
 

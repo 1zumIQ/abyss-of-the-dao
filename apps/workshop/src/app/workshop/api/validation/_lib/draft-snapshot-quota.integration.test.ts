@@ -5,11 +5,10 @@ import { createDraftFromRejectedSubmission } from '@daoyuan/editor/authoring/ser
 import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 
 import { runValidationRuleset } from '@daoyuan/validation/server/runner';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
-import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import {
   createValidTrustedCatalog,
@@ -72,7 +71,7 @@ async function insertSnapshot(
   historicalCatalog.cardManifests[0].cardManifestHash = (
     `sha256:${index.toString(16).padStart(64, '0')}`
   );
-  const encoded = encodeValidationSnapshot({
+  const encoded = encodeValidationSnapshotFixture({
     ...createValidStoredValidationSnapshot({ catalog: historicalCatalog }),
     packageRecordId: target.packageRecordId,
     workItemId: target.workItemId,
@@ -115,10 +114,9 @@ async function prepare(
     if (!admission.ok) return admission;
     if (admission.value.kind !== 'admitted') throw new Error('Expected fresh admission');
     return persistence.prepareRun(tx, {
-      actor, draftId: target.draftId, expectedRevision: revision,
-      snapshotId: fixtureId(sequence++), validationRunId: fixtureId(sequence++),
-      catalog: trustedCatalog, registry: activeWorkshopValidationRuleset,
       admission: admission.value,
+      snapshotId: fixtureId(sequence++), validationRunId: fixtureId(sequence++),
+      catalog: trustedCatalog,
     });
   });
 }
@@ -199,8 +197,9 @@ describe('editable Draft validation snapshot quotas', () => {
       prepare transaction 'held_draft';
     `);
     try {
-      await expect(transaction((tx) => persistence.admitRunPreparation(tx, {
+      await expect(transaction(async (tx) => persistence.admitRunPreparation(tx, {
         actor, draftId: current.draftId, expectedRevision: 7,
+        catalogHash: (await catalog.readCurrent(tx)).catalogHash,
         rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       }))).resolves.toMatchObject({ ok: true, value: { kind: 'admitted' } });
     } finally {
@@ -280,10 +279,7 @@ describe('retained submission evidence across Draft validation and revision', ()
         registry: activeWorkshopValidationRuleset,
       });
       if (!loaded.ok) throw new Error(loaded.code);
-      return persistence.promoteSubmission(tx, {
-        actor, target: begun.value.target, candidate: loaded.value,
-        submissionId, content: loaded.value.content,
-      });
+      return persistence.promoteSubmission(tx, { candidate: loaded.value, submissionId });
     })).resolves.toMatchObject({ ok: true });
     const review = createDrizzleWorkshopReviewReadPersistence();
     const readHistory = () => transaction((tx) => review.readSubmission(tx, submissionId));

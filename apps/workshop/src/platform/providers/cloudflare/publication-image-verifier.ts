@@ -4,8 +4,8 @@ import { Buffer } from 'node:buffer';
 import { env } from 'cloudflare:workers';
 import * as Effect from 'effect/Effect';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import type { PublicationImageVerifier } from '@daoyuan/publication/server/service';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
@@ -22,6 +22,7 @@ import {
   PublicationImageVerificationError,
   type PublicationImageProviderPhase,
   type PublicationImageProviderReason,
+  type PublicationImageVerificationReason,
 } from '@daoyuan/publication/server/image-verifier-error';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -32,21 +33,18 @@ import {
   WEBP_DATA_URL_PREFIX,
   imageStream,
   inspectNormalizedWebp,
-  sha256,
 } from './image-primitives';
 
-function verificationFailure(cause?: unknown): never {
-  throw new PublicationImageVerificationError(
-    cause === undefined ? undefined : { cause },
-  );
-}
+const refuse = (reason: PublicationImageVerificationReason, options?: ErrorOptions) => (
+  Effect.fail(new PublicationImageVerificationError(reason, options))
+);
 
-function decodeBlurDataURL(value: string): Uint8Array {
-  const bytes = Buffer.from(value.slice(WEBP_DATA_URL_PREFIX.length), 'base64');
-  if (bytes.byteLength <= 0 || bytes.byteLength > LQIP_MAX_BYTES) {
-    verificationFailure();
-  }
-  return bytes;
+/** Dimensions of a WebP the normalizer wrote; bytes that break its profile are refused. */
+function inspectFrozenWebp(bytes: Uint8Array, lossless: boolean, reason: PublicationImageVerificationReason) {
+  return Effect.try({
+    try: () => inspectNormalizedWebp(bytes, { lossless }),
+    catch: (cause) => new PublicationImageVerificationError(reason, { cause }),
+  });
 }
 
 function providerFailure(
@@ -133,51 +131,26 @@ const verifyProviderDecode = Effect.fn('workshop.publication-image.verify-provid
   });
 });
 
-export function verifyNormalizedPublicationImage(
-  bytes: Uint8Array,
-  rawExpected: NormalizedPrivateImageMetadataV1,
-): Promise<void> {
-  return runPromise(verifyNormalizedImage(bytes, rawExpected));
-}
-
 const verifyNormalizedImage = Effect.fn('workshop.publication-image.verify')(function* (
-  bytes: Uint8Array,
+  { bytes, sha256 }: Parameters<PublicationImageVerifier>[0],
   rawExpected: NormalizedPrivateImageMetadataV1,
 ) {
   const expected = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
-  if (!expected.success) verificationFailure(expected.error);
-  if (
-    bytes.byteLength !== expected.data.byteLength
-    || (yield* portStep(() => sha256(bytes))) !== expected.data.sha256
-  ) verificationFailure();
-
+  if (!expected.success) return yield* refuse('metadata_invalid', { cause: expected.error });
   const { data } = expected;
-  yield* Effect.gen(function* () {
-    const normalizedInfo = inspectNormalizedWebp(bytes, { lossless: true });
-    if (
-      normalizedInfo.width !== data.width
-      || normalizedInfo.height !== data.height
-    ) verificationFailure();
-    yield* verifyProviderDecode(
-      bytes,
-      data,
-      WORKSHOP_RAW_IMAGE_MAX_BYTES,
-      'main',
-    );
+  if (bytes.byteLength !== data.byteLength) return yield* refuse('byte_length_mismatch');
+  if (sha256 !== data.sha256) return yield* refuse('digest_mismatch');
 
-    const lqipBytes = decodeBlurDataURL(data.blurDataURL);
-    const lqipInfo = inspectNormalizedWebp(lqipBytes, { lossless: false });
-    if (
-      lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
-      || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
-    ) verificationFailure();
-    yield* verifyProviderDecode(lqipBytes, lqipInfo, LQIP_MAX_BYTES, 'lqip');
-  }).pipe(
-    // The checks throw their verification failure; anything else they raise is one too.
-    Effect.catchDefect(Effect.fail),
-    Effect.mapError((error) => (
-      error instanceof PublicationImageVerificationError
-      || error instanceof PublicationImageProviderError
-    ) ? error : new PublicationImageVerificationError({ cause: error })),
-  );
+  const main = yield* inspectFrozenWebp(bytes, true, 'image_malformed');
+  if (main.width !== data.width || main.height !== data.height) return yield* refuse('dimensions_mismatch');
+  yield* verifyProviderDecode(bytes, data, WORKSHOP_RAW_IMAGE_MAX_BYTES, 'main');
+
+  const lqipBytes = Buffer.from(data.blurDataURL.slice(WEBP_DATA_URL_PREFIX.length), 'base64');
+  if (lqipBytes.byteLength <= 0 || lqipBytes.byteLength > LQIP_MAX_BYTES) return yield* refuse('lqip_size_invalid');
+  const lqip = yield* inspectFrozenWebp(lqipBytes, false, 'lqip_malformed');
+  const { maxEdge } = WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip;
+  if (lqip.width > maxEdge || lqip.height > maxEdge) return yield* refuse('lqip_dimensions_invalid');
+  yield* verifyProviderDecode(lqipBytes, lqip, LQIP_MAX_BYTES, 'lqip');
 });
+
+export const verifyNormalizedPublicationImage: PublicationImageVerifier = promiseFunction(verifyNormalizedImage);

@@ -1,12 +1,13 @@
 'use client';
-import { useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { isRetryableWorkshopDataError, useWorkshopDataCacheEntry, WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
+  type ReviewDiffChangeQueryV1,
   type ReviewSubmissionSectionQueryV2,
   reviewSubmissionSectionQuerySchemaV2,
 } from '@daoyuan/review/domain';
@@ -19,6 +20,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getReviewDecisions,
+  getReviewDiffChange,
   getReviewPublication,
   getReviewPublicationOperations,
   getReviewQueue,
@@ -91,17 +93,16 @@ export function useReviewDecisions(query: ListReviewDecisionsQueryV1) {
 
 export function useReviewSubmission(submissionId: string) {
   const { mutate } = useSWRConfig();
-  const bootstrapped = useRef<Readonly<{
-    submissionId: string; mutate: typeof mutate;
-  }> | null>(null);
+  const cached = useWorkshopDataCacheEntry();
+  const key = reviewDataKeys.submission(submissionId);
   return useSWR<
     Awaited<ReturnType<typeof getReviewSubmission>>,
     WorkshopDataError
   >(
-    reviewDataKeys.submission(submissionId),
+    key,
     () => runPromise(Effect.gen(function* () {
-      const includeInitialSections = bootstrapped.current?.submissionId !== submissionId
-        || bootstrapped.current.mutate !== mutate;
+      // Detail enters this scope only after its bundled sections have been seeded.
+      const includeInitialSections = cached(key)?.data === undefined;
       const detail = yield* awaitPort(getReviewSubmission(submissionId, { includeInitialSections }));
       // Seed the existing actor-scoped immutable section keys before exposing
       // detail: mounted sections then reuse those pages without another GET.
@@ -111,7 +112,6 @@ export function useReviewSubmission(submissionId: string) {
         );
         yield* awaitPort(mutate(reviewDataKeys.submissionSection(submissionId, query), section, false));
       }
-      bootstrapped.current = { submissionId, mutate };
       // The sections live in their existing cache entries. Metadata refreshes
       // must not retain or request the bundled previews again.
       const metadata = { ...detail };
@@ -121,16 +121,28 @@ export function useReviewSubmission(submissionId: string) {
   );
 }
 
+/** A submission's diff compares its frozen content with a fixed baseline, so one read stays true. */
 export function useReviewSubmissionDiff(
   submissionId: string,
   enabled: boolean,
 ) {
-  return useSWR<
+  return useSWRImmutable<
     Awaited<ReturnType<typeof getReviewSubmissionDiff>>,
     WorkshopDataError
   >(
     enabled ? reviewDataKeys.submissionDiff(submissionId) : null,
     () => getReviewSubmissionDiff(submissionId),
+  );
+}
+
+/** One change of the diff with all its values, as fixed as the diff it belongs to. */
+export function useReviewDiffChange(submissionId: string, query: ReviewDiffChangeQueryV1) {
+  return useSWRImmutable<
+    Awaited<ReturnType<typeof getReviewDiffChange>>,
+    WorkshopDataError
+  >(
+    reviewDataKeys.submissionDiffChange(submissionId, query),
+    () => getReviewDiffChange(submissionId, query),
   );
 }
 
@@ -149,19 +161,37 @@ export function useReviewSubmissionSection(
   );
 }
 
+/**
+ * A frozen entry's complete source, read once. The one answer that can change is an original that was
+ * unavailable, so opening such an entry again asks again.
+ */
 export function useReviewSubmissionEntry(
   submissionId: string,
   entryId: string | null,
+  surface: 'modal' | 'analysis' = 'modal',
 ) {
-  return useSWR<
+  const cached = useWorkshopDataCacheEntry();
+  const key = entryId === null ? null : reviewDataKeys.submissionEntry(submissionId, entryId);
+  const state = useSWRImmutable<
     Awaited<ReturnType<typeof getReviewSubmissionEntry>>,
     WorkshopDataError
   >(
-    entryId === null
-      ? null
-      : reviewDataKeys.submissionEntry(submissionId, entryId),
+    key,
     () => getReviewSubmissionEntry(submissionId, entryId!),
   );
+  const retryOnOpen = useEffectEvent(() => {
+    // SWR skips an initial retry when the report is still subscribed to a failed read.
+    // Its own mount revalidation, when applicable, has already started by this effect.
+    if (!key || cached(key)?.isValidating) return;
+    const entry = state.data;
+    if (isRetryableWorkshopDataError(state.error)
+      || (entry?.operation === 'replace' && entry.effect.status === 'original-unavailable')) void state.mutate();
+  });
+  // Once per opening: an answer that stays unavailable must not ask again by itself.
+  useEffect(() => {
+    if (surface === 'modal') retryOnOpen();
+  }, [submissionId, entryId, surface]);
+  return state;
 }
 
 export function useReviewPublication(

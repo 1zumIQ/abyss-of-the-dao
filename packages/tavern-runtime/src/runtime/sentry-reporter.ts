@@ -1,15 +1,17 @@
-import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-run';
+import { readFailureFacts, type FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
-import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
-import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import { daoyuanFailureTags, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/failure-reference';
+import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern/host-primitives';
+import { readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry-event';
+import { WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH, WORKSHOP_TAVERN_RESPONSE_FAILURES } from '@daoyuan/domain/tavern/read-limits';
 import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { readTavernVersions } from '../host-operations/tavern-frame';
-import { createHostFailureReport, type HostFailureReport } from '../host-operations/report';
+import { createHostFailureReport, hostOperationLabel, readHostFailureCheckpoint, type HostFailureReport } from '../host-operations/report';
 import { createHostTraceId } from '../host-operations/scope';
 import {
   WORKSHOP_FAILURE_REPORTER_KEY,
@@ -18,7 +20,7 @@ import {
   type WorkshopFailureReporterBridge,
 } from '../host-operations/failure-channel';
 import type { WorkshopTavernRuntimeRegistration } from './contracts';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { readTavernWorkload, type TavernWorkloadFocus } from './host-workload';
 
@@ -42,12 +44,14 @@ const bridgeKey = WORKSHOP_FAILURE_REPORTER_KEY;
 export type WorkshopTavernFailureDiagnostics = Readonly<Record<string, unknown>> & Readonly<{
   diagnostic?: WorkshopTavernFailureDiagnostic;
   partial?: boolean;
+  /** The mutation's known state effect; absent for a read or when it is not known. */
+  outcome?: FailureOutcome;
   /** Regex IDs the failure's evidence names; always listed in the workload. */
   focusRegexIds?: readonly string[];
 }>;
 
 // The controller is bundled separately, so its diagnostics arrive as unknown data.
-const identifierSchema = z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier);
+const identifierSchema = z.string().min(1).max(WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH);
 const focusInputSchema = z.object({
   focusRegexIds: z.array(identifierSchema).max(16).optional(),
   diagnostic: z.object({
@@ -191,6 +195,7 @@ function maySendEnvelope(envelope: SentryEnvelope, dsn: string): boolean {
     sanitizedEvents.delete(payload);
     return epoch === consentEpoch;
   } catch {
+    // An envelope that cannot be checked is not sent without consent proof.
     return false;
   }
 }
@@ -226,9 +231,9 @@ async function loadSentry(dsn: string): Promise<void> {
     initialized.init();
     sdk = imported;
     client = initialized;
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter cannot report its own SDK; the Console reporter already logged the failure, and the next report loads the SDK again.
-  } catch {
-    // Remote diagnostics must never change the already-handled Tavern failure.
+  } catch (error) {
+    // The Console already has the failure itself, and the next report loads the SDK again.
+    console.warn('[DaoYuan Workshop] The failure report could not be sent.', error);
   }
 }
 
@@ -246,6 +251,17 @@ function forwardToControllerBridge(report: HostFailureReport): void {
     ...(report.actionId === undefined ? {} : { actionId: report.actionId }),
     ...(report.diagnostics === undefined ? {} : { diagnostics: report.diagnostics }),
   });
+}
+
+/**
+ * The step a failure stopped at: its owner's diagnostic, then the stage the
+ * error states, then the innermost Effect operation it left.
+ */
+export function readTavernFailureStage(
+  error: unknown,
+  diagnostic?: Pick<WorkshopTavernFailureDiagnostic, 'stage'>,
+): string | undefined {
+  return diagnostic?.stage ?? readFailureFacts(error)?.stage ?? readFailureSpans(error)[0];
 }
 
 /**
@@ -270,21 +286,30 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       const scope = new sdk.Scope();
       scope.setClient(client);
       scope.setTag(consentEpochTag, String(epoch));
-      scope.setTag('workshop.operation', report.operation);
-      scope.setTag('workshop.reason', report.reason);
+      scope.setTag(WORKSHOP_FAILURE_TAGS.operation, report.operation);
+      scope.setTag(WORKSHOP_FAILURE_TAGS.reason, report.reason);
+      const response = report.evidence.request?.response;
+      if (typeof response === 'object') {
+        const failure = WORKSHOP_TAVERN_RESPONSE_FAILURES.find(value => value === response.failure);
+        if (failure) scope.setTag(WORKSHOP_FAILURE_TAGS.classification, failure);
+      }
       scope.setTag('workshop.trace_id', report.traceId);
-      if (report.actionId !== undefined) scope.setTag('workshop.action_id', report.actionId);
-      const { hostOperation } = report.evidence;
-      if (hostOperation !== undefined) scope.setTag('workshop.host_operation', hostOperation);
-      // Unclassified failures keep the SDK's grouping, so distinct defects stay apart.
-      if (report.fingerprint !== undefined) scope.setFingerprint([...report.fingerprint]);
+      if (report.actionId !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.actionId, report.actionId);
+      const { hostOperation, conflictOrigin } = report.evidence;
+      if (hostOperation !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.hostOperation, hostOperation);
+      // The same searchable origin and checkpoint the Workshop page's event
+      // carries; the evidence reader admits only fixed-vocabulary labels.
+      if (conflictOrigin !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.origin, conflictOrigin);
+      const checkpoint = readHostFailureCheckpoint(report);
+      if (checkpoint !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.checkpoint, checkpoint);
+      scope.setFingerprint([...report.fingerprint]);
       scope.setContext('tavern_workload', workload ?? { source: 'unavailable' });
       if (Object.keys(report.evidence).length > 0) scope.setContext('host_evidence', report.evidence);
       if (diagnostics !== undefined) scope.setContext('diagnostics', diagnostics);
       if (diagnostics?.diagnostic !== undefined) {
         const { stage, field } = diagnostics.diagnostic;
-        scope.setTag('workshop.stage', stage);
-        if (field !== undefined) scope.setTag('workshop.field', field);
+        scope.setTag(WORKSHOP_FAILURE_TAGS.stage, stage);
+        if (field !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.field, field);
       }
       if (diagnostics?.partial !== undefined) scope.setTag('workshop.partial', diagnostics.partial);
       // The shared tags: an action's reports join the Workshop page's by action
@@ -293,11 +318,10 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       scope.setTags(daoyuanFailureTags({
         failureId: report.actionId === undefined ? report.traceId : undefined,
         actionId: report.actionId,
-        // Tavern operations are spaced phrases; the shared tag uses snake_case like other apps.
-        operation: report.operation.trim().replace(/\s+/gu, '_'),
-        // A failure without a diagnostic still names the Effect operation it left, innermost first.
-        stage: diagnostics?.diagnostic?.stage ?? readFailureSpans(report.error)[0],
+        operation: hostOperationLabel(report.operation),
+        stage: readTavernFailureStage(report.error, diagnostics?.diagnostic),
         reason: report.reason,
+        outcome: diagnostics?.outcome,
       }));
       scope.captureException(report.error);
       // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The SDK is the only remote channel, so its own failure has nowhere to go; the Console reporter already logged the failure with its trace.

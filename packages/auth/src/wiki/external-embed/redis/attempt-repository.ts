@@ -12,9 +12,9 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { RedisStore } from '@daoyuan/redis/server';
+import { attemptSecretDigestSchema } from '../../attempt-secret';
 import {
   completionSchema,
-  secretDigestSchema,
   externalEmbedAttemptStateSchema,
   type ExternalEmbedAttemptCompletion,
   type ExternalEmbedAttemptRepository,
@@ -129,7 +129,7 @@ export class RedisExternalEmbedAttemptRepository implements ExternalEmbedAttempt
   claim(attemptId: string, claimDigest: string): Promise<DaoyuanWikiLegalVersion | null> {
     return runPromise(portStep((): Promise<unknown> => this.claimScript.execute(
       [this.attemptKey(attemptId), this.claimKey(attemptId)],
-      [DAOYUAN_WIKI_LEGAL_VERSION, secretDigestSchema.parse(claimDigest)],
+      [DAOYUAN_WIKI_LEGAL_VERSION, attemptSecretDigestSchema.parse(claimDigest)],
     )).pipe(Effect.map((claimed) => {
       const parsed = daoyuanWikiLegalVersionSchema.safeParse(claimed);
       return parsed.success ? parsed.data : null;

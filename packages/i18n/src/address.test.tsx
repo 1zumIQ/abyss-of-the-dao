@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
-import { LocaleAddress } from '@daoyuan/i18n/address';
+import { LocaleAddress, RouteLocaleProvider } from '@daoyuan/i18n/address';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { LocaleProvider } from '@daoyuan/i18n/react';
+import { useLocale } from '@daoyuan/i18n/react';
 
-vi.mock('next/navigation', () => ({ usePathname: () => window.location.pathname }));
+/** The route the router shows: the params of its render, and the refresh a page can ask for. */
+const route = vi.hoisted(() => ({ locale: 'en', refresh: vi.fn() }));
+
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ locale: route.locale }),
+  usePathname: () => window.location.pathname,
+  useRouter: () => ({ refresh: route.refresh }),
+}));
 
 const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
@@ -32,12 +39,10 @@ const settle = () => act(async () => {
   for (const callback of due) callback({ didTimeout: false, timeRemaining: () => 50 });
 });
 
-function Address(props: Readonly<{ basePath?: '' | '/workshop'; locale: 'en' | 'zh'; paused?: boolean }>) {
-  return (
-    <LocaleProvider initialLocale={props.locale} localeAddress={props.basePath ?? ''}>
-      <LocaleAddress {...props} runner={clock.runner} />
-    </LocaleProvider>
-  );
+/** The address of a route rendered in `locale`. */
+function Address({ locale, ...props }: Readonly<{ basePath?: '' | '/workshop'; locale: 'en' | 'zh'; paused?: boolean }>) {
+  route.locale = locale;
+  return <LocaleAddress {...props} runner={clock.runner} />;
 }
 
 async function renderAt(pathname: string, initialLocale: 'en' | 'zh', basePath: '' | '/workshop' = '', paused = false) {
@@ -76,11 +81,14 @@ describe.each<Path>(['idle callback', 'timer fallback'])('with the %s', (current
     document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
   });
 
-  it('waits for the document to become idle before moving the address', () => {
+  it('waits for idle and moves the address without losing entry state', async () => {
     document.cookie = 'daoyuan.locale=zh; Path=/';
-    window.history.replaceState(null, '', '/v54');
+    window.history.replaceState({ page: 3 }, '', '/v54');
     render(<Address locale="zh" />);
     expect(address()).toBe('/v54');
+    await settle();
+    expect(address()).toBe('/zh/v54');
+    expect(window.history.state).toEqual({ page: 3 });
   });
 
   it.each([
@@ -95,9 +103,11 @@ describe.each<Path>(['idle callback', 'timer fallback'])('with the %s', (current
     expect(address()).toBe(expected);
   });
 
-  it('adopts an explicit locale address as the preference only when none is saved', async () => {
-    await renderAt('/zh/v54', 'zh');
+  it('adopts an explicit locale address as the preference before the document settles', async () => {
+    window.history.replaceState(null, '', '/zh/v54');
+    render(<Address locale="zh" />);
     expect(document.cookie).toBe('daoyuan.locale=zh');
+    await settle();
     expect(address()).toBe('/zh/v54');
   });
 
@@ -138,5 +148,49 @@ describe.each<Path>(['idle callback', 'timer fallback'])('with the %s', (current
     );
     await settle();
     expect(address()).toBe('/zh/v54');
+  });
+});
+
+describe('the language of a localized route', () => {
+  beforeEach(() => {
+    clock = makeTestRunner();
+    route.refresh.mockReset();
+    document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
+  });
+
+  function Page() {
+    const { locale, localizeHref, setLocale } = useLocale();
+    return (
+      <>
+        <a href={localizeHref('/v54/lore')}>{locale}</a>
+        <button onClick={() => setLocale('en')}>English</button>
+      </>
+    );
+  }
+
+  /** The router keeps the layout, and so its `initialLocale`, while the route below it changes. */
+  const page = (rendered: string) => {
+    route.locale = rendered;
+    return <RouteLocaleProvider initialLocale="zh"><Page /></RouteLocaleProvider>;
+  };
+
+  it('is the one its last navigation rendered, whatever the kept layout rendered', () => {
+    const { rerender } = render(page('zh'));
+    expect(screen.getByRole('link', { name: 'zh' }).getAttribute('href')).toBe('/zh/v54/lore');
+
+    rerender(page('en'));
+    expect(screen.getByRole('link', { name: 'en' }).getAttribute('href')).toBe('/v54/lore');
+  });
+
+  it('stays while a loading shell matches an address that names no locale', () => {
+    render(page('modal'));
+    expect(screen.getByRole('link', { name: 'zh' })).toBeTruthy();
+  });
+
+  it('changes at once with a choice, which asks for one new render', () => {
+    render(page('zh'));
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(screen.getByRole('link', { name: 'en' }).getAttribute('href')).toBe('/v54/lore');
+    expect(route.refresh).toHaveBeenCalledOnce();
   });
 });

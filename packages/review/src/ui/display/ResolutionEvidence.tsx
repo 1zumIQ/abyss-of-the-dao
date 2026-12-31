@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
@@ -19,6 +19,7 @@ export interface ResolutionEvidenceProps {
 }
 
 export function ResolutionEvidence({ evidence, variant = 'panel' }: ResolutionEvidenceProps) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   return (
     <ReviewSection
@@ -43,7 +44,7 @@ export function ResolutionEvidence({ evidence, variant = 'panel' }: ResolutionEv
           <dt>{translateCopy("resolutionevidence.compatibleCore")}</dt>
           <dd>
             {evidence.compatibleCoreVersions.length > 0
-              ? evidence.compatibleCoreVersions.join('、')
+              ? evidence.compatibleCoreVersions.join(locale === 'zh' ? '、' : ', ')
               : translateCopy("relationspanel.none")}
           </dd>
         </div>

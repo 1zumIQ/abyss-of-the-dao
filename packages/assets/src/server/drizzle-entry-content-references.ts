@@ -1,10 +1,9 @@
 import 'server-only';
 
+import { workshopEntryUuid } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
   workshopDraftEntryContentReferences,
-  workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopReleaseEntryContentReferences,
@@ -26,9 +25,9 @@ import { v7 as uuidV7 } from 'uuid';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { ENTRY_RESOURCE_KIND, entryUuid } from './drizzle-entry-content-primitives';
+import { ENTRY_RESOURCE_KIND } from './drizzle-entry-content-primitives';
 import { lockUsageLedgers } from './drizzle-persistence-primitives';
-import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
+import { enqueueDisposablePrivateObjectGc } from './private-image-gc-transition';
 
 /** One entry's resource binding, as an owner's references record it. */
 export type EntryContentBinding = Readonly<{
@@ -40,7 +39,7 @@ export type EntryContentBindings = ReadonlyMap<string, EntryContentBinding>;
 
 export function entryContentReferenceRows(packageRecordId: string, bindings: Iterable<readonly [string, EntryContentBinding]>) {
   return [...bindings].map(([entryId, binding]) => ({
-    entryId: entryUuid(entryId),
+    entryId: workshopEntryUuid(entryId),
     packageRecordId,
     privateObjectId: binding.source.privateObjectId,
     blobId: binding.source.blobId,
@@ -58,7 +57,8 @@ function sameBinding(left: EntryContentBinding | undefined, right: EntryContentB
 /**
  * Moves objects whose last reference was just removed into the existing GC
  * lifecycle and schedules their cleanup in the same transaction. An object
- * another owner still references keeps its count and is left alone.
+ * another owner still references, or a ready upload may still attach, is left
+ * alone.
  */
 export const scheduleReleasedEntryContentObjects = Effect.fn('assets.schedule-released-entry-content-objects')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -80,33 +80,13 @@ export const scheduleReleasedEntryContentObjects = Effect.fn('assets.schedule-re
     .orderBy(asc(workshopPrivateImageObjects.privateObjectId))
     .for('update'));
   if (objects.length === 0) return outboxIds;
-  // Read after taking the object locks, which upload resolution also takes: a
-  // ready upload resolved to an object may still attach it.
-  const held = new Set((yield* awaitPort(transaction
-    .select({ privateObjectId: workshopImageUploadIntents.resolvedPrivateObjectId })
-    .from(workshopImageUploadIntents)
-    .where(and(
-      inArray(
-        workshopImageUploadIntents.resolvedPrivateObjectId,
-        objects.map(({ privateObjectId }) => privateObjectId),
-      ),
-      eq(workshopImageUploadIntents.state, 'ready'),
-    )))).map(({ privateObjectId }) => privateObjectId));
   for (const object of objects) {
-    const { privateObjectId } = object;
-    if (held.has(privateObjectId)) continue;
-    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
-      transaction,
-      privateObjectId,
-      object.unreferencedAt!,
-    );
-    if (!pendingDelete) continue;
-    const scheduled = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
+    const scheduled = yield* enqueueDisposablePrivateObjectGc(transaction, {
+      privateObjectId: object.privateObjectId,
+      transitionedAt: object.unreferencedAt!,
       outboxId: uuidV7(),
-      privateObjectId: pendingDelete.privateObjectId,
-      availableAt: pendingDelete.pendingDeleteAt,
-    }));
-    if (scheduled.created) outboxIds.push(scheduled.outboxId);
+    });
+    if (scheduled?.created) outboxIds.push(scheduled.outboxId);
   }
   return Object.freeze(outboxIds);
 });
@@ -131,7 +111,7 @@ export const syncDraftEntryContentReferences = Effect.fn('assets.sync-draft-entr
   if (removed.length > 0) {
     yield* awaitPort(transaction.delete(workshopDraftEntryContentReferences).where(and(
       eq(workshopDraftEntryContentReferences.draftId, input.draftId),
-      inArray(workshopDraftEntryContentReferences.entryId, removed.map(([entryId]) => entryUuid(entryId))),
+      inArray(workshopDraftEntryContentReferences.entryId, removed.map(([entryId]) => workshopEntryUuid(entryId))),
     )));
   }
   if (added.length > 0) {

@@ -1,7 +1,7 @@
 import { operatorGrantRoleSchema } from '@daoyuan/app-manifest/provisions';
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inProvision } from '../../kernel/operation';
 

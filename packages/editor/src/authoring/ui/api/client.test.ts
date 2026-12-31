@@ -10,8 +10,10 @@ import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
 import { saveReadmeSection } from './readme';
-import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
-import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
+import { FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { submitDraft } from './release';
 import { messages } from '../messages';
 import {
@@ -48,7 +50,7 @@ describe('Workshop authoring failure presentation', () => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(403, 'WORKSHOP_ACCESS_DENIED', 'private server detail'),
       "Action did not complete",
-    )).toMatch(/unavailable.*Try again/i);
+    )).toBe(messages.en['presentworkshopauthoringfailure.theServiceIsTemporarilyUnavailableTryAgainLater']);
     expect(presentWorkshopAuthoringFailure(
       new DraftMutationRequestError('private server detail', true),
       "Action did not complete",
@@ -83,7 +85,7 @@ describe('Workshop authoring validation client', () => {
     'accepts an optional validated diagnostic header on a rejected submission: %s', async (header) => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
         schemaVersion: 1, data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
-      }), { status: 422, headers: header ? { [WORKSHOP_FAILURE_ID_HEADER]: header } : {} }));
+      }), { status: 422, headers: header ? { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: header } : {} }));
       await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
         name: 'WorkshopAuthoringApiError', status: 422, code: 'SOURCE_BINDING_INVALID',
         failureId: header === failureId ? failureId : null,
@@ -97,7 +99,7 @@ describe('Workshop authoring validation client', () => {
     [200, { schemaVersion: 1, data: {} }],
   ])('keeps unconfirmed HTTP %s outcomes uncertain with their diagnostic id', async (status, body) => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), {
-      status, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId },
+      status, headers: { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: failureId },
     }));
     await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
       name: 'DraftMutationRequestError', uncertain: true, failureId,
@@ -107,7 +109,7 @@ describe('Workshop authoring validation client', () => {
   it('retains diagnostics when reading an authoring section fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private detail' },
-    }), { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
+    }), { status: 503, headers: { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
     await expect(getBasicSection(draftId)).rejects.toMatchObject({ failureId, status: 503 });
   });
 
@@ -175,7 +177,7 @@ describe('Workshop authoring browser transport compatibility', () => {
   it('keeps the local edit retryable when draft integrity prevents a save', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
       schemaVersion: 1, data: { code: 'DRAFT_DATA_INVALID', message: 'Draft data unavailable' },
-    }, { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
+    }, { status: 503, headers: { [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
     const coordinator = new DraftMutationCoordinator({ draftId, revision: 7 });
     const saved = { revision: 7, value: 'Saved text' };
     coordinator.register('readme', saved, {
@@ -186,7 +188,7 @@ describe('Workshop authoring browser transport compatibility', () => {
 
     await expect(coordinator.flush('readme')).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
     expect(coordinator.read('readme')).toMatchObject({
-      state: 'error', outcome: 'rejected', failureId, value: 'My edit',
+      state: 'error', code: 'DRAFT_DATA_INVALID', failureId, value: 'My edit',
     });
 
     request.mockResolvedValueOnce(Response.json({
@@ -223,7 +225,7 @@ describe('Workshop authoring browser transport compatibility', () => {
     }));
 
     await expect(getBasicSection(draftId))
-      .rejects.toMatchObject({ kind: 'decode' });
+      .rejects.toMatchObject({ reason: 'response-incompatible' });
   });
 
   it('sends the current revision and controlled tags in the basic write body', async () => {
@@ -396,6 +398,8 @@ describe('Workshop authoring image upload preflight', () => {
     },
   };
 
+  const uploadFailureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+
   class MockXMLHttpRequest extends EventTarget {
     static readonly instances: MockXMLHttpRequest[] = [];
     static responder: (request: MockXMLHttpRequest) => void = () => undefined;
@@ -534,6 +538,8 @@ describe('Workshop authoring image upload preflight', () => {
   });
 
   it('best-effort cancels an interrupted binary upload and preserves its error', async () => {
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
     installXhr((request) => request.dispatchEvent(new Event('error')));
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const pathname = String(input);
@@ -560,6 +566,11 @@ describe('Workshop authoring image upload preflight', () => {
       uncertain: true,
       message: "The image upload connection was interrupted. Aborting this upload.",
     });
+    // The upload is filed like any other request, under its handler's name.
+    expect(reporter.reports.map(({ failure }) => failure)).toContainEqual(expect.objectContaining({
+      subsystem: 'assets', operation: 'normalize_upload', stage: 'transport', outcome: 'unknown',
+      error: { kind: 'DraftMutationRequestError', reason: 'request-failed' },
+    }));
 
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))
       .toBe(true);
@@ -568,7 +579,7 @@ describe('Workshop authoring image upload preflight', () => {
   });
 
   // The shared header, then Workshop's original one that older Workers still send.
-  it.each([FAILURE_ID_HEADER, WORKSHOP_FAILURE_ID_HEADER])('cancels a deterministic normalization failure without rewriting it (%s)', async (failureIdHeader) => {
+  it.each([FAILURE_ID_HEADER, LEGACY_WORKSHOP_FAILURE_ID_HEADER])('cancels a deterministic normalization failure without rewriting it (%s)', async (failureIdHeader) => {
     installXhr((request) => {
       request.status = 422;
       request.responseHeaders.set(failureIdHeader, failureId);
@@ -690,6 +701,33 @@ describe('Workshop authoring image upload preflight', () => {
     expect(MockXMLHttpRequest.instances).toHaveLength(1);
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/attach'))).toBe(false);
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(true);
+  });
+
+  it.each([
+    ['a rate limit', { status: 429, retryAfter: '30', response: { schemaVersion: 1, data: { code: 'RATE_LIMITED', message: 'Slow down' } } },
+      { code: 'RATE_LIMITED', status: 429, retryAfterMilliseconds: 30_000 }],
+    ['a success that is not JSON', { status: 200, response: null }, { reason: 'response-not-json', uncertain: true }],
+    ['a success of another shape', { status: 200, response: { schemaVersion: 1 } }, { reason: 'response-incompatible', uncertain: true }],
+    ['a proxy error page', { status: 502, response: null }, { status: 502, uncertain: true, failureId: uploadFailureId }],
+  ] as const)('names %s from the image service', async (_name, answer, expected) => {
+    installXhr((request) => {
+      request.status = answer.status;
+      request.response = answer.response;
+      request.responseHeaders.set('X-DaoYuan-Failure-Id', uploadFailureId);
+      if ('retryAfter' in answer) request.responseHeaders.set('Retry-After', answer.retryAfter);
+      request.dispatchEvent(new Event('load'));
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).endsWith('/cancel')
+      ? Response.json({ schemaVersion: 1, data: { uploadIntentId, status: 'cancelled' } })
+      : Response.json(begunEnvelope(), { status: 201 }));
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      now: () => uploadStartedAt,
+    })).rejects.toMatchObject(expected);
   });
 
   it('stops on an unreadable file before creating an intent, without blaming its dimensions', async () => {

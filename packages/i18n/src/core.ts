@@ -1,10 +1,7 @@
-import { z } from 'zod';
-
 export const SUPPORTED_LOCALES = ['en', 'zh'] as const;
 export const DEFAULT_LOCALE = 'en' as const;
-export const localeSchema = z.enum(SUPPORTED_LOCALES);
 
-export type Locale = z.infer<typeof localeSchema>;
+export type Locale = (typeof SUPPORTED_LOCALES)[number];
 export type MessageParameters = Readonly<Record<string, string | number>>;
 export type LocalizedMessages<Key extends string = string> = Readonly<
   Record<Locale, Readonly<Record<Key, string>>>
@@ -13,8 +10,7 @@ export type LocalizedMessages<Key extends string = string> = Readonly<
 export type LocalizedText = Readonly<Record<Locale, string>>;
 
 export function parseLocale(value: unknown): Locale | null {
-  const parsed = localeSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  return SUPPORTED_LOCALES.find((locale) => locale === value) ?? null;
 }
 
 /** A language tag can include a script or region. Route and cookie values stay exact. */
@@ -35,8 +31,9 @@ export function defineMessages<const English extends Readonly<Record<string, str
 export function selectMessage<Key extends string>(
   messages: LocalizedMessages<Key>,
   key: Key,
+  parameters?: MessageParameters,
 ): LocalizedText {
-  return { en: messages.en[key], zh: messages.zh[key] };
+  return { en: interpolate(messages.en[key], parameters), zh: interpolate(messages.zh[key], parameters) };
 }
 
 export function translate<Key extends string>(
@@ -72,11 +69,28 @@ export function localize(
   return interpolate(text[locale] ?? text.en, parameters);
 }
 
+const PLACEHOLDER = /\{(\w+)\}/u;
+
+/** A message in reading order: its own words as strings, and the marked values it was given. */
+export type MessageParts<Part extends object> = readonly (string | Part)[];
+
+/**
+ * Fill a translated message's placeholders with values that keep their identity, such as a name the page
+ * draws as a link. `message` is the translation without parameters, so its placeholders still stand.
+ */
+export function messageParts<Part extends object>(
+  message: string,
+  parameters: Readonly<Record<string, string | number | Part | MessageParts<Part>>>,
+): MessageParts<Part> {
+  // A split on one capture group alternates the message's words with placeholder names.
+  return message.split(PLACEHOLDER).flatMap((piece, index): MessageParts<Part> => {
+    if (index % 2 === 0) return piece === '' ? [] : [piece];
+    const value = Object.hasOwn(parameters, piece) ? parameters[piece]! : `{${piece}}`;
+    if (typeof value === 'number') return [String(value)];
+    return Array.isArray(value) ? value as MessageParts<Part> : [value as string | Part];
+  });
+}
+
 function interpolate(message: string, parameters?: MessageParameters): string {
-  if (!parameters) return message;
-  return message.replace(/\{([\w]+)\}/gu, (placeholder: string, name: string) => (
-    Object.prototype.hasOwnProperty.call(parameters, name)
-      ? String(parameters[name])
-      : placeholder
-  ));
+  return parameters ? messageParts<never>(message, parameters).join('') : message;
 }

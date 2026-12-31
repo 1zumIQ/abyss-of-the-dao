@@ -4,7 +4,8 @@
  * path and its built assets under its asset prefix; each owns those paths
  * and every path below them. The Wiki serves every other path, except
  * `/api/notifications`, which the Notification Worker owns
- * (`NOTIFICATION_PATHS` in `@daoyuan/notifications/contracts`). On the
+ * (`NOTIFICATION_PATHS` in `@daoyuan/notifications/contracts`), and `/api/og`,
+ * which the OG Worker owns (`parseOgImagePath` in `@daoyuan/sharing/domain`). On the
  * Cloudflare edge, Workshop's Worker routes (`<host>/workshop*`) claim every
  * path that begins with its base path, so no Wiki route may begin with it.
  *

@@ -3,8 +3,7 @@ import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import postcss from 'postcss';
-import tailwindcss from '@tailwindcss/postcss';
+import { compileFixtureStyles } from '@daoyuan/config/testing/browser-fixture';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -28,14 +27,8 @@ export async function startModalLayoutServer() {
     outfile: '/tmp/modal-layout-client.js', tsconfig: 'tsconfig.json',
     define: { 'process.env.NODE_ENV': '"development"' },
   });
-  const globalsPath = `${root}apps/workshop/src/app/globals.css`;
-  const workshopStyles = await postcss([tailwindcss()]).process(
-    await readFile(globalsPath, 'utf8'), { from: globalsPath },
-  );
-  const wikiGlobalsPath = `${root}apps/wiki/src/app/globals.css`;
-  const wikiStyles = await postcss([tailwindcss()]).process(
-    await readFile(wikiGlobalsPath, 'utf8'), { from: wikiGlobalsPath },
-  );
+  const workshopStyles = await compileFixtureStyles(new URL('../../apps/workshop/src/app/globals.css', import.meta.url));
+  const wikiStyles = await compileFixtureStyles(new URL('../../apps/wiki/src/app/globals.css', import.meta.url));
   const workshopAdapterStyles = await readFile(
     `${root}packages/release-presentation/src/ui/workshop-modal.css`, 'utf8',
   );
@@ -51,7 +44,7 @@ export async function startModalLayoutServer() {
   `;
   const assets = new Map(client.outputFiles.map((file) => [`/${file.path.split('/').at(-1)}`, file.text]));
   for (const [name, styles] of [['workshop', workshopStyles], ['wiki', wikiStyles]] as const) {
-    assets.set(`/modal-layout-${name}.css`, `${styles.css}\n${workshopAdapterStyles}\n${fixtureBackdropStyles}`);
+    assets.set(`/modal-layout-${name}.css`, `${styles}\n${workshopAdapterStyles}\n${fixtureBackdropStyles}`);
   }
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://fixture.invalid');
@@ -59,7 +52,7 @@ export async function startModalLayoutServer() {
     const stylesheet = url.searchParams.get('stylesheet') === 'wiki' ? 'wiki' : 'workshop';
     const html = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
       + `<title>Workshop modal layout fixture</title><link rel="stylesheet" href="/modal-layout-${stylesheet}.css">`
-      + '<div id="root"></div><script type="module" src="/modal-layout-client.js"></script>';
+      + '<link rel="stylesheet" href="/modal-layout-client.css"><div id="root"></div><script type="module" src="/modal-layout-client.js"></script>';
     response.writeHead(200, { 'Content-Type': `${path.endsWith('.css') ? 'text/css' : path.endsWith('.js') ? 'text/javascript' : 'text/html'}; charset=utf-8` });
     const pending = path === '/ssr'
       ? '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'

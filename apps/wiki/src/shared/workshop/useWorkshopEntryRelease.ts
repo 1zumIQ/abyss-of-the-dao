@@ -1,15 +1,23 @@
 'use client';
 
 import * as Effect from 'effect/Effect';
+import type { Fiber } from 'effect/Fiber';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryEditionPath } from '@daoyuan/content/wiki-dataset/routes';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { preloadMarkdownRenderer } from '@daoyuan/term-popover/markdown/preload';
 import { useToast } from '@daoyuan/ui/toast';
 
+import {
+  identifyResponse,
+  reportWikiCatalogReadFailure,
+  WikiCatalogDataError,
+  type WikiCatalogDataErrorReason,
+} from '@/shared/catalog/http';
 import { messages } from './messages';
 import { workshopEntryRelease, type WorkshopEntryEdition, type WorkshopEntryView } from './workshop-entry';
 
@@ -24,6 +32,14 @@ export type WorkshopReleaseChoice = Readonly<{
   select(version: string): void;
 }>;
 
+/**
+ * Whether the entry is shown as its own page opens it. An earlier release has
+ * no address of its own, so a link made from it would show the newest one.
+ */
+export function showsNewestRelease(release: WorkshopReleaseChoice | null | undefined): boolean {
+  return !release || release.selected === release.versions[0];
+}
+
 type Shown<Kind extends WikiEntryKind> = Readonly<{
   entryId: string;
   version: string;
@@ -33,16 +49,27 @@ type Shown<Kind extends WikiEntryKind> = Readonly<{
 function fetchEdition<Kind extends WikiEntryKind>(
   view: WorkshopEntryView<Kind>,
   version: string,
-): Effect.Effect<WorkshopEntryEdition<Kind>, unknown> {
-  return Effect.gen(function* () {
-    const response = yield* portStep(() => fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version)));
-    if (!response.ok) return yield* Effect.fail(new Error(`Workshop entry edition answered ${response.status}`));
-    const edition = (yield* portStep(() => response.json())) as WorkshopEntryEdition<Kind>;
+): Effect.Effect<WorkshopEntryEdition<Kind>, WikiCatalogDataError> {
+  return withExchangeSignal((signal) => Effect.gen(function* () {
+    const response = yield* Effect.mapError(
+      portStep(() => fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version), { signal })),
+      (cause) => new WikiCatalogDataError('request-failed', 'Workshop entry edition request failed', null, { cause }),
+    );
+    const refuse = (reason: WikiCatalogDataErrorReason, options?: ErrorOptions) => {
+      const error = new WikiCatalogDataError(reason, 'Workshop entry edition is unavailable', response.status, options);
+      identifyResponse(error, response);
+      return error;
+    };
+    if (!response.ok) return yield* Effect.fail(refuse('http-status'));
+    const edition = yield* Effect.mapError(
+      portStep(() => response.json() as Promise<WorkshopEntryEdition<Kind>>),
+      (cause) => refuse(cause instanceof SyntaxError ? 'response-not-json' : 'response-interrupted', { cause }),
+    );
     if (edition.document?.id !== view.document.id || edition.document.kind !== view.document.kind) {
-      return yield* Effect.fail(new Error('Workshop entry edition is not of this entry'));
+      return yield* Effect.fail(refuse('identity-mismatch'));
     }
     return edition;
-  });
+  }));
 }
 
 /**
@@ -61,38 +88,55 @@ export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
   const own = workshopEntryRelease(view);
   const [shown, setShown] = useState<Shown<Kind> | null>(null);
   const [pending, setPending] = useState<Readonly<{ entryId: string; version: string }> | null>(null);
-  const editions = useRef(new Map<string, WorkshopEntryEdition<Kind>>());
-  /** The latest choice: a fetch that another choice has followed changes nothing. */
+  const editions = useRef(new Map<string, WorkshopEntryEdition<Kind> | Fiber<void>>());
+  /** The latest choice within this entry. Reselecting a pending version joins its existing read. */
   const choice = useRef<string | null>(null);
+  if (pending && pending.entryId !== entryId) setPending(null);
+  useEffect(() => {
+    const reads = editions.current;
+    return () => {
+      for (const edition of reads.values()) {
+        if (!('document' in edition)) edition.interruptUnsafe();
+      }
+      reads.clear();
+    };
+  }, [entryId]);
 
   const select = useCallback((version: string) => {
-    const identity = `${entryId}:${version}`;
-    choice.current = identity;
+    choice.current = version;
     if (version === own) {
       setShown(null);
       setPending(null);
       return;
     }
-    const known = editions.current.get(identity);
-    if (known) {
+    const known = editions.current.get(version);
+    if (known && 'document' in known) {
       setShown({ entryId, version, edition: known });
       setPending(null);
       return;
     }
     setPending({ entryId, version });
-    fork(fetchEdition(view, version).pipe(Effect.match({
-      onSuccess: (edition) => {
-        editions.current.set(identity, edition);
-        if (choice.current !== identity) return;
+    if (known) return;
+    // The browser draws an edition's body, so its renderer arrives before the edition shows.
+    const read = fork(Effect.all([
+      fetchEdition(view, version),
+      portStep(preloadMarkdownRenderer),
+    ], { concurrency: 'unbounded' }).pipe(Effect.match({
+      onSuccess: ([edition]) => {
+        editions.current.set(version, edition);
+        if (choice.current !== version) return;
         setShown({ entryId, version, edition });
         setPending(null);
       },
-      onFailure: () => {
-        if (choice.current !== identity) return;
+      onFailure: (error) => {
+        editions.current.delete(version);
+        reportWikiCatalogReadFailure(error, { resource: 'workshop-entry-edition', kind: view.document.kind, entryId, version });
+        if (choice.current !== version) return;
         setPending(null);
         showToast({ message: t('releaseLoadFailed', { p0: version }), tone: 'error' });
       },
     })));
+    editions.current.set(version, read);
   }, [entryId, own, showToast, t, view]);
 
   // State of another entry is not this entry's: a Modal steps between entries in place.
@@ -100,13 +144,7 @@ export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
   const shownView = useMemo<WorkshopEntryView<Kind>>(() => {
     if (edition === null) return view;
     // The edition's citations stand for the view's, also when it cites nothing.
-    return {
-      packageId: view.packageId,
-      packageTitle: view.packageTitle,
-      packageEntries: view.packageEntries,
-      releases: view.releases,
-      ...edition.edition,
-    };
+    return { ...view, citations: undefined, ...edition.edition };
   }, [edition, view]);
   const release = useMemo<WorkshopReleaseChoice | null>(() => (own === undefined ? null : {
     versions: view.releases,

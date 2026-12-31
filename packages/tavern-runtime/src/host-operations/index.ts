@@ -35,6 +35,7 @@ export {
   combineHostFailureReporters,
   createConsoleHostFailureReporter,
   createHostFailureReport,
+  hostOperationLabel,
   readHostFailureEvidence,
   readHostFailureReason,
   type HostFailureDiagnostics,
@@ -64,5 +65,6 @@ export type { TavernChatMessageSummary } from './host-window';
 export {
   createSurfaceFailureReporter,
   forwardToWorkshopFailureReporter,
+  surfaceOperation,
   type ForwardedFailure,
 } from './failure-channel';

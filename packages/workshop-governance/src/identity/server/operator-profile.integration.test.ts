@@ -105,7 +105,7 @@ describe('Workshop operator request identity', () => {
     )).resolves.toEqual({ actor, result: 'admin' });
     await expect(identity.withExistingActor(
       operatorRequest(), readUsername, environment,
-    )).resolves.toMatchObject({ actor, created: false, result: 'admin' });
+    )).resolves.toMatchObject({ actor, result: 'admin' });
 
     for (const run of [identity.withMutationActor, identity.withCallerLockedMutationActor]) {
       await database.query(
@@ -117,7 +117,7 @@ describe('Workshop operator request identity', () => {
           .set({ lastKnownUsername: 'renamed' })
           .where(eq(workshopPublisherProfiles.profileId, resolved.profileId));
         return commitWorkshopProfileMutation('saved');
-      }, environment)).resolves.toMatchObject({ actor, created: false, result: 'saved' });
+      }, environment)).resolves.toMatchObject({ actor, result: 'saved' });
       const { rows } = await database.query<{ username: string }>(
         'select last_known_username as username from workshop_publisher_profiles',
       );

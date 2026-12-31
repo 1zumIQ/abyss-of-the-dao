@@ -28,7 +28,7 @@ import { lockWorkshopActorWithProfile } from './actor-profile-lock';
 import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
 import { createDrizzleReadOnlyProfilePersistence } from './drizzle-read-only-profile-persistence';
 import {
-  deriveDiscordSubjectKeyCandidates,
+  deriveDiscordSubjectKeys,
   derivePublisherId,
 } from './identifiers';
 import {
@@ -83,10 +83,10 @@ const config = readWorkshopIdentityKeyConfig({
 });
 
 const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
-const [activeSubjectKey, oldSubjectKey] = deriveDiscordSubjectKeyCandidates(
+const [activeSubjectKey, oldSubjectKey] = deriveDiscordSubjectKeys(
   session.principal.subject,
   config,
-).map((candidate) => candidate.discordSubjectKey) as [string, string];
+).all as [string, string];
 
 let testDatabase: WorkshopPGliteTestDatabase;
 let execute: WorkshopDatabaseExecutor;
@@ -251,8 +251,6 @@ describe('Drizzle Workshop profile persistence', () => {
       async (actor) => commitWorkshopProfileMutation(actor.publisherId),
     )).resolves.toMatchObject({
       actor: { profileId, publisherId: permanentPublisherId },
-      created: false,
-      lookupKeyRotated: true,
     });
     const persisted = await testDatabase.database.query<{
       discord_account_id: string;
@@ -349,7 +347,6 @@ describe('Drizzle Workshop profile persistence', () => {
       return commitWorkshopProfileMutation(profile?.discordAccountId);
     })).resolves.toMatchObject({
       actor: { profileId, publisherId: permanentPublisherId },
-      created: false,
       result: session.principal.subject,
     });
     const committed = await testDatabase.database.query<{
@@ -409,8 +406,6 @@ describe('Drizzle Workshop profile persistence', () => {
         status: 'banned',
         roles: ['admin'],
       },
-      created: false,
-      lookupKeyRotated: false,
       result: {
         databaseStatus: 'banned',
         roles: ['admin'],
@@ -746,8 +741,6 @@ describe('Drizzle Workshop profile persistence', () => {
 
     expect(outcome).toMatchObject({
       actor: { profileId, status: 'active', roles: [] },
-      created: true,
-      lookupKeyRotated: false,
       result: outcome.actor.publisherId,
     });
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
@@ -776,7 +769,6 @@ describe('Drizzle Workshop profile persistence', () => {
     );
     expect(repeated).toMatchObject({
       actor: { profileId, publisherId: outcome.actor.publisherId },
-      created: false,
       result: outcome.actor.publisherId,
     });
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
@@ -1258,7 +1250,7 @@ describe('Drizzle Workshop profile persistence', () => {
       profileId: created.actor.profileId,
       publisherId: created.actor.publisherId,
     });
-    const [stagedActiveKey] = deriveDiscordSubjectKeyCandidates(
+    const { active: stagedActiveKey } = deriveDiscordSubjectKeys(
       session.principal.subject,
       stagedConfig,
     );
@@ -1269,7 +1261,7 @@ describe('Drizzle Workshop profile persistence', () => {
       select discord_subject_key, publisher_id from workshop_publisher_profiles
     `);
     expect(rows.rows).toEqual([{
-      discord_subject_key: stagedActiveKey!.discordSubjectKey,
+      discord_subject_key: stagedActiveKey,
       publisher_id: created.actor.publisherId,
     }]);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
@@ -1360,8 +1352,6 @@ describe('Drizzle Workshop profile persistence', () => {
 
       expect(outcome).toMatchObject({
         actor: { profileId: created.actor.profileId },
-        created: false,
-        lookupKeyRotated: false,
         result: {
           transactionId: null,
           lockedProfileId: created.actor.profileId,
@@ -1477,7 +1467,7 @@ describe('Drizzle Workshop profile persistence', () => {
         session,
         config,
         async () => commitWorkshopProfileMutation('committed'),
-      )).resolves.toMatchObject({ created: true, result: 'committed' });
+      )).resolves.toMatchObject({ result: 'committed' });
       await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
     });
   });
@@ -1501,7 +1491,6 @@ describe('Drizzle Workshop profile persistence', () => {
       profileId,
       profileId,
     ]);
-    expect(outcomes.map(({ created }) => created)).toEqual([true, false]);
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
   });

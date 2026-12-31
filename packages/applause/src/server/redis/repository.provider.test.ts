@@ -11,7 +11,7 @@ import {
   createRedisProviderClient,
   describeRedisProvider,
 } from '@daoyuan/redis/testing';
-import { ApplauseStorageError, RedisApplauseRepository } from './repository';
+import { RedisApplauseRepository } from './repository';
 import { APPLAUSE_WRITE_BUDGET_FIELDS as budget } from './scripts/contracts';
 import { APPLAUSE_QUOTA_SCRIPT_SOURCE, APPLAUSE_WRITE_SCRIPT_SOURCE } from './scripts/generated/script-sources';
 import { createApplauseStorageKeyspace } from './storage-keys';
@@ -230,7 +230,7 @@ describeRedisProvider('DAOYUAN_TEST_APPLAUSE_REDIS', 'Upstash applause repositor
     const before = { [totalField]: 8, 't:62': Number.MAX_SAFE_INTEGER };
     await redis.hset(keyspace.counts, before);
     await expect(repository().apply([...increments, { characterId: secondId, delta: 1 }], periods, 'account'))
-      .rejects.toBeInstanceOf(ApplauseStorageError);
+      .rejects.toMatchObject({ reason: 'stored-count-invalid' });
     await expect(redis.hgetall(keyspace.counts)).resolves.toEqual(before);
     await expect(redis.get(key)).resolves.toBeNull();
   });
@@ -240,12 +240,12 @@ describeRedisProvider('DAOYUAN_TEST_APPLAUSE_REDIS', 'Upstash applause repositor
       const key = account('account');
       const before = { [budget.minute]: minute, [totalField]: 8 };
       await redis.hset(keyspace.counts, before);
-      await expect(repository().apply(increments, periods, 'account')).rejects.toBeInstanceOf(ApplauseStorageError);
+      await expect(repository().apply(increments, periods, 'account')).rejects.toMatchObject({ reason: 'write-budget-invalid' });
       await expect(redis.get(key)).resolves.toBeNull();
 
       await redis.hset(key, { wrong: 'type' });
-      await expect(repository().readQuota('account')).rejects.toBeInstanceOf(ApplauseStorageError);
-      await expect(repository().apply(increments, periods, 'account')).rejects.toBeInstanceOf(ApplauseStorageError);
+      await expect(repository().readQuota('account')).rejects.toMatchObject({ reason: 'account-read-failed' });
+      await expect(repository().apply(increments, periods, 'account')).rejects.toMatchObject({ reason: 'account-read-failed' });
       await expect(redis.hgetall(keyspace.counts)).resolves.toEqual(before);
     });
   });

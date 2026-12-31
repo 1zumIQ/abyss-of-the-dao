@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 import { formatJsonArtifact } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -24,8 +24,6 @@ export const retentionPlanSchema = z.strictObject({
   retire: z.array(z.strictObject({ versionId: workerVersionIdSchema, layouts: z.array(z.string()) })),
 });
 export type RetentionPlan = z.infer<typeof retentionPlanSchema>;
-
-export type RetentionCredentials = Readonly<{ accountId: string; token: string }>;
 
 export const readRetentionPlan = Effect.fn('response-store.read-retention-plan')(function* (path: string): Effect.fn.Return<RetentionPlan, unknown> {
   const source = yield* portStep(() => readFile(path, 'utf8'));

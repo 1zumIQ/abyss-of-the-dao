@@ -1,7 +1,11 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { builtinDlcDefinitions, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
-import { z } from 'zod';
+import * as z from 'zod';
 import { drizzle } from 'drizzle-orm/pglite';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -26,9 +30,7 @@ import { submissionContentCodec, submissionContentEnvelopeSchemaV1 } from '@daoy
 import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   asServerOwnedPathname,
-  buildPackageImageBlobPathname,
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
   type ServerOwnedBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
@@ -38,10 +40,8 @@ import {
   type QueryLogEntry,
   type ReturnedRowsEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
-import {
-  classifyPublicationFailure,
-  projectPackageRelease,
-} from '@daoyuan/publication/server';
+import { classifyPublicationFailure } from './errors';
+import { projectPackageRelease } from './release-projector';
 import {
   createDrizzleWorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/drizzle-persistence';
@@ -61,7 +61,7 @@ import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,
 } from '@daoyuan/publication/server/publication-error';
-import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
+import { readPublicationStatus as readAdministrationStatus } from '@daoyuan/publication/server/administration-read';
 import { registerWorkshopPublicationManualRetry } from '@daoyuan/publication/server/manual-retry';
 import { PublicationObjectStorageError } from '@daoyuan/publication/server/object-storage';
 import {
@@ -252,12 +252,9 @@ async function readLockedFinalization(fence: PublicationAddress) {
   const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   return await inTransaction(async (transaction) => {
     const finalization = unwrapPublicationPersistenceResult(
-      await persistence.readFinalization(transaction, fence),
+      await persistence.lockFinalization(transaction, fence),
     );
-    const lock = unwrapPublicationPersistenceResult(
-      await persistence.lockFinalization(transaction, fence, finalization),
-    );
-    return { finalization, publishedAt: lock.publishedAt };
+    return { finalization, publishedAt: finalization.publishedAt };
   });
 }
 
@@ -394,7 +391,7 @@ async function seedMixedFrozenAssetSources() {
         await transaction.update(databaseSchema.workshopPackageReleases)
           .set({ packageRecordId: ids.packageRecord })
           .where(eq(databaseSchema.workshopPackageReleases.releaseId, source.releaseId));
-        const pathname = buildReleaseImageBlobPathname({
+        const pathname = buildWorkshopDymodReleaseAssetPathnameV1({
           packageRecordId: ids.packageRecord, version: source.version,
           sha256: facts.metadata.sha256,
         });
@@ -962,9 +959,9 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('reads coherent publication state through pending, running and succeeded transitions', async () => {
-    const readStatusSnapshot = (releasePublicationId: string) => createPublicationAdministrationReads(
-      testDatabase.execute,
-    ).readPublicationStatus(releasePublicationId, { environment: {} });
+    const readStatusSnapshot = (releasePublicationId: string) => inTransaction(
+      (transaction) => runPromise(readAdministrationStatus(transaction, releasePublicationId)),
+    );
     const service = createStepService(registryWithoutHandoff);
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'pending', attempts: [{ status: 'pending' }],
@@ -978,12 +975,10 @@ describe('Drizzle Publication persistence', () => {
     await publishPreparedAssets(service, fence);
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     await inTransaction(async transaction => {
-      const read = await persistence.readFinalization(transaction, fence);
+      const read = await persistence.lockFinalization(transaction, fence);
       if (!read.ok) throw new Error(read.code);
-      const lock = await persistence.lockFinalization(transaction, fence, read.value);
-      if (!lock.ok) throw new Error(lock.code);
       const finalized = await persistence.finalizeReleasePostCas(transaction, {
-        fence, finalization: read.value, publishedAt: lock.value.publishedAt,
+        fence, finalization: read.value, publishedAt: read.value.publishedAt,
       }, async () => null);
       if (!finalized.ok) throw new Error(finalized.code);
     });
@@ -1020,9 +1015,9 @@ describe('Drizzle Publication persistence', () => {
       ok: false, code: 'data_integrity', cause: expect.any(TypeError),
     });
 
-    const error = await createPublicationAdministrationReads(
-      testDatabase.execute,
-    ).readPublicationStatus(ids.publication, { environment: {} }).catch((cause: unknown) => cause);
+    const error = await inTransaction(
+      (transaction) => runPromise(readAdministrationStatus(transaction, ids.publication)),
+    ).catch((cause: unknown) => cause);
     expect(error).toMatchObject({ cause: expect.any(TypeError) });
     expect(projectWorkshopPublicationError(error)).toEqual({
       kind: 'WorkshopPublicationError', code: 'PUBLICATION_INPUT_INVALID',
@@ -1335,8 +1330,8 @@ describe('Drizzle Publication persistence', () => {
     await expect(createStepService(registryWithoutHandoff).registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await sealPublicationAssetLedger(facts, fence);
     const canonicalPathname = buildProfile === undefined
-      ? buildPackageImageBlobPathname({ packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256 })
-      : buildReleaseImageBlobPathname({
+      ? buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256 })
+      : buildWorkshopDymodReleaseAssetPathnameV1({
           packageRecordId: ids.packageRecord,
           version: draft.version,
           sha256: facts.metadata.sha256,
@@ -1349,10 +1344,10 @@ describe('Drizzle Publication persistence', () => {
       rows: [{ pathname: canonicalPathname }],
     });
 
-    const sharedPathname = buildPackageImageBlobPathname({
+    const sharedPathname = buildWorkshopDymodReleaseAssetPathnameV2({
       packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256,
     });
-    const releasePathname = buildReleaseImageBlobPathname({
+    const releasePathname = buildWorkshopDymodReleaseAssetPathnameV1({
       packageRecordId: ids.packageRecord, version: draft.version, sha256: facts.metadata.sha256,
     });
     await withReplicaFixtureWrites(testDatabase.database, async () => {
@@ -1661,9 +1656,7 @@ describe('Drizzle Publication persistence', () => {
       expect(read.value.relationPackageRecords).toEqual({
         [relationTargetPackageId]: relationTargetPackageRecordId,
       });
-      const lock = await persistence.lockFinalization(transaction, fence, read.value);
-      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return { fence, finalization: read.value, publishedAt: lock.value.publishedAt } as const;
+      return { fence, finalization: read.value, publishedAt: await persistence.readStatementTimestamp(transaction) } as const;
     });
     const release = projectPackageRelease(record.finalization, record.publishedAt);
     expect(release.relations).toEqual([{
@@ -2312,14 +2305,15 @@ describe('Publication build replay reads', () => {
 });
 
 describe('Publication finalization reads', () => {
-  it('reads the sealed build and frozen submission once and never the frozen plan when reading finalization', async () => {
+  it('locks the source package once while reading the sealed build and checking Registry eligibility', async () => {
     const fence = await sealFinalizablePublication();
     const statements: ReturnedRowsEntry[] = [];
 
     const read = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
-      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readFinalization(transaction, fence)
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).lockFinalization(transaction, fence)
     ));
 
+    expect(statements.filter(({ query }) => query.includes('from "workshop_packages"') && query.includes('for update'))).toHaveLength(1);
     expect(frozenPayloadRowsRead(statements)).toEqual({ build: 1, plan: 0, submission: 1, report: 0 });
     expect(read).toMatchObject({ ok: true, value: { build: { hash: await readBuildHash() } } });
   });
@@ -2384,7 +2378,7 @@ describe('Publication finalization reads', () => {
     await expect(readReleaseCount()).resolves.toBe(0);
   });
 
-  it('keeps the execution fence on the recheck', async () => {
+  it('keeps the lost execution fence ahead of a later eligibility change', async () => {
     const services = createStepService(registryWithoutHandoff);
     const initialFence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialFence);
@@ -2392,6 +2386,10 @@ describe('Publication finalization reads', () => {
     await publishPreparedAssets(services, initialFence);
     const checkpoint = publicationFinalizationCheckpoint(await readFinalizationValue(initialFence));
     await claimManualRetry(services, initialFence);
+    await testDatabase.database.query(`
+      update workshop_publisher_profiles set status = 'banned', updated_at = statement_timestamp()
+      where profile_id = $1
+    `, [ids.profile]);
 
     await expect(relock(initialFence, checkpoint.build))
       .resolves.toEqual({ ok: false, code: 'fence_lost' });
@@ -2517,14 +2515,11 @@ describe('Publication finalization reads', () => {
     const fence = await sealFinalizablePublication();
     const finalize = async (transaction: WorkshopDatabaseTransaction) => {
       const read = unwrapPublicationPersistenceResult(
-        await persistence.readFinalization(transaction, fence),
-      );
-      const lock = unwrapPublicationPersistenceResult(
-        await persistence.lockFinalization(transaction, fence, read),
+        await persistence.lockFinalization(transaction, fence),
       );
       return unwrapPublicationPersistenceResult(await persistence.finalizeReleasePostCas(
         transaction,
-        { fence, finalization: read, publishedAt: lock.publishedAt },
+        { fence, finalization: read, publishedAt: read.publishedAt },
         async () => null,
       ));
     };
@@ -2598,7 +2593,7 @@ async function sealSharedImagePublication() {
   const fence = initialPublicationAddress();
   await observable.services.registerAndClaimAttempt(fence);
   await observable.services.buildAndPublishArtifact(fence);
-  const pathname = buildPackageImageBlobPathname({
+  const pathname = buildWorkshopDymodReleaseAssetPathnameV2({
     packageRecordId: ids.packageRecord,
     sha256: facts.metadata.sha256,
   });
@@ -2608,14 +2603,12 @@ async function sealSharedImagePublication() {
 async function finalizePublication(fence: PublicationAddress) {
   const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   return inTransaction(async (transaction) => {
-    const read = await persistence.readFinalization(transaction, fence);
+    const read = await persistence.lockFinalization(transaction, fence);
     if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
-    const lock = await persistence.lockFinalization(transaction, fence, read.value);
-    if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-    const release = projectPackageRelease(read.value, lock.value.publishedAt);
+    const release = projectPackageRelease(read.value, read.value.publishedAt);
     const finalized = await persistence.finalizeReleasePostCas(
       transaction,
-      { fence, finalization: read.value, publishedAt: lock.value.publishedAt },
+      { fence, finalization: read.value, publishedAt: read.value.publishedAt },
       () => recordRegistryReleaseHandoff(transaction, release),
     );
     if (!finalized.ok) throw new Error(`Finalization failed: ${finalized.code}`);
@@ -2712,6 +2705,26 @@ describe('package-shared publication images', () => {
     await expect(imageRow(candidate.objectId)).resolves.toEqual(candidateBefore);
   });
 
+  it('reads one stored row for an image that several earlier releases share', async () => {
+    const { facts, fence, pathname } = await sealSharedImagePublication();
+    await seedStoredSharedImage(facts, {
+      identitySeed: 0x700, version: '0.5.0', publicOrigin: 'https://workshop-other.public.blob.example.test',
+    });
+    for (const [index, version] of ['0.6.0', '0.7.0', '0.8.0'].entries()) {
+      await seedStoredSharedImage(facts, { identitySeed: 0x710 + index * 0x10, version });
+    }
+    const statements: ReturnedRowsEntry[] = [];
+
+    await expect(inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).reuseVerifiedSharedAssets(transaction, fence)
+    ))).resolves.toEqual({ ok: true, value: { reusedCount: 1 } });
+    expect(statements.filter(({ query }) => query.includes('"verified_at" asc')).map(({ rowCount }) => rowCount))
+      .toEqual([1]);
+    await expect(imageRow(ids.assetObject)).resolves.toMatchObject({
+      status: 'verified', url: `${publicOrigin}/${pathname}`,
+    });
+  });
+
   it('fails a stale fence closed and changes nothing', async () => {
     const { facts, fence } = await sealSharedImagePublication();
     await seedStoredSharedImage(facts, { identitySeed: 0x700 });
@@ -2732,7 +2745,7 @@ describe('package-shared publication images', () => {
       expect.objectContaining({ object_id: second.objectId, pathname: first.pathname }),
     ]));
 
-    const releasePathname = buildReleaseImageBlobPathname({
+    const releasePathname = buildWorkshopDymodReleaseAssetPathnameV1({
       packageRecordId: ids.packageRecord, version: '0.9.0', sha256: facts.metadata.sha256,
     });
     const artifactPathname = buildReleaseArtifactBlobPathname({
@@ -2814,7 +2827,7 @@ describe('package-shared publication images', () => {
 
 /** A correctly classified integrity failure: the store held other bytes at a planned key. */
 const terminalIntegrityFailure = classifyPublicationFailure(
-  'artifact_write',
+  'artifact_build',
   new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'),
 ).failure;
 const retryableFailure = {

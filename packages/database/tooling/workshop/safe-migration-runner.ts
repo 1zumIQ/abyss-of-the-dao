@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   assertWorkshopMigrationTargetSafe,
@@ -78,6 +78,9 @@ const statePreflightSchema = z.object({
 
 const lockResultSchema = z.object({ acquired: z.boolean() }).strict();
 const unlockResultSchema = z.object({ released: z.boolean() }).strict();
+
+/** Session limits every migration phase shares. */
+export const workshopMigrationSessionTimeouts = { lock: '5s', idleInTransaction: '30s' } as const;
 
 export const workshopMigrationTimeouts: Readonly<Record<
   WorkshopMigrationPhase,
@@ -269,7 +272,12 @@ async function setLocalTimeouts(
       set_config('statement_timeout', $2, true),
       set_config('idle_in_transaction_session_timeout', $3, true),
       set_config('transaction_timeout', $4, true)`,
-    ['5s', timeout.statement, '30s', timeout.transaction],
+    [
+      workshopMigrationSessionTimeouts.lock,
+      timeout.statement,
+      workshopMigrationSessionTimeouts.idleInTransaction,
+      timeout.transaction,
+    ],
   );
 }
 

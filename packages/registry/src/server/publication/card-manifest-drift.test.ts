@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decodeRegistryIndexWire,
-  encodeRegistryIndexWire,
+  encodeRegistryIndexWireAt,
+  RegistryIndexSchemaVersion,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 
@@ -87,7 +88,7 @@ function withRelations(
   conflicts: Readonly<Record<string, string>> = {},
 ): RegistryIndex {
   const pkg = availableFixturePackage(index);
-  return decodeRegistryIndexWire(encodeRegistryIndexWire({
+  return decodeRegistryIndexWire(encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, {
     ...index,
     packages: [{
       ...pkg,
@@ -109,7 +110,7 @@ function withRelations(
 function withCharacterPool(index: RegistryIndex, coreVersion: string): RegistryIndex {
   const pkg = availableFixturePackage(index);
   const [release] = pkg.releases;
-  return decodeRegistryIndexWire(encodeRegistryIndexWire({
+  return decodeRegistryIndexWire(encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, {
     ...index,
     packages: [{
       packageId: 'dlc:daoyuan.workshop_character_pool',
@@ -181,7 +182,7 @@ describe('Registry CardManifest drift recomputation', () => {
     if (currentPackage?.availability !== 'available') {
       throw new TypeError('Expected available package fixture');
     }
-    const withdrawn = decodeRegistryIndexWire(encodeRegistryIndexWire({
+    const withdrawn = decodeRegistryIndexWire(encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, {
       ...available,
       packages: [{
         packageId: currentPackage.packageId,

@@ -4,12 +4,12 @@ import {
   type CSSProperties,
   type ReactNode,
   type Ref,
-  useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
 
-import type { ModalMediaImage } from '@daoyuan/modal/media';
+import type { ModalMediaControls, ModalMediaImage } from '@daoyuan/modal/media';
 
 const MAX_VISIBLE_IMAGES = 5;
 
@@ -19,9 +19,10 @@ export type ModalPortraitPreviewRenderRequest<Image extends ModalMediaImage> = {
   image: Image;
   className: string;
   loading: 'eager' | 'lazy';
+  defer: boolean;
 };
 
-type ModalPortraitPreviewProps<Image extends ModalMediaImage> = {
+type ModalPortraitPreviewProps<Image extends ModalMediaImage> = Pick<ModalMediaControls<Image>, 'deferPreviews'> & {
   images: readonly Image[];
   previewIndex: number;
   previewRef?: Ref<HTMLDivElement>;
@@ -62,6 +63,7 @@ function syncPreviewRail(
 export function ModalPortraitPreview<Image extends ModalMediaImage>({
   images,
   previewIndex,
+  deferPreviews,
   previewRef,
   visible,
   selectedIndex,
@@ -72,27 +74,25 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
   const viewportRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const activeItemRef = useRef<HTMLDivElement>(null);
+  // Once a strip has started loading, later selections must not cancel its
+  // images or replace them with placeholders.
+  const [deferred, setDeferred] = useState(deferPreviews);
+  if (deferred && !deferPreviews) setDeferred(false);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const rail = railRef.current;
     const activeItem = activeItemRef.current;
     if (!visible || !viewport || !rail || !activeItem || presentation !== 'strip') return;
-    syncPreviewRail(viewport, rail, activeItem, vertical);
-  }, [presentation, previewIndex, vertical, visible]);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    const rail = railRef.current;
-    const activeItem = activeItemRef.current;
-    if (!visible || !viewport || !rail || !activeItem || presentation !== 'strip') return;
-
+    // CSS positions the vertical rail. Its edge masks can use the observer's
+    // first measurement instead of forcing layout during the selection.
+    if (!vertical || typeof ResizeObserver === 'undefined') {
+      syncPreviewRail(viewport, rail, activeItem, vertical);
+    }
     if (typeof ResizeObserver === 'undefined') return;
 
     const resizeObserver = new ResizeObserver(() => {
-      const currentActiveItem = activeItemRef.current;
-      if (!currentActiveItem) return;
-      syncPreviewRail(viewport, rail, currentActiveItem, vertical);
+      syncPreviewRail(viewport, rail, activeItem, vertical);
       if (vertical) resizeObserver.disconnect();
     });
     resizeObserver.observe(viewport);
@@ -153,6 +153,7 @@ export function ModalPortraitPreview<Image extends ModalMediaImage>({
                     className: 'c-modal-portrait-preview__image',
                     // Decorative thumbnails must not compete with the main portrait.
                     loading: 'lazy',
+                    defer: deferred && imageIndex !== previewIndex,
                   })}
                 </div>
               );

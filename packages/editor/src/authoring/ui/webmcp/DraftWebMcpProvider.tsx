@@ -1,8 +1,6 @@
 'use client';
-import {
-  getWebMcpModelContext,
-  registerWebMcpTools,
-} from '@daoyuan/webmcp/registration';
+import { hasWebMcpModelContext, reportWebMcpRegistrationFailure } from '@daoyuan/webmcp/model-context';
+import { registerWebMcpTools } from '@daoyuan/webmcp/registration';
 import {
   createContext,
   useCallback,
@@ -27,9 +25,7 @@ import type {
   CurrentDraftSectionBinding,
   CurrentDraftSectionTarget,
 } from './draft-tool-contracts';
-import type {
-  WorkshopDraftToolApi,
-} from './draft-tool-runtime';
+import type { WorkshopDraftToolApi } from './draft-tool-api';
 
 type CurrentSectionPort<Value> = Omit<CurrentDraftSectionBinding<Value>, 'token' | 'isCurrent'>;
 
@@ -45,15 +41,6 @@ type DraftWebMcpBindingContextValue = Readonly<{
 const DraftWebMcpBindingContext = createContext<DraftWebMcpBindingContextValue | null>(null);
 
 function ignoreReleaseCommand(): void {}
-
-function reportRegistrationFailure(error: unknown): void {
-  const reporter: unknown = Reflect.get(globalThis, 'reportError');
-  if (typeof reporter === 'function') {
-    Reflect.apply(reporter, globalThis, [error]);
-    return;
-  }
-  console.error('[Workshop Draft] WebMCP registration failed.', error);
-}
 
 export interface DraftWebMcpProviderProps extends PropsWithChildren {
   coordinator: DraftMutationCoordinator;
@@ -121,12 +108,14 @@ export function DraftWebMcpProvider({
     && !editor.draft.frozen;
 
   useEffect(() => {
-    if (!editor || !getWebMcpModelContext(document)) return undefined;
+    if (!editor || !hasWebMcpModelContext(document)) return undefined;
     const controller = new AbortController();
     fork(Effect.gen(function* () {
-      const { createWorkshopDraftTools } = yield* awaitPort(import('./workshop-draft-tools'));
-      if (controller.signal.aborted) return;
-      const tools = createWorkshopDraftTools({
+      const loaded = yield* awaitPort(import('./workshop-draft-tools')).pipe(
+        Effect.catch((error) => (controller.signal.aborted ? Effect.succeed(null) : Effect.fail(error))),
+      );
+      if (loaded === null) return;
+      const tools = loaded.createWorkshopDraftTools({
         coordinator,
         editor,
         currentBinding,
@@ -140,7 +129,7 @@ export function DraftWebMcpProvider({
       });
       yield* awaitPort(registerWebMcpTools(document, tools, controller));
     }).pipe(Effect.catch((error: unknown) => Effect.sync(() => {
-      if (!controller.signal.aborted) reportRegistrationFailure(error);
+      reportWebMcpRegistrationFailure('Workshop Draft', error);
     }))), { runner });
     return () => controller.abort();
   }, [

@@ -23,6 +23,7 @@ import {
   type WorkshopConsumerRegistryContextValue,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
+import { registryQueryFailure } from '../../../testing/registry-query-failure';
 import {
   usePinnedDirectoryProjection,
   usePinnedPublisherProjection,
@@ -42,7 +43,7 @@ function createRegistrySession() {
     value: {} as WorkshopConsumerRegistryContextValue,
     get pendingQueries() { return queries.length; },
     answer(result: WorkshopConsumerRegistryQueryResultV1) { queries.pop()!.resolve(result); },
-    fail() { queries.pop()!.reject(new Error('Registry unavailable')); },
+    fail() { queries.pop()!.reject(registryQueryFailure()); },
     settleRetry(succeeded: boolean) { pendingRetry?.(succeeded); pendingRetry = null; },
     update(changes: Partial<WorkshopConsumerRegistryContextValue>) { session.value = { ...session.value, ...changes }; },
   };
@@ -50,11 +51,11 @@ function createRegistrySession() {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    readOnly: false,
     consumerRegistry: {
       query: () => new Promise((resolve, reject) => { queries.push({ resolve, reject }); }),
+      collection: vi.fn(),
+      packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity: vi.fn(),
     },
-    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: () => {
       session.retries += 1;
       return new Promise<boolean>((resolve) => { pendingRetry = resolve; });
@@ -93,7 +94,7 @@ function directoryPage(name: string, version: string): ConsumerDirectoryPageV1 {
 const encodedPage = (name: string, version = '1.0.0') => consumerDirectoryPageCodec.encode(directoryPage(name, version));
 const directoryResult = (name: string): WorkshopConsumerRegistryQueryResultV1 => ({
   kind: 'directory',
-  projection: encodedPage(name, '2.0.0'),
+  projection: directoryPage(name, '2.0.0'),
 });
 
 const directoryQuery = (query: string | null): WorkshopConsumerRegistryQueryV1 => ({
@@ -139,6 +140,19 @@ describe('pinned consumer projection before a Registry Index is pinned', () => {
     expect(shownName(result.current.projection)).toBe('Server Alpha');
   });
 
+  it('keeps the first route retryable when another route supersedes its server fallback', async () => {
+    const { result } = renderDirectory({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' });
+    await act(async () => registry.fail());
+    renderDirectory({ initialProjection: null, query: directoryQuery('next'), routeKey: 'directory:next' });
+    await act(async () => registry.answer(directoryResult('Registry Next')));
+
+    expect(result.current).toMatchObject({ status: 'failed', unavailable: true, projection: null });
+    act(() => result.current.retry());
+    await act(async () => registry.settleRetry(true));
+    await act(async () => registry.answer(directoryResult('Registry Alpha')));
+    expect(shownName(result.current.projection)).toBe('Registry Alpha');
+  });
+
   it('shows one loading retry however often it is requested', async () => {
     const { result } = renderDirectory({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:retry' });
     await act(async () => registry.fail());
@@ -176,6 +190,25 @@ describe('pinned consumer projection before a Registry Index is pinned', () => {
   });
 });
 
+describe('pinned consumer projection without a server projection', () => {
+  it('shows a failed query as a failure with a retry, not as missing content', async () => {
+    const { result } = renderDirectory({ initialProjection: null, query: allQuery, routeKey: 'directory:missing' });
+
+    await act(async () => registry.fail());
+
+    expect(result.current).toMatchObject({
+      status: 'failed', source: 'none', unavailable: true,
+      failure: { operation: 'query_consumer_registry' },
+    });
+
+    act(() => result.current.retry());
+    expect(result.current).toMatchObject({ status: 'loading', unavailable: false });
+    await act(async () => registry.settleRetry(true));
+    await act(async () => registry.answer(directoryResult('Recovered Registry')));
+    expect(shownName(result.current.projection)).toBe('Recovered Registry');
+  });
+});
+
 describe('pinned consumer projection after a Registry Index is pinned', () => {
   async function pinRoute(props: DirectoryProps, name = 'Registry Beta') {
     const view = renderDirectory(props);
@@ -187,32 +220,34 @@ describe('pinned consumer projection after a Registry Index is pinned', () => {
   it('keeps the pinned Registry projection, read-only, after the snapshot expires on the same route', async () => {
     const { result, rerender } = await pinRoute({ initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:all' });
 
-    registry.update({ readOnly: true, status: 'expired' });
+    registry.update({ status: 'expired' });
     rerender({ initialProjection: encodedPage('Server Gamma', '3.0.0'), query: allQuery, routeKey: 'directory:all' });
-    await act(async () => registry.fail());
 
-    expect(result.current).toMatchObject({ status: 'failed', source: 'registry', interactive: false });
+    expect(result.current).toMatchObject({ source: 'registry', interactive: false });
     expect(shownName(result.current.projection)).toBe('Registry Beta');
   });
 
-  it('shows a second mount the cached projection, loading and not interactive, while it reads', async () => {
+  it('makes the pinned route interactive on remount without querying the Index again', async () => {
     const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
     await pinRoute(props);
 
     const { result } = renderDirectory(props);
 
-    expect(result.current).toMatchObject({ status: 'loading', source: 'registry', interactive: false });
+    expect(result.current).toMatchObject({ status: 'ready', source: 'registry', interactive: true });
+    expect(registry.pendingQueries).toBe(0);
+    // The session still checks whether its Index expired, as after sleep.
+    expect(registry.retries).toBe(1);
     expect(shownName(result.current.projection)).toBe('Registry Beta');
   });
 
   it.each([
-    { readOnly: true, interactive: false },
-    { readOnly: false, interactive: true },
-  ])('follows the session read-only flag ($readOnly) on a settled mount', async ({ readOnly, interactive }) => {
+    { status: 'expired', interactive: false },
+    { status: 'ready', interactive: true },
+  ] as const)('is interactive on a settled mount only while the session is ready ($status)', async ({ status, interactive }) => {
     const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
     const { result, rerender } = await pinRoute(props);
 
-    registry.update({ readOnly });
+    registry.update({ status });
     rerender(props);
 
     expect(result.current.interactive).toBe(interactive);
@@ -220,8 +255,9 @@ describe('pinned consumer projection after a Registry Index is pinned', () => {
 
   it('marks every mount of the route failed when a later read fails', async () => {
     const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
-    const first = await pinRoute(props);
+    const first = renderDirectory(props);
     const second = renderDirectory(props);
+    await act(async () => registry.answer(directoryResult('Registry Beta')));
 
     await act(async () => registry.fail());
 
@@ -231,8 +267,9 @@ describe('pinned consumer projection after a Registry Index is pinned', () => {
 
   it('remounts a failed route with its cached projection, failed and read-only', async () => {
     const props = { initialProjection: encodedPage('Server Alpha'), query: allQuery, routeKey: 'directory:shared' };
-    const first = await pinRoute(props);
+    const first = renderDirectory(props);
     const second = renderDirectory(props);
+    await act(async () => registry.answer(directoryResult('Registry Beta')));
     await act(async () => registry.fail());
     first.unmount();
     second.unmount();
@@ -286,11 +323,9 @@ describe('pinned consumer projection after a Registry Index is pinned', () => {
     await act(async () => registry.fail());
 
     rerender({ initialProjection: encodedPage('Changed Server Alpha', '4.0.0'), query: allQuery, routeKey: 'directory:all' });
+    expect(result.current).toMatchObject({ status: 'ready', source: 'registry', interactive: true });
     expect(shownName(result.current.projection)).toBe('Registry Alpha');
-
-    await act(async () => registry.fail());
-    expect(result.current).toMatchObject({ status: 'failed', source: 'registry' });
-    expect(shownName(result.current.projection)).toBe('Registry Alpha');
+    expect(registry.pendingQueries).toBe(0);
   });
 
   it('treats an authoritative Registry not-found as pinning, so a later route fails closed', async () => {

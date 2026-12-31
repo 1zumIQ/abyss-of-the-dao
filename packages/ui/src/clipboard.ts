@@ -49,6 +49,7 @@ function copyWithLegacyCommand(text: string): boolean {
     field.setSelectionRange(0, text.length);
     return document.execCommand('copy');
   } catch {
+    // A command that throws copied nothing, as one that answers false.
     return false;
   } finally {
     field.remove();

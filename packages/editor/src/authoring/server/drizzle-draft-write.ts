@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { workshopEntryUuid, workshopAssetUuid } from '@daoyuan/content/workshop-identity';
 import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type {
@@ -37,11 +38,13 @@ import {
 import {
   hasWorkshopPackageMutationCapability,
   hasWorkshopCapability,
+  unpublishedContentCharge,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { syncDraftEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { effectivePrivateResourceOwner, lockUsageLedgers } from '@daoyuan/assets/server/drizzle-persistence-primitives';
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
@@ -52,14 +55,10 @@ import {
   workshopPackages,
 } from '@daoyuan/database/workshop/schema';
 import {
-  workshopProfileUsage,
-} from '@daoyuan/database/workshop/schema';
-import {
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 import {
   and,
-  asc,
   eq,
   inArray,
   isNull,
@@ -70,6 +69,7 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { isExactWorkshopOrder } from '@daoyuan/domain/entry-content';
 
 import type {
   AuthoringDraftIdentityDelta,
@@ -84,6 +84,8 @@ type EditableDraftLockRequest = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
+  /** The mutation attaches private uploads, so the ledger that owns them is locked too. */
+  attachesPrivateResources?: true;
   /** Additional quota ledgers required by a package-scoped mutation, locked lexically. */
   requiredPrivateUsageProfileIds?: readonly string[];
 }>;
@@ -211,19 +213,6 @@ function isPersistenceFailure<Proposal extends object>(
   return 'ok' in value && value.ok === false;
 }
 
-function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return rightSet.size === right.length && left.every((value) => rightSet.has(value));
-}
-
-type ExactIdentityDelta = Readonly<{
-  createdEntryIds: readonly string[];
-  deletedEntryIds: readonly string[];
-  createdAssetIds: readonly string[];
-  deletedAssetIds: readonly string[];
-}>;
-
 function changedRecordIds(
   current: Readonly<Record<string, unknown>>,
   proposed: Readonly<Record<string, unknown>>,
@@ -240,7 +229,7 @@ function requireExactIdentityDelta(
   current: ReadonlyAuthoringDraftData,
   proposed: ReadonlyAuthoringDraftData,
   declared: AuthoringDraftIdentityDelta,
-): ExactIdentityDelta {
+): AuthoringDraftIdentityDelta {
   const entries = changedRecordIds(current.entries, proposed.entries);
   const assets = changedRecordIds(current.assets, proposed.assets);
   const declaredCreatedEntryIds = declared.createdEntryIds.map((id) => entryIdSchema.parse(id));
@@ -251,8 +240,8 @@ function requireExactIdentityDelta(
     .map((id) => assetIdSchema.parse(id));
 
   if (
-    !sameStringSet(entries.created, declaredCreatedEntryIds)
-    || !sameStringSet(entries.deleted, declaredDeletedEntryIds)
+    !isExactWorkshopOrder(declaredCreatedEntryIds, entries.created)
+    || !isExactWorkshopOrder(declaredDeletedEntryIds, entries.deleted)
   ) {
     throw identityDeltaMismatch(
       'Trusted Draft mutation entry identity delta does not match its content diff',
@@ -261,8 +250,8 @@ function requireExactIdentityDelta(
     );
   }
   if (
-    !sameStringSet(assets.created, declaredCreatedAssetIds)
-    || !sameStringSet(assets.deleted, declaredDeletedAssetIds)
+    !isExactWorkshopOrder(declaredCreatedAssetIds, assets.created)
+    || !isExactWorkshopOrder(declaredDeletedAssetIds, assets.deleted)
   ) {
     throw identityDeltaMismatch(
       'Trusted Draft mutation asset identity delta does not match its content diff',
@@ -305,6 +294,32 @@ function encodeChangedSlices(
     encoded: encodeSliceFromValidatedDraft(address, proposedDraft),
   })));
 }
+
+/**
+ * Whether a package registered every one of these entry and asset IDs. Content
+ * restored from a release or a submission may use no other identity.
+ */
+export const readPackageIdentitiesRegistered = Effect.fn('editor.read-package-identities-registered')(function* (
+  transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
+  packageRecordId: string,
+  ids: Readonly<{ entryIds: readonly string[]; assetIds: readonly string[] }>,
+): Effect.fn.Return<boolean, unknown> {
+  const entryIds = ids.entryIds.map((id) => workshopEntryUuid(id));
+  const assetIds = ids.assetIds.map((id) => workshopAssetUuid(id));
+  const entries = entryIds.length === 0 ? [] : (yield* awaitPort(transaction
+    .select({ id: workshopPackageEntryIdentities.entryId })
+    .from(workshopPackageEntryIdentities).where(and(
+      eq(workshopPackageEntryIdentities.packageRecordId, packageRecordId),
+      inArray(workshopPackageEntryIdentities.entryId, entryIds),
+    ))));
+  const assets = assetIds.length === 0 ? [] : (yield* awaitPort(transaction
+    .select({ id: workshopPackageAssetIdentities.assetId })
+    .from(workshopPackageAssetIdentities).where(and(
+      eq(workshopPackageAssetIdentities.packageRecordId, packageRecordId),
+      inArray(workshopPackageAssetIdentities.assetId, assetIds),
+    ))));
+  return entries.length === entryIds.length && assets.length === assetIds.length;
+});
 
 type VerifiedEditableDraft = Readonly<{
   row: MaterializedAuthoringDraftStorage & Readonly<{
@@ -437,29 +452,16 @@ const lockEditableDraft = Effect.fn('editor.lock-editable-draft')(function* (
 
   const requiredUsageProfileIds = [...new Set([
     ...(lockedPackage.ownerProfileId === null ? [] : [lockedPackage.ownerProfileId]),
+    ...(record.attachesPrivateResources ? [effectivePrivateResourceOwner(record.actor, lockedPackage)] : []),
     ...(record.requiredPrivateUsageProfileIds ?? []),
-  ])].sort();
+  ])];
   let usage: { unpublishedContentBytes: number } | undefined;
   if (requiredUsageProfileIds.length > 0) {
-    const usageRows = yield* awaitPort(transaction
-      .select({
-        profileId: workshopProfileUsage.profileId,
-        unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
-      })
-      .from(workshopProfileUsage)
-      .where(inArray(workshopProfileUsage.profileId, requiredUsageProfileIds))
-      .orderBy(asc(workshopProfileUsage.profileId))
-      .for('update'));
-    if (
-      usageRows.length !== requiredUsageProfileIds.length
-      || usageRows.some((row, index) => row.profileId !== requiredUsageProfileIds[index])
-    ) {
-      return failure('PROFILE_USAGE_NOT_FOUND');
-    }
+    const ledgers = yield* lockUsageLedgers(transaction, requiredUsageProfileIds);
+    if (ledgers.size !== requiredUsageProfileIds.length) return failure('PROFILE_USAGE_NOT_FOUND');
     if (lockedPackage.packageType === 'mod') {
-      const ownerUsage = usageRows.find(({ profileId }) => profileId === lockedPackage.ownerProfileId);
-      if (!ownerUsage) return failure('PROFILE_USAGE_NOT_FOUND');
-      usage = { unpublishedContentBytes: ownerUsage.unpublishedContentBytes };
+      usage = lockedPackage.ownerProfileId === null ? undefined : ledgers.get(lockedPackage.ownerProfileId);
+      if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
     }
   }
 
@@ -500,10 +502,10 @@ const lockEditableDraft = Effect.fn('editor.lock-editable-draft')(function* (
       { workItemId: allocation.workItemId },
     ));
   }
+  const charge = unpublishedContentCharge(lockedPackage, allocation.contentBytes);
   if (
-    lockedPackage.packageType === 'mod'
-      ? allocation.contentOwnerProfileId !== lockedPackage.ownerProfileId
-      : allocation.contentOwnerProfileId !== null || allocation.contentBytes !== 0
+    allocation.contentOwnerProfileId !== charge.contentOwnerProfileId
+    || allocation.contentBytes !== charge.contentBytes
   ) {
     // Profile IDs identify people, so only their presence is compared here.
     return failure('DRAFT_DATA_INVALID', undefined, check(
@@ -602,7 +604,7 @@ type PreparedDraftUpdate<Result> = Readonly<{
     encodedDraft: EncodedAuthoringDraft;
     sliceWrites: readonly AuthoringDraftSliceWrite[];
   }> | null;
-  identityDelta: ExactIdentityDelta;
+  identityDelta: AuthoringDraftIdentityDelta;
 }>;
 
 function prepareDraftUpdate<Result>(
@@ -742,19 +744,10 @@ const updateEditableDraft = Effect.fn('editor.update-editable-draft')(function* 
 
   yield* Effect.gen(function* () {
     if (proposal.restoringPublishedSnapshot) {
-      const entryIds = identityDelta.createdEntryIds.map((id) => id.slice('entry_'.length));
-      const assetIds = identityDelta.createdAssetIds.map((id) => id.slice('asset_'.length));
-      const entries = entryIds.length === 0 ? [] : (yield* awaitPort(transaction.select({ id: workshopPackageEntryIdentities.entryId })
-        .from(workshopPackageEntryIdentities).where(and(
-          eq(workshopPackageEntryIdentities.packageRecordId, locked.value.packageRecordId),
-          inArray(workshopPackageEntryIdentities.entryId, entryIds),
-        ))));
-      const assets = assetIds.length === 0 ? [] : (yield* awaitPort(transaction.select({ id: workshopPackageAssetIdentities.assetId })
-        .from(workshopPackageAssetIdentities).where(and(
-          eq(workshopPackageAssetIdentities.packageRecordId, locked.value.packageRecordId),
-          inArray(workshopPackageAssetIdentities.assetId, assetIds),
-        ))));
-      if (entries.length !== entryIds.length || assets.length !== assetIds.length) {
+      if (!(yield* readPackageIdentitiesRegistered(transaction, locked.value.packageRecordId, {
+        entryIds: identityDelta.createdEntryIds,
+        assetIds: identityDelta.createdAssetIds,
+      }))) {
         return yield* Effect.fail(new Error('Release restoration contains an identity not registered to this package'));
       }
       return;
@@ -762,7 +755,7 @@ const updateEditableDraft = Effect.fn('editor.update-editable-draft')(function* 
     if (identityDelta.createdEntryIds.length > 0) {
       yield* awaitPort(transaction.insert(workshopPackageEntryIdentities).values(
         identityDelta.createdEntryIds.map((entryId) => ({
-          entryId: entryId.slice('entry_'.length),
+          entryId: workshopEntryUuid(entryId),
           packageRecordId: locked.value.packageRecordId,
         })),
       ));
@@ -770,7 +763,7 @@ const updateEditableDraft = Effect.fn('editor.update-editable-draft')(function* 
     if (identityDelta.createdAssetIds.length > 0) {
       yield* awaitPort(transaction.insert(workshopPackageAssetIdentities).values(
         identityDelta.createdAssetIds.map((assetId) => ({
-          assetId: assetId.slice('asset_'.length),
+          assetId: workshopAssetUuid(assetId),
           packageRecordId: locked.value.packageRecordId,
         })),
       ));

@@ -1,5 +1,5 @@
 import { switchFlag } from '@daoyuan/cli/operation';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, inCli } from '../../kernel/operation';
 
@@ -10,6 +10,7 @@ export const DEVELOPMENT_ZONES = Object.freeze({
   scripts: 'scripts',
   'check-ip': 'check-ip',
   notifications: 'notifications',
+  og: 'og',
 } as const);
 
 /** Local App servers; contracts only, so `--help` loads no server code. */

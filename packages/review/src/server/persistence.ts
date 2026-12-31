@@ -1,7 +1,8 @@
 import 'server-only';
 
+import type { FrozenRecordIdentity } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import type {
   WorkshopActor,
   WorkshopProfileStatus,
@@ -27,7 +28,9 @@ import type {
 import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
+import type { ReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
+import type { PublicationPublicStoreIdentity } from '@daoyuan/publication/domain/shared';
 import type { ApprovalCardManifestRecord } from '@daoyuan/publication/server/approval-catalog';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
@@ -72,7 +75,11 @@ export type ReviewSubmissionRead = Readonly<{
    * original value; full readers that fetch those resources verify it with
    * `verifyLegacyEntryContentRecord`.
    */
-  storedContent: Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
+  storedContent: FrozenRecordIdentity & Readonly<{
+    envelope: unknown;
+    /** The bytes used here, including markers, which can differ from the recorded original. */
+    storedSha256: string;
+  }>;
   validationSnapshot: StoredValidationSnapshotData;
   validationReportEnvelope: Readonly<{
     schemaVersion: 1;
@@ -124,15 +131,10 @@ export type PersistReviewDecisionRecord = Readonly<{
   details: ReviewDecisionDetailsDataV1;
   detailsEnvelope: unknown;
   detailsHash: string;
-  feedback: readonly Readonly<{
-    value: ReviewFeedbackV1;
-    envelope: unknown;
-    hash: string;
-  }>[];
 }>;
 
 export type ReviewAssetStorageSource = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   blobId: string;
   sha256: string;
   mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
@@ -152,7 +154,7 @@ export type ReviewAssetStorageSource = Readonly<{
       releaseId: string;
       assetId: string;
       access: 'public';
-      storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
+      storeIdentity: PublicationPublicStoreIdentity;
       pathname: ServerOwnedBlobPathname;
       url: string;
       downloadUrl: string;
@@ -170,7 +172,7 @@ export type ReviewBaselinePort<Transaction> = Readonly<{
   readBaseline: (
     transaction: Transaction,
     address: Readonly<{ packageRecordId: string; baseReleaseId: string }>,
-  ) => Promise<StoredSubmissionContentData | null>;
+  ) => Promise<ReleaseDiffBaseline | null>;
 }>;
 
 type ReviewAssetPreviewStream = Readonly<{

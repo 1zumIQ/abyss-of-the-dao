@@ -97,7 +97,7 @@ function renderPortraitMedia(
           <ModalPortraitControls
             controls={controls}
             isMobileViewport={isMobileViewport}
-            renderPreviewImage={({ image: previewImage }) => (
+            renderPreviewImage={({ image: previewImage, defer }) => defer ? null : (
               <span
                 role="img"
                 aria-label={`${previewImage.label}预览缩略图`}
@@ -187,7 +187,7 @@ describe('ModalPortraitControls', () => {
     expect(screen.getByRole('img', { name: '默认立绘' })).toBeInTheDocument();
   });
 
-  it('shows tap preview feedback after the next mobile paint', () => {
+  it('shows the tapped preview first and keeps the strip loaded on later selections', async () => {
     const frames = installFrames();
     renderPortraitMedia(projectCharacterModalImageGroups(characterImages), true);
 
@@ -200,6 +200,16 @@ describe('ModalPortraitControls', () => {
     frames.paint();
 
     expect(screen.getByLabelText('NAI 立绘预览缩略图')).toBeVisible();
+    expect(screen.queryByLabelText('婚服立绘预览缩略图')).not.toBeInTheDocument();
+
+    fireEvent.load(screen.getByRole('img', { name: 'NAI 立绘' }));
+    await clock.advance(1_000);
+    expect(screen.getByLabelText('婚服立绘预览缩略图')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'portrait 1' }));
+    frames.paint();
+    frames.paint();
+    expect(screen.getByLabelText('婚服立绘预览缩略图')).toBeVisible();
   });
 
   it('omits absent variants and meaningless single/default-only controls', () => {

@@ -1,22 +1,27 @@
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
+import { isCardOwner, workshopAssetUuid, workshopAssetId } from '@daoyuan/content/workshop-identity';
 
 import { insertFrozenEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
 import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
 
-import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
-import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
+import {
+  lockUsageLedgers,
+  readPackageUsageProfileIds,
+} from '@daoyuan/assets/server/drizzle-persistence-primitives';
+import { enqueueDisposablePrivateObjectGc } from '@daoyuan/assets/server/private-image-gc-transition';
 import {
   hasWorkshopPackageMutationCapability,
+  unpublishedContentCharge,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submittedVersionSchemaV1,
   validationExecutionReportMatchesLineage,
+  validationReportLineage,
+  validationReportMatchesRunCounts,
   type SubmittedVersionV1,
   type ValidationExecutionReportDataV1,
 } from '@daoyuan/validation/domain';
@@ -27,7 +32,6 @@ import {
 import {
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
-  workshopProfileUsage,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
   workshopValidationRuns,
@@ -48,11 +52,11 @@ import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
-  assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
   decodeValidationSnapshotIdentity,
   encodeSubmissionReviewQueueSummary,
-  validationSnapshotIdentitySelection,
+  validationSnapshotEnvelopeIdentity,
+  validationSnapshotLineageSelection,
   type ValidationSnapshotIdentity,
 } from '../canonical';
 import { loadInheritedReleaseValidationProjection } from '../drizzle-inherited-release-source';
@@ -66,32 +70,13 @@ import type {
   ValidationPersistenceResult,
   ValidationSubmissionCandidate,
 } from '../persistence';
-import {
-  encodeValidatedSnapshotSubmissionCandidate,
-} from '../submission-projection';
+import { failure, success } from '../persistence-result';
+import { encodeSubmissionCandidate } from '../submission-projection';
 import {
   decodeSnapshotRow,
-  failure,
-  success,
   verifySubmissionCandidateProjection,
   type DrizzleWorkshopValidationPersistenceOptions,
 } from './shared';
-function validationReportMatchesPersistedCounts(
-  report: ValidationExecutionReportDataV1,
-  counts: Readonly<{
-    errorCount: number | null;
-    warningCount: number | null;
-    infoCount: number | null;
-  }>,
-): boolean {
-  return report.status === 'completed'
-    ? report.summary.errorCount === counts.errorCount
-      && report.summary.warningCount === counts.warningCount
-      && report.summary.infoCount === counts.infoCount
-    : counts.errorCount === null
-      && counts.warningCount === null
-      && counts.infoCount === null;
-}
 
 function requiredUsageProfileIds(
   packageType: LockedSubmissionTarget['packageType'],
@@ -100,49 +85,18 @@ function requiredUsageProfileIds(
   return packageType === 'mod' && ownerProfileId !== null ? [ownerProfileId] : [];
 }
 
-/** The ledgers a package's quota touches: required profiles and every private image owner. */
-const readUsageLedgerProfileIds = Effect.fn('validation.read-usage-ledger-profile-ids')(function* (
-  transaction: WorkshopDatabaseTransaction,
-  packageRecordId: string,
-  requiredProfileIds: readonly string[],
-): Effect.fn.Return<readonly string[], unknown> {
-  const objectOwners = yield* awaitPort(transaction.selectDistinct({
-    profileId: workshopPrivateImageObjects.ownerProfileId,
-  }).from(workshopPrivateImageObjects).where(eq(
-    workshopPrivateImageObjects.packageRecordId,
-    packageRecordId,
-  )));
-  return [...new Set([
-    ...requiredProfileIds,
-    ...objectOwners.map(({ profileId }) => profileId),
-  ])].sort(compareBinaryText);
-});
-
-const lockUsageLedgers = Effect.fn('validation.lock-usage-ledgers')(function* (
+const lockPackageUsageLedgers = Effect.fn('validation.lock-usage-ledgers')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   requiredProfileIds: readonly string[],
 ): Effect.fn.Return<LockedSubmissionTarget['lockedUsageLedgers'] | null, unknown> {
-  const profileIds = yield* readUsageLedgerProfileIds(
+  const profileIds = yield* readPackageUsageProfileIds(
     transaction,
     packageRecordId,
     requiredProfileIds,
   );
-  if (profileIds.length === 0) return Object.freeze([]);
-  const usages = yield* awaitPort(transaction.select({
-    profileId: workshopProfileUsage.profileId,
-    unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
-  }).from(workshopProfileUsage).where(inArray(
-    workshopProfileUsage.profileId,
-    profileIds,
-  )).orderBy(asc(workshopProfileUsage.profileId)).for('update'));
-  if (
-    usages.length !== profileIds.length
-    || usages.some((usage, index) => usage.profileId !== profileIds[index])
-  ) {
-    return null;
-  }
-  return Object.freeze(usages);
+  const ledgers = yield* lockUsageLedgers(transaction, profileIds);
+  return ledgers.size === profileIds.length ? Object.freeze([...ledgers.values()]) : null;
 });
 
 type SubmissionRow = typeof workshopSubmissions.$inferSelect;
@@ -151,26 +105,20 @@ const projectSubmittedVersion = Effect.fn('validation.project-submitted-version'
   transaction: WorkshopDatabaseTransaction,
   row: SubmissionRow,
   changed: boolean,
-): Effect.fn.Return<SubmittedVersionV1 | null, unknown> {
+): Effect.fn.Return<ValidationPersistenceResult<SubmittedVersionV1>, unknown> {
   const [snapshot] = yield* awaitPort(transaction.select({
-    ...validationSnapshotIdentitySelection,
-    snapshotHash: workshopValidationSnapshots.snapshotHash,
-    packageRecordId: workshopValidationSnapshots.packageRecordId,
-    workItemId: workshopValidationSnapshots.workItemId,
-    draftId: workshopValidationSnapshots.draftId,
-    revision: workshopValidationSnapshots.revision,
-    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+    envelopeIdentity: validationSnapshotEnvelopeIdentity,
+    ...validationSnapshotLineageSelection,
     rulesetVersion: workshopValidationRuns.rulesetVersion,
     reportHash: workshopValidationRuns.reportHash,
   }).from(workshopValidationRuns).innerJoin(
     workshopValidationSnapshots,
     eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
   ).where(eq(workshopValidationRuns.validationRunId, row.validationRunId)));
-  if (!snapshot) return null;
+  if (!snapshot) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
   try {
-    const identity = decodeValidationSnapshotIdentity(snapshot);
-    assertValidationSnapshotIdentityMatchesRow(identity, snapshot);
-    return submittedVersionSchemaV1.parse({
+    const identity = decodeValidationSnapshotIdentity(snapshot.envelopeIdentity, snapshot);
+    return success(submittedVersionSchemaV1.parse({
       submissionId: row.submissionId,
       packageRecordId: row.packageRecordId,
       packageId: row.packageId,
@@ -187,32 +135,11 @@ const projectSubmittedVersion = Effect.fn('validation.project-submitted-version'
       workItemStatus: 'awaiting_review',
       submittedAt: row.submittedAt.toISOString(),
       changed,
-    });
-  } catch {
-    return null;
+    }));
+  } catch (cause) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
   }
 });
-
-function sameTarget(
-  target: LockedSubmissionTarget,
-  current: Readonly<{
-    packageRecordId: string;
-    packageId: string;
-    workItemId: string;
-    draftId: string;
-    revision: number;
-    contentHash: string;
-    payloadBytes: number;
-  }>,
-): boolean {
-  return target.packageRecordId === current.packageRecordId
-    && target.packageId === current.packageId
-    && target.workItemId === current.workItemId
-    && target.draftId === current.draftId
-    && target.revision === current.revision
-    && target.sourceDraftHash === current.contentHash
-    && target.sourceDraftPayloadBytes === current.payloadBytes;
-}
 
 export const beginSubmission = Effect.fn('validation.begin-submission')(function* (
   { drafts }: DrizzleWorkshopValidationPersistenceOptions,
@@ -234,7 +161,7 @@ export const beginSubmission = Effect.fn('validation.begin-submission')(function
     return failure('DRAFT_NOT_FOUND');
   }
 
-  const usageLedgers = yield* lockUsageLedgers(
+  const usageLedgers = yield* lockPackageUsageLedgers(
     transaction,
     packageRow.packageRecordId,
     requiredUsageProfileIds(packageRow.packageType, packageRow.ownerProfileId),
@@ -252,16 +179,9 @@ export const beginSubmission = Effect.fn('validation.begin-submission')(function
     workshopSubmissions,
   ).where(eq(workshopSubmissions.workItemId, workflow.workItemId)));
   if (existingSubmission) {
-    const replay = yield* projectSubmittedVersion(
-      transaction,
-      existingSubmission,
-      false,
-    );
-    return workflow.status === 'awaiting_review'
-      && draft.frozen
-      && replay !== null
-      ? success({ kind: 'replay' as const, submission: replay })
-      : failure('SUBMISSION_CONFLICT');
+    if (workflow.status !== 'awaiting_review' || !draft.frozen) return failure('SUBMISSION_CONFLICT');
+    const replay = yield* projectSubmittedVersion(transaction, existingSubmission, false);
+    return replay.ok ? success({ kind: 'replay' as const, submission: replay.value }) : replay;
   }
   // A card owns its core and built-in DLC identities, including published
   // injection history. Every release passes here, so none can claim one.
@@ -296,15 +216,10 @@ export const loadSubmissionCandidate = Effect.fn('validation.load-submission-can
 ): Effect.fn.Return<ValidationPersistenceResult<ValidationSubmissionCandidate>, unknown> {
   // Scan identity scalars; only the chosen run's report and envelopes are read.
   const scanned = yield* awaitPort(transaction.select({
-    ...validationSnapshotIdentitySelection,
+    envelopeIdentity: validationSnapshotEnvelopeIdentity,
     validationRunId: workshopValidationRuns.validationRunId,
     status: workshopValidationRuns.status,
-    snapshotHash: workshopValidationSnapshots.snapshotHash,
-    packageRecordId: workshopValidationSnapshots.packageRecordId,
-    workItemId: workshopValidationSnapshots.workItemId,
-    draftId: workshopValidationSnapshots.draftId,
-    revision: workshopValidationSnapshots.revision,
-    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+    ...validationSnapshotLineageSelection,
   }).from(workshopValidationRuns).innerJoin(
     workshopValidationSnapshots,
     eq(
@@ -328,10 +243,9 @@ export const loadSubmissionCandidate = Effect.fn('validation.load-submission-can
   for (const row of scanned) {
     let identity: ValidationSnapshotIdentity;
     try {
-      identity = decodeValidationSnapshotIdentity(row);
-      assertValidationSnapshotIdentityMatchesRow(identity, row);
+      identity = decodeValidationSnapshotIdentity(row.envelopeIdentity, row);
     } catch (cause) {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
+      return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
     }
     if (identity.catalogHash !== record.catalogHash) continue;
     chosen = row;
@@ -393,13 +307,20 @@ function settleCandidate(
       sourceDraftHash: candidateRow.snapshotSourceDraftHash,
     });
   } catch (cause) {
-    return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
   }
   if (
     snapshot.sourceDraftHash !== record.target.sourceDraftHash
     || snapshot.catalogHash !== record.catalogHash
   ) {
     return failure('VALIDATION_RUN_STALE');
+  }
+  if (
+    snapshot.packageRecordId !== record.target.packageRecordId
+    || snapshot.packageId !== record.target.packageId
+    || snapshot.workItemId !== record.target.workItemId
+  ) {
+    return failure('SUBMISSION_CONFLICT');
   }
   if (run.status !== 'completed' || run.reportEnvelope === null) {
     return failure('VALIDATION_RUN_STALE');
@@ -414,21 +335,14 @@ function settleCandidate(
       run.reportHash,
     ).envelope.data;
   } catch (cause) {
-    return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
   }
   if (
     report.status !== 'completed'
-    || !validationExecutionReportMatchesLineage(report, {
-      validationRunId: run.validationRunId,
-      snapshotId: run.snapshotId,
-      draftId: snapshot.draftId,
-      revision: snapshot.revision,
-      sourceDraftHash: snapshot.sourceDraftHash,
-      snapshotHash: candidateRow.snapshotHash,
-      catalogHash: snapshot.catalogHash,
-      rulesetVersion: run.rulesetVersion,
-    })
-    || !validationReportMatchesPersistedCounts(report, run)
+    || !validationExecutionReportMatchesLineage(
+      report, validationReportLineage(run, candidateRow.snapshotHash, snapshot),
+    )
+    || !validationReportMatchesRunCounts(report, run)
   ) {
     return failure('VALIDATION_INFRASTRUCTURE_FAILED');
   }
@@ -440,25 +354,15 @@ function settleCandidate(
   ) {
     return failure('VALIDATION_INFRASTRUCTURE_FAILED');
   }
-  const projection = encodeValidatedSnapshotSubmissionCandidate({
-    validationRunId: run.validationRunId,
-    snapshotId: run.snapshotId,
-    snapshotHash: candidateRow.snapshotHash,
-    rulesetVersion: run.rulesetVersion,
-    snapshot,
-    report,
-  });
-  if (!projection.success) {
-    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-  }
-  const content = verifySubmissionCandidateProjection({
+  const projection = encodeSubmissionCandidate(snapshot);
+  if (projection === null) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  const verified = verifySubmissionCandidateProjection({
     envelope: run.submissionCandidateEnvelope,
     contentHash: run.submissionContentHash,
     payloadBytes: run.submissionPayloadBytes,
   }, projection);
-  if (content === null) {
-    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-  }
+  if (!verified.ok) return verified;
+  const content = verified.value;
   const value: ValidationSubmissionCandidate = Object.freeze({
     target: record.target,
     validationRunId: run.validationRunId,
@@ -478,40 +382,14 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
   transaction: WorkshopDatabaseTransaction,
   record: PromoteValidationSubmissionRecord,
 ): Effect.fn.Return<ValidationPersistenceResult<PromotedValidationSubmission>, unknown> {
-  if (
-    record.actor.profileId !== record.target.actor.profileId
-    || record.candidate.target !== record.target
-    || !sameTarget(record.target, {
-      packageRecordId: record.candidate.snapshot.packageRecordId,
-      packageId: record.candidate.snapshot.packageId,
-      workItemId: record.candidate.snapshot.workItemId,
-      draftId: record.candidate.snapshot.draftId,
-      revision: record.candidate.snapshot.revision,
-      contentHash: record.candidate.snapshot.sourceDraftHash,
-      payloadBytes: record.target.sourceDraftPayloadBytes,
-    })
-  ) {
-    return failure('SUBMISSION_CONFLICT');
-  }
-  // loadSubmissionCandidate verified this content in this transaction.
-  if (record.content !== record.candidate.content) {
-    return failure('SUBMISSION_CONFLICT');
-  }
-  const verifiedContent = record.candidate.content;
-  const { target } = record;
-  if (!hasWorkshopPackageMutationCapability(
-    record.actor,
-    target.packageType,
-    target.ownerProfileId,
-    'submit_owned_mod',
-  )) {
-    return failure('DRAFT_NOT_FOUND');
-  }
+  // loadSubmissionCandidate verified this content in this transaction, for
+  // the target and actor beginSubmission admitted.
+  const { target, content: verifiedContent } = record.candidate;
 
   // The package, usage ledger, workflow and Draft rows stay locked from
   // beginSubmission. Private image owners are not locked, so the ledger set
   // must still cover every owner.
-  const usageProfileIds = yield* readUsageLedgerProfileIds(
+  const usageProfileIds = yield* readPackageUsageProfileIds(
     transaction,
     target.packageRecordId,
     requiredUsageProfileIds(target.packageType, target.ownerProfileId),
@@ -541,23 +419,18 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
     submissionId: workshopSubmissions.submissionId,
   }).from(workshopSubmissions).where(eq(workshopSubmissions.workItemId, target.workItemId)));
   if (existingSubmission) return failure('SUBMISSION_CONFLICT');
+  const draftCharge = unpublishedContentCharge(target, target.sourceDraftPayloadBytes);
   if (
     allocation.workItemId !== target.workItemId
-    || allocation.contentBytes !== (target.packageType === 'mod'
-      ? target.sourceDraftPayloadBytes
-      : 0)
-    || allocation.contentOwnerProfileId !== (target.packageType === 'mod'
-      ? target.ownerProfileId
-      : null)
+    || allocation.contentBytes !== draftCharge.contentBytes
+    || allocation.contentOwnerProfileId !== draftCharge.contentOwnerProfileId
     || target.baseReleaseId
       !== (record.candidate.snapshot.baseRelease?.releaseId ?? null)
   ) {
     return failure('DRAFT_REVISION_CONFLICT');
   }
 
-  const submissionContentBytes = target.packageType === 'mod'
-    ? verifiedContent.payloadBytes
-    : 0;
+  const submissionContentBytes = unpublishedContentCharge(target, verifiedContent.payloadBytes).contentBytes;
   if (target.packageType === 'mod') {
     const contentUsage = target.lockedUsageLedgers.find(
       ({ profileId }) => profileId === target.ownerProfileId,
@@ -659,7 +532,7 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
     ),
     inArray(
       workshopValidationSnapshotPrivateImageSources.assetId,
-      privateAssetIds.map((assetId) => assetId.slice('asset_'.length)),
+      privateAssetIds.map((assetId) => workshopAssetUuid(assetId)),
     ),
   )).orderBy(asc(workshopValidationSnapshotPrivateImageSources.assetId))
     .for('update', { of: workshopPrivateImageObjects })));
@@ -668,7 +541,7 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
   }
   const privateAssetIdSet = new Set(privateAssetIds);
   for (const sourceRow of sourceRows) {
-    const assetId = `asset_${sourceRow.assetId}`;
+    const assetId = workshopAssetId(sourceRow.assetId);
     const asset = verifiedContent.data.assets[assetId];
     const frozenSource = record.candidate.snapshot.assetSources[assetId];
     if (
@@ -710,7 +583,7 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
       verifiedContent.data,
     ).envelope,
     version: verifiedContent.data.package.version,
-    submittedByProfileId: record.actor.profileId,
+    submittedByProfileId: target.actor.profileId,
   }).returning());
   if (!inserted) return failure('SUBMISSION_CONFLICT');
   // The submission retains its Regex/script resources under its own lifetime.
@@ -781,19 +654,14 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
       || object.referenceCount !== 0
       || object.unreferencedAt === null
     ) continue;
-    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
-      transaction,
-      object.privateObjectId,
-      object.unreferencedAt,
-    );
-    if (!pendingDelete) {
+    const scheduled = yield* enqueueDisposablePrivateObjectGc(transaction, {
+      privateObjectId: object.privateObjectId,
+      transitionedAt: object.unreferencedAt,
+      outboxId: uuidV7(),
+    });
+    if (!scheduled) {
       throw new Error('Submitted Draft private image could not enter GC');
     }
-    const scheduled = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
-      outboxId: uuidV7(),
-      privateObjectId: pendingDelete.privateObjectId,
-      availableAt: pendingDelete.pendingDeleteAt,
-    }));
     if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);
   }
 
@@ -819,10 +687,10 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
   if (!awaitingReview) return failure('SUBMISSION_CONFLICT');
 
   const projected = yield* projectSubmittedVersion(transaction, inserted, true);
-  return projected
+  return projected.ok
     ? success(Object.freeze({
-        submission: projected,
+        submission: projected.value,
         cleanupOutboxIds: Object.freeze(cleanupOutboxIds),
       }))
-    : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+    : projected;
 });

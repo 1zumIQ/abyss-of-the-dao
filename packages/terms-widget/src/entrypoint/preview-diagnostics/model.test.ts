@@ -1,7 +1,9 @@
+import { previewDiagnosticsText } from './messages';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
   applyLoaderEvent,
+  clearPreviewDiagnosticErrors,
   describePreviewDiagnosticError,
   concludePreviewDiagnostics,
   createPreviewDiagnosticsState,
@@ -70,7 +72,7 @@ describe('preview diagnostics model', () => {
 
     expect(concludePreviewDiagnostics({ state, environment })).toEqual({
       severity: 'error',
-      message: 'loader failed: Failed to load module',
+      message: previewDiagnosticsText('Loader failed: {message}', { message: 'Failed to load module' }),
     });
   });
 
@@ -89,7 +91,7 @@ describe('preview diagnostics model', () => {
 
     expect(concludePreviewDiagnostics(snapshot)).toEqual({
       severity: 'error',
-      message: expect.stringContaining('autoInstall failed: Term index request failed with HTTP 503.'),
+      message: expect.stringContaining(previewDiagnosticsText('Install failed: {message}', { message: 'Term index request failed with HTTP 503.' })),
     });
     expect(formatPreviewDiagnosticsReport(snapshot)).toContain('autoInstall failure: Term index request failed with HTTP 503.');
   });
@@ -108,8 +110,23 @@ describe('preview diagnostics model', () => {
     applyLoaderEvent(state, { type: 'install-completed', instance: { id: 'dao-instance', refresh: () => undefined, uninstall: () => undefined } });
 
     const conclusion = concludePreviewDiagnostics({ state, environment: readPreviewDiagnosticsEnvironment(window) });
-    expect(conclusion.message).not.toContain('autoInstall failed');
-    expect(state.installFailure).toBeUndefined();
+    expect(conclusion.message).not.toContain('Install failed');
+    expect(state.errors).toEqual([]);
+  });
+
+  it('fails the banner for any recorded error, though the instance looks healthy', () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const state = createPreviewDiagnosticsState();
+    Object.assign(state, {
+      loaderStatus: 'complete', runtimeReady: true, installComplete: true, instanceId: 'dao-instance',
+      index: { status: 'ready', httpStatus: 200, recordCount: 1, appOrigin: 'https://daoyuan.mayuworld.com' },
+    });
+    const environment = readPreviewDiagnosticsEnvironment(window);
+    state.errors.push({ stage: 'refresh-highlights', message: 'refresh refused' });
+    expect(concludePreviewDiagnostics({ state, environment }).severity).toBe('error');
+
+    clearPreviewDiagnosticErrors(state, 'refresh-highlights');
+    expect(concludePreviewDiagnostics({ state, environment }).severity).not.toBe('error');
   });
 
   it('keeps a bounded cause chain beside a wrapped error message', () => {

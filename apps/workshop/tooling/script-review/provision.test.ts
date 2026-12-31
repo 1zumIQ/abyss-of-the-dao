@@ -23,4 +23,11 @@ describe('workshopScriptReview', () => {
       ruleCount: 1,
     });
   });
+
+  it('blocks an SDK publication without Cloudflare credentials, reading an empty variable as unset', async () => {
+    await expect(workshopScriptReview.publishSdk(
+      { target: 'preview', commit: 'main', apply: false },
+      { ...context, environment: { CLOUDFLARE_ACCOUNT_ID: credentials.accountId, CLOUDFLARE_API_TOKEN: '' } },
+    )).rejects.toMatchObject({ status: 'blocked', missing: ['CLOUDFLARE_API_TOKEN'] });
+  });
 });

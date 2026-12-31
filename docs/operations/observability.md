@@ -12,8 +12,15 @@ and traces to Sentry.
 
 A user's blocking failure must be pinpointable from its report alone: the Sentry
 event, the Workers Logs record or the diagnostics the user copies. Every
-producer follows the [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md):
+producer follows the [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md)
+and its [facts and grouping rules](../decisions/2026-12-22-failure-facts-and-grouping.md):
 
+- **An error states its facts.** Its class declares `_tag`, a single-token
+  `reason` and, where known, `code` and `stage`; `readFailureFacts`
+  (`@daoyuan/monitoring/failure-facts`) reads them for every record, tag and
+  copied report. A dependency many operations share also states its
+  `component`, which the record keeps as `fault`. See
+  [grouping](#grouping).
 - **One reference.** `@daoyuan/monitoring/failure-reference` owns the failure ID
   (`createFailureId`, `parseFailureId`), the `X-DaoYuan-Failure-Id` response
   header and its reader (`readFailureIdHeader`, which also accepts Workshop's
@@ -22,10 +29,15 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   both headers while shipped Scripts releases and open pages read the original.
 - **Every ID resolves.** A failure response carries the ID of the record that
   describes it, also when an inner owner logged the same error first
-  (`recordedWorkshopFailureId`). When no Workshop reporter is installed in the
-  isolate, `reportWorkshopFailure` still writes the `workshop.failure` record
-  itself, at error level with `reporter: "unregistered"`, and returns its ID;
-  operators find entries that bypassed their wrapper by that field. A browser failure after a response keeps that
+  (`recordedFailureId` in `@daoyuan/monitoring/recorded-failures`, the one
+  registry of recorded errors for every Worker). One error object has one
+  record; only a higher level supersedes it. When no Workshop reporter is installed in the
+  isolate, or the installed one throws, `reportWorkshopFailure` still writes the
+  `workshop.failure` record itself, at error level with `reporter: "unregistered"`
+  or `"failed"`, and returns its ID; operators find entries that bypassed their
+  wrapper by that field. A fault inside reporting also writes
+  `workshop.observability.internal_failure` with the original `exception` and the
+  `reportingError` that broke it. A browser failure after a response keeps that
   response's failure ID and Ray ID.
 - **Server-rendered errors resolve by render digest.** A Server Component
   error streamed inside a Suspense boundary, or one that `global-error`
@@ -40,19 +52,23 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
 - **One tag vocabulary.** Workshop, Wiki and Tavern events all set
   `daoyuan.failure_id`, `daoyuan.action_id`, `daoyuan.request_id` (Ray ID),
   `daoyuan.work_item_id`, `daoyuan.execution_id`, `daoyuan.operation`,
-  `daoyuan.stage`, `daoyuan.reason`, `daoyuan.outcome` and
-  `daoyuan.render_digest` when known, beside
+  `daoyuan.stage`, `daoyuan.reason`, `daoyuan.outcome`, `daoyuan.component`,
+  `daoyuan.attempt`, `daoyuan.terminal`, `daoyuan.route`,
+  `daoyuan.host_release` and `daoyuan.render_digest` when known, beside
   their existing `workshop.*` and `wiki.*` tags. Tavern events set
   `daoyuan.failure_id` to the host trace that the Console line and the failing
   surface print (the connection modal, the bootstrap notice, the Character
   Creator panel and its copied report, the Term Widget's Console line), and
   `daoyuan.action_id` to the Workshop action. See
   [Tavern surfaces without an SDK](#tavern-surfaces-without-an-sdk).
-- **The owner names the operation.** Shared transports report under the
-  caller's subsystem and fixed operation (`sendWorkshopMutation` requires
-  `report`) and record the query-free `endpoint`, status and Ray ID.
+- **The caller names the operation.** Every Workshop request client requires
+  `report: { subsystem, operation }`, the names its server handler uses, and
+  the transport adds the query-free `endpoint`, status, Ray ID, reason, stage
+  and outcome (`request-exchange` in `@daoyuan/workshop-client`). The framework
+  callback knows no operation: its record names the route pattern (`route`).
 - **Causes survive boundaries** (see the lint below), and writes state their
-  outcome.
+  outcome in one vocabulary, `FAILURE_OUTCOMES`: `not_submitted`, `rejected`,
+  `committed`, `partial` or `unknown`.
 - **Every Worker entry is observed by structure.** Each app exports its
   default handler, Workflows, Durable Objects, Agents and RPC entrypoints only
   through one wrapper per entry kind (`platform/providers/cloudflare/observed-entry`
@@ -60,27 +76,33 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   `@daoyuan/monitoring/entry`). The wrapper installs the app's reporter, runs the
   invocation record and applies the app's Sentry options; a Cron pass, Queue batch
   or alarm that throws is reported once (an error an owner already recorded is not
-  recorded again). An RPC entrypoint's method or fetch failure goes back to its
+  recorded again). A Workflow wrapper also reports each failed step attempt no
+  owner recorded, so none reaches Sentry only as the SDK's own capture, without
+  a failure ID. An RPC entrypoint's method or fetch failure goes back to its
   caller, which owns the operation and reports it: the entrypoint marks it
   (`isReturnedToCaller`) and its Sentry options drop the `handled: false` event the
   SDK captures for every rejected entrypoint method, which would carry no record or
   failure ID. Each app's Worker test enumerates `cloudflare-worker.ts` and fails
   on an export that bypassed its wrapper.
-- **Effect failures keep their structure.** Server Effect code leaves Effect through
-  `runServerEffect` from `@daoyuan/monitoring/effect`, which
-  keeps the failure as raised, records whether it was declared (`failureKind:
+- **Effect failures keep their structure.** Code leaves Effect through
+  `runPromise`, `fork` or a `Lifetime` of `@daoyuan/effect-kit`, in a browser as on
+  a server. Each keeps the failure as raised, records whether it was declared (`failureKind:
   failure`) or a defect (`defect`), and attaches the run's other failures, which
   the record's `exception.related` lists. When the owner names no stage, the
   innermost Effect span is the stage (`readFailureStage`), and the outermost the
   operation of a shared server record.
   Workshop route handlers run their cores through `respondWorkshopRoute` or
-  `runWorkshopRoute` (`src/app/workshop/api/_lib/http-effect.ts`): a failure the
-  area's projection answers with a client status, or an upstream outage or
-  timeout behind its 503, is reported under its original error with
-  `failureKind: failure`. Other errors are defects. Each route step keeps the
-  area's response and `X-DaoYuan-Failure-Id` even when requests share a rejected
-  Promise. The core's `<owner>.<operation>` span names the stage when the owner
-  recorded none.
+  `runWorkshopRoute` (`src/app/workshop/api/_lib/http-effect.ts`). The Cause
+  decides the kind, whatever status the area's projection answers: a defect
+  (`Effect.die`, a throw inside Effect) stays `failureKind: defect`, and a
+  raised error is `failure` when it is declared: an HTTP rejection, an upstream
+  outage or timeout, a tagged error, or an error with an owner `code` that is
+  not a driver or runtime code. A raised built-in error without one is a
+  defect. Interruption is answered with the projection's response for an
+  `AbortError` and is not reported. Each route step keeps the area's response
+  and `X-DaoYuan-Failure-Id` even when requests share a rejected Promise, and
+  the run's other failures stay in `exception.related`. The core's
+  `<owner>.<operation>` span names the stage when the owner recorded none.
   A span stage is the Workshop record's `stage` field and `daoyuan.stage`
   only: an owner-recorded phase alone enters `errorProjection.phase` and the
   Sentry fingerprint, so migrating code under a span regroups no issue.
@@ -88,6 +110,62 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   `initializeConsentedBrowserSentry` stay disabled for `development` and
   `test` (`isReportingEnvironment`), even with a DSN, because local development
   shares the Preview DSN and its events carry workstation paths.
+
+### Grouping
+
+`failureFingerprint` (`@daoyuan/monitoring/failure-grouping`) decides every
+fingerprint:
+
+1. **A failed component:** `[app, component, <name>, <reason>, <stage>]`,
+   whichever operation met it; the deepest one in the cause chain. `daoyuan.operation` still names each action.
+2. **A failure its owner classified:** the owner, its operation and the reason
+   or code, with the stage, field or provider status where they separate causes.
+   The reason `http-status` also keeps the status, here and for a component.
+3. **An unknown defect,** including the reason `unexpected-error`: the SDK's
+   exception grouping (`{{ default }}`) within the app, runtime and operation.
+
+Components in use:
+
+| `daoyuan.component` | Failure | Stages |
+| --- | --- | --- |
+| `registry_snapshot` | The browser's signed Registry descriptor or Index | `descriptor-fetch` … `index-verify` |
+| `registry_release_document` | A full document read for local Preview or installation evidence | `fetch`, `response`, `body` and the checks after them |
+| `registry_release_dialog`, `registry_resource_reader`, `preview_session`, `preview_worker`, `tavern_bridge`, `tavern_apply_client`, `private_artifact_client` | The part's module did not load (`module-load-failed`); the chunk URL is only in the cause | — |
+| `registry_persistence` | Registry publication storage; the reason is the driver's classification, the code its SQLSTATE. An error the driver does not classify groups by exception | — |
+| `database` | A connection to Postgres could not be opened (`connect-failed`) | — |
+| `wiki_dataset` | A published Wiki Dataset is missing, unlisted, unreadable or undecodable | The resource kind, such as `fortune-index` |
+
+Wiki server failures that name no component group by exception within the event,
+operation and stage, because their reasons, such as `operation-failed`, cover
+unrelated exceptions. IDs, URLs, releases, routes, package names and message
+text are never grouping components. A write answered by a server error that does
+not state its outcome is `unknown`, never `rejected`. Add a component only for a dependency that
+several operations meet.
+
+A transfer that stopped is `*_TRANSFER_INTERRUPTED` or `response-interrupted`,
+with the bytes read and declared; `*_RESPONSE_INVALID`, `*_INTEGRITY_INVALID`,
+`response-not-json` and `response-incompatible` judge content that arrived.
+
+### Repeated attempts
+
+The layer that owns a retry sets `attempt` and `terminal`:
+
+- **Queue consumers** (`queueDeliveryFailure` in
+  `@daoyuan/workshop-observability/server/queue-delivery`) report the first
+  delivery and the last one as errors and the deliveries between as warnings,
+  which stay in Workers Logs. `workItemId` is the durable request or outbox
+  row, else the Queue message ID, the same on every redelivery. A delivery
+  does not know how an earlier one failed: a redelivery that fails differently
+  is only a warning until the last delivery.
+- **A cleanup its service settled as retryable** is a warning until the last
+  delivery. Publication cleanup that still asks for a retry then is
+  `CleanupQueueDeliveriesExhausted`.
+- **Workflow steps** report a repeated attempt as a warning and the last one as
+  an error with `terminal: true`, also when the run goes on without the step.
+  `executionId` joins them. A run replayed in another isolate can add a second
+  record of a terminal failure with the same `executionId`.
+
+Count affected work by distinct `daoyuan.work_item_id`, never by events.
 
 ### Copied report and per-failure send
 
@@ -101,15 +179,16 @@ fails its format check is left out, never truncated:
 ```text
 Diagnostic ID: <failure ID: the browser event, if sent, carries the same one>
 Render digest: <render digest, in place of Diagnostic ID for a server-rendered failure>
-App: workshop | wiki
-Runtime: browser
+App: workshop | wiki | scripts
+Runtime: browser | tavern
 Release: <build ID>
 Time (UTC): 2026-12-08T09:30:15Z
 Operation: <owner's fixed operation>
 Stage: <deepest known stage>
 Reason: <owner's specific reason>
+Component: <the shared dependency that failed, when one did>
 Code: <stable error code>
-Outcome: not_sent | rejected | committed | partial | unconfirmed
+Outcome: not_submitted | rejected | committed | partial | unknown
 HTTP status: <status of the failed response>
 Server diagnostic ID: <server failure ID, only when it differs from the reference>
 Ray ID: <cf-ray of the failed response>
@@ -141,12 +220,15 @@ deployment can report (`DiagnosticsUploadAvailability`, provided by
 `WorkshopShell`, `WorkshopSiteNotifications` for the notification center beside
 it, and Wiki's `CatalogClientComposition`), so embeds and deployments without a
 DSN show no switch. The send reuses the consented channel, under the ID the
-copied report shows: `workshopClientFailureHandle` and
-`withWorkshopFailureUpload` (Workshop) and `wikiClientFailureHandle` (Wiki)
-keep one reference, time and upload per error, preferring the response's
-server failure ID. A Workshop handle offers its upload only once
-`reportWorkshopClientFailure` has reported the error, so
-`workshopMutationFailureDetails` and `workshopDataFailureDetails` attach the
+copied report shows. `createBrowserFailureReports`
+(`@daoyuan/monitoring/browser-failure-reports`) keeps one ID, time, operation
+and set of facts per error for both apps: the first report decides them, the
+response's server failure ID wins over a browser one, and a wrapper shares the
+identity of the error it captures. `workshopClientFailureDetails` reads the
+copied facts from the record the event carries, so a surface adds only its
+subject, such as a package. A Workshop failure offers its upload only once an
+owner has reported it; one that was only noted, such as a 4xx rejection, shows
+the server's ID or none, and stays copy-only, so the switches attach the
 send exactly to the failures their transports report. A server-rendered failure, which the server
 recorded under its render digest, is never offered. In a toast the switch
 goes in the actions: an urgent toast's description is also mounted in a hidden
@@ -158,13 +240,14 @@ Before merging code that can show a user a failure or fail a background run:
 
 1. The failure is reported once, by the owner that knows what failed, with a
    fixed operation name and the deepest known stage (`runFailurePhase`). A
-   wrapper's phase, such as a transaction callback, is not the stage.
+   wrapper's phase, such as a transaction callback, is not the stage. Its error
+   class states `_tag` and `reason`; no reporter or surface maps it again.
 2. The original error is the `cause` of every mapped error. A composite check or
    a fallback code names the specific check, field or reason that failed and the
    differing facts (IDs, counts, sizes, expected and observed values), never
    only a generic code such as `unexpected-error` or `(root): Invalid input`.
-3. A write states its outcome: `not_submitted`, `committed`, `partial` or
-   `unknown`. A lost acknowledgement is `unknown`.
+3. A write states its outcome from `FAILURE_OUTCOMES`. A lost acknowledgement is
+   `unknown`; a read states none.
 4. A failure response carries `X-DaoYuan-Failure-Id` (through
    `mapAndReportWorkshopHttpFailure`, `setFailureIdHeaders` or the app's
    failure logger), and its client keeps the ID and the Ray ID
@@ -191,7 +274,7 @@ Before merging code that can show a user a failure or fail a background run:
 9. Operations are `Effect.fn('<owner>.<operation>')`, and a stage that must
    appear in traces and failure phases is `withFailurePhase('<stage>')`, which
    records the phase and its duration on the Effect clock.
-10. The code leaves Effect through `runServerEffect`. The caller maps declared
+10. The code leaves Effect through `runPromise`. The caller maps declared
     failures and reports defects. Interruption is never reported.
 11. A new Worker export goes through its app's entry wrapper; the export test
     names its kind. After `pnpm build:cloudflare`,
@@ -226,8 +309,8 @@ Workshop and the Wiki share one browser reporter in `@daoyuan/monitoring`:
 `browser-sentry-loader` keeps the SDK out of the entry and starts it only after
 opt-in, `browser-sentry` owns the error-only SDK configuration and the consent
 checks in `beforeSend` and the transport, and `error-reporting-preference` stores
-the single opt-in. `browser-failure-channel` owns the state around caught
-failures: the reporter slot the consented bootstrap installs and the wait for
+the single opt-in. `browser-failure-reports` owns each error's identity and facts,
+and `browser-failure-channel` its delivery: the reporter slot the consented bootstrap installs and the wait for
 it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
 of an error screen's upload. `createConsentedSentryFailureReporter` captures each
 failure in its own scope and confirms delivery. An upload's status follows
@@ -250,9 +333,10 @@ only when that implementation can upload. Client code asks the observability
 layer whether browser reporting is available (`isWorkshopBrowserReportingAvailable`,
 `isWikiBrowserReportingAvailable`) instead of reading the public variables
 itself. Both apps share an origin, so one choice in Settings >
-Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. Each app
-passes its own `@sentry/nextjs` module and event processing: Workshop adds its
-failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
+Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. `@daoyuan/monitoring/browser-sentry` owns
+the browser SDK and imports each `@sentry/browser` export it uses by name, so the
+consented chunk carries no Replay, Feedback, tracing or framework code. Each app
+passes its own event processing: Workshop adds its failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
 pages add `wiki.failure_id` and `wiki.operation`. The Wiki uses the Workshop
 Sentry project and DSN with its own build flag,
 `NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED`.
@@ -339,14 +423,15 @@ Console line still prints `[trace=<id>]`.
 
 | Surface | Reported | Shown to the user | Operation tag |
 | --- | --- | --- | --- |
-| Connection-failure modal | The connection scope's failure (Console + event) | Failure ID field and **Copy details**: failure ID, stage, reason, code, release, capabilities, browser, cause chain | `connection` stage names, such as `frame_startup` |
-| Bootstrap notice | The `bootstrap` failure, forwarded from the script frame | The failure ID in the notice; clicking it copies the same facts and closes it, and a denied clipboard leaves a persistent warning that repeats the ID | `bootstrap` |
-| Character Creator | `isReportableCreatorFailure` failures: host failures and unexpected errors; expected checks, rules and storage outcomes stay local | **Failure ID** beside the outcome; the copied report's `trace` line | `character_creator_<operation>`; `diagnostics.creatorBuildId` names the Creator build |
-| Term Widget | `term widget install` (term index fetch, status, JSON, schema, timeout) and `term widget loader` (runtime load or registration) failures; cancellations are not failures | The Console line's trace | `term_widget_install`, `term_widget_loader` |
+| Connection-failure modal | The connection scope's failure (Console + event) | Failure ID field and **Copy details**: the canonical block, then capabilities, browser and details | `connection` stage names, such as `frame_startup` |
+| Bootstrap notice | The `bootstrap` failure, forwarded from the script frame | The failure ID in the notice; clicking it copies the canonical block and details and closes it, and a denied clipboard leaves a persistent warning that repeats the ID | `bootstrap` |
+| Character Creator | Host failures, unexpected errors and a preset directory that could not be read (`directory.<code>`, under the ID Workshop recorded when it sent one); sign-in prompts, a denied region, expected checks, rules and storage outcomes stay local | **Failure ID** beside the outcome; the copied report's `Diagnostic ID`. Zod paths are redacted, because their keys can be player content | `character_creator_<operation>`; `diagnostics.creatorBuildId` names the Creator build |
+| Term Widget | `term widget install` (term index fetch, status, JSON, schema, timeout) and `term widget loader` (runtime load or registration) failures; cancellations are not failures. What an installed instance could not do (`TermWidgetFailure`: Workshop entries, Tavern reads, a highlight) prints once per reason in the Console and is never sent | The Console line's trace | `term_widget_install`, `term_widget_loader` |
 
 The event's `release` is the controller's Scripts release, which can differ from
-the surface's build; the Creator's `creatorBuildId` and copied `build.id` name
-its own.
+the surface's build; the Creator's `creatorBuildId` and copied `Release` name
+its own. The event, notice and copied report take their reason from one reading of
+the host failure (`host-operations/report`), which the wire diagnostic projects.
 
 ### Bounded workload context
 
@@ -432,7 +517,7 @@ protocol error's cause. A solver that rejects input the adapter's own schema
 accepted (`invalid-input`, `unsupported-schema`) still leaves the check
 `incomplete` with `RESOLUTION_RESULT_INVALID`. The Worker records a
 `LocalPreviewSolverRejectionError` naming the reason in its Console
-(`local-preview.resolver input rejected`). No remote event is sent, because no
+(`session.preview_resolver_input`). No remote event is sent, because no
 action failed.
 
 Signed URLs carry credentials in their query string. Before delivery, the
@@ -444,7 +529,7 @@ as do stack frames, which hold code locations rather than error text.
 Credential-valued properties such as authorization, access tokens and private keys
 are also redacted; counters such as `tokenCount` are retained. Cyclic diagnostic
 references become `[Circular]` rather than restoring unredacted input. The
-shared step is `redactSentryEventUrlQueries` from `@daoyuan/monitoring/sentry`,
+shared step is `redactSentryEventUrlQueries` from `@daoyuan/monitoring/sentry-event`,
 built on `redactUrlQueries` from the browser-safe `@daoyuan/monitoring/redaction`,
 which Workers Logs and failed spans also use.
 
@@ -477,11 +562,12 @@ Registry metadata drain outcomes also carry an in-memory cause to the Queue
 consumer, which reports it before acknowledging or retrying. Durable Queue
 messages and Registry failure records retain their existing schemas. DPoP replay
 and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
-owner; invalid proofs remain ordinary authentication rejections. When no site
+owner; so does a token key that cannot be derived or imported. Invalid proofs
+remain ordinary authentication rejections. When no site
 quota attempt gets a Redis reply, the failure is `SiteRateLimitUnavailable`: its
 `attempts` list each attempt's stage (`headers` or `body`), failure (`timeout` or
-`transport`) and elapsed milliseconds, and the last attempt's error stays the
-cause, so the `site_rate_limit` phase duration (up to two 1 s attempts) is not
+`transport`) and elapsed milliseconds, the last attempt's failure is the
+`reason` and its error the cause, so the `site_rate_limit` phase duration (up to two 1 s attempts) is not
 read as one timeout. A Redis reply that is not a valid count keeps its own error
 and grouping; an earlier attempt that got no reply is listed on it as
 `siteRateLimitAttempts`. Request headers,
@@ -501,10 +587,26 @@ time, and by notification ID on an edit or delete.
 
 Workflow start uses the committed business execution ID. A lost start response
 is uncertain until the existing instance is read; maintenance redrives the
-same ID for a pending execution. Validation and Publication Workflow input
+same ID for a pending execution. When that recovery follows a status lookup that
+failed, the failure is a `read_workflow_status` warning. Validation and Publication Workflow input
 decode failures retain the Zod issues as the error cause without copying the
 persisted value. Cleanup reports its operation and original failure; Queue
 owns redelivery and dead letters.
+
+A Workshop state that every request meets until someone changes it is a warning
+once per 30 s per isolate, operation, subject and reason; `error.field` names the
+subject. These are a feature flag Flagship could not evaluate, which reads as off
+(`evaluate_feature_flag`, with the flag key and Flagship's error code), and an
+enabled route that answers its opaque `404` because its environment or secret is
+missing, malformed or shared (`authorize_maintenance_request`,
+`authorize_operator_request`, `authorize_readiness_request`). A disabled zone and
+an operator credential with neither variable set are intended and stay silent.
+
+Refused stored bytes state one `reason`: `WorkshopBlobProtocolError` for an R2
+answer or write, `PublicationObjectStorageError` for a published object,
+`PublicationImageVerificationError` for a frozen image, `PrivateArtifactFactError`
+for an artifact's private record, `WorkshopDymodVerificationError` with its
+`ruleId` for a `.dymod`, and `ScriptReviewStageIncident` for a Script Review stage.
 
 Caught browser network and response-decoding errors use the existing consented
 reporters, including their transport Error or Zod validation issues. Expected
@@ -513,11 +615,11 @@ Workshop emitter is `@daoyuan/workshop-observability/browser-reporter`; it impor
 no SDK and can be used by browser-safe Registry code. Workshop's
 `platform/observability/client` loader still owns lazy SDK initialization. HTTP adapters forward diagnostics without adding console
 output. A rejected Workshop data fetch keeps its original error and records the
-path without its query, milliseconds until rejection and whether `pagehide`
-fired while it was pending. A later UI report reuses the same diagnostic ID and logs once; remote
-capture and local logging are deduplicated separately. Wiki modal asset failures
-belong to the existing UI diagnostic hook, which includes the resource identity;
-the HTTP reader preserves the cause without reporting ahead of that owner.
+path without its query and milliseconds until rejection. A request its caller
+aborted, or one whose page fired `pagehide` while it was pending, is only named
+for the surface that may still show it. A 4xx without the server's own error
+envelope, such as a proxy's page, is reported; the edge's 429 is not. A later UI report reuses the same diagnostic ID and logs once; remote
+capture and local logging are deduplicated separately.
 Browser Auth adapters likewise retain only in-memory error/stage/status diagnostics;
 the facade delivers them to Wiki's existing consented reporter at the final failure
 boundary. A rejected fetch also records its endpoint (the fixed path without its
@@ -530,26 +632,22 @@ Wiki Auth 503 responses carry the server's diagnostic UUID in
 `X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and
 reject it after a cross-origin redirect; the Wiki browser event reuses it as
 `wiki.failure_id`. Old responses without the header still get a local ID. Navigation
-and popup responses do not gain a synthetic cross-window correlation channel.
+responses do not gain a synthetic cross-window correlation channel.
 
 Workshop HTTP failures can produce both server and browser events. Failure
 responses carry the record's ID in `X-DaoYuan-Failure-Id` and the original
 `X-Workshop-Failure-Id`. The browser reuses it as `workshop.failure_id` and
 `daoyuan.failure_id`, and records the response's Ray ID as `requestId`
 (`daoyuan.request_id`) and the query-free `endpoint` in its context; the
-`daoyuan.runtime` tag distinguishes the two contexts. Mutations report under the
-subsystem and operation their caller names; shared data reads report as
-`request_data` with their endpoint. Notification requests use
-the same correlation path. Generic `UnknownFailure` projections and the fallback
-`PUBLICATION_WORKFLOW_RUNTIME_FAILED` code retain Sentry's default exception
-grouping through `{{ default }}` in every runtime. App, runtime, subsystem,
-operation and available phase/code scope that grouping; a fallback label must not
-merge different underlying exceptions. The two evidenced runtime messages
+`daoyuan.runtime` tag distinguishes the two contexts. Reads, writes, authoring and
+notification administration requests report under the subsystem and operation of
+the server handler they call. An error that declares no facts (`UnknownFailure`)
+and the untagged fallback `PUBLICATION_WORKFLOW_RUNTIME_FAILED` keep Sentry's
+exception grouping (see [grouping](#grouping)). `daoyuan.reason` is never the
+public HTTP code, which stays in `workshop.http_code`. The two evidenced runtime messages
 `Network connection lost.` and `The render was aborted by the server without a reason.`
 receive fixed, distinct categories because they can share a renderer stack;
 arbitrary exception text never becomes a fingerprint component.
-Specific domain reasons retain their
-existing reason/phase/field/provider-status grouping.
 An existing server failure ID never suppresses a Registry browser report. Private
 Artifact authorization, permission, missing-release and rate-limit outcomes remain
 UI-only before they reach the SDK; actual service/transport/verification failures
@@ -588,13 +686,41 @@ differing UTF-16 index, so equal lengths are not read as equal content. A
 succeeds, the first failure is reported on its own `final capture` operation with
 `recovery: readback-recovered`; when it fails too, the apply's single terminal
 report carries the first read's diagnostic and host facts as `firstReadback`. The same
-facts reach the Workshop page as the failure's `evidence`: a `partial-confirmed`
-completion is the `partially-written` outcome and the `partial`
-`workshop.outcome` tag, while `partial-unknown` and `unknown` stay `unknown`. A v7
+facts reach the Workshop page as the failure's `evidence`; a host v13 adds the
+blocking notice codes and the first read's diagnostic as `readback`. Both events
+take `daoyuan.outcome` from `workshopTavernWriteOutcome`: `partial-confirmed` is
+`partial`, `partial-unknown` and `unknown` are `unknown`, and confirmed writes are
+`committed` unless the final readback proved the saved state is not the target,
+which is `partial`. The copied report adds the finer state as `Tavern change`
+(`partially-written`, `possibly-partial`, `written-unverified`). An action error of
+the page itself, such as its deadline, carries the action ID and the host release
+the connection announced, and neither when it never had one. A v7
 host or a lost terminal leaves the evidence unavailable, never empty. Coverage
 explains which environment values were not read; an empty list or `null` must not
 be treated as proof that the host has no extensions or runtime. Both events keep
 the same `workshop.action_id` and their own exception stacks.
+
+A chat content read that times out or loses its transfer also gets one more read.
+When that read succeeds, the first failure is reported with
+`recovery: read-recovered`; when it fails the same way, both are one report.
+
+A write refusal keeps its public reason (`conflict-target-changed` and the other
+`conflict-*` reasons) and grouping, and a host v13 adds the guard that produced
+it as evidence: `origin`, what the guard found different (for example
+`settings-save-pending`, `settings-save-indeterminate`, `character-changed` or
+`write-claim-superseded`), and `checkpoint`, where it checked (for example
+`settings-admission` or `binding-pre-setter`). The Workshop page's event alone
+shows the host-side reason, so the host sends no second event for an expected
+refusal: `workshop.origin`, `workshop.checkpoint`, `workshop.host_operation`
+(the host read that failed) and `workshop.host_release` (the Scripts release the
+connected host announced) are tags, and the `workshop` context's error carries the
+host read's elapsed time and deadline (`durationMs`, `budgetMs`) and each write's
+target and outcome. A refusal from an older host or page observer has the origin
+`unavailable`, never one inferred from its reason. The copied report states the
+same origin, checkpoint, host read and release, and for an `unknown` or
+`partial-unknown` completion lists the confirmed, not-submitted,
+conflict-not-applied and unknown write targets. Origins and checkpoints are fixed
+vocabularies; no character, Worldbook, setting or tenant name enters them.
 
 Selected-detail and Tavern apply-planning Worker replies carry the originating
 exception as bounded text; it stays in the private Worker reply and is never sent
@@ -613,7 +739,7 @@ so it can be correlated without relying on sampled traces.
 
 ## Workers configuration
 
-The Wiki, Workshop, Check IP and notification Wrangler files own the deployed settings:
+The Wiki, Workshop, Check IP, notification and OG Wrangler files own the deployed settings:
 
 | Signal | Production | Preview |
 | --- | --- | --- |
@@ -654,7 +780,12 @@ attempts, and for Script Review stage steps the correlation identities its
 failure records also carry, `daoyuan.action_id` (the analysis attempt),
 `daoyuan.execution_id` (its Workflow run) and, once started, `daoyuan.work_item_id`
 (the submission). Attributes never carry request, user, package or provider
-payload values.
+payload values. A phase can also state a fact it learned with
+`Effect.annotateCurrentSpan`: `withFailurePhase` copies it to the sampled span.
+The DPoP phases (`dpop_grant_verification`, `dpop_exchange_proof_verification`,
+`dpop_request_authentication`) set `daoyuan.reason` to the check that rejected a
+request, such as `proof-replayed`, because rejections write no log and every
+client gets the same answer.
 
 `@daoyuan/monitoring/failure-phase` composes tracing with optional failure-phase
 diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
@@ -815,7 +946,9 @@ whose `wiki.image.source_fetch` and `wiki.image.source_body` phase durations are
 measured on the same clock. Sandbox failures are tagged: `SandboxProcessFailed`
 (`reason` `exec_rejected`, `output_missing`, `output_read_failed`,
 `exit_unknown`), `SandboxSetupFailed` (`step`, `reason` `exited` or `timed_out`,
-`exitCode`), `SandboxDocumentOperationFailed` and `SandboxUnavailable`
+`exitCode`), `SandboxDocumentOperationFailed` (`stage` `document_read` or
+`document_search`, `reason` `exited`, `timed_out` or `output_truncated`) and
+`SandboxUnavailable`
 (`image_not_configured`, `archive_missing`, `container_stopped`).
 
 **What the Workers now record.** `@daoyuan/monitoring/invocation` gives each
@@ -1039,9 +1172,9 @@ advanced. It does not compare two independently sampled latest heads; the
 selected generation must still have finalized and match the pointer and Index.
 
 Asset normalization runs each lifecycle stage as a failure phase, so the record
-names the stage that failed. When terminalizing the upload intent also fails, the
-settlement error becomes the HTTP failure, as before. The original failure is then
-kept as a `normalize_upload_superseded` warning with the same request ID. A
+names the stage that failed. When terminalizing an image or entry-content upload
+intent also fails, the settlement error becomes the HTTP failure and the original
+failure stays on the same record as a related failure. A
 retryable private image GC returns its R2 delete or verification failure in memory
 to the cleanup Queue consumer. The consumer reports it as a warning before the
 service's retry. An uncertain GC completion marks the deletion as confirmed on the
@@ -1148,18 +1281,22 @@ Every record written with an error carries `exception` and `invocation` even
 when its owner spread no runtime facts, and a record without an owner stage
 takes the error's recorded phase or innermost Effect span. A Cron pass, alarm or
 RPC call that throws an error no owner recorded writes `wiki_entry_failure` with
-the entry's `operation` and `trigger`. The catalog pointer, its binding and the
+the entry's `operation` and `trigger`; so does each failed Workflow step
+attempt, with `step`, `attempt` and `terminal`, as a warning while the step is
+tried again. The catalog pointer, its binding and the
 page refresh entrypoint run under the Wiki Sentry options too; a page refresh
 the framework answers with another status than 204 rejects with
 `WikiPageRefreshRejected` (`reason: unexpected_status`, `status`).
 
-`logWikiServerFailure` writes each `console.error` record. On Cloudflare, with
-the server reporter enabled, it also sends the record's original error to
-Sentry. The event carries `daoyuan.app: wiki`, `wiki.event`, and
+`logWikiServerFailure` writes each Wiki server record, one per error object:
+a second call returns the first record's ID. Its level decides where the record
+goes. An `error`, the default, is a `console.error` line and, on Cloudflare with
+the server reporter enabled, a Sentry event of the original error, or of a message
+named after the record's `event` when nothing was thrown (a refused provider
+response, an unreadable stored state). A `warning` is a `console.warn` line only: a
+condition the owner expects or recovered from, such as an exhausted quota sample. The event carries `daoyuan.app: wiki`, `wiki.event`, and
 `wiki.stage`/`wiki.operation` tags, plus the record (minus its serialized
-`exception`) as the `wiki` context. Records without an exception (rate-limit
-samples, provider status without a thrown error) and warnings stay in Workers
-Logs only. The Worker's `fetch` and `scheduled` handlers and the `WikiImageBinding`
+`exception`) as the `wiki` context. The Worker's `fetch` and `scheduled` handlers and the `WikiImageBinding`
 entrypoint run under `withSentry`, so uncaught exceptions are captured. The
 `onRequestError` hook in `src/instrumentation.ts` captures render and route-handler
 errors that the framework turns into 500 responses, with the method and route
@@ -1167,8 +1304,7 @@ pattern (never the concrete path, whose query can carry OAuth codes) as context
 and, for a Server Component error, the render digest its route error screen
 shows (see [server-rendered errors](#server-rendered-errors)).
 
-`logWikiServerWarning` writes each `console.warn` record. One of them is a
-count rather than a failure: every 503 the Wiki answers for unusable published
+One warning is a count rather than a failure: every 503 the Wiki answers for unusable published
 Datasets writes one `wiki_dataset_unavailable` warning with the kind of value
 that was unusable, while the failure itself is the `wiki_request_failure`
 record with the same `failureId`.
@@ -1178,17 +1314,52 @@ record with the same `failureId`.
 The [Wiki Dataset runbook](./wiki-datasets.md#signals) owns the publication lag,
 Workflow failure and 503 records, their fields and filters.
 
+### OG Worker records
+
+The `daoyuan-og` Worker writes the shared server failure record (`app: "og"`) to Workers Logs
+and Issues, with no Sentry SDK. None names a subject, a share or a query.
+
+| Event | Meaning |
+| --- | --- |
+| `og_failure` | A read or render failed; the 500 carries the failure ID |
+| `og_rejected` | Warning: a direct image request lacked its `reason` field; 400 |
+| `og_share_unreadable` | A stored share did not decode and drew the expired card; once per 30 s |
+| `og_image_cache_failure` | Warning: the Cache API failed at `stage`; the image was drawn anyway |
+| `og_ingress_unavailable` | The rate limiter is unbound or failed; 503 |
+
+Each answered image also logs `og_image` with its `card` kind and `outcome`:
+`unchanged` (304), `stored` or `rendered`.
+
 ### Notification Worker failures
 
 The `daoyuan-notifications` Worker writes one `notification_failure` JSON console
 record per unexpected failure, with `failureId`, `operation` (`connect`, `ticket`,
-`socket_request` or `admin_<op>`), the opaque `account` key when known, and runtime
-facts. It is the shared server failure record of `@daoyuan/monitoring/failure-record`
+`socket_request`, `socket_send`, `mark_forward` or `admin_<op>`), the opaque `account`
+key when known, and runtime facts. Gateway and socket records add `channel` (`feed` or
+`user`) and `rayId`; a socket request adds its validated `op`. `stage` names the failed
+gateway step: `notification_configuration_read`, `notification_session_read`,
+`notification_ticket_verify`, `notification_ticket_issue` or `notification_socket_accept`,
+which are also trace spans. An invalid configuration names its variables, never a value. It is the shared server failure record of `@daoyuan/monitoring/failure-record`
 (`app: "notifications"`), the one Wiki and Check IP write, so it carries the same
 `exception`, `invocation` and Effect `stage` fields. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
-Workers Logs and Issues. Expected domain rejections write nothing. A failed upgrade or
+Workers Logs and Issues. Expected domain rejections, invalid or expired tickets, expired sessions and
+peers that have closed write nothing. A failed upgrade or
 ticket response carries the ID in `X-DaoYuan-Failure-Id`, and a failed socket request
-carries it as `failureId` in its response frame.
+carries it as `failureId` in its response frame. `socket_send` is a send that failed on an
+open socket: it ends that socket and the broadcast goes on.
+
+Correlation differs by transport. Browsers send no trace context (`tracePropagationTargets`
+is empty), so a ticket request joins its Worker trace by `cf-ray`, and its failure record by
+the failure ID; the notification center keeps both on the request error and in the copied
+report. Socket frames have no headers and a hibernated object no request, so a frame's
+failure joins the browser only by `failureId`, and joins its upgrade by the `rayId` the
+socket kept from it.
+
+The notification center states why a request got no answer as `reason`: `open-timeout`,
+`socket-not-open`, `response-timeout`, `connection-lost` or `send-failed`, with the failed
+ticket, handshake or connection as the cause. A lost connection's cause holds the close code
+and a fixed reason for it, never the peer's text. A request the page itself ended
+(`channel-stopped`) or whose session ended (401) is not reported.
 
 Wiki owner reports preserve default exception grouping and add app/runtime,
 event, operation and stage. Identical transport messages from rendering,

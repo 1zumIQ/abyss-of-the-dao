@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import * as Effect from 'effect/Effect';
+import * as TestClock from 'effect/testing/TestClock';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
@@ -6,31 +10,29 @@ import {
   createWorkshopModalTestDocument,
   workshopModalTestIds,
 } from '@daoyuan/registry/testing/modal-asset-fixture';
-import { decodeRegistryIndexWire, encodeRegistryIndexWire, identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire, encodeRegistryIndexWireAt, identifyRegistryIndex, RegistryIndexSchemaVersion, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
 import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
-import { identifyReleaseDocument, releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
+import { identifyReleaseDocument, releaseDocumentWireSchemaV2, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { createSignedChain, contentBaseUrl as signedContentBaseUrl } from '../../testing/signed-snapshot';
 import { createMaterializedRegistryReader } from './materialized/registry-reader';
-import { loadVerifiedMaterializedReleaseDocument } from './materialized/release-document';
+import type { MaterializedReleaseReader } from './materialized/release-document';
 import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
-import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import {
   decodeWorkshopPreviewRouteParams,
   type WorkshopModalEntryRouteParams,
 } from '@daoyuan/registry/domain/preview-route';
-import {
-  loadWorkshopModalEntryWithDependencies as loadValidatedModalEntry,
-  type WorkshopModalEntryDependencies,
-} from './modal-entry';
+import { readWorkshopModalEntry } from './modal-entry';
+
+let clock: TestRunner;
 
 /** Decodes the route as the preview route does before it reads the entry. */
-function loadWorkshopModalEntryWithDependencies(
+function openEntry(
   params: WorkshopModalEntryRouteParams,
-  dependencies: WorkshopModalEntryDependencies,
+  dependencies: MaterializedReleaseReader,
 ) {
   const identity = decodeWorkshopPreviewRouteParams(params);
   if (!identity) throw new TypeError('Test route parameters must be valid');
-  return loadValidatedModalEntry(identity, dependencies);
+  return runPromise(readWorkshopModalEntry(identity, dependencies), { runner: clock.runner });
 }
 
 const { entryId } = workshopModalTestIds;
@@ -41,7 +43,7 @@ const releaseAssets = {
   'asset-guest': { pathname: 'guest.webp', width: 800, height: 1200 },
 };
 
-function dependencies(entry: unknown, loadVerified?: ReturnType<typeof vi.fn>) {
+function dependencies(entry: unknown) {
   const snapshot = {
     index: decodeRegistryIndexWire({ schemaVersion: 3, cardManifests: [], openingDirectory: { pathname: `workshop-static/registry/v1/opening-directories/${"c".repeat(64)}.json`, sha256: "c".repeat(64), byteLength: 128 }, packages: [{
       packageId: 'dlc:daoyuan.cloud_guest', type: 'dlc', publisher: null, availability: 'available', releases: [{
@@ -59,40 +61,42 @@ function dependencies(entry: unknown, loadVerified?: ReturnType<typeof vi.fn>) {
     }),
   };
   const fetchReleaseDocumentBytes = vi.fn();
-  const releaseDocuments = { reuse: vi.fn() };
-  const verifiedLoader = loadVerified ?? vi.fn().mockResolvedValue({
-    document: { entries: { [entryId]: entry }, assets: releaseAssets },
-  });
-  return {
-    snapshot,
-    fetchReleaseDocumentBytes,
-    releaseDocuments,
-    loadVerified: verifiedLoader,
-    value: {
-      now: () => Date.parse('2026-07-21T00:00:00Z'),
-      loadSnapshot: vi.fn(async () => snapshot),
-      getRuntime: vi.fn(() => ({ fetchReleaseDocumentBytes, releaseDocuments })),
-      loadVerified: verifiedLoader,
-    } as unknown as WorkshopModalEntryDependencies,
-  };
+  const verified = {
+    package: { id: workshopModalTestIds.packageId, version: workshopModalTestIds.version },
+    entries: { [entryId]: entry }, assets: releaseAssets,
+  } as unknown as ReleaseDocument;
+  const reuse = vi.fn(() => Effect.succeed(verified));
+  const value = {
+    loadSnapshot: vi.fn(async () => snapshot),
+    fetchReleaseDocumentBytes, releaseDocuments: { reuse },
+  } satisfies MaterializedReleaseReader;
+  return { snapshot, fetchReleaseDocumentBytes, value };
 }
 
 describe('Workshop modal entry projection', () => {
+  beforeEach(async () => {
+    clock = makeTestRunner();
+    await clock.advance(Date.parse('2026-07-21T00:00:00Z'));
+  });
+
+  afterEach(async () => { await clock.dispose(); });
+
   it('rejects yanked or withdrawn content and expired snapshots before loading any entry bytes', async () => {
     for (const kind of ['yanked', 'withdrawn', 'expired'] as const) {
-      const harness = dependencies({ type: 'character', defaultEnabled: true, content: document });
+      const harness = dependencies(undefined);
       const original = harness.snapshot;
       const altered = kind === 'expired' ? original : {
         ...original,
-        index: decodeRegistryIndexWire(encodeRegistryIndexWire({ ...original.index, packages: original.index.packages.map(pkg => kind === 'withdrawn' || pkg.availability === 'withdrawn'
+        index: decodeRegistryIndexWire(encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, { ...original.index, packages: original.index.packages.map(pkg => kind === 'withdrawn' || pkg.availability === 'withdrawn'
           ? { packageId: pkg.packageId, availability: 'withdrawn' as const, releases: pkg.releases.map(release => ({ version: release.version, artifact: { sha256: release.artifact.sha256 }, dependencies: release.dependencies, conflicts: release.conflicts })) }
           : { ...pkg, releases: pkg.releases.map(release => ({ ...release, availability: 'yanked' as const })) }) })),
       };
-      const value = { ...harness.value, now: () => Date.parse(kind === 'expired' ? '2026-07-28T00:00:00Z' : '2026-07-21T00:00:00Z'), loadSnapshot: async () => altered };
-      const result = loadWorkshopModalEntryWithDependencies({ packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId }, value);
+      if (kind === 'expired') await clock.advance('7 days');
+      const value = { ...harness.value, loadSnapshot: async () => altered };
+      const result = openEntry({ packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId }, value);
       if (kind === 'expired') await expect(result).rejects.toMatchObject({ code: 'REGISTRY_SNAPSHOT_EXPIRED' });
       else await expect(result).resolves.toBeNull();
-      expect(harness.loadVerified).not.toHaveBeenCalled();
+      expect(harness.fetchReleaseDocumentBytes).not.toHaveBeenCalled();
     }
   });
 
@@ -101,34 +105,28 @@ describe('Workshop modal entry projection', () => {
       type: 'character', defaultEnabled: true,
       content: { ...document, injection: { beautyRankings: false } },
     });
-    const result = await loadWorkshopModalEntryWithDependencies({
+    const result = await openEntry({
       packageId: 'dlc%3Adaoyuan.cloud_guest',
       version: '1.2.0',
       entryId,
     }, harness.value);
 
-    expect(harness.loadVerified).toHaveBeenCalledWith(
-      harness.snapshot,
-      'dlc:daoyuan.cloud_guest',
-      '1.2.0',
-      harness.fetchReleaseDocumentBytes,
-      'listed',
-      harness.releaseDocuments,
-    );
-    const decoded = workshopModalAssetCodecV4.decode(result!.asset).data;
+    expect(harness.value.loadSnapshot).toHaveBeenCalledOnce();
+    const decoded = workshopModalAssetCodecV4.decode(result).data;
     expect(decoded.document.displayName).toBe('云海访客');
+    expect(decoded.source?.name).toBe('云海访客');
     expect(decoded).not.toHaveProperty('entries');
   });
 
   it('backfills dimensions only for images matching a verified release asset URL', async () => {
     const harness = dependencies({ type: 'character', defaultEnabled: true, content: document });
-    const result = await loadWorkshopModalEntryWithDependencies({
+    const result = await openEntry({
       packageId: 'dlc%3Adaoyuan.cloud_guest',
       version: '1.2.0',
       entryId,
     }, harness.value);
 
-    const images = workshopModalAssetCodecV4.decode(result!.asset).data.document.images;
+    const images = workshopModalAssetCodecV4.decode(result).data.document.images;
     expect(images[0]).toMatchObject({
       url: workshopModalTestIds.imageUrl,
       width: 800,
@@ -143,12 +141,12 @@ describe('Workshop modal entry projection', () => {
     expect(decodeWorkshopPreviewRouteParams({ packageId: 'not-a-package', version: '1.2.0', entryId })).toBeNull();
 
     const missing = dependencies(undefined);
-    await expect(loadWorkshopModalEntryWithDependencies({
+    await expect(openEntry({
       packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId,
     }, missing.value)).resolves.toBeNull();
 
     const regex = dependencies({ type: 'regex', defaultEnabled: true, content: {} });
-    await expect(loadWorkshopModalEntryWithDependencies({
+    await expect(openEntry({
       packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId,
     }, regex.value)).resolves.toBeNull();
 
@@ -159,24 +157,18 @@ describe('Workshop modal entry projection', () => {
       target: { packageId: 'dlc:daoyuan.cloud_host', entryId: 'entry_018f0000-0000-7000-8000-000000000009' },
       patch: [{ op: 'replace', path: '/worldbook/content', value: 'patched' }],
     });
-    await expect(loadWorkshopModalEntryWithDependencies({
+    await expect(openEntry({
       packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId,
     }, replacement.value)).resolves.toBeNull();
   });
 
-  it('maps known package/release misses to 404 without hiding integrity failures', async () => {
-    const notFound = dependencies(undefined, vi.fn().mockRejectedValue(
-      new WorkshopRegistryError('PACKAGE_NOT_FOUND', 'missing'),
-    ));
-    await expect(loadWorkshopModalEntryWithDependencies({
-      packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId,
-    }, notFound.value)).resolves.toBeNull();
-
-    const integrityError = new Error('verified bytes mismatch');
-    const corrupt = dependencies(undefined, vi.fn().mockRejectedValue(integrityError));
-    await expect(loadWorkshopModalEntryWithDependencies({
-      packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId,
-    }, corrupt.value)).rejects.toBe(integrityError);
+  it('refuses a result if the descriptor expires during the read', async () => {
+    const { value } = dependencies({ type: 'character', defaultEnabled: true, content: document });
+    const reuse = value.releaseDocuments.reuse;
+    await expect(openEntry(workshopModalTestIds, {
+      ...value,
+      releaseDocuments: { reuse: () => TestClock.adjust('7 days').pipe(Effect.andThen(reuse())) },
+    })).rejects.toMatchObject({ code: 'REGISTRY_SNAPSHOT_EXPIRED' });
   });
 
   describe('with the verified snapshot owner', () => {
@@ -252,13 +244,10 @@ describe('Workshop modal entry projection', () => {
           keys: [{ keyId: current.chain.descriptor.signature.keyId, rawPublicKey: current.chain.rawPublicKey }],
         },
       });
-      const value: WorkshopModalEntryDependencies = {
-        now: () => Date.parse('2026-07-21T00:00:00Z'),
-        loadSnapshot,
-        getRuntime: () => ({ fetchReleaseDocumentBytes, releaseDocuments: loadSnapshot.releaseDocuments }),
-        loadVerified: loadVerifiedMaterializedReleaseDocument,
+      const value: MaterializedReleaseReader = {
+        loadSnapshot, fetchReleaseDocumentBytes, releaseDocuments: loadSnapshot.releaseDocuments,
       };
-      const open = (entryId: string) => loadWorkshopModalEntryWithDependencies({ packageId, version, entryId }, value);
+      const open = (entryId: string) => openEntry({ packageId, version, entryId }, value);
       return {
         open,
         fetchReleaseDocumentBytes,
@@ -272,7 +261,7 @@ describe('Workshop modal entry projection', () => {
       const entries = [];
       for (const entryId of entryIds) entries.push(await preview.open(entryId));
       expect(preview.fetchReleaseDocumentBytes).toHaveBeenCalledOnce();
-      expect(entries.map((entry) => workshopModalAssetCodecV4.decode(entry!.asset).data))
+      expect(entries.map((entry) => workshopModalAssetCodecV4.decode(entry).data))
         .toEqual(entryIds.map((entryId, index) => expect.objectContaining({
           entryId, entryType: entryTypes[index], document: expect.objectContaining({ displayName: `Entry ${index}` }),
         })));

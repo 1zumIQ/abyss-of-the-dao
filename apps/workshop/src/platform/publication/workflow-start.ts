@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -10,7 +11,7 @@ import { readPendingPublicationAttempt } from '@daoyuan/publication/server/workf
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 import { startWorkshopWorkflow, type WorkshopWorkflowBindings } from '#workshop/provider/workflow-start';
-import { withWorkshopDb } from '@/platform/database';
+import { createWorkshopTransactionRunner, withWorkshopDb } from '@/platform/database';
 
 export function startCommittedPublicationWorkflow(
   target: PublicationWorkflowStartTarget,
@@ -27,7 +28,7 @@ export function startCommittedPublicationWorkflow(
       ], { concurrency: 'unbounded' });
       const publication = createWorkshopPublicationReconciliationService(
         'development',
-        (operation) => withWorkshopDb((database) => database.transaction(operation), environment),
+        createWorkshopTransactionRunner(environment),
         registryPublicationHandoff,
       );
       yield* portStep(() => publication.settleTerminal({ ...pending, attemptStatus: 'pending' }, 'development_unsupported'));
@@ -36,7 +37,7 @@ export function startCommittedPublicationWorkflow(
     yield* portStep(() => startWorkshopWorkflow({ kind: 'publication', ...pending }, bindings));
   }).pipe(
     // Any failure, thrown or raised, leaves the committed start's outcome unknown.
-    Effect.catchDefect(Effect.fail),
+    failWithRecordedDefects,
     Effect.mapError((error) => new WorkshopMutationOutcomeUnknownError(error)),
   ));
 }

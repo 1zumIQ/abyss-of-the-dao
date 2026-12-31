@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
@@ -20,7 +20,7 @@ function writerDirectory() {
 
 /** Canonical bytes with the identity an independent SHA-256 assigns them. */
 function canonicalBytes(value: unknown) {
-  const bytes = new TextEncoder().encode(requireCanonicalJson(value));
+  const bytes = new TextEncoder().encode(canonicalizeJson(value));
   return { bytes, identity: { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.byteLength } };
 }
 

@@ -1,3 +1,4 @@
+import { CardOriginalsLoadError } from '@daoyuan/card-data/card-originals';
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { generateWorkshopEntryEdits, type WorkshopEntryPatchOperation, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
@@ -25,6 +26,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { WorkshopTavernHostWorldbookEntry } from '../domain';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
 import {
+  applyOutdated,
   applyPreparedMessage,
   apply,
   artifactSha256,
@@ -674,7 +676,7 @@ async function builtinScriptReplacement(enabled: boolean) {
       entryId: target.entryId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
       sourceBinding: { sourceType: 'script', sourceId: id, sourceName: original.name, contentHash: `sha256:${'a'.repeat(64)}` },
     }],
-    originals: new Map([[target.entryId, original]]),
+    originals: { status: 'loaded', originals: new Map([[target.entryId, original]]) },
   };
   const harness = createHarness(adapter, { coreCardSource: { resolve: () => Effect.succeed(card) } });
   const content = 'const patched = true;';
@@ -878,7 +880,7 @@ describe('Official character-pool DLC', () => {
       regexes: adapter.state.regexes.map((regex, index) => (index === 0 ? { ...regex, findRegex: '/custom/u' } : regex)),
     };
 
-    await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_drifted_dlc'));
+    expect(await applyOutdated(harness, prepared.previewId, 'action_apply_drifted_dlc')).toMatchObject({ reason: 'source-state-changed', field: 'replacements' });
 
     expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
     expect(adapter.calls).toEqual([]);
@@ -951,7 +953,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     // The card the host pins for each apply; a test may change it between applies.
     let pinned = card;
     const harness = createHarness(adapter, { coreCardSource: {
-      resolve: input => Effect.sync(() => input.cardName !== undefined ? pinned : { ...card, originals: new Map([[resourceTarget.entryId, original]]) }),
+      resolve: input => Effect.sync(() => input.cardName !== undefined ? pinned : { ...card, originals: { status: 'loaded', originals: new Map([[resourceTarget.entryId, original]]) } }),
     } });
     const { extra: _extra, ...observed } = resource;
     const observable = projectWorkshopTavernWorldbookObservableV2(observed);
@@ -1001,7 +1003,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
       await planReplacement(resourceTarget, 'worldbook', [edit], body('revised')),
     ]), 'action_install_lore');
     const current = body('New preface\noriginal resource');
-    pin({ ...card, coreVersion: next, originals: new Map([[resourceTarget.entryId, current]]) });
+    pin({ ...card, coreVersion: next, originals: { status: 'loaded', originals: new Map([[resourceTarget.entryId, current]]) } });
     harness.verify.mockImplementation(async ({ plan, artifacts }) => ({
       ...verifiedTransportFor(plan, artifacts),
       historicalCard: version => version === coreVersion ? published.data : undefined,
@@ -1018,7 +1020,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
   });
 
   it('rewrites a disabled resource in place, and recomputes it only from a published original', async () => {
-    const { adapter, harness, original } = await primaryHarness();
+    const { adapter, harness, original, card, pin } = await primaryHarness();
     const fix = signPatch(loreFix, 3, 'worldbook', resourceTarget, [
       { op: 'replace', path: '/worldbook/content', value: 'patched resource' },
     ]);
@@ -1047,6 +1049,17 @@ describe('In-place replacement of built-in Worldbook entries', () => {
       type: 'failure',
       diagnostic: { field: 'replacements', reason: 'replacement-original-unavailable', entryId: resourceTarget.entryId },
     });
+
+    // An outage says nothing about the entry: the read is the reason, and its cause is kept.
+    const outage = new CardOriginalsLoadError('network', 'offline');
+    pin({ ...card, originals: { status: 'unavailable', error: outage } });
+    expect(await refusedPreparation(harness, replacementPlan(await capture(harness), [], [
+      await planReplacement(resourceTarget, 'worldbook', [], original),
+    ]))).toMatchObject({
+      type: 'failure',
+      diagnostic: { field: 'replacements', reason: 'replacement-original-unreachable', entryId: resourceTarget.entryId },
+    });
+    expect(failureReports.at(-1)?.error).toMatchObject({ cause: outage });
     expect(adapter.calls).toHaveLength(calls);
     expect(primaryEntry(adapter)).toEqual({ ...resource, content: 'patched resource' });
   });
@@ -1054,7 +1067,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
   it('reconciles a patched resource from its document original and restores it when the last patch goes', async () => {
     const { adapter, harness, original, card, pin } = await primaryHarness();
     // The card originals document proved the resource's published original.
-    pin({ ...card, originals: new Map([[resourceTarget.entryId, original]]) });
+    pin({ ...card, originals: { status: 'loaded', originals: new Map([[resourceTarget.entryId, original]]) } });
     const fix = signPatch(loreFix, 3, 'worldbook', resourceTarget, [
       { op: 'replace', path: '/worldbook/content', value: 'patched resource' },
     ]);
@@ -1103,7 +1116,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     // reconcile recomputes every contribution from it, writing once.
     const nextCore = '5.6.1';
     const originalV2 = { ...original, worldbook: { ...original.worldbook, content: 'resource of the next version' } };
-    pin({ ...card, coreVersion: nextCore, originals: new Map([[resourceTarget.entryId, originalV2]]) });
+    pin({ ...card, coreVersion: nextCore, originals: { status: 'loaded', originals: new Map([[resourceTarget.entryId, originalV2]]) } });
     editResource({ content: 'resource of the next version', strategy: resource.strategy });
     const replaced = await capture(harness);
     expect(replaced.installation?.replacements.map(({ ownerVersion }) => ownerVersion)).toEqual([coreVersion]);

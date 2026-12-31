@@ -2,6 +2,7 @@
 
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
+  WorkshopPreviewDockContext, type WorkshopPreviewDockMemory,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
@@ -18,15 +19,17 @@ import {
 } from 'react';
 
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
-import * as Result from 'effect/Result';
 import { samePackageIntent, type PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
+import { publishCapturedDirectoryInjection } from '@daoyuan/previewer/workshop/client/directory-injection-status';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
+  WorkshopPreviewLifecycleTarget,
   WorkshopPreviewSession,
 } from '@daoyuan/previewer/workshop/client/session';
 import {
@@ -43,23 +46,16 @@ import type {
 import {
   emptyPreviewState,
 } from '@daoyuan/previewer/view-model/empty-projection';
-import {
-  reportWorkshopClientFailure,
-  reportWorkshopClientWatermark,
-  workshopClientFailureHandle,
-  type WorkshopClientFailureHandle,
-} from '@daoyuan/workshop-observability/browser-reporter';
+import { isSameBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
+import { reportWorkshopClientWatermark } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   createWorkshopPreviewPackageSelection,
   emptyWorkshopPreviewPackageSelection,
   equalWorkshopPreviewPackageSelection,
   type WorkshopPreviewPackageSelection,
 } from './package-selection';
-import {
-  classifyWorkshopPreviewFailure,
-  type WorkshopPreviewFailureUi,
-  type WorkshopPreviewUiError,
-} from './failure-policy';
+import { reportWorkshopPreviewDetailFailure, reportWorkshopPreviewFailure } from './failure-details';
+import type { WorkshopPreviewFailureUi, WorkshopPreviewUiError } from './failure-policy';
 import { presentWorkshopPreviewUiMessage, type WorkshopPreviewRegistryFailurePresenter } from './failure-messages';
 
 import {
@@ -73,27 +69,16 @@ export type { WorkshopPreviewPackageSelection };
 
 
 type WorkshopPreviewSessionPort = Pick<WorkshopPreviewSession,
-  | 'getSnapshot' | 'getRevision' | 'getRegistrySnapshotSource' | 'subscribe' | 'connect' | 'dispose' | 'start'
-  | 'importCardFile' | 'importCardBytes' | 'importTavernSnapshot'
+  | 'getSnapshot' | 'getRevision' | 'hasRegistrySnapshot' | 'subscribe' | 'connect' | 'dispose' | 'start'
+  | 'importCardFile' | 'importTavernSnapshot'
   | 'setPackageIntent' | 'setPackageIntents' | 'repair' | 'undo' | 'resetChanges'
   | 'applyDirectSwitch' | 'applyPackageContent' | 'restoreReplacementTargets'
-  | 'createTavernApplyPlan' | 'loadLocalPreviewNodeDetail' | 'loadLocalPreviewEntryContentDetail'
+  | 'createTavernApplyPlan' | 'loadLocalPreviewNodeDetail' | 'loadLocalPreviewEntryContent'
+  | 'loadLocalPreviewReplacementBody' | 'loadLocalPreviewRestoreChanges'
 >;
 
 export type WorkshopPreviewSessionFactory =
   () => WorkshopPreviewSessionPort | Promise<WorkshopPreviewSessionPort>;
-
-
-type WorkshopPreviewPageLifecycleTarget = Readonly<{
-  addEventListener(
-    type: 'pagehide',
-    listener: (event: PageTransitionEvent) => void,
-  ): void;
-  removeEventListener(
-    type: 'pagehide',
-    listener: (event: PageTransitionEvent) => void,
-  ): void;
-}>;
 
 const INITIAL_PREVIEW_STATE = emptyPreviewState('initializing');
 
@@ -126,11 +111,9 @@ function retiredPackageCommandState(
 
 
 const IDLE_REGISTRY_AVAILABILITY: WorkshopPreviewRegistryAvailability =
-  Object.freeze({
-    status: 'idle',
-    source: null,
-    error: null,
-  });
+  Object.freeze({ status: 'idle', error: null });
+const AVAILABLE_REGISTRY: WorkshopPreviewRegistryAvailability =
+  Object.freeze({ status: 'available', error: null });
 
 
 const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
@@ -165,7 +148,7 @@ const afterCallerTask: Effect.Effect<void> = Effect.callback<void>((resume) => {
 
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
-  readonly #lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null;
+  readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
   readonly #listeners = new Set<() => void>();
   readonly #packageListeners = new Map<string, Set<() => void>>();
   readonly #packageCommandStates = new Map<
@@ -197,8 +180,8 @@ class WorkshopPreviewReactStore {
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
-    artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
-    lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null,
+    artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort,
+    lifecycleTarget: WorkshopPreviewLifecycleTarget | null,
     reportingAvailable: boolean,
     runner: EffectRunner,
   ) {
@@ -262,17 +245,11 @@ class WorkshopPreviewReactStore {
       migratePackages: (handoff) => this.#migratePackages(handoff),
     });
     this.localDetails = Object.freeze({
-      loadNode: (input, options) => runPromise(Effect.flatMap(
-        this.#currentSession(),
-        (session) => awaitPort(session.loadLocalPreviewNodeDetail(input, options)),
-      )),
-      loadEntryContent: (input, options) => runPromise(Effect.flatMap(
-        this.#currentSession(),
-        (session) => awaitPort(session.loadLocalPreviewEntryContentDetail(
-          input,
-          options,
-        )),
-      )),
+      loadNode: (input, options) => this.#withSession((session) => session.loadLocalPreviewNodeDetail(input, options)),
+      loadEntryContent: (input, options) => this.#withSession((session) => session.loadLocalPreviewEntryContent(input, options)),
+      loadReplacementBody: (input, options) => this.#withSession((session) => session.loadLocalPreviewReplacementBody(input, options)),
+      loadRestoreChanges: (input, options) => this.#withSession((session) => session.loadLocalPreviewRestoreChanges(input, options)),
+      reportFailure: reportWorkshopPreviewDetailFailure,
     });
   }
 
@@ -346,21 +323,6 @@ class WorkshopPreviewReactStore {
     };
   }
 
-  retryPackageIntent(packageId: string): Promise<boolean> {
-    const current = this.#getPackageCommandState(packageId);
-    if (current.status !== 'failed' || current.lastIntent === null) {
-      return Promise.resolve(false);
-    }
-    return this.executePackageIntentCommand(packageId, current.lastIntent);
-  }
-
-  executePackageIntentCommand(
-    packageId: string,
-    intent: WorkshopPreviewPackageIntent,
-  ): Promise<boolean> {
-    return this.#runPackageIntentCommand(packageId, intent);
-  }
-
   readonly #onPageHide = (_event: PageTransitionEvent): void => {
     this.#documentActive = false;
     this.#pageActive = false;
@@ -405,6 +367,10 @@ class WorkshopPreviewReactStore {
   #getSession(): Promise<WorkshopPreviewSessionPort> {
     if (this.#session) return Promise.resolve(this.#session);
     return runPromise(this.#currentSession());
+  }
+
+  #withSession<A>(use: (session: WorkshopPreviewSessionPort) => Promise<A>): Promise<A> {
+    return runPromise(Effect.flatMap(this.#currentSession(), (session) => awaitPort(use(session))));
   }
 
   /** The mounted session, or the one being created, which every caller joins. */
@@ -497,22 +463,11 @@ class WorkshopPreviewReactStore {
     const session = this.#session;
     if (!session) return { changed: false, changedPackageIds: [] };
     const state = session.getSnapshot();
-    const revision = session.getRevision();
-    const registrySnapshotSource = session.getRegistrySnapshotSource();
-    let registry = this.#snapshot.registry;
-    if (
-      registrySnapshotSource !== null
-      && (
-        registry.status !== 'available'
-        || registry.source !== registrySnapshotSource
-      )
-    ) {
-      registry = Object.freeze({
-        status: 'available',
-        source: registrySnapshotSource,
-        error: null,
-      });
-    }
+    // Details follow the projection. The session still fences actions and Apply by every request revision.
+    const revision = this.#snapshot.state.projection === state.projection
+      ? this.#snapshot.revision
+      : session.getRevision();
+    const registry = session.hasRegistrySnapshot() ? AVAILABLE_REGISTRY : this.#snapshot.registry;
     if (
       this.#snapshot.state === state
       && this.#snapshot.revision === revision
@@ -584,10 +539,8 @@ class WorkshopPreviewReactStore {
   }
 
   #isSessionWritable(session: WorkshopPreviewSessionPort): boolean {
-    const state = session.getSnapshot();
-    return !state.readOnly
-      && state.analysis.reason !== 'snapshot-expired'
-      && state.analysis.reason !== 'ended-reload-required';
+    // An expired or ended session is read-only too.
+    return !session.getSnapshot().readOnly;
   }
 
   #invalidateTerminalSession(): void {
@@ -595,19 +548,19 @@ class WorkshopPreviewReactStore {
     this.#tavern.invalidate({ clearSnapshot: true });
   }
 
-  #assertActionCurrent(
+  #requireActionCurrent(
     generation: number,
     session: WorkshopPreviewSessionPort,
-  ): void {
-    if (
-      !this.#mounted
-      || !this.#pageActive
-      || this.#actionGeneration !== generation
-      || this.#session !== session
-      || !this.#isSessionWritable(session)
-    ) {
-      throw new WorkshopPreviewActionSupersededError();
-    }
+  ): Effect.Effect<void, WorkshopPreviewActionSupersededError> {
+    return Effect.suspend(() => (
+      this.#mounted
+      && this.#pageActive
+      && this.#actionGeneration === generation
+      && this.#session === session
+      && this.#isSessionWritable(session)
+        ? Effect.void
+        : Effect.fail(new WorkshopPreviewActionSupersededError())
+    ));
   }
 
   #notify(): void {
@@ -629,7 +582,6 @@ class WorkshopPreviewReactStore {
       ...this.#snapshot,
       registry: Object.freeze({
         status: 'unavailable',
-        source: null,
         error,
       }),
     });
@@ -680,36 +632,7 @@ class WorkshopPreviewReactStore {
     error: unknown,
     operation: string,
   ): WorkshopPreviewFailureUi | null {
-    const disposition = classifyWorkshopPreviewFailure(error);
-    let failureId: string | null = null;
-    let handle: WorkshopClientFailureHandle | null = null;
-    if (disposition.report !== null) {
-      const context = {
-        ...(disposition.ui?.error.failureId ? { failureId: disposition.ui.error.failureId } : {}),
-        subsystem: disposition.ui?.target === 'registry'
-          ? 'registry'
-          : 'session',
-        operation: `local_preview_${operation}`,
-        retryable: disposition.ui?.error.retryable,
-        errorProjection: disposition.report.projection,
-        ...(disposition.report.outcome === undefined ? {} : { outcome: disposition.report.outcome }),
-      } as const;
-      failureId = reportWorkshopClientFailure(error, context, {
-        capture: disposition.report.error,
-      });
-      // The notice can send this failure on request; it shares the capture above.
-      handle = workshopClientFailureHandle(error, context);
-    }
-    const failure = disposition.ui === null ? null : {
-      ...disposition.ui,
-      error: {
-        ...disposition.ui.error,
-        ...(disposition.ui.error.failureId || !failureId
-          ? {}
-          : { failureId }),
-        ...(handle === null ? {} : { occurredAt: handle.occurredAt, upload: handle.upload }),
-      },
-    };
+    const failure = reportWorkshopPreviewFailure(error, operation);
     if (failure?.target === 'registry' && this.#mounted && this.#pageActive) {
       // Registry capability belongs to the session lifetime, so a later action
       // must not suppress a Registry failure from an earlier in-flight action.
@@ -753,12 +676,13 @@ class WorkshopPreviewReactStore {
   ): Effect.Effect<boolean> {
     return Effect.gen({ self: this }, function* () {
       const session = yield* awaitPort(this.#getSession());
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       yield* awaitPort(operation(session));
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       return true;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      // The handler reports the failure it shows.
+      failWithRecordedDefects,
       Effect.catch((actionError) => Effect.sync(() => {
         if (onFailure) onFailure(actionError);
         else this.#handleFailure(actionError, operationName, generation);
@@ -780,7 +704,7 @@ class WorkshopPreviewReactStore {
     )));
   }
 
-  #runPackageIntentCommand(
+  executePackageIntentCommand(
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean> {
@@ -925,13 +849,6 @@ class WorkshopPreviewReactStore {
     this.#notifyPackages([packageId]);
   }
 
-  #isHandoffSession(handoff: WorkshopMigrationHandoff): boolean {
-    const bridge = this.#snapshot.tavern.bridge;
-    return bridge.status === 'ready'
-      && bridge.releaseId === handoff.bridgeReleaseId
-      && bridge.generation === handoff.bridgeGeneration;
-  }
-
   /**
    * Adds a migration source's manual packages to a freshly read card's
    * preview as one batch solved against this card's core
@@ -941,8 +858,7 @@ class WorkshopPreviewReactStore {
     handoff: WorkshopMigrationHandoff,
   ): Promise<WorkshopPreviewMigrationOutcome> {
     return runPromise(Effect.gen({ self: this }, function* () {
-      const activated = yield* Effect.result(portStep(() => this.#tavern.activateBridge()));
-      if (Result.isFailure(activated)) return { status: 'blocked', reason: 'session-changed' };
+      yield* awaitPort(this.#tavern.activateBridge());
       return yield* this.#migrateActivatedPackages(handoff);
     }));
   }
@@ -951,10 +867,10 @@ class WorkshopPreviewReactStore {
     handoff: WorkshopMigrationHandoff,
   ): Effect.Effect<WorkshopPreviewMigrationOutcome, unknown> {
     return Effect.gen({ self: this }, function* () {
-      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+      if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
       // The page's own first read started after the handoff; migration joins it.
       const captured = yield* awaitPort(this.#tavern.captureCurrent());
-      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+      if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
       const { card } = this.#snapshot.state;
       if (!captured || card === null) return {
         status: 'blocked',
@@ -986,17 +902,17 @@ class WorkshopPreviewReactStore {
           if (reported?.target === 'action') failure = reported.error;
         },
       );
-      const added: string[] = [];
-      const failed: string[] = [];
-      missing.forEach(({ displayName }, index) => {
-        (settled?.[index] ? added : failed).push(displayName);
-      });
+      const refusals = new Map((settled === null ? [] : this.#snapshot.state.skippedIntents ?? [])
+        .map(({ packageId, reason }) => [packageId, reason]));
+      const added = missing.filter((_, index) => settled?.[index]).map(({ displayName }) => displayName);
+      const failed = missing.filter((_, index) => !settled?.[index])
+        .map(({ packageId, displayName }) => ({ displayName, reason: refusals.get(packageId) }));
       const dependencyConflict = commands.length > 0 && this.#snapshot.state.projection.overlay.items.some(
         item => item.code === 'DEPENDENCY_UNSATISFIABLE' || item.code === 'HARD_EXCLUSION_REQUIRED',
       );
       let switchPreview: boolean | undefined;
       if (switches) {
-        if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+        if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
         switchPreview = settled !== null && !dependencyConflict && switches.length > 0
           && (yield* awaitPort(this.#runAction('migrate_switches', session =>
             session.applyDirectSwitch({ kind: 'migrate-switches', switches }))));
@@ -1016,14 +932,15 @@ class WorkshopPreviewReactStore {
     const generation = this.#beginAction();
     return runPromise(Effect.gen({ self: this }, function* () {
       const session = yield* awaitPort(this.#getSession());
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       const before = session.getSnapshot();
       yield* awaitPort(session.repair());
-      this.#assertActionCurrent(generation, session);
+      yield* this.#requireActionCurrent(generation, session);
       const after = session.getSnapshot();
       return after.undoDepth === before.undoDepth ? 'unchanged' as const : 'applied' as const;
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      // The handler reports the failure it shows.
+      failWithRecordedDefects,
       Effect.catch((actionError) => Effect.sync(() => {
         this.#handleFailure(actionError, 'repair', generation);
         return 'failed' as const;
@@ -1037,9 +954,9 @@ type WorkshopPreviewSessionBoundaryProps = Readonly<{
   presentRegistryFailure: WorkshopPreviewRegistryFailurePresenter;
   children: ReactNode;
   createSession: WorkshopPreviewSessionFactory;
-  artifactAuthorization?: WorkshopPreviewArtifactAuthorizationPort;
+  artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort;
   reportingAvailable: boolean;
-  lifecycleTarget?: WorkshopPreviewPageLifecycleTarget | null;
+  lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
 }>;
 
 /** Internal injection seam used to verify the real session lifecycle. */
@@ -1054,12 +971,12 @@ export function WorkshopPreviewSessionBoundary({
   const runner = useEffectRunner();
   const [store] = useState(() => new WorkshopPreviewReactStore(
     createSession,
-    artifactAuthorization ?? null,
+    artifactAuthorization,
     lifecycleTarget === undefined
       ? (
           typeof window === 'undefined'
             ? null
-            : window as unknown as WorkshopPreviewPageLifecycleTarget
+            : window
         )
       : lifecycleTarget,
     reportingAvailable,
@@ -1071,7 +988,15 @@ export function WorkshopPreviewSessionBoundary({
     store.getServerSnapshot,
   );
 
+  const [dock] = useState<WorkshopPreviewDockMemory>(() => ({ last: null }));
+
   useEffect(() => store.connect(), [store]);
+
+  const captured = snapshot.tavern.snapshotAvailable ? snapshot.state.card?.injection?.live ?? null : null;
+  useEffect(() => {
+    publishCapturedDirectoryInjection(captured);
+    return () => publishCapturedDirectoryInjection(null);
+  }, [captured]);
 
   const presentMessage = useCallback<WorkshopPreviewContextValue['presentMessage']>(
     (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentRegistryFailure),
@@ -1097,7 +1022,9 @@ export function WorkshopPreviewSessionBoundary({
       <WorkshopPreviewMigrationContext.Provider value={store.migration}>
         <WorkshopPreviewClientContext.Provider value={client}>
           <WorkshopPreviewContext.Provider value={value}>
-            {children}
+            <WorkshopPreviewDockContext.Provider value={dock}>
+              {children}
+            </WorkshopPreviewDockContext.Provider>
           </WorkshopPreviewContext.Provider>
         </WorkshopPreviewClientContext.Provider>
       </WorkshopPreviewMigrationContext.Provider>
@@ -1125,6 +1052,11 @@ export function useWorkshopPreviewClient(): WorkshopPreviewClient {
   return value;
 }
 
+/** Null outside a Preview session, where the dock keeps only its own state. */
+export function useWorkshopPreviewDockMemory(): WorkshopPreviewDockMemory | null {
+  return useContext(WorkshopPreviewDockContext);
+}
+
 /** Null outside a Preview session, where no migration can be consumed. */
 export function useWorkshopPreviewMigration(): WorkshopPreviewMigration | null {
   return useContext(WorkshopPreviewMigrationContext);
@@ -1133,7 +1065,6 @@ export function useWorkshopPreviewMigration(): WorkshopPreviewMigration | null {
 type WorkshopPreviewPackageCommand = Readonly<{
   state: WorkshopPreviewPackageIntentCommandState;
   execute(intent: WorkshopPreviewPackageIntent): Promise<boolean>;
-  retry(): Promise<boolean>;
 }>;
 
 type WorkshopPreviewPackage = Readonly<{
@@ -1177,16 +1108,11 @@ export function useWorkshopPreviewPackage(
     ),
     [packageId, store],
   );
-  const retry = useCallback(
-    () => store.retryPackageIntent(packageId),
-    [packageId, store],
-  );
   return useMemo(() => Object.freeze({
     selection: snapshot.selection,
     command: Object.freeze({
       state: snapshot.command,
       execute,
-      retry,
     }),
-  }), [execute, retry, snapshot]);
+  }), [execute, snapshot]);
 }

@@ -9,6 +9,7 @@ import { BookOpen, Eye, EyeOff, Layers, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
+  WORKSHOP_MODERATION_REASON_MAX_LENGTH,
   workshopPackageModerationHttpResponseCodec,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
@@ -19,6 +20,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   buildPackageModerationMutation,
   packageModerationTransition,
+  type PackageAvailability,
 } from './commands';
 import { AdministrationNotice } from './administration-notice';
 import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
@@ -70,7 +72,7 @@ export function PackageModerationAction({
   packageRecordId,
   work,
 }: Readonly<{
-  availability: 'available' | 'withdrawn';
+  availability: PackageAvailability;
   availabilityRevision: number;
   availabilityUpdatedAt: string;
   children?: (trigger: PackageModerationTrigger) => ReactNode;
@@ -84,7 +86,7 @@ export function PackageModerationAction({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
-  const { action, nextAvailability } = packageModerationTransition(availability);
+  const { action, nextAvailability, report } = packageModerationTransition(availability);
   const unlisting = action === 'soft-delete';
   const reasonId = `package-reason-${packageRecordId}`;
   const {
@@ -104,6 +106,7 @@ export function PackageModerationAction({
     },
     disabled,
     onReadModelChanged,
+    report,
     request: (reason) => ({
       intent: {
         action,
@@ -114,7 +117,7 @@ export function PackageModerationAction({
       },
       send: (mutationId) => runPromise(Effect.gen(function* () {
         const response = yield* awaitPort(sendWorkshopMutation({
-          report: { subsystem: 'moderation', operation: 'moderate_package' },
+          report,
           ...buildPackageModerationMutation({
             availability,
             availabilityRevision,
@@ -185,6 +188,7 @@ export function PackageModerationAction({
         reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}
         reasonId={reasonId}
         reasonLabel={unlisting ? translateCopy("packagemoderationaction.unlistingReason") : translateCopy("packagemoderationaction.restorationReason")}
+        reasonMaxLength={WORKSHOP_MODERATION_REASON_MAX_LENGTH}
         reasonPlaceholder={unlisting
           ? translateCopy("packagemoderationaction.unlistingPlaceholder")
           : translateCopy("packagemoderationaction.restorationPlaceholder")}

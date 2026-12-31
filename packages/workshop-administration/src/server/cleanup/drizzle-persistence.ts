@@ -8,8 +8,10 @@ import {
   inArray,
   isNull,
   lte,
+  not,
   or,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 
 import {
@@ -44,7 +46,9 @@ import {
   type WorkshopScriptReviewReportCleanupReprocessViewV2,
 } from '@daoyuan/workshop-administration/domain';
 import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
+import { LATEST_RELEASE_ORDER } from '@daoyuan/workshop-governance/identity/server/latest-release';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   decodeWorkshopCleanupOutboxPayload,
@@ -54,7 +58,7 @@ import {
   scheduleScriptReviewReportCleanup,
 } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/cleanup-outbox/messages';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { timestampMilliseconds, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopCleanupOutbox,
@@ -69,7 +73,6 @@ import * as Effect from 'effect/Effect';
 import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
-  type WorkshopCleanupAdministrationEnvironment,
   type WorkshopCleanupAdministrationPersistence,
   type WorkshopCleanupReprocessRecord,
 } from './persistence';
@@ -86,6 +89,8 @@ export type WorkshopCleanupAdministrationCollaborators = Readonly<{
     privateObjectId: string,
     transitionedAt: Date,
   ) => Promise<unknown>;
+  /** Assets' condition that a ready upload may still attach the queried object. */
+  privateObjectHeldByReadyUpload: (transaction: WorkshopDatabaseTransaction) => SQL;
   /** Verifies and decodes a persisted publication failure against its identity hash. */
   decodePublicationFailure: (
     persisted: unknown,
@@ -127,6 +132,12 @@ export type WorkshopScriptReviewReportCleanupCollaborators = Readonly<{
     packageRecordId: string,
   ) => Promise<Readonly<{ pendingReportCount: number }> | null>;
 }>;
+
+/** What the stalled-item count reads beside the cleanup tables. */
+export type WorkshopStalledCleanupReaders = Pick<
+  WorkshopScriptReviewReportCleanupCollaborators,
+  'listOverdueScriptReviewReportCleanupPackages'
+> & Pick<WorkshopCleanupAdministrationCollaborators, 'privateObjectHeldByReadyUpload'>;
 
 type PublicationFailureDecoder = WorkshopCleanupAdministrationCollaborators['decodePublicationFailure'];
 
@@ -176,27 +187,23 @@ function safeFailureCode(value: string | null): string | null {
 }
 
 function uploadPlannedAt() {
-  return sql<Date>`date_trunc(
-    'milliseconds',
-    ${workshopImageUploadIntents.uploadDeadlineAt}
-  )`.mapWith(workshopImageUploadIntents.uploadDeadlineAt);
+  return timestampMilliseconds(workshopImageUploadIntents.uploadDeadlineAt);
 }
 
 function privateObjectPlannedAt() {
-  return sql<Date>`date_trunc('milliseconds', case
+  return timestampMilliseconds(sql`case
     when ${workshopPrivateImageObjects.state} = 'active'
       then ${workshopPrivateImageObjects.unreferencedAt}
     else ${workshopPrivateImageObjects.pendingDeleteAt}
-  end)`.mapWith(workshopPrivateImageObjects.updatedAt);
+  end`, workshopPrivateImageObjects.updatedAt);
 }
 
 function publicationPlannedAt() {
-  return sql<Date>`date_trunc('milliseconds', ${workshopBlobCleanupBatches.requestedAt})`
-    .mapWith(workshopBlobCleanupBatches.requestedAt);
+  return timestampMilliseconds(workshopBlobCleanupBatches.requestedAt);
 }
 
 function uploadIssueConditions(
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
 ) {
   const plannedAt = uploadPlannedAt();
@@ -212,8 +219,9 @@ function uploadIssueConditions(
 }
 
 function privateObjectIssueConditions(
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
+  heldByReadyUpload: SQL,
 ) {
   const plannedAt = privateObjectPlannedAt();
   return and(
@@ -227,6 +235,7 @@ function privateObjectIssueConditions(
         inArray(workshopImageUploadIntents.state, ['attached', 'expired']),
         isNull(workshopPrivateImageObjects.deletedAt),
         sql`${workshopPrivateImageObjects.unreferencedAt} is not null`,
+        not(heldByReadyUpload),
       ),
       and(
         eq(workshopPrivateImageObjects.state, 'pending_delete'),
@@ -237,7 +246,7 @@ function privateObjectIssueConditions(
 }
 
 function publicationIssueConditions(
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
 ) {
   return and(
@@ -269,7 +278,7 @@ function issueOwnerColumns() {
       select ${workshopPackageReleases.displayName}
       from ${workshopPackageReleases}
       where ${workshopPackageReleases.packageRecordId} = ${workshopPackages.packageRecordId}
-      order by ${workshopPackageReleases.publishedAt} desc, ${workshopPackageReleases.releaseId} desc
+      order by ${sql.join([...LATEST_RELEASE_ORDER], sql`, `)}
       limit 1
     )`,
     publisherId: workshopPublisherProfiles.publisherId,
@@ -434,7 +443,7 @@ function projectPublicationIssue(
 
 const queryUploadIssues = Effect.fn('administration.query-upload-issues')(function* (
   transaction: WorkshopDatabaseTransaction,
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
   query: ListWorkshopUploadCleanupQueryV1,
   uploadIntentId?: string,
@@ -491,8 +500,9 @@ const queryUploadIssues = Effect.fn('administration.query-upload-issues')(functi
 });
 
 const queryPrivateObjectIssues = Effect.fn('administration.query-private-object-issues')(function* (
+  heldByReadyUpload: SQL,
   transaction: WorkshopDatabaseTransaction,
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
   query: ListWorkshopPrivateObjectCleanupQueryV1,
   privateObjectId?: string,
@@ -531,7 +541,7 @@ const queryPrivateObjectIssues = Effect.fn('administration.query-private-object-
       ),
     ),
   ).where(and(
-    privateObjectIssueConditions(environment, now),
+    privateObjectIssueConditions(environment, now, heldByReadyUpload),
     privateObjectId
       ? eq(workshopPrivateImageObjects.privateObjectId, privateObjectId)
       : undefined,
@@ -561,7 +571,7 @@ const queryPrivateObjectIssues = Effect.fn('administration.query-private-object-
 const queryPublicationIssues = Effect.fn('administration.query-publication-issues')(function* (
   decodePublicationFailure: PublicationFailureDecoder,
   transaction: WorkshopDatabaseTransaction,
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
   query: ListWorkshopPublicationCleanupQueryV1,
   cleanupBatchId?: string,
@@ -700,24 +710,31 @@ const singleIssue = { cursor: null, limit: 1 } as const;
 
 export const readOldestOverdueUploadCleanupIssue = Effect.fn('administration.read-oldest-overdue-upload-cleanup-issue')(function* (
   transaction: WorkshopDatabaseTransaction,
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
 ): Effect.fn.Return<WorkshopUploadCleanupItemV1 | null, unknown> {
   return (yield* queryUploadIssues(transaction, environment, now, singleIssue)).items[0] ?? null;
 });
 
 export const readOldestOverduePrivateObjectCleanupIssue = Effect.fn('administration.read-oldest-overdue-private-object-cleanup-issue')(function* (
+  privateObjectHeldByReadyUpload: WorkshopCleanupAdministrationCollaborators['privateObjectHeldByReadyUpload'],
   transaction: WorkshopDatabaseTransaction,
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
 ): Effect.fn.Return<WorkshopPrivateObjectCleanupItemV2 | null, unknown> {
-  return (yield* queryPrivateObjectIssues(transaction, environment, now, singleIssue)).items[0] ?? null;
+  return (yield* queryPrivateObjectIssues(
+    privateObjectHeldByReadyUpload(transaction),
+    transaction,
+    environment,
+    now,
+    singleIssue,
+  )).items[0] ?? null;
 });
 
 export const readOldestOverduePublicationCleanupIssue = Effect.fn('administration.read-oldest-overdue-publication-cleanup-issue')(function* (
   decodePublicationFailure: PublicationFailureDecoder,
   transaction: WorkshopDatabaseTransaction,
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
 ): Effect.fn.Return<WorkshopPublicationCleanupItemV2 | null, unknown> {
   return (yield* queryPublicationIssues(
@@ -742,12 +759,9 @@ export const readOldestOverdueScriptReviewReportCleanupIssue = Effect.fn('admini
  * most `limit` from all of them together; the navigation rail shows the total beside Cleanup.
  */
 export function countStalledCleanupIssues(
-  readers: Pick<
-    WorkshopScriptReviewReportCleanupCollaborators,
-    'listOverdueScriptReviewReportCleanupPackages'
-  >,
+  readers: WorkshopStalledCleanupReaders,
   transaction: WorkshopDatabaseTransaction,
-  environment: WorkshopCleanupAdministrationEnvironment,
+  environment: WorkshopDeploymentEnvironment,
   now: Date,
   limit: number,
 ): Promise<number> {
@@ -766,7 +780,11 @@ export function countStalledCleanupIssues(
             workshopPrivateImageObjects.sourceUploadIntentId,
           ),
         )
-        .where(privateObjectIssueConditions(environment, now))
+        .where(privateObjectIssueConditions(
+          environment,
+          now,
+          readers.privateObjectHeldByReadyUpload(transaction),
+        ))
         .limit(limit - count))).length;
     }
     if (count < limit) {
@@ -1015,12 +1033,19 @@ export function createDrizzleCleanupAdministrationPersistence(
 ): WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
   const {
     transitionPrivateImageToPendingDelete,
+    privateObjectHeldByReadyUpload,
     decodePublicationFailure,
     lockScriptReviewReportCleanupPackage,
   } = collaborators;
   return Object.freeze({
     listUploadCleanup: promiseFunction(queryUploadIssues),
-    listPrivateObjectCleanup: promiseFunction(queryPrivateObjectIssues),
+    listPrivateObjectCleanup: (transaction, environment, now, query) => runPromise(queryPrivateObjectIssues(
+      privateObjectHeldByReadyUpload(transaction),
+      transaction,
+      environment,
+      now,
+      query,
+    )),
     listPublicationCleanup: (transaction, environment, now, query) => runPromise(queryPublicationIssues(
       decodePublicationFailure,
       transaction,
@@ -1121,6 +1146,7 @@ export function createDrizzleCleanupAdministrationPersistence(
           }
         }),
         readView: Effect.map(queryPrivateObjectIssues(
+          privateObjectHeldByReadyUpload(transaction),
           transaction,
           record.environment,
           record.now,

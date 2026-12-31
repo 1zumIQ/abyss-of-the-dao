@@ -1,10 +1,14 @@
-import * as ReactMarkdownModule from 'react-markdown';
-import type {
-  Components,
-  Options,
-  UrlTransform,
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type Options,
+  type UrlTransform,
 } from 'react-markdown';
-import * as remarkGfmModule from 'remark-gfm';
+import type { Parents, Root } from 'mdast';
+import remarkGfm from 'remark-gfm';
+import { visit } from 'unist-util-visit';
+
+import { boundMarkdownMarkers, MAX_MARKDOWN_NESTING } from '@daoyuan/schema/markdown-nesting';
 
 type MarkdownHeading = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
@@ -22,23 +26,6 @@ export interface MarkdownProps {
   label?: string;
 }
 
-function unwrapDefault<Value>(value: unknown): Value {
-  let current = value;
-  while (current && typeof current === 'object' && 'default' in current) {
-    const next = (current as { default: unknown }).default;
-    if (next === current) break;
-    current = next;
-  }
-  return current as Value;
-}
-
-const ReactMarkdown = unwrapDefault<typeof ReactMarkdownModule.default>(
-  ReactMarkdownModule.default ?? ReactMarkdownModule,
-);
-const remarkGfm = unwrapDefault<typeof remarkGfmModule.default>(
-  remarkGfmModule.default ?? remarkGfmModule,
-);
-
 const markdownHeadingComponents: Pick<Components, MarkdownHeading> = {
   h1: 'h2',
   h2: 'h3',
@@ -48,7 +35,48 @@ const markdownHeadingComponents: Pick<Components, MarkdownHeading> = {
   h6: 'h6',
 };
 
-export const defaultMarkdownUrlTransform = ReactMarkdownModule.defaultUrlTransform;
+export const defaultMarkdownUrlTransform = defaultUrlTransform;
+
+/** A text's tables may be filled up to this many cells together. */
+const MAX_FILLED_TABLE_CELLS = 20_000;
+
+/**
+ * Every short row is filled up to its header's columns, so a few kilobytes of author text can ask for millions of
+ * cells. Tables past the limit keep the cells their author wrote.
+ */
+function remarkBoundTables() {
+  return (tree: Root) => {
+    let filled = 0;
+    visit(tree, 'table', (table) => {
+      filled += (table.align?.length ?? 0) * table.children.length;
+      if (filled > MAX_FILLED_TABLE_CELLS) table.align = null;
+    });
+  };
+}
+
+/** The words under a node, in order. */
+function wordsOf(parent: Parents): string {
+  const words: string[] = [];
+  const rest = [...parent.children].reverse();
+  for (let node = rest.pop(); node; node = rest.pop()) {
+    if ('children' in node) rest.push(...[...node.children].reverse());
+    else if ('value' in node) words.push(node.value);
+  }
+  return words.join('\n');
+}
+
+/** Author text can open an element with every few characters. Past the limit only its words remain. */
+function remarkBoundNesting() {
+  return (tree: Root) => {
+    let parents: Parents[] = [tree];
+    for (let depth = 0; depth < MAX_MARKDOWN_NESTING && parents.length > 0; depth += 1) {
+      parents = parents.flatMap(({ children }) => children.flatMap((node) => ('children' in node ? [node] : [])));
+    }
+    for (const parent of parents) {
+      Object.assign(parent, { type: 'paragraph', children: [{ type: 'text', value: wordsOf(parent) }] });
+    }
+  };
+}
 
 /** Neutral DaoYuan Markdown structure; each surface still owns trust and business plugins. */
 export function Markdown({
@@ -67,11 +95,11 @@ export function Markdown({
     >
       <ReactMarkdown
         components={{ ...components, ...markdownHeadingComponents }}
-        remarkPlugins={[remarkGfm, ...remarkPlugins]}
+        remarkPlugins={[remarkGfm, remarkBoundNesting, remarkBoundTables, ...remarkPlugins]}
         skipHtml={skipHtml}
         urlTransform={urlTransform}
       >
-        {source}
+        {boundMarkdownMarkers(source)}
       </ReactMarkdown>
     </div>
   );

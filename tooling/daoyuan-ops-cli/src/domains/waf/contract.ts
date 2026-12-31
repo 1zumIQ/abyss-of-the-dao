@@ -1,6 +1,6 @@
 import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema, zoneIdSchema as zoneId } from '@daoyuan/cli/target';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperationContract, eachRuleset } from '../../kernel/operation';
 

@@ -1,13 +1,10 @@
-import { DAOYUAN_CORE_ID, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import {
-  type LocalPreviewDiagnosticDetailV1,
   type LocalPreviewDiagnosticOverlayItemV1,
   type LocalPreviewLocatorTitleVariantV1,
 } from '@daoyuan/previewer/view-model';
 
 type LocalPreviewVerdictDiagnosticCode = LocalPreviewDiagnosticOverlayItemV1['code'];
 import type { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
-import type { LocalPreviewGraphTranslator } from './graph-text';
 
 type GraphMessageKey = keyof typeof localPreviewGraphMessages.en;
 
@@ -160,26 +157,6 @@ const localPreviewDiagnosticMessageKeys = {
     title: "current_character_exceeds_safe_check_limits",
     description: "tavern_parsing_and_writing_will_not_continue",
   },
-  TAVERN_EXTENSION_MISSING: {
-    title: "required_character_card_plugin_missing",
-    description: "install_the_plugins_declared_by_the_character_card_in_sillytavern_firs",
-  },
-  TAVERN_EXTENSION_DISABLED: {
-    title: "required_character_card_plugin_disabled",
-    description: "enable_the_required_plugin_in_sillytavern_first",
-  },
-  TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
-    title: "plugin_version_incompatible",
-    description: "update_or_replace_it_with_a_version_supported_by_the_character_card",
-  },
-  TAVERN_RUNTIME_VERSION_UNVERIFIED: {
-    title: "sillytavern_version_cannot_be_verified",
-    description: "version_information_has_not_finished_loading_so_compatibility_cannot_b",
-  },
-  TAVERN_RUNTIME_VERSION_UNSUPPORTED: {
-    title: "sillytavern_version_unsupported",
-    description: "update_to_a_sillytavern_version_supported_by_workshop_and_retry",
-  },
   TAVERN_REGEX_EXTENSION_DISABLED: {
     title: "character_regex_will_not_run",
     description: "enable_the_regex_extension_in_sillytavern_first",
@@ -244,25 +221,13 @@ const localPreviewDiagnosticMessageKeys = {
     title: "enabled_content_conflicts",
     description: "review_the_highlighted_graph_relations",
   },
-  CORE_INCOMPATIBLE: {
-    title: "incompatible_with_the_current_character_card_version",
-    description: "choose_another_extension_version_or_update_the_character_card",
-  },
   UNAVAILABLE_PACKAGE_RELEASE: {
     title: "selection_includes_unavailable_versions",
     description: "remove_withdrawn_or_delisted_versions",
   },
-  PREPARED_ENTRY_NOT_UNIQUE: {
-    title: "entries_to_adjust_cannot_be_determined",
-    description: "resolve_duplicate_or_similar_content_first",
-  },
   MODIFIED_LOCAL_CONTENT: {
     title: "extension_content_has_local_modifications",
     description: "these_modifications_are_retained_and_can_be_reviewed_in_the_adjustment",
-  },
-  SOFT_CONTENT_CONFLICT: {
-    title: "some_content_may_interact",
-    description: "you_can_continue_using_it_verify_the_effects_in_sillytavern",
   },
   EXTERNAL_SCOPE_UNVERIFIED: {
     title: "verify_the_effects_in_sillytavern",
@@ -300,6 +265,14 @@ const localPreviewDiagnosticMessageKeys = {
     title: "character_pool_slot_invalid",
     description: "character_pool_slot_invalid_detail",
   },
+  WORLDBOOK_DIRECTORY_MISSING: {
+    title: "worldbook_directory_missing",
+    description: "worldbook_directory_missing_detail",
+  },
+  WORLDBOOK_DIRECTORY_INVALID: {
+    title: "worldbook_directory_invalid",
+    description: "worldbook_directory_invalid_detail",
+  },
 } as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
 
 const locatorTitleMessageKeys = {
@@ -313,183 +286,4 @@ export function localPreviewDiagnosticItemMessageKeys(
 ): Readonly<{ title: GraphMessageKey; description: GraphMessageKey }> {
   const keys = localPreviewDiagnosticMessageKeys[item.code];
   return item.titleVariant ? { ...keys, title: locatorTitleMessageKeys[item.titleVariant] } : keys;
-}
-
-/** Renders one locale-free evidence line; quoted host values pass through unchanged. */
-export function localPreviewDiagnosticDetailText(
-  detail: LocalPreviewDiagnosticDetailV1,
-  t: LocalPreviewGraphTranslator,
-): string {
-  const value = (text: string | null) => (
-    text === null ? t('diagnostic.detail.unreadable') : text || t('diagnostic.detail.unnamed')
-  );
-  const match = (matches: boolean) => t(matches ? 'diagnostic.detail.matches' : 'diagnostic.detail.doesNotMatch');
-  switch (detail.kind) {
-    case 'ownership':
-      return t('diagnostic.detail.ownership', {
-        name: value(detail.worldbookName),
-        nameTruncated: detail.nameTruncated ? t('diagnostic.detail.nameTruncated') : '',
-        bound: t(detail.bound ? 'diagnostic.detail.bound' : 'diagnostic.detail.unbound'),
-        bindingCount: detail.bindingCount,
-        validBindingCount: detail.validBindingCount,
-        ledgerCount: detail.ledgerCount,
-        validLedgerCount: detail.validLedgerCount,
-        reasons: detail.reasons
-          .map((reason) => t(`diagnostic.detail.ownershipReason.${reason}`))
-          .join(t('diagnostic.detail.reasonSeparator')),
-      });
-    case 'third-party-entry':
-      return detail.uid === null
-        ? t('diagnostic.detail.thirdPartyItem', { name: value(detail.name) })
-        : t('diagnostic.detail.thirdPartyEntry', { name: value(detail.name), uid: detail.uid });
-    case 'locator':
-      return t('diagnostic.detail.locator', {
-        scope: t(`diagnostic.detail.scope.${detail.sourceType}`),
-        name: value(detail.name),
-        position: detail.position,
-        id: value(detail.id),
-      });
-    case 'locator-expected':
-      return t('diagnostic.detail.locatorExpected', {
-        scope: t(`diagnostic.detail.scope.${detail.sourceType}`),
-        name: value(detail.name),
-        id: value(detail.id),
-        count: detail.candidateCount,
-      });
-    case 'locator-candidate':
-      return t('diagnostic.detail.locatorCandidate', {
-        expectedName: value(detail.expectedName),
-        position: detail.position,
-        name: value(detail.name),
-        id: value(detail.id),
-        idMatch: match(detail.idMatches),
-        nameMatch: match(detail.nameMatches),
-      });
-    case 'extension':
-      return t('diagnostic.detail.extension', {
-        id: value(detail.id),
-        version: value(detail.version),
-        range: value(detail.versionRange),
-      });
-    case 'regex-conflict':
-      return t('diagnostic.detail.regexConflict', {
-        name: value(detail.characterName),
-        scope: t(`diagnostic.detail.regexScope.${detail.scope}`),
-        externalName: value(detail.externalName),
-        id: value(detail.id),
-      });
-    case 'runtime':
-      return t('diagnostic.detail.runtime', {
-        version: value(detail.version),
-        range: value(detail.versionRange),
-      });
-    case 'release-ineligible':
-      return t('diagnostic.detail.releaseIneligible', {
-        packageId: workshopPackageLocalNameOf(detail.packageId),
-        version: detail.version,
-        components: detailList(detail.componentIds, detail.omittedComponentCount, t),
-      });
-    case 'replacement':
-      return replacementDetailText(detail, t);
-    case 'tavern-apply-evidence':
-      return tavernApplyEvidenceText(detail.fact, t);
-    case 'tavern-apply-rejection':
-      return t('diagnostic.detail.tavernApplyRejection', {
-        reason: t(`diagnostic.detail.tavernApplyReason.${detail.reason}`),
-        code: detail.code,
-        subject: detail.packageId === null
-          ? ''
-          : detail.entryId === null
-            ? t('diagnostic.detail.tavernApplyPackage', { packageId: workshopPackageLocalNameOf(detail.packageId) })
-            : t('diagnostic.detail.tavernApplyEntry', {
-              packageId: workshopPackageLocalNameOf(detail.packageId),
-              entryId: detail.entryId,
-            }),
-      });
-  }
-}
-
-function detailList(values: readonly string[], omittedCount: number, t: LocalPreviewGraphTranslator): string {
-  const joined = values.join(t('diagnostic.detail.tavernApplyEvidence.listSeparator'));
-  return omittedCount === 0 ? joined : t('diagnostic.detail.tavernApplyEvidence.more', { list: joined, count: omittedCount });
-}
-
-/** One package by its local name, or the card's core. */
-function ownerText(packageId: string, t: LocalPreviewGraphTranslator): string {
-  return packageId === DAOYUAN_CORE_ID ? t('node.core') : workshopPackageLocalNameOf(packageId);
-}
-
-/** An in-place replacement finding: the target and its owner version, why, the field and who contributes. */
-function replacementDetailText(
-  detail: Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>,
-  t: LocalPreviewGraphTranslator,
-): string {
-  const owner = ownerText(detail.packageId, t);
-  return [
-    detail.ownerVersion === null
-      ? t('diagnostic.detail.replacement.targetUnselected', { owner, entryId: detail.entryId })
-      : t('diagnostic.detail.replacement.target', { owner, version: detail.ownerVersion, entryId: detail.entryId }),
-    detail.baseVersion && detail.failure === 'text-alignment-limit'
-      ? t('diagnostic.detail.replacement.alignmentLimit', { version: detail.baseVersion })
-      : detail.baseVersion && detail.failure === 'text-base-mismatch'
-        ? t('diagnostic.detail.replacement.base', { version: detail.baseVersion })
-        : detail.baseVersion && detail.reason === 'conflict'
-          ? t('diagnostic.detail.replacement.upstream', { version: detail.baseVersion })
-          : t(`diagnostic.detail.replacement.reason.${detail.reason}`),
-    detail.line ? t('diagnostic.detail.replacement.line', { line: detail.line }) : null,
-    detail.pointer === null ? null : t('diagnostic.detail.replacement.pointer', { pointer: detail.pointer || '/' }),
-    detail.contributors.length + detail.omittedContributorCount === 0 ? null : t('diagnostic.detail.replacement.contributors', {
-      list: detailList(detail.contributors.map((contributor) => t('diagnostic.detail.replacement.contributor', {
-        owner: ownerText(contributor.packageId, t),
-        version: contributor.version,
-        entryId: contributor.entryId,
-      })), detail.omittedContributorCount, t),
-    }),
-  ].filter((part): part is string => part !== null).join(t('diagnostic.detail.replacement.separator'));
-}
-
-function tavernApplyEvidenceText(
-  fact: Extract<LocalPreviewDiagnosticDetailV1, { kind: 'tavern-apply-evidence' }>['fact'],
-  t: LocalPreviewGraphTranslator,
-): string {
-  const list = (values: readonly string[], omittedCount: number) => {
-    const joined = values.length === 0
-      ? t('diagnostic.detail.tavernApplyEvidence.none')
-      : values.join(t('diagnostic.detail.tavernApplyEvidence.listSeparator'));
-    return omittedCount === 0
-      ? joined
-      : t('diagnostic.detail.tavernApplyEvidence.more', { list: joined, count: omittedCount });
-  };
-  const id = (value: string | null) => value ?? t('diagnostic.detail.tavernApplyEvidence.notRecorded');
-  switch (fact.type) {
-    case 'ledger-regex':
-      return t('diagnostic.detail.tavernApplyEvidence.ledgerRegex', {
-        recorded: id(fact.recordedId),
-        signed: id(fact.signedId),
-      });
-    case 'observed-regex':
-      return t('diagnostic.detail.tavernApplyEvidence.observedRegex', {
-        ids: list(fact.ids.map((value) => value ?? t('diagnostic.detail.unreadable')), fact.omittedCount),
-      });
-    case 'entry-count':
-      return t('diagnostic.detail.tavernApplyEvidence.entryCount', { expected: fact.expected, observed: fact.observed });
-    case 'entries':
-      return t(`diagnostic.detail.tavernApplyEvidence.entries.${fact.difference}`, {
-        ids: list(fact.ids, fact.omittedCount),
-      });
-    case 'kind':
-      return t('diagnostic.detail.tavernApplyEvidence.kind', {
-        entries: list(fact.entries.map((entry) => t('diagnostic.detail.tavernApplyEvidence.kindEntry', {
-          entryId: entry.entryId,
-          expected: t(`diagnostic.detail.tavernApplyEvidence.entryKind.${entry.expectedKind}`),
-          observed: t(`diagnostic.detail.tavernApplyEvidence.entryKind.${entry.observedKind}`),
-        })), fact.omittedCount),
-      });
-    case 'order':
-      return t('diagnostic.detail.tavernApplyEvidence.order');
-    case 'unavailable':
-      return t('diagnostic.detail.tavernApplyEvidence.unavailable', {
-        inputs: list(fact.inputs.map((input) => t(`diagnostic.detail.tavernApplyEvidence.input.${input}`)), 0),
-      });
-  }
 }

@@ -16,13 +16,13 @@ import {
 
 import { EmbedFrameHost } from './index';
 
-const src = '/embed/characters/workshop/0198c0de-0000-7000-8000-000000000001';
+const src = '/embed/vws/characters/0198c0de-0000-7000-8000-000000000001';
 const clock = installEffectTestClock();
 
-function renderHost() {
+function renderHost(loading?: string) {
   const onClose = vi.fn();
   const onUnavailable = vi.fn();
-  render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={onUnavailable} />, { wrapper: clock.Provider });
+  render(<EmbedFrameHost src={src} title="林雪" loading={loading} onClose={onClose} onUnavailable={onUnavailable} />, { wrapper: clock.Provider });
   const frame = screen.getByTitle<HTMLIFrameElement>('林雪');
   return { frame, onClose, onUnavailable };
 }
@@ -32,7 +32,7 @@ function post(
   source: MessageEventSource | null,
   origin = window.location.origin,
 ): void {
-  window.dispatchEvent(new MessageEvent('message', { data: encodeDaoyuanEmbedMessage(message), origin, source }));
+  fireEvent(window, new MessageEvent('message', { data: encodeDaoyuanEmbedMessage(message), origin, source }));
 }
 
 describe('EmbedFrameHost', () => {
@@ -84,30 +84,50 @@ describe('EmbedFrameHost', () => {
   });
 
   it.each([
-    ['reports an error', createEmbedErrorMessage('Wiki embed failed', '/embed/error')],
-    ['reaches the not-found route', createEmbedRouteChangeMessage('/embed/not-found')],
-    ['reaches the error route', createEmbedRouteChangeMessage('/embed/error')],
-  ])('reports the embed unavailable when it %s', (_case, message) => {
+    ['reports an error', createEmbedErrorMessage('Wiki embed failed', '/embed/error'), 'page-error'],
+    ['reaches the not-found route', createEmbedRouteChangeMessage('/embed/not-found'), 'not-found'],
+    ['reaches the error route', createEmbedRouteChangeMessage('/embed/error'), 'page-error'],
+  ])('says why the embed is unavailable when it %s', (_case, message, reason) => {
     const { frame, onClose, onUnavailable } = renderHost();
 
     post(message, frame.contentWindow);
 
-    expect(onUnavailable).toHaveBeenCalledOnce();
+    expect(onUnavailable).toHaveBeenCalledExactlyOnceWith(reason);
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it('keeps showing an entry route and asks the ready frame to focus its dialog', () => {
-    const { frame, onUnavailable } = renderHost();
-    const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
+    const { frame, onUnavailable } = renderHost('Loading');
+    const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {
+      expect(frame).toHaveFocus();
+    });
+    expect(frame).not.toHaveFocus();
 
     post(createEmbedReadyMessage(), frame.contentWindow);
-    post(createEmbedRouteChangeMessage('/characters/workshop/0198c0de-0000-7000-8000-000000000001'), frame.contentWindow);
+    post(createEmbedRouteChangeMessage('/vws/characters/0198c0de-0000-7000-8000-000000000001'), frame.contentWindow);
 
     expect(postMessage).toHaveBeenCalledWith(
       encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
       window.location.origin,
     );
     expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('reveals the warmed document without stealing focus or starting a second frame', () => {
+    const close = vi.fn();
+    const host = (warming: boolean) => <EmbedFrameHost src={src} title="林雪" warming={warming}
+      loading="Loading" onClose={close} onUnavailable={vi.fn()} />;
+    const view = render(host(true), { wrapper: clock.Provider });
+    const frame = screen.getByTitle<HTMLIFrameElement>('林雪');
+    post(createEmbedReadyMessage(), frame.contentWindow);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(frame).not.toBeVisible();
+    expect(frame).not.toHaveFocus();
+    expect(close).not.toHaveBeenCalled();
+
+    view.rerender(host(false));
+    expect(frame).toBeVisible();
+    expect(frame).toHaveFocus();
   });
 
   it('reports a frame that never becomes ready as unavailable', async () => {
@@ -117,7 +137,7 @@ describe('EmbedFrameHost', () => {
     expect(onUnavailable).not.toHaveBeenCalled();
     await clock.advance(1);
 
-    expect(onUnavailable).toHaveBeenCalledOnce();
+    expect(onUnavailable).toHaveBeenCalledExactlyOnceWith('ready-timeout');
   });
 
   it('closes on Escape and returns focus to its opener', () => {

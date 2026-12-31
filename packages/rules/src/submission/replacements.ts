@@ -17,7 +17,8 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import { replacementOwnerNeedsPin, replacementOwnerVersion, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import { replacementOwnerNeedsPin, replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
+import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
 import {
   trustedCardOwnerEntries,
   trustedCardOwnerIds,
@@ -25,10 +26,10 @@ import {
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
 import { groupReplacementDeclarations, replacementTargetIssue, type ReplacementOwnerEntry } from '@daoyuan/domain/resolution/replacement-targets';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
-import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/content';
+import { evaluateSubmissionReplacement, type ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import type { StoredValidationSnapshotData, ValidationSnapshotDataV3 } from '@daoyuan/domain/submission/validation-snapshot';
-import type { ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
+import { VALIDATION_FINDING_MESSAGE_MAX_LENGTH, type ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
+import { compareBinaryText } from '@daoyuan/schema/text';
 
 import { entryLocator, ruleFinding } from './findings';
 
@@ -45,7 +46,7 @@ export type WorkshopReplacementOriginalRequest = Readonly<{
  * version whose source it does not hold).
  */
 export type WorkshopReplacementOriginal =
-  | Readonly<{ kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>
+  | ReplacementOriginal
   | Readonly<{ unavailable: string }>;
 
 /**
@@ -90,19 +91,8 @@ export type WorkshopReplacementAnalysis = Readonly<{
   evaluation: WorkshopReplacementEvaluation | null;
 }>;
 
-/** The merged result of several replacements of one submission that share a target. */
-export type WorkshopReplacementMerge = Readonly<{
-  kind: WorkshopEntryKind;
-  target: WorkshopEntryPatchTarget;
-  entryIds: readonly string[];
-  ownerVersion: string;
-  original: WorkshopEntryPatchJson;
-  content: WorkshopEntryPatchJson;
-}>;
-
 export type WorkshopSubmissionReplacementAnalysis = Readonly<{
   replacements: readonly WorkshopReplacementAnalysis[];
-  merges: readonly WorkshopReplacementMerge[];
   /** Merge conflicts and invalid merged content, located at the contributing entries. */
   mergeFindings: readonly ValidationRuleFindingV1[];
 }>;
@@ -388,14 +378,21 @@ export function createWorkshopReplacementOriginals(
   });
 }
 
+/** Names every contributor while that fits a finding's message; the related locators always list them all. */
+function contributorMessage(entryIds: readonly string[], message: (names: string) => string): string {
+  const complete = message(entryIds.join(', '));
+  return complete.length <= VALIDATION_FINDING_MESSAGE_MAX_LENGTH
+    ? complete
+    : message(`${entryIds.slice(0, 3).join(', ')} and ${entryIds.length - 3} more`);
+}
+
 function mergeReplacements(
   input: WorkshopValidationRuleInput,
   replacements: readonly WorkshopReplacementAnalysis[],
-): Pick<WorkshopSubmissionReplacementAnalysis, 'merges' | 'mergeFindings'> {
+): WorkshopSubmissionReplacementAnalysis['mergeFindings'] {
   const groups = groupReplacementDeclarations(replacements, ({ entryId }) => ({
     packageId: input.packageId, entryId, loadOrder: 0,
   }));
-  const merges: WorkshopReplacementMerge[] = [];
   const mergeFindings: ValidationRuleFindingV1[] = [];
   for (const group of groups) {
     // Each member that failed on its own already has its findings.
@@ -412,22 +409,13 @@ function mergeReplacements(
       contentSchema: effectiveReplacementSchema(first.kind, 'authored'),
     });
     const at = `${targetName(first.target)} at ${ownerVersion}`;
-    if (result.status === 'merged') {
-      merges.push({
-        kind: first.kind,
-        target: first.target,
-        entryIds: group.map(({ entryId }) => entryId),
-        ownerVersion,
-        original,
-        content: result.content,
-      });
-    } else if (result.status === 'conflict') {
+    if (result.status === 'conflict') {
       for (const conflict of result.conflicts) {
         const [located, ...related] = conflict.contributors.map(({ entryId }) => entryId).sort(compareBinaryText);
         const position = conflict.line && { line: conflict.line, column: 1 };
         mergeFindings.push(ruleFinding(
           'replacement_conflict',
-          `Replacements ${[located, ...related].join(', ')} set ${conflict.pointer || '/'}${conflict.line ? ` line ${conflict.line}` : ''} of ${at} to values that cannot coexist`,
+          contributorMessage([located!, ...related], names => `Replacements ${names} set ${conflict.pointer || '/'}${conflict.line ? ` line ${conflict.line}` : ''} of ${at} to values that cannot coexist`),
           entryLocator(located!, contentPointer(conflict.pointer)),
           {
             relatedLocators: related.map(entryId => entryLocator(entryId, contentPointer(conflict.pointer))),
@@ -440,14 +428,14 @@ function mergeReplacements(
       for (const issue of result.issues) {
         mergeFindings.push(ruleFinding(
           'replacement_merged_content_invalid',
-          `Replacements ${[located, ...related].join(', ')} together make ${at} invalid: ${issue.message}`,
+          contributorMessage([located!, ...related], names => `Replacements ${names} together make ${at} invalid: ${issue.message}`),
           entryLocator(located!, contentPointer(issue.pointer)),
           { relatedLocators: related.map((entryId) => entryLocator(entryId, contentPointer(issue.pointer))) },
         ));
       }
     }
   }
-  return { merges, mergeFindings };
+  return mergeFindings;
 }
 
 // The runner deep-freezes its input once; several rules share one analysis.
@@ -466,7 +454,7 @@ export function analyzeSubmissionReplacements(
   const declarations = input.replacementOriginals?.declarations ?? prepareSubmissionReplacements(input).declarations;
   const bodyHashes = new Map<string, string>();
   const replacements = declarations.map(declaration => evaluateReplacement(input, declaration, bodyHashes));
-  const analysis = Object.freeze({ replacements, ...mergeReplacements(input, replacements) });
+  const analysis = Object.freeze({ replacements, mergeFindings: mergeReplacements(input, replacements) });
   if (reusable) frozenAnalyses.set(input, analysis);
   return analysis;
 }

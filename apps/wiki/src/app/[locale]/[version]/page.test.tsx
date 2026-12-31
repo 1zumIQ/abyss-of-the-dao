@@ -1,3 +1,7 @@
+import { translate } from '@daoyuan/i18n/core';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { messages as routeCopy } from '@/app/composition/route-messages';
+import { messages as galleryCopy } from '@/features/gallery/gallery-client-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 import { provider } from '@/tooling/testing/render-with-providers';
@@ -92,6 +96,8 @@ describe('version app routes', () => {
   });
 
   it('renders the version gallery from server data', async () => {
+    // These pages read no configured Applause store, so each render notes the missing rankings.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     renderWithProviders(
       await VersionGallery({ version: 'v51' }),
       {
@@ -103,7 +109,7 @@ describe('version app routes', () => {
       },
     );
 
-    expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
+    expect(await screen.findByText(galleryCopy.en.daoyuanCharacterCatalog)).toBeInTheDocument();
     expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
   });
 
@@ -116,11 +122,22 @@ describe('version app routes', () => {
     expect(metadata.alternates).toEqual({
       canonical,
       languages: { en: '/v51', zh: '/zh/v51', 'x-default': '/v51' },
+      types: { 'text/markdown': expect.stringMatching(/\/md\/v51$/u) },
     });
     expect(metadata.openGraph).toMatchObject({ url: canonical });
   });
 
+  it.each([
+    'en' as const, 'zh' as const,
+  ])('tells the %s gallery of one edition from another edition and language', async (locale) => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
+
+    expect(metadata.title).toBe(formatWikiTitle(galleryCopy[locale].characterCatalog, '5.1'));
+    expect(metadata.description).toBe(translate(routeCopy, locale, 'galleryDescription', { p0: '5.1' }));
+    expect(metadata.openGraph).toMatchObject({ title: metadata.title, description: metadata.description });
+  });
+
   it('returns not found for invalid versions', async () => {
-    await expect(VersionPage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(VersionPage({ params: Promise.resolve({ locale: 'en', version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });

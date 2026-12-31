@@ -1,11 +1,13 @@
 import 'server-only';
 
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import {
   canonicalizePrewarmableRscRequestHeaders,
   createCanonicalRscRequestUrl,
 } from 'vinext/internal/server/app-rsc-cache-busting';
 
+import { boundaryPathname } from './boundary-path';
 import { notFoundResponse } from './boundary-response';
 
 function isRscRequest(request: Request, pathname: string): boolean {
@@ -27,10 +29,12 @@ function isLegacyModalNamespace(pathname: string): boolean {
  * must be rejected before the framework can return an empty 200 shell.
  */
 export function rejectDirectModalRouteRequest(request: Request): Response | null {
-  const pathname = new URL(request.url).pathname;
+  const { pathname } = new URL(request.url);
+  const requested = publicPathname(boundaryPathname(request) ?? pathname);
 
-  if (isLegacyModalNamespace(pathname)) return notFoundResponse();
-  if (!isCurrentModalNamespace(pathname) || isRscRequest(request, pathname)) return null;
+  if (isLegacyModalNamespace(requested)) return notFoundResponse();
+  // The transport suffix is read as sent: an encoded one is an ordinary document path.
+  if (!isCurrentModalNamespace(requested) || isRscRequest(request, pathname)) return null;
 
   return notFoundResponse();
 }
@@ -40,8 +44,8 @@ export function normalizeModalRscRequest(request: Request): Request {
   const url = new URL(request.url);
   if (
     (request.method !== 'GET' && request.method !== 'HEAD')
-    || !isCurrentModalNamespace(url.pathname)
     || !isRscRequest(request, url.pathname)
+    || !isCurrentModalNamespace(publicPathname(url.pathname))
   ) return request;
 
   const normalized = new Request(new URL(createCanonicalRscRequestUrl(request.url), url), request);

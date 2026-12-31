@@ -220,10 +220,9 @@ describe('streaming highlight controller + tavern adapter', () => {
     const paint = vi.fn((
       _messageId: number,
       _snapshot: unknown,
-      spans: readonly unknown[],
+      _spans: readonly unknown[],
     ) => ({
       status: 'painted' as const,
-      paintedSpanCount: spans.length,
     }));
     const clear = vi.fn();
     const controller = createController(bridge, {
@@ -274,10 +273,9 @@ describe('streaming highlight controller + tavern adapter', () => {
     const paint = vi.fn((
       _messageId: number,
       _snapshot: unknown,
-      spans: readonly { text: string; runId: string }[],
+      _spans: readonly { text: string; runId: string }[],
     ) => ({
       status: 'painted' as const,
-      paintedSpanCount: spans.length,
     }));
     const controller = createController(bridge, {
       widgetId: 'w-closed-run',
@@ -313,10 +311,9 @@ describe('streaming highlight controller + tavern adapter', () => {
     const paint = vi.fn((
       _messageId: number,
       _snapshot: unknown,
-      spans: readonly unknown[],
+      _spans: readonly unknown[],
     ) => ({
       status: 'painted' as const,
-      paintedSpanCount: spans.length,
     }));
     const controller = createController(bridge, {
       widgetId: 'w-mvu-boundary',
@@ -1115,8 +1112,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       widgetId: 'w-bounded-retention',
       streamPainter: {
         supported: true,
-        paint(_messageId, _snapshot, spans) {
-          return { status: 'painted', paintedSpanCount: spans.length };
+        paint() {
+          return { status: 'painted' };
         },
         clear(messageId) { releasedMessageIds.add(messageId); },
         dispose() {},

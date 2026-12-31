@@ -17,7 +17,7 @@ import {
   isRetryableWorkshopDataError,
   isWorkshopDataPaused,
   shouldWithdrawWorkshopData,
-  WorkshopDataError,
+  workshopDataMismatch,
 } from '@daoyuan/workshop-client/data';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -26,6 +26,7 @@ import {
   getDraftDiff,
   getValidationRun,
 } from '../../api/release';
+import { authoring } from '../../api/request';
 import {
   VALIDATION_POLL_MAX_ERRORS,
   validationPollDelay,
@@ -42,11 +43,10 @@ export function useDraftDiffProjection(
     () => runPromise(Effect.gen(function* () {
       const diff = yield* awaitPort(getDraftDiff(draftId));
       if (diff.revision !== revision) {
-        throw new WorkshopDataError(
-          'decode',
+        return yield* Effect.fail(workshopDataMismatch(
           translate(messages, 'en', "usedraftdiffprojection.theDraftVersionForTheVersionDiffHasChanged"),
-          200,
-        );
+          authoring('get_draft_diff'),
+        ));
       }
       return diff;
     })),
@@ -55,9 +55,11 @@ export function useDraftDiffProjection(
       revalidateOnReconnect: false,
     },
   );
+  const error: unknown = state.error;
   return {
     ...state,
-    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
+    error,
+    data: shouldWithdrawWorkshopData(error) ? undefined : state.data,
   };
 }
 

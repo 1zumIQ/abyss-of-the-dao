@@ -11,9 +11,9 @@
 }
 
 :root {
-  /* App-owned next/font variables feed every shared font consumer. */
-  --font-family-sans: var(--font-noto-sans, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
-  --font-family-serif: var(--font-noto-serif, "Noto Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif);
+  /* fonts.css declares the web fonts and their metric-matched fallbacks; surfaces without it use the local faces. */
+  --font-family-sans: "Noto Sans SC", "Noto Sans SC Fallback", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-family-serif: "Noto Serif SC", "Noto Serif SC Fallback", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
   font-synthesis: weight style;
   /* Neutral near-black surfaces; gold is reserved for brand and active controls. */
   color-scheme: dark;
@@ -28,6 +28,7 @@
   --border-content-card-hover: rgba(228, 200, 120, 0.48);
   --content-card-hover-bg: #101010;
   --content-card-hover-transform: translateY(-0.25rem);
+  --content-card-press-transform: translateY(-0.0625rem) scale(0.985);
   --content-card-transition:
     background-color var(--duration-base) var(--ease-out),
     border-color var(--duration-base) var(--ease-out),
@@ -42,6 +43,12 @@
   --duration-fast: 140ms;
   --duration-base: 220ms;
   --duration-slow: 420ms;
+  /* A pressed control goes down in --motion-press and springs back with --motion-release. How far it gives: text
+     controls and rows, then icon-only controls. */
+  --motion-press: 80ms;
+  --motion-release: 280ms var(--ease-spring);
+  --press-scale: 0.97;
+  --press-scale-icon: 0.92;
   --text: #dedede;
   --text-muted: #a3a3a3;
   --gold: #c8a45a;
@@ -81,19 +88,7 @@
   --border: var(--line);
   --input: rgba(255, 255, 255, 0.15);
   --ring: rgba(228, 200, 120, 0.5);
-  --chart-1: var(--gold);
-  --chart-2: var(--jade);
   --chart-3: #b8a6d9;
-  --chart-4: #c88964;
-  --chart-5: var(--red);
-  --sidebar: var(--panel);
-  --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--gold);
-  --sidebar-primary-foreground: #15110a;
-  --sidebar-accent: rgba(255, 255, 255, 0.06);
-  --sidebar-accent-foreground: var(--text);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--ring);
 
   /* Design-system scales shared by Wiki and Workshop. They share names with Tailwind's theme
      namespaces, so shared components' utilities (text-sm, rounded-lg, shadow-md) follow them in
@@ -137,6 +132,14 @@
   --text-faint: #939393;
   --gold-soft: rgba(200, 164, 90, 0.14);
   --gold-softer: rgba(200, 164, 90, 0.07);
+
+  /* Code colours: keywords, strings, literals, names, template and element tags, comments. */
+  --code-keyword: var(--chart-3);
+  --code-string: var(--jade);
+  --code-value: #d9a35f;
+  --code-name: #93a7c4;
+  --code-tag: var(--gold-bright);
+  --code-quiet: var(--text-faint);
 
   /* Status tones: each foreground has a soft surface for badges, notices and selected rows. */
   --success: var(--jade);
@@ -185,37 +188,15 @@
   --shadow-surface-hover: 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 26%, transparent);
   --modal-backdrop: rgba(36, 35, 31, 0.4);
   --radius: 0.5rem;
-  --background: var(--bg);
-  --foreground: var(--text);
-  --card: var(--panel);
-  --card-foreground: var(--text);
   --popover: #fcfbf7;
-  --popover-foreground: var(--text);
-  --primary: var(--gold);
   --primary-foreground: #faf7ec;
   --secondary: rgba(76, 122, 94, 0.13);
   --secondary-foreground: #2f4a3a;
   --muted: rgba(82, 79, 68, 0.06);
-  --muted-foreground: var(--text-muted);
   --accent: rgba(156, 123, 44, 0.12);
-  --accent-foreground: var(--text);
-  --destructive: var(--red);
-  --border: var(--line);
   --input: rgba(82, 79, 68, 0.18);
   --ring: rgba(156, 123, 44, 0.48);
-  --chart-1: var(--gold);
-  --chart-2: var(--jade);
   --chart-3: #7a6ba8;
-  --chart-4: #b06a45;
-  --chart-5: var(--red);
-  --sidebar: #f0efea;
-  --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--gold);
-  --sidebar-primary-foreground: #faf7ec;
-  --sidebar-accent: rgba(82, 79, 68, 0.08);
-  --sidebar-accent-foreground: var(--text);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--ring);
 
   /* Neutral shadows on paper; the larger --radius above scales the whole radius ladder. */
   --shadow-sm: 0 0.0625rem 0.125rem rgba(102, 98, 90, 0.08);
@@ -229,6 +210,14 @@
   --text-faint: #706d61;
   --gold-soft: rgba(156, 123, 44, 0.14);
   --gold-softer: rgba(156, 123, 44, 0.07);
+
+  /* Deepened so small code text keeps 4.5:1 on --panel-soft. */
+  --code-keyword: #6a5b9a;
+  --code-string: #3f6b50;
+  --code-value: #8f5f1f;
+  --code-name: #44638b;
+  --code-tag: #826423;
+  --code-quiet: #6a675c;
 
   --success-soft: rgba(76, 122, 94, 0.12);
   --warning: #a8722a;
@@ -255,6 +244,9 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --content-card-hover-transform: none;
+    --content-card-press-transform: none;
     --content-card-transition: none;
+    --press-scale: 1;
+    --press-scale-icon: 1;
   }
 }

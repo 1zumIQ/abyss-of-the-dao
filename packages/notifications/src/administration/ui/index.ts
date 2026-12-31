@@ -3,7 +3,7 @@
 export { NotificationAdministrationPage } from './administration-page';
 export { NotificationAdministrationHostProvider } from './host';
 export type {
-  NotificationAdministrationFailureDetails,
+  NotificationAdministrationFailedRequest,
   NotificationAdministrationFailureFacts,
   NotificationAdministrationHost,
 } from './host-contract';

@@ -39,8 +39,8 @@ export function createWorkshopAuthoringDiffHttpHandlers(
         mapError: caught => (
           caught instanceof WorkshopAuthoringDraftDiffError
           && caught.code === 'DRAFT_DIFF_CURRENT_INVALID'
-            ? workshopAuthoringHttpFailure('DRAFT_DIFF_UNAVAILABLE', 422)
-            : workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503)
+            ? workshopAuthoringHttpFailure('DRAFT_DIFF_UNAVAILABLE')
+            : workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE')
         ),
       },
     ),

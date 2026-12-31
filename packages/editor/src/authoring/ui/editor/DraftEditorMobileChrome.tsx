@@ -6,13 +6,15 @@ import { messages } from './messages';
 
 import { ArrowLeft, Check } from 'lucide-react';
 import type { Route } from 'next';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useMemo } from 'react';
 
 import {
   MobileShellChrome,
   type MobileShellMenuRegistration,
 } from '@daoyuan/ui/mobile-shell';
+import { traverseToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -39,16 +41,17 @@ export function DraftEditorMobileChrome({
   title,
 }: DraftEditorMobileChromeProps) {
   const translateCopy = useTranslations(messages);
-  const { locale } = useLocale();
+  const { locale, localizeHref } = useLocale();
   const sectionGroups = useMemo(() => groups ?? getEditorSectionGroups(locale), [groups, locale]);
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
-  const router = useRouter();
+  const router = usePageRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selectedSection = editorSectionFromPathname(pathname).id;
 
   const menu = useMemo<MobileShellMenuRegistration>(() => {
     const navigate = (href: Route) => runPromise(Effect.gen(function* () {
       if (!(yield* awaitPort(prepareProtectedNavigation()))) return;
+      if (href === authoringDashboardPath && traverseToEarlierEntry(localizeHref(href))) return;
       router.prefetch(href);
       router.push(href);
     }));
@@ -80,7 +83,7 @@ export function DraftEditorMobileChrome({
         ]),
       ],
     };
-  }, [draftId, sectionGroups, prepareProtectedNavigation, router, selectedSection, translateCopy]);
+  }, [localizeHref, draftId, sectionGroups, prepareProtectedNavigation, router, selectedSection, translateCopy]);
 
   return (
     <MobileShellChrome

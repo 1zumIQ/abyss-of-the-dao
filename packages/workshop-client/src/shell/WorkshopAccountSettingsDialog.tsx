@@ -6,7 +6,7 @@ import { messages } from './messages';
 import {
   getAuthMessage,
   isBrowserAuthLoginPending,
-  type AuthMessageKey,
+  type AuthAdapterFailure,
   type AuthTerminalPresentation,
 } from '@daoyuan/auth/browser';
 import {
@@ -14,6 +14,7 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,
+  hasConsumerAuthorization,
 } from '@daoyuan/auth/contracts';
 import {
   AccountSettingsDialog,
@@ -30,15 +31,20 @@ import {
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { fork } from '@daoyuan/effect-kit/run';
 
-import { WorkshopBrowserContinuationLink } from './LoginAction';
+import { AuthFailureDetails, WorkshopBrowserContinuationLink } from './LoginAction';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
 } from './useWorkshopBrowserAuth';
 
-type AccountError = Pick<AuthTerminalPresentation, 'messageKey' | 'actions'>;
+/** An Auth result that ended without the session it was asked for. */
+export type AccountError = Readonly<{
+  presentation: AuthTerminalPresentation;
+  /** Absent when the user cancelled. */
+  failure?: AuthAdapterFailure;
+}>;
 
 export type WorkshopAccountSettingsDialogProps = Readonly<{
   open: boolean;
@@ -46,7 +52,7 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   onOpenChange(open: boolean): void;
   returnTo: string;
   consumerPolicyId?: ConsumerPolicyId;
-  initialErrorKey?: AuthMessageKey;
+  initialError?: AccountError;
   onConsumerAuthorized?(): void;
   onCloseAutoFocus?: AccountSettingsDialogProps['onCloseAutoFocus'];
   /** App-owned sections, after the diagnostics section. */
@@ -59,7 +65,7 @@ export function WorkshopAccountSettingsDialog({
   onOpenChange,
   returnTo,
   consumerPolicyId,
-  initialErrorKey,
+  initialError,
   onConsumerAuthorized,
   onCloseAutoFocus,
   sections,
@@ -67,9 +73,7 @@ export function WorkshopAccountSettingsDialog({
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const { facade, snapshot } = useWorkshopBrowserAuth();
-  const [error, setError] = useState<AccountError | undefined>(
-    initialErrorKey === undefined ? undefined : { messageKey: initialErrorKey, actions: [] },
-  );
+  const [error, setError] = useState<AccountError | undefined>(initialError);
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
@@ -103,10 +107,8 @@ export function WorkshopAccountSettingsDialog({
           completeConsumer();
           return;
         case 'failure':
-          setError(result.presentation);
-          return;
         case 'user-cancelled':
-          setError(result.presentation);
+          setError(result);
           return;
         case 'redirected':
           return;
@@ -127,9 +129,7 @@ export function WorkshopAccountSettingsDialog({
         completeConsumer();
         return;
       }
-      if (result.kind === 'failure') {
-        setError(result.presentation);
-      }
+      if (result.kind === 'failure') setError(result);
     }));
     return () => {
       consumer.interruptUnsafe();
@@ -152,23 +152,28 @@ export function WorkshopAccountSettingsDialog({
     if (sessionKey !== undefined) setError(undefined);
   }, [sessionKey]);
 
-  function logout(): Promise<void> {
-    return runPromise(Effect.gen(function* () {
+  function logout(): void {
+    fork(Effect.gen(function* () {
       setLogoutPending(true);
       setError(undefined);
       const result = yield* portStep(() => facade.logout());
       setLogoutFailed(result.kind === 'failure');
-      if (result.kind === 'failure') {
-        setError(result.presentation);
-      }
-      setLogoutPending(false);
-    }));
+      if (result.kind === 'failure') setError(result);
+    }).pipe(Effect.ensuring(Effect.sync(() => { setLogoutPending(false); }))));
   }
 
+  const login = [consumerPolicyId ? 'prompt' : 'settings', {
+    returnTo: safeReturnTo,
+    consumerPolicyId: loginPolicyId,
+    // The dialog opens over whatever the page holds: a configuration, a
+    // preview, or the download that asked for this sign-in.
+    preserveDocument: true,
+  }] as const satisfies Parameters<typeof facade.startLogin>;
   const errorReportingSection = useErrorReportingSettingsSection(reportingAvailable);
   const session = snapshot.session;
-  const hasDownloadAuthorization = snapshot.consumerAuthorizations.some(
-    (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  const hasDownloadAuthorization = hasConsumerAuthorization(
+    snapshot.consumerAuthorizations,
+    WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   );
 
   return (
@@ -196,10 +201,13 @@ export function WorkshopAccountSettingsDialog({
         ? translateCopy("workshopaccountsettingsdialog.signInWithDiscordAgainToDownloadAndApply")
         : translateCopy("workshopaccountsettingsdialog.signInWithDiscordToDownloadAndApplyWorkshop")}
       privacyDescription={translateCopy("workshopaccountsettingsdialog.whenYouPublishAWorkYourDiscordNameAnd")}
-      error={error ? getAuthMessage(error.messageKey, locale) : undefined}
-      errorAction={error?.actions.includes('open-top-level-workshop')
-        ? <WorkshopBrowserContinuationLink returnTo={safeReturnTo} />
-        : undefined}
+      error={error ? getAuthMessage(error.presentation.messageKey, locale) : undefined}
+      errorAction={error ? <>
+        {error.presentation.actions.includes('open-top-level-workshop')
+          ? <WorkshopBrowserContinuationLink returnTo={safeReturnTo} />
+          : null}
+        {error.failure ? <AuthFailureDetails failure={error.failure} /> : null}
+      </> : undefined}
       notice={snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey, locale) : undefined}
       loginPending={isBrowserAuthLoginPending(snapshot.flow)}
       loginContinuation={snapshot.flow.continuation ? {
@@ -210,18 +218,21 @@ export function WorkshopAccountSettingsDialog({
       } : undefined}
       logoutPending={logoutPending}
       logoutFailed={logoutFailed}
+      onLegalAcceptedChange={(accepted) => {
+        if (!accepted) {
+          cancelOwnLogin();
+          return;
+        }
+        facade.prepareLogin(...login);
+        loginGeneration.current = facade.getSnapshot().flow.generation;
+      }}
       onLogin={() => {
         setError(undefined);
         setLogoutFailed(false);
-        facade.startLogin(consumerPolicyId ? 'prompt' : 'settings', {
-          returnTo: safeReturnTo,
-          consumerPolicyId: loginPolicyId,
-        });
+        facade.startLogin(...login);
         loginGeneration.current = facade.getSnapshot().flow.generation;
       }}
-      onLogout={() => {
-        void logout();
-      }}
+      onLogout={logout}
     />
   );
 }

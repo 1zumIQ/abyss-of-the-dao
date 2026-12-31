@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
@@ -8,7 +9,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
@@ -19,8 +20,7 @@ const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageP
   translate(workshopShellMessages, 'en', key, parameters)
 );
 
-/** Copy owned by @daoyuan/ui's diagnostics disclosure and switch, whose catalogs aren't exported. */
-const diagnosticsCopy = { summary: 'Diagnostics', copy: 'Copy diagnostics', send: 'Diagnostics' } as const;
+const diagnosticsCopy = { summary: diagnosticsMessages.en.diagnostics, copy: diagnosticsMessages.en.copyDiagnostics, send: diagnosticsUploadMessages.en.sendAutomatically } as const;
 
 const auth = vi.hoisted(() => ({ snapshot: { status: 'authenticated', session: { sessionKey: 'admin-session' } as { sessionKey: string } | null } }));
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({ useWorkshopBrowserAuth: () => auth }));
@@ -143,7 +143,7 @@ describe('Workshop notification administration', () => {
       await act(async () => { fireEvent.click(within(diagnostics).getByRole('switch', { name: diagnosticsCopy.send })); });
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
-      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'notification_request' });
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'notifications_get' });
     });
 
     it('keeps a refused request copy-only, even with diagnostics on', async () => {
@@ -164,7 +164,7 @@ describe('Workshop notification administration', () => {
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
       const reported = reporter.reports[0]!.failure;
-      expect(reported).toMatchObject({ subsystem: 'administration', operation: 'notification_request' });
+      expect(reported).toMatchObject({ subsystem: 'administration', operation: 'notifications_get' });
       expect(diagnostics).toHaveTextContent(`Diagnostic ID: ${reported.failureId}`);
     });
 

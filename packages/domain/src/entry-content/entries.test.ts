@@ -15,14 +15,12 @@ import {
   assetIdSchema,
   assetLabelSchema,
   blobIdSchema,
-  descriptionTextSchema,
   displayLabelSchema,
   displayTextSchema,
   entryIdSchema,
   packageSummarySchema,
   packageTitleSchema,
   WORKSHOP_ASSET_LABEL_MAX_LENGTH,
-  WORKSHOP_DESCRIPTION_MAX_LENGTH,
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
@@ -108,12 +106,6 @@ describe('Workshop V1 entry primitives', () => {
     )).success).toBe(true);
     expect(assetLabelSchema.safeParse('图'.repeat(
       WORKSHOP_ASSET_LABEL_MAX_LENGTH + 1,
-    )).success).toBe(false);
-    expect(descriptionTextSchema.safeParse('x'.repeat(
-      WORKSHOP_DESCRIPTION_MAX_LENGTH,
-    )).success).toBe(true);
-    expect(descriptionTextSchema.safeParse('x'.repeat(
-      WORKSHOP_DESCRIPTION_MAX_LENGTH + 1,
     )).success).toBe(false);
   });
 });

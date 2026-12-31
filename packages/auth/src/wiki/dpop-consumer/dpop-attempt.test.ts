@@ -12,7 +12,6 @@ import type {
 } from './dpop-attempt-repository';
 import {
   claimDpopConsumerAttempt,
-  completeDpopConsumerAttempt,
   createDpopConsumerAttempt,
   pollDpopConsumerAttempt,
 } from './dpop-attempt';
@@ -115,21 +114,9 @@ describe('bound DPoP consumer attempt', () => {
       ...ATTEMPT.data,
       jkt: 'k'.repeat(43),
     });
-    await expect(completeDpopConsumerAttempt(
-      mismatchedJkt,
-      { ok: true, grant: GRANT },
-      repository,
-    )).resolves.toBe(false);
-    await expect(completeDpopConsumerAttempt(
-      ATTEMPT,
-      { ok: true, grant: GRANT },
-      repository,
-    )).resolves.toBe(true);
-    await expect(completeDpopConsumerAttempt(
-      ATTEMPT,
-      { ok: false, error: 'failed' },
-      repository,
-    )).resolves.toBe(false);
+    await expect(repository.complete(mismatchedJkt, { ok: true, grant: GRANT })).resolves.toBe(false);
+    await expect(repository.complete(ATTEMPT, { ok: true, grant: GRANT })).resolves.toBe(true);
+    await expect(repository.complete(ATTEMPT, { ok: false, error: 'failed' })).resolves.toBe(false);
 
     await expect(runPromise(pollDpopConsumerAttempt(
       ATTEMPT,
@@ -156,11 +143,7 @@ describe('bound DPoP consumer attempt', () => {
       () => Buffer.alloc(32, 9),
     ));
     await runPromise(claimDpopConsumerAttempt(ATTEMPT.data.attemptId, CLAIM_DIGEST, repository));
-    await completeDpopConsumerAttempt(
-      ATTEMPT,
-      { ok: false, error: 'cancelled' },
-      repository,
-    );
+    await repository.complete(ATTEMPT, { ok: false, error: 'cancelled' });
 
     await expect(runPromise(pollDpopConsumerAttempt(
       ATTEMPT,

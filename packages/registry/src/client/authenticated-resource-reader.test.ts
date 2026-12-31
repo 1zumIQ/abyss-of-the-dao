@@ -1,7 +1,11 @@
+import { deferred } from '../../testing/deferred';
 import { describe, expect, it, vi } from 'vitest';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   WorkshopAuthenticatedResourceReadError,
+  readAuthenticatedExactResource,
   readWorkshopAuthenticatedExactResourceBytes,
 } from './authenticated-resource-reader';
 
@@ -56,10 +60,45 @@ describe('authenticated exact-byte Registry resource reader', () => {
         credentials: 'omit',
         redirect: 'error',
         cache: 'force-cache',
-        signal: controller.signal,
+        signal: expect.any(AbortSignal),
         headers: { Accept: 'application/json' },
       },
     );
+  });
+
+  it('keeps the same transfer alive when one overlapping caller cancels', async () => {
+    const resource = { url: 'https://workshop-content.example/resource', byteLength: 2 };
+    const response = deferred<Response>();
+    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => response.promise);
+    const first = new AbortController();
+    const reading = readWorkshopAuthenticatedExactResourceBytes(resource, { fetch, signal: first.signal });
+    const shared = readWorkshopAuthenticatedExactResourceBytes(resource, { fetch, signal: new AbortController().signal });
+    first.abort();
+    await expect(reading).rejects.toBe(first.signal.reason);
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+    const bytes = new Uint8Array([1, 2]);
+    response.resolve(exactResponse(bytes));
+    await expect(shared).resolves.toEqual(bytes);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('opens a new transfer for a retry once the shared one may have stalled', async () => {
+    const resource = { url: 'https://workshop-content.example/resource', byteLength: 2 };
+    const clock = makeTestRunner();
+    try {
+      const fetch = vi.fn<(url: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+        .mockImplementationOnce(() => new Promise(() => undefined))
+        .mockImplementation(async () => exactResponse(new Uint8Array([1, 2])));
+      const read = (signal?: AbortSignal) => runPromise(readAuthenticatedExactResource(resource, { fetch }), { runner: clock.runner, signal });
+      const holding = new AbortController();
+      const held = expect(read(holding.signal)).rejects.toBeInstanceOf(DOMException);
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      await clock.advance(30_000);
+      await expect(read()).resolves.toEqual(new Uint8Array([1, 2]));
+      holding.abort();
+      await held;
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally { await clock.dispose(); }
   });
 
   it('uses decoded length when transport Content-Length is compressed', async () => {
@@ -74,6 +113,21 @@ describe('authenticated exact-byte Registry resource reader', () => {
       }),
       signal: new AbortController().signal,
     })).resolves.toEqual(decoded);
+  });
+
+  it('reads a cross-origin body whose hidden encoding explains its shorter declared length', async () => {
+    const decoded = new Uint8Array([1, 2, 3, 4]);
+    // CORS hides Content-Encoding, so the reader sees only the compressed length.
+    const crossOrigin = () => Object.defineProperty(
+      exactResponse(decoded, 'application/json', { 'Content-Length': '2' }), 'type', { value: 'cors' },
+    );
+    const read = (byteLength: number) => readWorkshopAuthenticatedExactResourceBytes({
+      url: 'https://workshop-content.example/release.json', byteLength,
+    }, { fetch: async () => crossOrigin(), signal: new AbortController().signal });
+
+    await expect(read(4)).resolves.toEqual(decoded);
+    // The received length still decides.
+    await expect(read(3)).rejects.toBeInstanceOf(WorkshopAuthenticatedResourceReadError);
   });
 
   it('cancels a rejected representation body without awaiting cleanup', async () => {
@@ -98,7 +152,10 @@ describe('authenticated exact-byte Registry resource reader', () => {
     expect(cancelled).toHaveBeenCalled();
   });
 
-  it.each([1, 3])('reports actual decoded bytes when a %s-byte body violates the authenticated length', async (length) => {
+  it.each([
+    // The response declared the signed length, so a shorter body was cut off in transfer.
+    [1, 'response-interrupted'], [3, 'byte-length'],
+  ] as const)('reports actual decoded bytes when a %s-byte body violates the authenticated length', async (length, reason) => {
     await expect(readWorkshopAuthenticatedExactResourceBytes({
       url: 'https://workshop-content.example/release.json',
       byteLength: 2,
@@ -108,7 +165,7 @@ describe('authenticated exact-byte Registry resource reader', () => {
       }),
       signal: new AbortController().signal,
     })).rejects.toMatchObject({
-      diagnostic: { stage: 'body', expectedBytes: 2, receivedBytes: length, reason: 'byte-length' },
+      reason, stage: 'body', diagnostic: { expectedBytes: 2, receivedBytes: length },
     });
   });
 
@@ -122,7 +179,7 @@ describe('authenticated exact-byte Registry resource reader', () => {
       signal: new AbortController().signal,
     }).catch((error: unknown) => error);
     expect(failure).toMatchObject({
-      diagnostic: { stage: 'response', expectedBytes: 2, reason: 'content-length' },
+      reason: 'content-length', stage: 'response', diagnostic: { expectedBytes: 2 },
     });
     if (length === '3') expect(failure).toMatchObject({ diagnostic: { declaredBytes: 3 } });
     else expect((failure as WorkshopAuthenticatedResourceReadError).diagnostic).not.toHaveProperty('declaredBytes');
@@ -135,7 +192,7 @@ describe('authenticated exact-byte Registry resource reader', () => {
       fetch: async () => new Response('unavailable', { status: 503 }),
       signal: new AbortController().signal,
     })).rejects.toMatchObject({
-      diagnostic: { stage: 'response', expectedBytes: 128, httpStatus: 503, reason: 'representation' },
+      reason: 'http-status', stage: 'response', diagnostic: { expectedBytes: 128, httpStatus: 503 },
     });
   });
 

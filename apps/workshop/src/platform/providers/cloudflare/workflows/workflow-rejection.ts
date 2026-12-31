@@ -1,13 +1,14 @@
 import 'server-only';
 
+import { readFailureFacts } from '@daoyuan/monitoring/failure-facts';
 import { NonRetryableError } from 'cloudflare:workflows';
 
 /**
- * Why a Workflow run rejected what reached it before its first step: a
- * payload this version cannot decode, an instance that does not belong to the
- * work item its payload names, or a binding the run needs and lacks.
+ * Why a Workflow run rejected what reached it: a payload or a recorded step
+ * output this version cannot use, an instance that does not belong to the work
+ * item its payload names, or a binding the run needs and lacks.
  */
-type WorkflowRejectionReason = 'input_invalid' | 'instance_mismatch' | 'binding_missing';
+type WorkflowRejectionReason = 'input_invalid' | 'instance_mismatch' | 'binding_missing' | 'step_output_invalid';
 
 /**
  * The failure a Workflow run throws when it rejects its own boundary. It is
@@ -27,4 +28,18 @@ export function workflowRejection<Tag extends `${string}WorkflowRejected`>(
     { _tag: tag, reason },
     cause === undefined ? {} : { cause },
   );
+}
+
+/**
+ * The error that ends a step's retries for a failure running it again cannot
+ * change. It states that failure's own facts, and keeps the failure as `cause`.
+ */
+export function nonRetryableFailure(error: unknown): NonRetryableError {
+  const failure = new NonRetryableError(error instanceof Error ? error.message : String(error));
+  const facts = readFailureFacts(error);
+  if (facts !== undefined) {
+    const { kind, ...own } = facts;
+    Object.assign(failure, { _tag: kind, ...own });
+  }
+  return Object.assign(failure, { cause: error });
 }

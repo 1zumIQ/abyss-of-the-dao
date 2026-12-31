@@ -10,10 +10,12 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MobileShell } from '@daoyuan/ui/mobile-shell';
 import { AdministrationPage } from '@daoyuan/workshop-administration/ui/admin-page';
 import { ManagementLoading } from '@daoyuan/workshop-administration/ui/management-loading';
-import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
+import { listReviewQueueQuerySchemaV1, WorkshopReviewProtocolSchemaVersion } from '@daoyuan/review/domain';
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { messages as reviewDataMessages } from '@daoyuan/review/ui/data/messages';
+import { DeskPage } from '@daoyuan/review/ui/desk-page';
+import { reviewQueuePagePath } from '@daoyuan/review/ui/routes';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { ReviewQueue } from '@daoyuan/review/ui/review-queue';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
@@ -98,105 +100,43 @@ function Publications() {
   );
 }
 
-const diff: ReviewDiffCompactProps['diff'] = {
-  isInitialRelease: false,
-  baselinePackage: {
-    type: 'mod',
-    id: longPackageId,
-    name: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-    version: '11.0.1',
-    displayName: 'Snow',
-    publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-  },
-  currentPackage: {
-    type: 'mod',
-    id: longPackageId,
-    name: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-    version: '11.1.1',
-    displayName: 'Snow',
-    publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-  },
-  packageChanges: [],
-  relationChanges: [],
-  entryChanges: [],
-  assetChanges: [],
-  readmeChange: {
-    path: 'README.md',
-    kind: 'changed',
-    beforeIndex: 0,
-    afterIndex: 0,
-    moved: false,
-    contentChanged: true,
-    beforeLineCount: 24,
-    afterLineCount: 25,
-    addedLineCount: 2,
-    removedLineCount: 1,
-    beforeByteLength: 1098,
-    afterByteLength: 1125,
-  },
-  styleChanges: [{
-    path: 'styles/a-very-long-stylesheet-name-for-the-character-card-theme.css',
-    kind: 'changed',
-    beforeIndex: 0,
-    afterIndex: 1,
-    moved: true,
-    contentChanged: true,
-    beforeLineCount: 1200,
-    afterLineCount: 1315,
-    addedLineCount: 140,
-    removedLineCount: 25,
-    beforeByteLength: 104_857,
-    afterByteLength: 118_203,
-  }],
-  summary: { packageFieldChanges: 0, relationChanges: 0, entryChanges: 0, assetChanges: 0, textFileChanges: 2 },
-  sections: {
-    packageChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    relationChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    entryChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    entryFieldChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    valueChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    assetChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    styleChanges: { totalCount: 1, visibleCount: 1, truncated: false },
-  },
-};
-
-/** The review desk embeds the compact diff. */
-function Diffs() {
-  return (
-    <Shell>
-      <div className="l-container l-stack">
-        <section aria-labelledby="review-diff-title" className="c-panel c-review-section">
-          <div className="c-panel__head c-review-section__head">
-            <h2 className="c-panel__title" id="review-diff-title">Review version diff</h2>
-          </div>
-          <div className="c-panel__body c-review-section__body">
-            <ReviewDiffCompact diff={diff} />
-          </div>
-        </section>
-      </div>
-    </Shell>
-  );
-}
+const reviewQuery = listReviewQueueQuerySchemaV1.parse({ schemaVersion: WorkshopReviewProtocolSchemaVersion, data: {} });
+const reviewLanes = { waiting: 0, overdue: 0, stale: 0, scripts: 0 };
 
 /** Both management pages wrap loaded content in the shared stale-data boundary; `works-loading` shows the list skeleton. */
 function ManagementPages() {
   return (
     <Shell>
       {view === 'review-desk' ? (
-        <ReviewPage lead="Review submitted content." title="Review desk">
+        <DeskPage
+          busy={false}
+          lead={translate(reviewDataMessages, locale, 'reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs')}
+          packageType={reviewQuery.data.packageType}
+          publishingFailures={1}
+          title={translate(reviewDataMessages, locale, 'reviewqueuedatapage.reviewQueue')}
+          typeFilter={{
+            allowedPackageTypes: ['mod', 'dlc'],
+            hrefFor: (packageType) => reviewQueuePagePath({
+              ...reviewQuery,
+              data: { ...reviewQuery.data, packageType },
+            }),
+          }}
+          view="waiting"
+          waitingCount={reviewLanes.waiting}
+        >
           <ReviewStaleData error={null} onRetry={() => undefined}>
             <ReviewQueue
-              query={{ schemaVersion: 1, data: { packageType: 'all', lane: 'all', cursor: null, limit: 30 } }}
+              query={reviewQuery}
               queue={{
                 allowedPackageTypes: ['mod', 'dlc'],
-                lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
+                lanes: reviewLanes,
                 items: [],
                 unavailable: [],
                 nextCursor: null,
               }}
             />
           </ReviewStaleData>
-        </ReviewPage>
+        </DeskPage>
       ) : view === 'works-loading' ? (
         <AdministrationPage lead="Unlist or restore published MODs and DLC." section="packages" title="Works">
           <ManagementLoading description="Loading published works and their listing status." title="Loading works" />
@@ -217,20 +157,8 @@ function ManagementPages() {
 const views: Readonly<Record<string, () => ReactNode>> = {
   'review-feedback': () => <Shell><ReviewFeedbackFixture /></Shell>,
   publications: Publications,
-  diffs: Diffs,
   'review-desk': ManagementPages,
-  'review-submission': () => (
-    <Shell>
-      <ReviewPage
-        lead={translate(reviewDataMessages, locale, "reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
-        title="Snow v5.2.2"
-      >
-        <div className="c-review-detail l-stack l-stack--lg">
-          <ReviewSubmissionFixture />
-        </div>
-      </ReviewPage>
-    </Shell>
-  ),
+  'review-submission': () => <Shell><ReviewSubmissionFixture /></Shell>,
   works: ManagementPages,
   'works-loading': ManagementPages,
 };

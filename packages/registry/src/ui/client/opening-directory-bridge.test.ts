@@ -8,7 +8,6 @@ import {
   openingDirectoryBridgeMessageSchemaV1,
   openingDirectoryHttpErrorCodec,
   type OpeningDirectoryBridgeMessageV1,
-  type OpeningDirectoryErrorCode,
 } from '@daoyuan/domain/opening/bridge';
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
 
@@ -31,7 +30,7 @@ function loadMessage() {
   return { type: 'load' as const, nonce: crypto.randomUUID(), requestId: crypto.randomUUID() };
 }
 
-function createHarness(load?: (signal: AbortSignal) => Promise<string>, accessError?: OpeningDirectoryErrorCode, observeNavigation = false) {
+function createHarness(load?: (signal: AbortSignal) => Promise<string>, observeNavigation = false) {
   const iframe = document.createElement('iframe');
   document.body.append(iframe);
   const actual = iframe.contentWindow!;
@@ -48,7 +47,7 @@ function createHarness(load?: (signal: AbortSignal) => Promise<string>, accessEr
     addEventListener: actual.addEventListener.bind(actual),
     removeEventListener: actual.removeEventListener.bind(actual),
   } as unknown as Window : actual;
-  const dispose = installOpeningDirectoryBridge(frame, load, accessError, { runner: clock.runner });
+  const dispose = installOpeningDirectoryBridge(frame, load, { runner: clock.runner });
   disposals.push(dispose);
   function send(data: OpeningDirectoryBridgeMessageV1['data'], origin = parentOrigin, source: MessageEventSource | null = actual.parent) {
     actual.dispatchEvent(new MessageEvent('message', { data: encodeOpeningDirectoryBridgeMessage(data), origin, source }));
@@ -118,34 +117,15 @@ describe('Opening directory iframe bridge', () => {
     expect(clock.pendingSleeps()).toBe(0);
   });
 
-  it('uses an existing gate to report access failure without fetching or repeatedly navigating', async () => {
-    const load = vi.fn(async () => directoryBytes);
-    const harness = createHarness(load, 'unauthenticated', true);
-    const request = loadMessage();
-    harness.send(request); harness.send(request); await settle();
-    expect(load).not.toHaveBeenCalled();
-    expect(harness.reload).not.toHaveBeenCalled();
-    expect(harness.messages).toEqual([
-      { data: { type: 'ready' }, origin: '*' },
-      { data: { ...request, type: 'error', code: 'unauthenticated', reason: 'access-gate' }, origin: parentOrigin },
-    ]);
-    expect(clock.pendingSleeps()).toBe(0);
-  });
-
   it('keeps the current login shell after access is lost and does not retry the same request', async () => {
     const fetcher = vi.fn(async () => Response.json(openingDirectoryHttpErrorCodec.encode({ code: 'unauthenticated' }), { status: 401 }));
     vi.stubGlobal('fetch', fetcher);
-    const harness = createHarness(undefined, undefined, true);
+    const harness = createHarness(undefined, true);
     const request = loadMessage();
     harness.send(request);
     await vi.waitFor(() => expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unauthenticated', reason: 'http-status', httpStatus: 401 }));
     expect(harness.reload).not.toHaveBeenCalled();
     harness.send(request); await settle();
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(harness.reload).not.toHaveBeenCalled();
-    harness.dispose();
-    const gate = installOpeningDirectoryBridge(harness.frame, undefined, 'unauthenticated', { runner: clock.runner }); disposals.push(gate);
-    harness.send(loadMessage()); await settle();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(harness.reload).not.toHaveBeenCalled();
   });
@@ -159,7 +139,9 @@ describe('Opening directory iframe bridge', () => {
     expect(signal?.aborted).toBe(false);
     await clock.advance(1);
     expect(signal?.aborted).toBe(true);
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'timeout' });
+    expect(harness.messages.at(-1)?.data).toEqual({
+      ...request, type: 'error', code: 'unavailable', reason: 'timeout', failureId: expect.any(String),
+    });
     pending.resolve(directoryBytes); await settle();
     expect(harness.messages).toHaveLength(2);
     expect(clock.pendingSleeps()).toBe(0);
@@ -292,6 +274,17 @@ describe('Opening directory HTTP boundary', () => {
     await expect(fetchOpeningDirectory(new AbortController().signal)).rejects.toBe(disconnected);
   });
 
+  it('answers a body cut off before its declared length as a transport failure, not as invalid content', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"a":', { headers: { 'Content-Type': 'application/json', 'Content-Length': '64' } })));
+    const harness = createHarness();
+    const request = loadMessage(); harness.send(request);
+    // The parent receives readiness, then this request's one answer.
+    await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
+    expect(harness.messages.at(-1)?.data).toEqual({
+      ...request, type: 'error', code: 'unavailable', reason: 'transport', failureId: expect.any(String),
+    });
+  });
+
   it.each([
     [503, openingDirectoryHttpErrorCodec.encode({ code: 'invalid-directory' }), 'invalid-directory'],
     [401, { schemaVersion: 2, data: { code: 'forbidden' } }, 'unauthenticated'],
@@ -322,7 +315,9 @@ describe('Opening directory HTTP boundary', () => {
     const request = loadMessage(); harness.send(request);
     // The parent receives readiness, then this request's one answer.
     await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'transport' });
+    expect(harness.messages.at(-1)?.data).toEqual({
+      ...request, type: 'error', code: 'unavailable', reason: 'transport', failureId: expect.any(String),
+    });
   });
 
   it('keeps v1 error replies from older and newer peers readable', () => {

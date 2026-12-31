@@ -10,10 +10,33 @@ import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell
 import {
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import {
   WorkshopSideDrawerContent,
   WorkshopSideDrawerTitle,
-} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopSideDrawer';
 import { SideDrawer, SideDrawerTrigger } from '@daoyuan/ui/side-drawer';
+
+/** Opens the workspace from the page head. */
+export function ReviewWorkspaceButton({ onOpen, open }: Readonly<{ onOpen(): void; open: boolean }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <Button
+      aria-expanded={open}
+      aria-haspopup="dialog"
+      onClick={(event) => {
+        // Safari leaves a clicked button unfocused, and closing the workspace returns focus here.
+        event.currentTarget.focus({ preventScroll: true });
+        onOpen();
+      }}
+      type="button"
+      variant="outline"
+    >
+      <PanelRightOpen aria-hidden="true" data-icon="inline-start" />
+      {translateCopy("reviewworkspace.reviewWorkspace")}
+    </Button>
+  );
+}
 
 export function ReviewWorkspace({
   analysis = null,
@@ -57,20 +80,7 @@ export function ReviewWorkspace({
       swipeDirection="right"
     >
       {children}
-      <SideDrawerTrigger
-        render={(
-          <Button
-            className="c-review-workspace__trigger"
-            onClick={onOpen}
-            variant="outline"
-            type="button"
-          >
-            <PanelRightOpen aria-hidden="true" data-icon="inline-start" />
-            {translateCopy("reviewworkspace.reviewWorkspace")}
-          </Button>
-        )}
-      />
-      {/* Phones open the workspace from the shell's dock; the floating button above is hidden there. */}
+      {/* Phones hide the page head and its button, and open the workspace from the shell's dock. */}
       <MobileShellDock>
         <SideDrawerTrigger
           render={(

@@ -1,20 +1,21 @@
 import { createDymodTestManifestV1 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {
   dymodManifestSchemaV1,
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceDownlevelFromV4,
+  dymodManifestWireSchema,
   dymodManifestWireSchemaV1V3,
+  parseDymodManifestSource,
 } from './manifest-wire';
 import {
   dymodSignatureValueSchema,
   type DymodManifestV3,
   type DymodManifestV4,
 } from '@daoyuan/domain/mod-content/manifest';
-import { dymodManifestCodec, migrateVerifiedDymodManifest } from './manifest-codec';
 
 /** A thrown ZodError, identified by one issue's path and code. */
 const zodIssue = (path: readonly PropertyKey[], code: string) =>
@@ -47,7 +48,7 @@ function withPackageSharedImage<P extends DymodManifestV4['payload']>(payload: P
   };
 }
 
-describe('dymod manifest codec', () => {
+describe('dymod manifest wire', () => {
   it('accepts only canonical 64-byte unpadded Base64URL signatures', () => {
     expect(dymodSignatureValueSchema.safeParse('A'.repeat(86)).success).toBe(true);
     expect(dymodSignatureValueSchema.safeParse(`${'A'.repeat(85)}B`).success).toBe(false);
@@ -72,25 +73,25 @@ describe('dymod manifest codec', () => {
     expect(dymodManifestPayloadSchemaV1.safeParse(source).success).toBe(false);
   });
 
-  it('round-trips only the current strict schema as RFC 8785 JSON', () => {
-    const manifest = createCurrentManifest();
-    const canonical = dymodManifestCodec.encodeCanonicalJson(manifest);
+  it('keeps a parsed source detached from its caller and bound to the selected version', () => {
+    const { files: _files, ...source } = createDymodTestManifestV1().payload;
+    const { manifestPayloadSource } = parseDymodManifestSource(1, source);
+    const original = manifestPayloadSource.package.displayName;
+    source.package.displayName = 'Changed';
 
-    expect(dymodManifestCodec.decodeCanonicalWireJson(canonical)).toEqual(manifest);
-    expect(migrateVerifiedDymodManifest(
-      dymodManifestCodec.decodeWireJson(canonical),
-    )).toEqual(manifest);
-    expect(canonical).toBe(requireCanonicalJson(manifest));
-    expect(manifest.schemaVersion).toBe(dymodManifestCodec.schemaVersion);
+    expect(manifestPayloadSource.package.displayName).toBe(original);
+    expect(Reflect.set(manifestPayloadSource.package, 'displayName', 'Changed')).toBe(false);
+    expect(() => parseDymodManifestSource(2, manifestPayloadSource))
+      .toThrow(zodIssue(['openingPresets'], 'invalid_type'));
   });
 
-  it('still decodes shipped v3 bytes but encodes only the current version', () => {
+  it('reads the current version and the shipped v3 with every member kept', () => {
+    for (const manifest of [createCurrentManifest(), createManifestV3()]) {
+      const canonical = canonicalizeJson(manifest);
+      expect(canonicalizeJson(dymodManifestWireSchema.parse(JSON.parse(canonical)))).toBe(canonical);
+    }
     const historical = createManifestV3();
-    const canonical = requireCanonicalJson(historical);
-    expect(dymodManifestCodec.decodeCanonicalWireJson(canonical)).toEqual(historical);
     expect(dymodManifestWireSchemaV1V3.parse(historical)).toEqual(historical);
-    expect(() => dymodManifestCodec.encodeCanonicalJson(historical as unknown as DymodManifestV4))
-      .toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     // The shipped union stays frozen: it never admits v4.
     expect(dymodManifestWireSchemaV1V3.safeParse(createCurrentManifest()).success).toBe(false);
   });
@@ -109,18 +110,15 @@ describe('dymod manifest codec', () => {
     expect(toV3?.lower(imagedSource)).toBeUndefined();
   });
 
-  it('rejects non-canonical bytes, unknown fields, and future versions', () => {
+  it('rejects unknown fields and future versions', () => {
     const manifest = createDymodTestManifestV1();
-    expect(() => dymodManifestCodec.decodeCanonicalWireJson(
-      JSON.stringify(manifest, null, 2),
-    )).toThrow(zodIssue([], 'custom'));
     expect(dymodManifestSchemaV1.safeParse({ ...manifest, unknown: true }).success).toBe(false);
-    expect(dymodManifestCodec.safeDecodeWire({
+    expect(dymodManifestWireSchema.safeParse({
       ...manifest,
       schemaVersion: 5,
     }).success).toBe(false);
     // A v1 payload relabelled as the current version is not a v4 payload.
-    expect(dymodManifestCodec.safeDecodeWire({
+    expect(dymodManifestWireSchema.safeParse({
       ...manifest,
       schemaVersion: 4,
     }).success).toBe(false);
@@ -145,13 +143,8 @@ describe('dymod manifest codec', () => {
       };
       untrusted.payload.dependencies = dependencies as Record<string, unknown>;
 
-      expect(() => dymodManifestCodec.decodeWire(untrusted))
+      expect(() => dymodManifestWireSchema.parse(untrusted))
         .toThrow(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
     }
-  });
-
-  it('rejects malformed JSON without a type assertion escape hatch', () => {
-    const result = dymodManifestCodec.safeDecodeWireJson('{');
-    expect(result.success).toBe(false);
   });
 });

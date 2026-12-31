@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import { sql } from 'drizzle-orm';
 
 import type {
@@ -8,14 +9,14 @@ import type {
 } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type RegistryReadinessDatabaseRow = Readonly<{
   snapshotId: string;
   snapshotIndexObjectId: string;
-  snapshotEnvironment: 'preview' | 'production';
+  snapshotEnvironment: PackageReleaseEnvironment;
   snapshotTrustDomain: string;
   snapshotGeneration: string;
   snapshotStatus: string;
@@ -23,7 +24,7 @@ type RegistryReadinessDatabaseRow = Readonly<{
   snapshotDescriptorHash: string | null;
   snapshotPublishedPointerEtag: string | null;
   indexObjectId: string;
-  indexObjectEnvironment: 'preview' | 'production';
+  indexObjectEnvironment: PackageReleaseEnvironment;
   indexObjectTrustDomain: string;
   indexObjectKind: string;
   indexObjectPathname: string;
@@ -38,7 +39,7 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
   snapshot: Readonly<{
     snapshotId: string;
     indexObjectId: string;
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     trustDomain: string;
     generation: string;
     status: string;
@@ -48,7 +49,7 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
   }>;
   indexObject: Readonly<{
     objectId: string;
-    environment: 'preview' | 'production';
+    environment: PackageReleaseEnvironment;
     trustDomain: string;
     kind: string;
     pathname: string;
@@ -61,7 +62,7 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
 }>;
 
 export type WorkshopRegistryReadinessDatabasePort = Readonly<{
-  environment: 'preview' | 'production';
+  environment: PackageReleaseEnvironment;
   readState: (
     options: Readonly<{ signal: AbortSignal; generation?: string }>,
   ) => Promise<WorkshopRegistryReadinessDurableState | null>;
@@ -77,7 +78,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
 ): WorkshopRegistryReadinessDatabasePort {
   return Object.freeze({
     environment,
-    readState: ({ generation }) => runServerEffect(onDatabase(execute, (database) => portStep(
+    readState: ({ generation }) => runPromise(onDatabase(execute, (database) => portStep(
       () => database.execute<RegistryReadinessDatabaseRow>(sql`
         select
           snapshot.snapshot_id as "snapshotId",

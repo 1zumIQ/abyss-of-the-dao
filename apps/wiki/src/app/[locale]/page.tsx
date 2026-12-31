@@ -1,13 +1,12 @@
 import type { Route } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { versionPath } from '@daoyuan/content/versioning';
 import { parseLocale, DEFAULT_LOCALE } from '@daoyuan/i18n/core';
-import { localizedPathname } from '@daoyuan/i18n/routing';
-import { wikiPublishedVersions } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+
+import { landingDestination } from './_lib/landing-destination';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
 
@@ -19,11 +18,13 @@ type PageProps = {
 /**
  * The landing redirect depends on each visitor's saved version, so it is never
  * stored. As a force-dynamic page it bypasses the shared Response Store before
- * lookup; the version pages it opens keep their shared cache.
+ * lookup; the version pages it opens keep their shared cache. Proxy answers a
+ * document request with the same redirect before any render, so this page
+ * serves in-app navigation, whose redirect the client router follows.
  */
 export const dynamic = 'force-dynamic';
 
-function serializeSearchParams(searchParams: RootSearchParams | undefined): string {
+function toQuery(searchParams: RootSearchParams | undefined): URLSearchParams {
   const params = new URLSearchParams();
 
   for (const [key, value] of Object.entries(searchParams ?? {})) {
@@ -35,7 +36,7 @@ function serializeSearchParams(searchParams: RootSearchParams | undefined): stri
     }
   }
 
-  return params.toString();
+  return params;
 }
 
 export default function Page({ params, searchParams }: PageProps = {}) {
@@ -44,17 +45,6 @@ export default function Page({ params, searchParams }: PageProps = {}) {
     const locale = parseLocale(params ? (yield* portStep(() => params)).locale : undefined) ?? DEFAULT_LOCALE;
 
     const cookieStore = yield* portStep(() => cookies());
-    const preferredVersion = cookieStore.get('default-version')?.value;
-    const version = yield* portStep(() => wikiPublishedVersions.landing(preferredVersion));
-
-    // A Chinese landing opens the Chinese address, so `/zh` stays Chinese for crawlers.
-    const targetPath = localizedPathname(versionPath(version), locale);
-    const queryMap = { ...resolvedSearchParams };
-    if (!preferredVersion) {
-      queryMap.fromHome = 'true';
-    }
-    const query = serializeSearchParams(queryMap);
-
-    redirect((query ? `${targetPath}?${query}` : targetPath) as Route);
+    redirect((yield* landingDestination({ locale, cookies: cookieStore, query: toQuery(resolvedSearchParams) })) as Route);
   }));
 }

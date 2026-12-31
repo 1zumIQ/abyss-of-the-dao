@@ -1,8 +1,7 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
   projectWorkshopTavernObservableV2ToV1,
-  workshopTavernObservableHashPayloadV1,
-  type WorkshopTavernSnapshotCoverageV1,
+  workshopTavernObservableHashV1,
 } from '@daoyuan/domain/tavern';
 import {
   publishedCardEnvelope,
@@ -14,7 +13,6 @@ import {
   type CardManifestData,
   type PublishedCardManifest,
   type CardSourceType,
-  type PersistedCardManifestEnvelope,
   type SourceContentHash,
 } from '@daoyuan/domain/card-manifest';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
@@ -96,7 +94,6 @@ export type LocalManagedEntryBindingV1 =
   | LocalManagedEntryUnlocatedBindingV1;
 
 type CardBinding = Readonly<{
-  coverage: WorkshopTavernSnapshotCoverageV1;
   entries: readonly LocalManagedEntryBindingV1[];
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
@@ -105,7 +102,6 @@ type UnsupportedLocalCardManifestBindingV1 = CardBinding & Readonly<{
   status: 'unsupported-card';
   coreVersion: null;
   cardManifestHash: null;
-  matchedNameKind: null;
   manifest: null;
 }>;
 
@@ -114,7 +110,6 @@ export type LocalCardManifestBindingV1 = UnsupportedLocalCardManifestBindingV1
     status: 'exact';
     coreVersion: CardCoreVersion;
     cardManifestHash: SourceContentHash;
-    matchedNameKind: 'formal' | 'alias';
     /** The exact card as one core, normalized after its published hash was taken. */
     manifest: CardManifestData;
   }>);
@@ -140,8 +135,6 @@ type LocalSourceCandidate = Readonly<{
 type LocalSourceCandidateIndex = Readonly<{
   byId: ReadonlyMap<number | string, readonly LocalSourceCandidate[]>;
 }>;
-
-type SourceBackedManagedEntryDefinitionV1 = CardBuiltinEntry;
 
 const utf8Encoder = new TextEncoder();
 // The collator String#localeCompare(_, 'en') would build for each comparison.
@@ -253,15 +246,9 @@ async function computeLocalIdentityHash(
   if (identity.kind === 'source-record' && !isRecord(identity.value)) {
     throw new TypeError('Located LocalSnapshot source entry must be a JSON object');
   }
-  const canonical = canonicalizeJson(
-    identity.kind === 'source-record'
-      ? identity.value
-      : workshopTavernObservableHashPayloadV1(
-          projectWorkshopTavernObservableV2ToV1(identity.value),
-        ),
-  );
-  const bytes = utf8Encoder.encode(canonical);
-  return `sha256:${await digestSha256Hex(bytes)}`;
+  return identity.kind === 'source-record'
+    ? `sha256:${await digestSha256Hex(utf8Encoder.encode(canonicalizeJson(identity.value)))}`
+    : workshopTavernObservableHashV1(projectWorkshopTavernObservableV2ToV1(identity.value));
 }
 
 /**
@@ -297,7 +284,7 @@ async function isOnlyRecursionDelayCleared(
 }
 
 function locateCandidate(
-  definition: SourceBackedManagedEntryDefinitionV1,
+  definition: CardBuiltinEntry,
   candidates: LocalSourceCandidateIndex,
 ): (Readonly<{
   status: 'located';
@@ -325,7 +312,7 @@ function locateCandidate(
 }
 
 async function bindManagedEntry(
-  definition: SourceBackedManagedEntryDefinitionV1,
+  definition: CardBuiltinEntry,
   candidates: LocalSourceCandidateIndex,
   scriptReadFailure: 'unreadable' | 'unavailable' | null = null,
   incompleteScriptObservation = false,
@@ -388,39 +375,27 @@ async function bindManagedEntry(
   });
 }
 
-function createUnsupportedCardBinding(
-  snapshot: LocalSnapshotV1,
-): UnsupportedLocalCardManifestBindingV1 {
-  return Object.freeze({
-    status: 'unsupported-card',
-    coverage: snapshot.coverage,
-    coreVersion: null,
-    cardManifestHash: null,
-    matchedNameKind: null,
-    manifest: null,
-    entries: Object.freeze([]),
-    diagnostics: Object.freeze([diagnostic('CARD_MANIFEST_NAME_MISMATCH')]),
-  });
-}
-
-/**
- * The Registry Index carries each exact card's manifest exactly as published.
- * Its identity is the hash of that envelope; only afterwards is it read as
- * the single core, which never feeds a hash.
- */
-export function publishedLocalCardManifestEnvelopeV1(
-  manifest: PublishedCardManifest,
-): PersistedCardManifestEnvelope {
-  return publishedCardEnvelope(manifest);
-}
+const UNSUPPORTED_CARD_BINDING: UnsupportedLocalCardManifestBindingV1 = Object.freeze({
+  status: 'unsupported-card',
+  coreVersion: null,
+  cardManifestHash: null,
+  manifest: null,
+  entries: Object.freeze([]),
+  diagnostics: Object.freeze([diagnostic('CARD_MANIFEST_NAME_MISMATCH')]),
+});
 
 const normalizedCardManifests = new WeakMap<PublishedCardManifest, CardManifestData>();
 
-/** The single-core model of one verified Index manifest, normalized once per manifest. */
+/**
+ * The single-core model of one verified Index manifest, normalized once per
+ * manifest. The Index carries each card's manifest exactly as published: its
+ * identity is the hash of that envelope, and the core read from it never feeds
+ * a hash.
+ */
 export function localCardCoreOfManifestV1(manifest: PublishedCardManifest): CardManifestData {
   const cached = normalizedCardManifests.get(manifest);
   if (cached !== undefined) return cached;
-  const normalized = normalizeCardManifest(publishedLocalCardManifestEnvelopeV1(manifest));
+  const normalized = normalizeCardManifest(publishedCardEnvelope(manifest));
   normalizedCardManifests.set(manifest, normalized);
   return normalized;
 }
@@ -433,7 +408,7 @@ function prepareLocalCardManifestV1(
     manifest: localCardCoreOfManifestV1(published),
     loadCardManifestHash(): Promise<SourceContentHash> {
       cardManifestHashPromise ??= Promise.resolve().then(() => (
-        computeDecodedCardManifestHash(publishedLocalCardManifestEnvelopeV1(published))
+        computeDecodedCardManifestHash(publishedCardEnvelope(published))
       ));
       return cardManifestHashPromise;
     },
@@ -476,7 +451,7 @@ export async function bindLocalSnapshotToCardManifest(
   catalog: PreparedLocalCardManifestCatalogV1,
 ): Promise<LocalCardManifestBindingV1> {
   const nameMatch = catalog.findName(snapshot.projection.cardName);
-  if (!nameMatch) return createUnsupportedCardBinding(snapshot);
+  if (!nameMatch) return UNSUPPORTED_CARD_BINDING;
 
   const preparedManifest = catalog.getManifest(nameMatch.coreVersion);
   if (!preparedManifest) {
@@ -508,10 +483,8 @@ export async function bindLocalSnapshotToCardManifest(
   ]);
   return Object.freeze({
     status: 'exact',
-    coverage: snapshot.coverage,
     coreVersion: manifest.coreVersion,
     cardManifestHash,
-    matchedNameKind: nameMatch.kind,
     manifest,
     entries: Object.freeze([...sourceBindings].sort((left, right) => (
       entryIdCollator.compare(left.entryId, right.entryId)

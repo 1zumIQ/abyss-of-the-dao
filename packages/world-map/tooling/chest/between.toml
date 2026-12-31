@@ -1,0 +1,62 @@
+# What lies between two finished drawings. A name such as "stuck 3" is the third drawing of the sheet `stuck`, and a dot is an
+# empty cell for the painter to fill. `gaps.py` lays these sheets out, and `paintings.toml` says what happens in each row.
+
+[swing]
+rows = ["stuck 1, ., stuck 2, .", "stuck 3, ., stuck 4, .", "stuck 5, ., stuck 6, .", "stuck 7, ., stuck 8, ."]
+
+[coin]
+rows = ["stuck 9, ., ., ., stuck 10", "stuck 10, ., ., ., stuck 11", "stuck 11, ., ., ., stuck 12"]
+
+[heave-first]
+rows = ["heave 1, ., ., ., heave 2", "heave 2, ., ., ., heave 3", "heave 3, ., ., ., heave 4"]
+
+[heave-again]
+rows = ["heave 4, ., ., ., heave 5", "heave 5, ., heave 6, ., heave 7", "heave 7, ., heave 8, ., heave 5"]
+
+[heave-last]
+rows = ["heave 8, ., ., ., heave 9", "heave 9, ., ., ., heave 10", "heave 10, ., ., ., heave 11"]
+
+[swell]
+rows = ["burst 1, ., burst 2, ., burst 3", "burst 4, ., burst 5, ., burst 6", "burst 7, ., ., ., burst 8"]
+
+[gasp]
+rows = ["burst 9, ., ., ., burst 10", "burst 10, ., ., ., burst 11", "burst 11, ., ., ., burst 12"]
+
+[lift]
+rows = ["reach 1, ., ., ., reach 2", "reach 2, ., ., ., reach 3", "reach 3, ., reach 4, ., reach 5"]
+
+[lean]
+rows = ["reach 5, ., ., ., reach 6", "reach 6, ., ., ., reach 7", "reach 7, ., reach 8, ., reach 9"]
+
+[dizzy]
+rows = ["daze 1, ., daze 2, .", "daze 3, ., daze 4, .", "daze 5, ., daze 6, .", "daze 7, ., daze 8, ."]
+
+[idle]
+rows = ["elder 1, ., ., ., elder 2", "elder 2, ., ., ., elder 3", "elder 3, ., ., ., elder 1"]
+
+[sigh]
+rows = ["elder 1, ., ., ., elder 9", "elder 9, ., ., ., elder 10", "elder 10, ., ., ., elder 1"]
+
+[turn-away]
+rows = ["depart 1, ., depart 2, ., depart 3", "depart 3, ., ., ., depart 4", "depart 4, ., ., ., depart 5"]
+
+[rear]
+rows = ["gulp-down 1, ., gulp-down 2, ., gulp-down 3", "gulp-down 3, ., gulp-down 4, ., gulp-down 5", "gulp-down 5, ., gulp-down 6, ., gulp-down 7"]
+
+[drop]
+rows = ["gulp-down 7, ., gulp-down 8, ., gulp-down 9", "gulp-down 9, ., gulp-down 10, ., gulp-down 11", "gulp-down 11, ., gulp-down 12, ., stuck 2"]
+
+[tongue]
+rows = ["burst 12, ., lick 1, ., lick 2", "lick 2, ., lick 3, ., lick 4", "lick 4, ., ., ., lick 5"]
+
+[chew]
+rows = ["lick 5, ., lick 6, ., lick 7", "lick 7, ., ., ., lick 8", "lick 8, ., lick 9, ., lick 10"]
+
+[blown]
+rows = ["gust 4, ., gust 5, ., gust 6", "gust 6, ., ., ., gust 7", "gust 7, ., ., ., gust 8"]
+
+[turn-back]
+rows = ["gust 9, ., gust 10, ., gust 11", "gust 11, ., ., ., gust 12", "gust 12, ., return 8, ., return 9"]
+
+[notice]
+rows = ["daze 8, ., ., ., daze 9", "daze 9, ., daze 10, ., daze 11", "daze 11, ., ., ., daze 12"]

@@ -1,0 +1,28 @@
+<!-- What the crater is to look like, drawn by hand over its layout. The numbers are pixels of a view 1536 wide, 5.12 to a map unit. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="2400" height="1600">
+  <g fill="none" stroke="#ff7a18" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The rim, torn into scallops where whole pieces of the meadow have slid in. -->
+    <path d="M434 506 Q438 462 442 440 Q444 408 468 388 Q498 382 522 372 Q548 352 580 348 Q610 326 650 322 Q684 306 716 312 Q748 324 786 322 Q830 332 872 330 Q924 332 964 346 Q1004 352 1030 374 Q1066 382 1096 406 Q1112 440 1104 478 Q1114 520 1102 560 Q1100 598 1072 632 Q1052 664 1024 682 Q984 690 948 694 Q904 706 850 710 Q800 712 752 700 Q704 700 660 678 Q628 672 602 678 Q570 668 540 640 Q504 616 480 582 Q452 556 440 526"/>
+    <!-- What is left of ledges in the wall. None of them goes far. -->
+    <path d="M486 452 Q524 424 566 430 Q596 424 616 440 M548 514 Q584 498 622 508 M812 384 Q860 372 906 386 Q934 390 952 408 M846 446 Q890 440 930 462 M986 604 Q1024 592 1044 566"/>
+    <!-- The slides: earth and slabs that have come down from the rim and lie in fans at its foot. -->
+    <path d="M1034 388 Q1006 446 928 540 M1094 424 Q1052 506 966 590 M928 540 Q936 574 966 590 M664 330 Q680 430 706 536 M738 326 Q756 430 790 540 M706 536 Q744 560 790 540 M462 402 Q520 474 590 556 M506 384 Q562 452 640 532 M590 556 Q622 556 640 532"/>
+    <!-- Large slabs that lie there as they fell. -->
+    <path d="M720 500 L748 488 L764 506 L738 520Z M930 500 L962 486 L980 508 L946 524Z M596 520 L620 510 L630 528 L606 538Z M884 566 L910 556 L924 574 L896 584Z"/>
+    <!-- Cracks in the burnt floor, out from its middle. -->
+    <path d="M842 628 L880 600 L930 596 M842 628 L884 652 L960 652 M842 628 L812 592 L816 564 M842 628 L800 652 L790 690 M884 652 L892 690"/>
+    <!-- Heaps and stones on the rim, and rays of earth beyond it. -->
+    <path d="M404 452 Q418 436 432 446 M1118 470 Q1136 462 1142 480 M1110 610 Q1130 604 1136 622 M1036 700 Q1056 694 1064 710 M812 730 Q836 722 850 736 M676 718 Q696 710 712 724 M468 640 Q480 624 500 636"/>
+    <path d="M410 420 L352 394 M396 590 L330 622 M500 682 L452 716 M900 734 L926 768 M1070 694 L1130 726 M1132 560 L1206 572 M1120 400 L1180 376"/>
+    <!-- Trees that lie flat, all of them away from it. -->
+    <path d="M560 316 L532 288 M604 304 L588 274 M682 286 L676 256 M846 306 L862 276 M930 314 L956 288 M1010 338 L1046 316 M1064 366 L1102 350 M418 398 L382 380"/>
+  </g>
+  <g fill="none" stroke="#18b8ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The river, its three falls and the first water on the floor. -->
+    <path d="M312 470 Q352 474 382 490 Q408 502 428 500 Q442 510 446 532 L456 548 Q478 552 496 562 Q516 572 530 592 Q546 616 572 630 L604 640"/>
+    <path d="M306 486 Q344 492 374 506 Q400 516 422 516 Q432 526 438 546 L450 562 Q474 566 488 576 Q506 586 518 604 Q536 630 566 642 L600 652"/>
+    <path d="M600 630 Q612 602 652 596 Q704 590 744 606 Q770 622 760 646 Q750 670 706 680 Q662 680 624 666 Q598 652 600 630Z"/>
+    <!-- Where it begins again among the rubble. -->
+    <path d="M556 706 Q540 724 542 742 M574 710 Q566 730 572 748"/>
+  </g>
+</svg>

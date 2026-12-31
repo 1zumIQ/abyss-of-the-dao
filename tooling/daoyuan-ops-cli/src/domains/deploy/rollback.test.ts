@@ -49,10 +49,13 @@ describe('deploy.rollback', () => {
     await expect(invocation()).rejects.toThrow();
   });
 
-  it('rolls the declared Worker back by name with the account from its env file', async () => {
+  it.each([
+    ['no account variable', {}],
+    ['an empty account variable', { CLOUDFLARE_ACCOUNT_ID: '' }],
+  ])('rolls the declared Worker back by name with the account from its env file given %s', async (_name, variables) => {
     const { root, invocation } = await workspace();
     await writeFile(join(root, '.env.cloudflare.production'), `CLOUDFLARE_ACCOUNT_ID=${'a'.repeat(32)}\n`);
-    const { context } = await createTestCapabilityContext(subject, { workspaceRoot: root, environment: { PATH: '/bin' } });
+    const { context } = await createTestCapabilityContext(subject, { workspaceRoot: root, environment: { PATH: '/bin', ...variables } });
 
     expect(await runPromise(rollback.run({ target: 'production', worker: 'wiki', version, apply: true }, context))).toMatchObject({
       status: 'passed',

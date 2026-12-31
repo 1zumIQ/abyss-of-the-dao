@@ -117,7 +117,6 @@ describe('observeWikiPublicationRun', () => {
     expect(observe('generation', published, WIKI_PUBLICATION_LAG_WARNING_MS).warnings).toEqual([]);
     expect(observe('generation', published, WIKI_PUBLICATION_LAG_WARNING_MS + 1).warnings).toEqual([{
       operation: 'observe_wiki_publication_lag',
-      message: expect.any(String),
       kind: 'WikiPublicationLagged',
       durationMs: WIKI_PUBLICATION_LAG_WARNING_MS + 1,
     }]);

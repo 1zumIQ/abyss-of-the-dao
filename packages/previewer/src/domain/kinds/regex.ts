@@ -16,21 +16,21 @@ import { compareInstalledContent } from '@daoyuan/previewer/domain/installed-con
 import type { PreviewerBuiltinCapture, PreviewerBuiltinEntry, PreviewerEntryKind } from './behavior';
 import { contentFields, pickFields } from './fields';
 
-const regexFieldLabels = Object.freeze({
-  runOnEdit: "Run on edit",
-  findRegex: "Match pattern",
-  trimStrings: "Trim text",
-  replaceString: "Replacement content",
-  placement: "Placement",
-  substituteRegex: "Substitution mode",
-  minDepth: "Minimum depth",
-  maxDepth: "Maximum depth",
-  markdownOnly: "Markdown only",
-  promptOnly: "Prompt only",
-} satisfies Readonly<Record<keyof WorkshopControlledBody<'regex'>, string>>);
+const regexFields = Object.freeze({
+  runOnEdit: true,
+  findRegex: true,
+  trimStrings: true,
+  replaceString: true,
+  placement: true,
+  substituteRegex: true,
+  minDepth: true,
+  maxDepth: true,
+  markdownOnly: true,
+  promptOnly: true,
+} satisfies Readonly<Record<keyof WorkshopControlledBody<'regex'>, true>>);
 
 function controlledRegexContent(entry: RegexEntryV1) {
-  return pickFields(entry, regexFieldLabels);
+  return pickFields(entry, regexFields);
 }
 
 /**
@@ -62,7 +62,7 @@ function capturedTavernRegex(
  * A built-in Regex's published original, read exactly as the Tavern host
  * reads it: the `tavernRegex` its CardManifest states, else the captured
  * Regex while it still hashes to the published behavior, restored by the
- * Rules inverse projection. A value no Entry Content projects to has none.
+ * Rules inverse projection.
  */
 function builtinRegexOriginal(
   entry: PreviewerBuiltinEntry,
@@ -73,6 +73,7 @@ function builtinRegexOriginal(
   try {
     return projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex }) as WorkshopEntryPatchJson;
   } catch {
+    // Content no Entry Content projects to has no original.
     return null;
   }
 }
@@ -108,19 +109,14 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
     schema: regexEntrySchemaV1,
   },
   wholeFields: false,
-  switchField: { key: 'disabled', inverted: true },
-  fields: contentFields('regex', regexFieldLabels),
+  fields: contentFields('regex', regexFields),
   signedMarker: (definition) => ({ kind: 'regex', content: definition.content }),
   core: {
     original: builtinRegexOriginal,
-    compare(capture, expected) {
-      try {
-        const observed = capture.kind === 'source-record' ? projectWorkshopDymodRegexObservableV2(capture.value) : capture.value;
-        if (observed.kind !== 'regex') return null;
-        return compareInstalledContent(observed.content, projectWorkshopDymodRegexObservableV2(expected).content);
-      } catch {
-        return 'modified';
-      }
+    comparable(capture, expected) {
+      const observed = capture.kind === 'source-record' ? projectWorkshopDymodRegexObservableV2(capture.value) : capture.value;
+      if (observed.kind !== 'regex') return null;
+      return { observed: observed.content, expected: projectWorkshopDymodRegexObservableV2(expected).content };
     },
   },
   reusesLedgerMetadata: () => true,

@@ -29,13 +29,12 @@ export type AuthFlowHandle<Value> = Readonly<{
   setDeadline(deadlineAt: number, failure: AuthAdapterFailure): boolean;
 }>;
 
-type ActiveFlow<Value> = {
+type ActiveFlow = {
   generation: number;
   phase: AuthFlowPhase;
   /** Aborts the platform requests the flow started; the flow's own waits stop with it. */
   controller: AbortController;
   deadline?: Fiber.Fiber<void>;
-  handle: AuthFlowHandle<Value>;
 };
 
 /**
@@ -49,7 +48,7 @@ export class AuthFlowCoordinator<Value> {
   readonly #deadline: FiberHandle.FiberHandle;
   readonly #onState: (generation: number, phase: AuthFlowPhase) => void;
   readonly #onTerminal: (generation: number, terminal: AuthFlowTerminal<Value>) => void;
-  #active: ActiveFlow<Value> | undefined;
+  #active: ActiveFlow | undefined;
   #generation = 0;
 
   constructor(options: Readonly<{
@@ -112,7 +111,6 @@ export class AuthFlowCoordinator<Value> {
       generation,
       phase: initialPhase,
       controller,
-      handle,
     };
     this.#onState(generation, initialPhase);
     return handle;
@@ -122,10 +120,6 @@ export class AuthFlowCoordinator<Value> {
     const active = this.#active;
     if (!active) return false;
     return this.#settle(active.generation, 'cancelled', { kind: 'cancelled', reason });
-  }
-
-  get activeHandle(): AuthFlowHandle<Value> | undefined {
-    return this.#active?.handle;
   }
 
   #settle(

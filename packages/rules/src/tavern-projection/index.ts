@@ -2,16 +2,20 @@ import { defineRule, defineRuleset, runRulesetSync } from '@daoyuan/rule-engine/
 import type { z } from 'zod';
 
 import {
-  workshopTavernRegexSchemaV1,
-  workshopTavernWorldbookEntrySchemaV1,
   createWorkshopTavernObservableEntryV1,
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernObservableEntryV2,
+} from '@daoyuan/domain/tavern/observable';
+import {
+  workshopTavernRegexSchemaV1,
   type WorkshopTavernRegexV1,
   type WorkshopTavernRegexV2,
+} from '@daoyuan/domain/tavern/regex';
+import {
+  workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernWorldbookEntryV2,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/worldbook';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 
 import { rulesTavernProjection } from './kinds';
@@ -138,7 +142,7 @@ type ProjectionResult<T> =
       findings: readonly WorkshopDymodTavernIncompatibilityFinding[];
     }>;
 
-/** Decodes source content and prepares one target parse for rules and writing. */
+/** Prepares one target parse of a structurally valid body, which its caller has parsed or patched. */
 export function prepareWorkshopDymodTavernProjection(
   input: Extract<WorkshopDymodTavernInstallabilityInput, { kind: 'regex' }>,
 ): RegexProjectionFacts;
@@ -171,12 +175,6 @@ export const tavernInstallabilityRule = defineRule<
   evaluate: tavernInstallabilityFindings,
 });
 
-export const tavernInstallabilityCheckRuleset = defineRuleset({
-  rulesetVersion: 'tavern-installability-check.v1',
-  rules: [{ definition: tavernInstallabilityRule, severity: 'error' }],
-});
-
-// Installation deliberately selects no author-only character naming policy.
 export const tavernInstallationRuleset = defineRuleset({
   rulesetVersion: 'tavern-installation.v1',
   rules: [{ definition: tavernInstallabilityRule, severity: 'error' }],

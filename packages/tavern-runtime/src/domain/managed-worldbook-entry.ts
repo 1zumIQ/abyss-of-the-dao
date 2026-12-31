@@ -1,7 +1,7 @@
 import { workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { workshopTavernSnapshotWorldbookEntrySchemaV2 } from '@daoyuan/domain/tavern';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
@@ -75,14 +75,4 @@ export function inspectWorkshopTavernEntryIdentity(
   return decoded.success
     ? { status: 'valid', identity: decoded.data.data }
     : { status: 'invalid' };
-}
-
-export function formatWorkshopTavernWorldbookEntryName(
-  identity: WorkshopTavernWorldbookEntryIdentity,
-  packageDisplayName: string,
-  displayName: string,
-): string {
-  const packageType = workshopPackageTypeOf(identity.packageId);
-  if (packageType === undefined) throw new TypeError('Expected a decoded Workshop entry identity');
-  return `[${packageType.toUpperCase()}][${packageDisplayName}][${identity.version}][${displayName}]`;
 }

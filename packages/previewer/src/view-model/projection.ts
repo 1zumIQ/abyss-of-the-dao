@@ -4,6 +4,7 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   analyzeLocalPreviewHistoricalRelationsV1,
   createLocalPreviewDiffV1,
+  localPreviewRelationTargetKind,
   type LocalPreviewDiffV1,
 } from '@daoyuan/previewer/domain';
 import {
@@ -16,7 +17,6 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   deepFreezeLocalPreviewValue,
-  installedCardBundles,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
@@ -51,7 +51,7 @@ import {
   type LocalPreviewPackageSelectionViewModelV1,
   type LocalPreviewProjectionV1,
   type LocalPreviewTavernApplyCapabilityV1,
-} from './contracts';
+} from './projection-schema';
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewDiagnosticEvidenceV1,
@@ -61,7 +61,7 @@ import {
   presentLocalPreviewReplacementDetails,
   presentLocalPreviewTavernApplyEvidence,
   presentLocalPreviewTavernApplyRejection,
-  type LocalPreviewDiagnosticDetailV1,
+  type LocalPreviewDiagnosticDetailsV1,
 } from './diagnostic-subjects';
 import {
   createLocalPreviewGraphViewModelV1,
@@ -72,12 +72,8 @@ import {
 import {
   freezeLocalPreviewViewModel,
   localPreviewViewModelNodeId,
-  localPreviewViewModelRelationTargetKind,
   uniqueSortedViewModelText,
 } from './shared';
-import type {
-  LocalPreviewClosureUsageV1,
-} from '@daoyuan/previewer/domain/release-document-closure';
 import type {
   LocalPreviewTavernApplyRejectionV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
@@ -89,10 +85,6 @@ import {
 } from './resolution-explanations';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
-export {
-  createEmptyLocalPreviewProjectionV1,
-} from './empty-projection';
-
 type LocalPreviewProjectionInputV1 = Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;
   actual: LocalPreviewActualStateV1 | null;
@@ -101,7 +93,6 @@ type LocalPreviewProjectionInputV1 = Readonly<{
   closure: HydratedReleaseDocumentClosureV1 | null;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
   packageIntents: ReadonlyMap<string, NonNullable<LocalPreviewPackageSelectionViewModelV1['intent']>>;
-  sessionRevision: number;
   checking: boolean;
   readOnly: boolean;
   /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
@@ -123,11 +114,7 @@ type LocalPreviewProjectionInputV1 = Readonly<{
 }>;
 
 function hasBlockingActualDiagnostic(actual: LocalPreviewActualStateV1): boolean {
-  return [
-    ...actual.diagnostics,
-    ...(actual.core?.diagnostics ?? []),
-    ...actual.packages.flatMap(({ diagnostics }) => diagnostics),
-  ].some(({ effect }) => effect === 'blocking');
+  return actual.diagnostics.some(({ effect }) => effect === 'blocking');
 }
 
 function createTavernApplyCapability(
@@ -241,7 +228,6 @@ function createDirectProposalState(input: LocalPreviewProjectionInputV1): LocalP
   return deepFreezeLocalPreviewValue({
     ...base,
     ...applyLocalPreviewPackageActionsV1(base, pending),
-    sessionRevision: input.sessionRevision,
   });
 }
 
@@ -414,7 +400,7 @@ function proposalVerdict(
 }
 
 function reasonNodeId(nodeId: string): string {
-  return localPreviewViewModelNodeId(localPreviewViewModelRelationTargetKind(nodeId), nodeId);
+  return localPreviewViewModelNodeId(localPreviewRelationTargetKind(nodeId), nodeId);
 }
 
 function evidenceForReasons(
@@ -526,7 +512,7 @@ function assembleProjection(
   readOnly: boolean,
   tavernApply: LocalPreviewTavernApplyCapabilityV1,
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
-  closureUsage: LocalPreviewClosureUsageV1 | null,
+  closureUsage: HydratedReleaseDocumentClosureV1['usage'] | null,
   tavernApplyRejection: TavernAdmittedVerdict['tavernApplyRejection'],
   sourceOnlyPackageIds: readonly string[],
   replacements: LocalPreviewReplacementPreview | null,
@@ -542,21 +528,24 @@ function assembleProjection(
     replacements,
   });
   const ineligible = ineligibleReleaseDetails(state, registryIndex);
-  const checkDetails: Partial<Record<LocalPreviewVerdictDiagnosticCode, readonly LocalPreviewDiagnosticDetailV1[]>> = {
+  const checkDetails: Partial<Record<LocalPreviewVerdictDiagnosticCode, LocalPreviewDiagnosticDetailsV1>> = {
     ...presentLocalPreviewReplacementDetails(replacements?.proposed ?? null),
-    ...(ineligible.details.length === 0 ? {} : { RELEASE_INELIGIBLE: ineligible.details }),
+    ...(ineligible.details.length === 0 ? {} : { RELEASE_INELIGIBLE: ineligible }),
     ...(tavernApplyRejection === null ? {} : {
-      [tavernApplyRejection.code]: [
-        presentLocalPreviewTavernApplyRejection(tavernApplyRejection.rejection),
-        ...presentLocalPreviewTavernApplyEvidence(tavernApplyRejection.rejection.evidence),
-      ],
+      [tavernApplyRejection.code]: {
+        details: [
+          presentLocalPreviewTavernApplyRejection(tavernApplyRejection.rejection),
+          ...presentLocalPreviewTavernApplyEvidence(tavernApplyRejection.rejection.evidence),
+        ],
+        omittedDetailCount: 0,
+      },
     }),
   };
   const diagnosticEvidence = resolutionEvidenceForState(state, registryIndex);
   const minimumConflict = minimumConflictForState(state);
   const projection = localPreviewProjectionSchemaV1.parse({
     kind,
-    closure: closureUsage === null ? null : { ...closureUsage },
+    closure: closureUsage,
     packages: createPackageSelections(state, packageIntents),
     capabilities: {
       repair: isLocalPreviewRepairAvailableV1({ state, verdict, readOnly }),
@@ -564,6 +553,7 @@ function assembleProjection(
     },
     graph,
     diff: createLocalPreviewUnifiedDiffViewModelV1({
+      state,
       diff,
       graph,
       registryIndex,
@@ -585,7 +575,7 @@ function assembleProjection(
 function displayBundleMembership(state: LocalPreviewProposalStateV1) {
   const core = state.actual?.core;
   if (!state.actual || !core || !state.core?.installedBuiltinDlcs) return state;
-  const installed = new Set(installedCardBundles(core));
+  const installed = new Set(core.installedBuiltinDlcs);
   const selected = new Set(selectedBuiltinDlcs(state.core));
   const actual = [...installed].map((id): LocalPreviewActualPackageV1 => ({
     kind: 'package', id, packageType: 'dlc', installationOwnership: 'manual',
@@ -638,13 +628,7 @@ export function createLocalPreviewProjectionV1(
     input.readOnly,
     tavernApply,
     input.packageContent,
-    input.closure === null
-      ? null
-      : Object.freeze({
-          releases: input.closure.usage.releases,
-          entries: input.closure.usage.entries,
-          releaseDocumentBytes: input.closure.usage.releaseDocumentBytes,
-        }),
+    input.closure?.usage ?? null,
     tavernApplyRejection,
     sourceOnlyPackageIds,
     replacements,

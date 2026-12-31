@@ -4,13 +4,13 @@ import 'server-only';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   hasWorkshopReviewCapability,
-  workshopActorSchema,
   type WorkshopActor,
   type WorkshopProfileStatus,
   type WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
+import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
+import { publisherReferenceColumns } from '@daoyuan/workshop-governance/identity/server/publisher-reference';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { publicationBuildPlanCodec } from '@daoyuan/publication/domain/build-plan';
 import {
   materializeApprovalCatalog,
@@ -18,7 +18,6 @@ import {
 } from '@daoyuan/publication/server/approval-catalog';
 import {
   reviewDecisionDetailsCodec,
-  reviewFeedbackCodec,
   reviewSubmissionLineageSchemaV1,
   type ReviewDecisionReadModelV1,
 } from '@daoyuan/review/domain';
@@ -27,7 +26,6 @@ import {
 } from '@daoyuan/validation/server/drizzle-submission-lineage';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageAuditEvents,
   workshopPackageVersionWorkflows,
   workshopPackages,
@@ -35,18 +33,11 @@ import {
   workshopPublisherProfiles,
   workshopReleasePublications,
   workshopReviewDecisions,
-  workshopRoleGrants,
   workshopSubmissions,
 } from '@daoyuan/database/workshop/schema';
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNull,
-  sql,
-} from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
+import { ZodError } from 'zod';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
@@ -96,80 +87,43 @@ const lockCurrentDecisionActors = Effect.fn('review.lock-current-decision-actors
   ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-  const profileIds = [...new Set([
-    expectedActor.profileId,
-    ...(packageHint.ownerProfileId === null ? [] : [packageHint.ownerProfileId]),
-  ])].sort(compareBinaryText);
-  const profiles = yield* awaitPort(transaction.select({
-    profileId: workshopPublisherProfiles.profileId,
-    publisherId: workshopPublisherProfiles.publisherId,
-    status: workshopPublisherProfiles.status,
-    displayName: workshopPublisherProfiles.lastKnownDisplayName,
-    username: workshopPublisherProfiles.lastKnownUsername,
-  }).from(workshopPublisherProfiles).where(inArray(
-    workshopPublisherProfiles.profileId,
-    profileIds,
-  )).orderBy(asc(workshopPublisherProfiles.profileId)).for(WORKSHOP_PROFILE_ROW_LOCK));
-  if (
-    profiles.length !== profileIds.length
-    || profiles.some((profile, index) => profile.profileId !== profileIds[index])
-  ) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  }
-  const reviewerProfile = profiles.find(
-    ({ profileId }) => profileId === expectedActor.profileId,
-  );
-  if (!reviewerProfile || reviewerProfile.publisherId !== expectedActor.publisherId) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  }
-  const modOwnerProfile = packageHint.ownerProfileId === null
-    ? null
-    : profiles.find(({ profileId }) => profileId === packageHint.ownerProfileId);
-  if (
-    packageHint.packageType === 'mod'
-    && (
-      !modOwnerProfile
-      || modOwnerProfile.publisherId !== packageHint.publisherId
-    )
-  ) {
+  const locked = yield* lockWorkshopActorWithProfile(
+    transaction,
+    expectedActor,
+    packageHint.ownerProfileId,
+  ).pipe(Effect.catchDefect((defect) => (
+    // The locked row and its roles do not make an actor.
+    defect instanceof ZodError ? Effect.succeed(null) : Effect.die(defect)
+  )));
+  if (!locked) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  const [modOwner] = packageHint.ownerProfileId === null
+    ? []
+    : yield* awaitPort(transaction.select({
+        status: workshopPublisherProfiles.status,
+        reference: publisherReferenceColumns(workshopPublisherProfiles),
+      }).from(workshopPublisherProfiles).where(eq(
+        workshopPublisherProfiles.profileId,
+        packageHint.ownerProfileId,
+      )));
+  // Holds for an ownerless DLC too: it has neither a publisher nor a locked owner.
+  if ((modOwner?.reference.publisherId ?? null) !== packageHint.publisherId) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
 
-  const grants = yield* awaitPort(transaction.select({
-    role: workshopRoleGrants.role,
-  }).from(workshopRoleGrants).where(and(
-    eq(workshopRoleGrants.profileId, reviewerProfile.profileId),
-    isNull(workshopRoleGrants.revokedAt),
-  )).orderBy(asc(workshopRoleGrants.role)).for('update'));
-
-  const parsed = workshopActorSchema.safeParse({
-    profileId: reviewerProfile.profileId,
-    publisherId: reviewerProfile.publisherId,
-    status: reviewerProfile.status,
-    roles: grants.map(({ role }) => role),
-  });
-  if (!parsed.success) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  const effectiveRole = reviewerRoleFor(parsed.data, packageHint.packageType);
+  const effectiveRole = reviewerRoleFor(locked.actor, packageHint.packageType);
   if (effectiveRole === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
   return reviewPersistenceSuccess(Object.freeze({
-    actor: parsed.data,
+    actor: locked.actor,
     effectiveRole,
-    modOwnerProfileStatus: modOwnerProfile?.status ?? null,
-    owner: modOwnerProfile
-      ? {
-        publisherId: modOwnerProfile.publisherId,
-        displayName: modOwnerProfile.displayName,
-        username: modOwnerProfile.username,
-      }
-      : null,
+    modOwnerProfileStatus: modOwner?.status ?? null,
+    owner: modOwner?.reference ?? null,
   }));
 });
 
-type LockedSubmissionContext = ReviewSubmissionContextRows & Readonly<{
-  reviewerProfileId: string;
-  reviewerEffectiveRole: WorkshopRole;
-  modOwnerProfileStatus: WorkshopProfileStatus | null;
-}>;
+type LockedSubmissionContext = ReviewSubmissionContextRows & Pick<
+  LockedReviewDecisionTarget,
+  'reviewerProfileId' | 'reviewerEffectiveRole' | 'modOwnerProfileStatus'
+>;
 
 const lockSubmissionContext = Effect.fn('review.lock-submission-context')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -223,11 +177,6 @@ const lockSubmissionContext = Effect.fn('review.lock-submission-context')(functi
   ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-  const effectiveRole = reviewerRoleFor(
-    reviewer.value.actor,
-    packageRow.packageType,
-  );
-  if (effectiveRole === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
 
   const [workflow] = yield* awaitPort(transaction.select({
     status: workshopPackageVersionWorkflows.status,
@@ -260,7 +209,7 @@ const lockSubmissionContext = Effect.fn('review.lock-submission-context')(functi
     workflowStatus: workflow.status,
     baseReleaseId: workflow.baseReleaseId,
     reviewerProfileId: reviewer.value.actor.profileId,
-    reviewerEffectiveRole: effectiveRole,
+    reviewerEffectiveRole: reviewer.value.effectiveRole,
     modOwnerProfileStatus: reviewer.value.modOwnerProfileStatus,
   }));
 });
@@ -295,23 +244,8 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
       !== (record.target.modOwnerProfileStatus !== null)
     )
     || ((record.details.outcome === 'approved') !== (record.publication !== null))
-    || (record.details.outcome === 'approved' && record.feedback.length !== 0)
-    || (
-      record.details.outcome === 'rejected'
-      && !safeCanonicalJsonEquals(
-        record.details.feedback,
-        record.feedback.map(({ value }) => value),
-      )
-    )
   ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  }
-  if (
-    record.details.outcome === 'approved'
-    && record.target.queueItem.packageType === 'mod'
-    && record.target.modOwnerProfileStatus !== 'active'
-  ) {
-    return reviewPersistenceFailure('REVIEW_OWNER_INELIGIBLE');
   }
   try {
     if (
@@ -320,13 +254,6 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
         reviewDecisionDetailsCodec.decode(record.detailsEnvelope).data,
         record.details,
       )
-      || record.feedback.some((feedback) => (
-        feedback.hash !== hashPersistedReviewEnvelope(feedback.envelope)
-        || !safeCanonicalJsonEquals(
-          reviewFeedbackCodec.decode(feedback.envelope).data,
-          feedback.value,
-        )
-      ))
       || (record.publication !== null && (
         record.publication.buildPlanHash
           !== hashPersistedReviewEnvelope(record.publication.buildPlanEnvelope)
@@ -343,31 +270,10 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
         || record.publication.buildPlan.sourceLineage.baseReleaseId
           !== record.target.baseReleaseId
         || !approvalCatalogIsStored(record.publication)
-        || !safeCanonicalJsonEquals({
-          submissionId: record.publication.buildPlan.sourceLineage.submissionId,
-          packageRecordId: record.publication.buildPlan.sourceLineage.packageRecordId,
-          workItemId: record.publication.buildPlan.sourceLineage.workItemId,
-          snapshotId: record.publication.buildPlan.sourceLineage.snapshotId,
-          snapshotHash: record.publication.buildPlan.sourceLineage.snapshotHash,
-          validationRunId: record.publication.buildPlan.sourceLineage.validationRunId,
-          rulesetVersion: record.publication.buildPlan.sourceLineage.rulesetVersion,
-          reportHash: record.publication.buildPlan.sourceLineage.reportHash,
-          contentHash: record.publication.buildPlan.sourceLineage.contentHash,
-          packageId: record.publication.buildPlan.sourceLineage.packageId,
-          version: record.publication.buildPlan.sourceLineage.version,
-        }, {
-          submissionId: lineage.submissionId,
-          packageRecordId: lineage.packageRecordId,
-          workItemId: lineage.workItemId,
-          snapshotId: lineage.snapshotId,
-          snapshotHash: lineage.snapshotHash,
-          validationRunId: lineage.validationRunId,
-          rulesetVersion: lineage.rulesetVersion,
-          reportHash: lineage.reportHash,
-          contentHash: lineage.contentHash,
-          packageId: lineage.packageId,
-          version: lineage.version,
-        })
+        || !safeCanonicalJsonEquals(
+          reviewSubmissionLineageSchemaV1.parse(record.publication.buildPlan.sourceLineage),
+          reviewSubmissionLineageSchemaV1.parse(lineage),
+        )
       ))
     ) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
@@ -451,19 +357,7 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
   if (!transitioned) return reviewPersistenceFailure('SUBMISSION_NOT_REVIEWABLE');
   const persisted = yield* readPersistedReviewDecision(
     transaction,
-    reviewSubmissionLineageSchemaV1.parse({
-      submissionId: lineage.submissionId,
-      packageRecordId: lineage.packageRecordId,
-      workItemId: lineage.workItemId,
-      snapshotId: lineage.snapshotId,
-      snapshotHash: lineage.snapshotHash,
-      validationRunId: lineage.validationRunId,
-      rulesetVersion: lineage.rulesetVersion,
-      reportHash: lineage.reportHash,
-      contentHash: lineage.contentHash,
-      packageId: lineage.packageId,
-      version: lineage.version,
-    }),
+    reviewSubmissionLineageSchemaV1.parse(lineage),
   );
   if (!persisted.ok) return persisted;
   return persisted.value === null

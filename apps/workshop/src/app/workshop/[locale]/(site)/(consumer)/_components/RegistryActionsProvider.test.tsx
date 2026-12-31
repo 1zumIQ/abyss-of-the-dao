@@ -17,9 +17,6 @@ import {
   consumerExactReleasePageCodec,
   type ConsumerDirectoryPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
-import type {
-  ConsumerReleaseContentV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
 import {
   RegistryActionsProvider,
 } from './RegistryActionsProvider';
@@ -48,10 +45,6 @@ const mockedPreview = vi.hoisted(() => ({
 }));
 const mockedRegistry = vi.hoisted(() => ({
   query: vi.fn(),
-  releaseContent: {
-    open: vi.fn(),
-    query: vi.fn(),
-  },
   retry: vi.fn(),
   value: {} as Record<string, unknown>,
 }));
@@ -230,24 +223,6 @@ const yankedExactProjection = consumerExactReleasePageCodec.encode({
   },
 });
 
-// Release detail content reads the overview after mounting. Empty README and
-// zero content counts render no sections that would interfere with page assertions.
-const emptyReleaseContent: ConsumerReleaseContentV1 = {
-  packageId: detailPackageId,
-  version: '2.0.0',
-  availability: 'available',
-  readme: {
-    preview: null,
-    totalByteLength: 0,
-    truncated: false,
-    allowedImageUrls: [],
-  },
-  entries: { items: [], totalCount: 0, truncated: false },
-  assets: { items: [], totalCount: 0, truncated: false },
-  styles: { items: [], totalCount: 0, truncated: false },
-  relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
-};
-
 describe('consumer Registry pages bound to preview actions', () => {
   afterEach(() => {
     // Unmount before the frame stub goes, so no deferred measurement outlives it.
@@ -264,14 +239,10 @@ describe('consumer Registry pages bound to preview actions', () => {
     mockedPreview.setPackageIntent.mockResolvedValue(true);
     mockedRegistry.retry.mockReset();
     mockedRegistry.retry.mockResolvedValue(true);
-    mockedRegistry.releaseContent.open.mockReset();
-    mockedRegistry.releaseContent.open.mockResolvedValue(emptyReleaseContent);
-    mockedRegistry.releaseContent.query.mockReset();
     mockedRegistry.value = {
-      consumerRegistry: { query: mockedRegistry.query },
+      consumerRegistry: { query: mockedRegistry.query, collection: () => [], packageCover: () => null, packageName: () => null, releaseIdentity: () => null },
       failureReason: null,
       readOnly: false,
-      releaseContent: mockedRegistry.releaseContent,
       retry: mockedRegistry.retry,
       status: 'ready',
     };
@@ -331,7 +302,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     };
     mockedRegistry.query.mockResolvedValue({
       kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(serverPage),
+      projection: serverPage,
     });
     renderPage(
       <ConsumerDirectoryPage
@@ -359,7 +330,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     };
     mockedRegistry.query.mockResolvedValue({
       kind: 'exact-release',
-      projection: yankedExactProjection,
+      projection: yankedExactProjection.data,
     });
     renderPage(
       <ConsumerExactReleasePage
@@ -407,7 +378,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     await act(async () => {
       resolveQuery({
         kind: 'directory',
-        projection: consumerDirectoryPageCodec.encode(registryPage),
+        projection: registryPage,
       });
     });
 
@@ -425,6 +396,7 @@ describe('consumer Registry pages bound to preview actions', () => {
       nextCursor: null,
     };
     mockedRegistry.query.mockRejectedValue(new Error('registry unavailable'));
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
@@ -442,6 +414,8 @@ describe('consumer Registry pages bound to preview actions', () => {
     expect(screen.getAllByRole('button', { name: "Install" })[0])
       .toBeDisabled();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // The failure had no record of its own, so the page that shows it files one.
+    expect(reported).toHaveBeenCalledOnce();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: "Retry", hidden: true }));
       await Promise.resolve();

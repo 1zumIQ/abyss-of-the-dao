@@ -59,6 +59,7 @@ describe('Workshop doctor model', () => {
   it('reports a card with one bound installation as healthy', () => {
     const model = buildWorkshopDoctorModel(inspection([record('bound_012345'), otherCard], 'bound_012345'));
     expect(model.healthy).toBe(true);
+    expect(model.problemCount).toBe(0);
     expect(model.options).toEqual([]);
   });
 
@@ -81,6 +82,7 @@ describe('Workshop doctor model', () => {
     });
     expect(model.healthy).toBe(false);
     expect(model.unchecked).toEqual([unreadable]);
+    expect(model.problemCount).toBe(0);
     // The readable installation keeps its result, and nothing repairs the unread book.
     expect(model.claimants).toEqual([bound]);
     expect(model.options).toEqual([]);
@@ -96,6 +98,7 @@ describe('Workshop doctor model', () => {
     });
     const model = buildWorkshopDoctorModel(inspection([dangling, invalid]));
     expect(model.healthy).toBe(false);
+    expect(model.problemCount).toBe(2);
     expect(model.options).toEqual([{
       kind: 'remove-links',
       keep: null,

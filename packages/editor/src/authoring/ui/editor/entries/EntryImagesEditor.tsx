@@ -1,5 +1,6 @@
 'use client';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -312,7 +313,7 @@ export function EntryImagesEditor({
                   label={t('fields.noteOptional')}
                   htmlFor={`${idPrefix}-image-${currentPage}-comment`}
                   aside={t('fields.characterCount', {
-                    value1: String(comment.length),
+                    value1: String(codePointLength(comment)),
                     value2: String(IMAGE_COMMENT_MAX_LENGTH),
                   })}
                 />

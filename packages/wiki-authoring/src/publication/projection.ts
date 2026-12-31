@@ -7,6 +7,7 @@ import {
   wikiDatasetManifestCodec,
   projectWikiWorkshopCitationIndex,
   wikiEntryDocumentCodec,
+  wikiEntryOwnSource,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
@@ -14,8 +15,10 @@ import {
   type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
-  type WikiDatasetPresentation,
+  type WikiPackageCover,
+  type WikiWorkshopPresentation,
   type WikiEntryDocument,
+  type WikiEntryOwnSource,
   type WikiResourceRevision,
   type WikiWorkshopCharacterSummary,
   type WikiWorkshopLoreSummary,
@@ -71,6 +74,8 @@ export type WikiSelectedEntry = WikiSelectedRevision & Readonly<{
   packageId: string;
   /** Display name of the package's highest available release. */
   packageTitle: string;
+  /** Cover of that release; left out when it has no image. */
+  packageCover?: WikiPackageCover;
   /**
    * The entry's editions of earlier releases, newest release first: the last
    * revision written from each available release older than the selected
@@ -84,7 +89,7 @@ export type WikiSelectedEntryMetadata =
   Omit<WikiSelectedEntry, 'document' | 'editions'> &
   Readonly<{ editions: readonly Omit<WikiSelectedRevision, 'document'>[] }>;
 
-type WikiFingerprintEntry = Pick<WikiSelectedEntry, 'entryId' | 'packageId' | 'packageTitle' | 'revisionId'> & Readonly<{
+type WikiFingerprintEntry = Pick<WikiSelectedEntry, 'entryId' | 'packageId' | 'packageTitle' | 'packageCover' | 'revisionId'> & Readonly<{
   editions: readonly Pick<WikiSelectedRevision, 'revisionId'>[];
 }>;
 
@@ -98,10 +103,11 @@ type WikiPlannedWorkshopDataset<Entry extends WikiFingerprintEntry = WikiSelecte
   datasetId: WikiDatasetId;
   packageId: string;
   title: string;
+  cover?: WikiPackageCover;
   entries: readonly Entry[];
   /**
    * Hash of everything this Dataset's projection reads: the Workshop
-   * projection format, its ID and title, and each entry's selected revision
+   * projection format, its ID, title and cover, and each entry's selected revision
    * and edition revisions in plan order.
    */
   selection: WikiResourceRevision;
@@ -136,6 +142,8 @@ export type WikiResource = Readonly<{
 
 /** A selected revision that cannot be projected; retrying cannot repair it. */
 export class WikiPublicationSourceError extends Error {
+  readonly _tag = 'WikiPublicationSourceError';
+
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = 'WikiPublicationSourceError';
@@ -144,11 +152,12 @@ export class WikiPublicationSourceError extends Error {
 
 /** What the selection fingerprint hashes of one planned Workshop Dataset. */
 function datasetSelection(
-  dataset: Pick<WikiPlannedWorkshopDataset<WikiFingerprintEntry>, 'datasetId' | 'title' | 'entries'>,
+  dataset: Pick<WikiPlannedWorkshopDataset<WikiFingerprintEntry>, 'datasetId' | 'title' | 'cover' | 'entries'>,
 ) {
   return {
     datasetId: dataset.datasetId,
     title: dataset.title,
+    ...(dataset.cover === undefined ? {} : { cover: dataset.cover }),
     entries: dataset.entries.map((entry) => ({
       id: workshopWikiEntryId(entry.entryId),
       revision: entry.revisionId,
@@ -228,6 +237,7 @@ export function planWikiPublication<Entry extends WikiFingerprintEntry>(
       datasetId: workshopWikiDatasetId(packageId),
       packageId,
       title: first.packageTitle,
+      ...(first.packageCover === undefined ? {} : { cover: first.packageCover }),
       entries: [...entries].sort((left, right) => compareText(left.entryId, right.entryId)),
     };
     return {
@@ -269,14 +279,6 @@ function resourceOfBytes(bytes: string): WikiResource {
 }
 
 /**
- * The revision a publication stores a revision row's document under, or null
- * when the document cannot be decoded.
- */
-export function wikiEntryDocumentRevision(document: unknown): WikiResourceRevision | null {
-  return readWikiEntryRevisionDocument(document)?.revision ?? null;
-}
-
-/**
  * One decode of a revision row's document: its data and the revision a
  * publication stores it under. Null when the document cannot be decoded.
  */
@@ -301,7 +303,7 @@ function characterSummary(data: Pick<Extract<WikiEntryDocument, { kind: 'charact
 function projectRevision(entryId: string, revision: WikiSelectedRevision): Readonly<{
   document: WikiResource;
   data: WikiEntryDocument;
-  source: Extract<WikiEntryDocument['sources'][number], { kind: 'workshop' }>;
+  source: Extract<WikiEntryOwnSource, { kind: 'workshop' }>;
 }> | WikiPublicationSourceError {
   const decoded = wikiEntryDocumentCodec.safeDecode(revision.document);
   if (!decoded.success) {
@@ -311,10 +313,10 @@ function projectRevision(entryId: string, revision: WikiSelectedRevision): Reado
     );
   }
   const data = decoded.data.data;
-  const [source] = data.sources;
+  const source = wikiEntryOwnSource(data);
   if (
     data.id !== workshopWikiEntryId(entryId)
-    || source?.kind !== 'workshop'
+    || source.kind !== 'workshop'
     || source.entryId !== entryId
     || source.releaseId !== revision.sourceReleaseId
   ) {
@@ -378,7 +380,7 @@ function projectEntry(entry: WikiSelectedEntry) {
 /** Only the fields needed by the catalog indexes outlive a document batch. */
 export type WikiProjectedWorkshopDataset = Readonly<{
   datasetId: WikiDatasetId;
-  presentation: Extract<WikiDatasetPresentation, { kind: 'workshop' }>;
+  presentation: Omit<WikiWorkshopPresentation, 'cover'>;
   entries: readonly WikiProjectedEntry[];
   editions: readonly CitationDocument[];
 }>;
@@ -410,10 +412,14 @@ export const projectWorkshopDataset = Effect.fn('wiki-authoring.project-workshop
     }
     yield* writeDocuments(documents);
   }
-  const { datasetId, packageId, title } = dataset;
+  const { datasetId, packageId, title, cover } = dataset;
   const presentation = { kind: 'workshop', packageId, title } as const;
   const manifest = resource(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
-    datasetId, presentation, entries: summaries, resources: [], search: [],
+    datasetId,
+    presentation: { ...presentation, ...(cover === undefined ? {} : { cover }) },
+    entries: summaries,
+    resources: [],
+    search: [],
   }));
   // Entries in manifest order and editions in produced order, so a reused
   // projection equals a fresh one byte for byte.
@@ -511,7 +517,7 @@ export function projectWorkshopSearch(search: WorkshopSearch): Readonly<{
     manifest,
     reference: {
       manifest: manifest.revision,
-      artifacts: search.artifacts.map(({ scope, kind, revision }) => ({ scope, kind, resource: revision })),
+      artifacts: [...search.artifacts],
     },
   };
 }

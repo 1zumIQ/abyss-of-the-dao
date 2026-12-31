@@ -4,13 +4,13 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { fortuneSearchKey } from '@daoyuan/content/search/keys';
 import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
 } from '@daoyuan/ui/mobile-shell';
-import { DrawerClose } from '@daoyuan/ui/drawer';
 import { FilterSheet } from '@daoyuan/ui/filter-sheet';
 import { CatalogResultsState } from '@/shared/shell/CatalogResultsState';
 import { CatalogSearchProgressStatus, CatalogStickyPanel } from '@/shared/search/CatalogSearchControls';
@@ -22,10 +22,6 @@ import { VirtualizedFortuneGrid } from "./VirtualizedFortuneGrid";
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { createCatalogSearchRanker } from '@daoyuan/search/ranking';
 
-function fortuneSearchKey(fortune: { id: number }): string {
-  return `fortune:${fortune.id}`;
-}
-
 /**
  * The mobile chrome's search field shows the typed query: it alone re-renders
  * on a keystroke, while the gallery follows the deferred query.
@@ -35,7 +31,7 @@ const FortuneMobileChrome = memo(function FortuneMobileChrome({
   onOpenFilters,
 }: Readonly<{ activeFilterCount: number; onOpenFilters: (returnFocus: () => void) => void }>) {
   const t = useTranslations(messages);
-  const { data, setSelectedCategory, preloadSearch } = useFortunePage();
+  const { preloadSearch, resetFilters, searchPlaceholder } = useFortunePage();
   const { query, setQuery } = useFortuneSearchInput();
   const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
 
@@ -47,7 +43,7 @@ const FortuneMobileChrome = memo(function FortuneMobileChrome({
         value: query,
         onValueChange: setQuery,
         onIntent: preloadSearch,
-        placeholder: t(data.stats.byCategory.tiandao || data.stats.byCategory.jiuqi ? 'companionSearch' : 'searchFortunesPlaceholder'),
+        placeholder: t(searchPlaceholder),
       }}
       menu={{
         label: t('fortuneCategoriesSettings'),
@@ -62,10 +58,7 @@ const FortuneMobileChrome = memo(function FortuneMobileChrome({
                 ariaLabel={t('fortuneFilterActions')}
                 resetDisabled={!canResetFilters}
                 onOpenFilters={onOpenFilters}
-                onResetFilters={() => {
-                  setQuery('');
-                  setSelectedCategory('all');
-                }}
+                onResetFilters={resetFilters}
               />
             ),
           },
@@ -83,7 +76,7 @@ export function FortuneGallery() {
     setSelectedCategory,
     selectedFortuneId,
     searchQuery,
-    setQuery,
+    resetFilters,
     descriptions,
     retryDescriptions,
     search,
@@ -96,7 +89,6 @@ export function FortuneGallery() {
     setCategorySheetOpen(true);
   }, []);
 
-  const searchActive = Boolean(searchQuery.trim());
   const searchProgress = getCatalogSearchProgress(search);
   const searchProgressLabel = searchProgress === 'initial-loading'
     ? t('loadingFortuneSearch')
@@ -105,7 +97,7 @@ export function FortuneGallery() {
       : undefined;
   const searchHits = search.status === 'ready' ? search.hits : undefined;
   const rankFortunes = useMemo(
-    () => createCatalogSearchRanker(data.fortunes, fortuneSearchKey),
+    () => createCatalogSearchRanker(data.fortunes, ({ id }) => fortuneSearchKey(id)),
     [data.fortunes],
   );
   const filtered = useMemo(() => {
@@ -152,17 +144,17 @@ export function FortuneGallery() {
         open={categorySheetOpen}
         onOpenChange={setCategorySheetOpen}
         title={t('fortuneCategories')}
-        description={searchActive && search.status === 'error'
+        description={search.status === 'error'
           ? t('searchIndexFailed')
-          : searchProgressLabel ?? t('visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
+          : searchProgressLabel ?? t(data.stats.fortuneCount === 1 ? 'visibleFortuneCountOne' : 'visibleFortuneCount', { p0: filtered.length, p1: data.stats.fortuneCount })}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocusRef.current?.();
           returnFocusRef.current = null;
         }}
         footer={<>
-          <Button type="button" variant="outline" disabled={!canResetFilters} onClick={() => { setQuery(''); setSelectedCategory('all'); }}>{t('resetFilters')}</Button>
-          <DrawerClose asChild><Button>{t('showResults', { count: filtered.length })}</Button></DrawerClose>
+          <Button type="button" variant="outline" disabled={!canResetFilters} onClick={resetFilters}>{t('resetFilters')}</Button>
+          <Button onClick={() => setCategorySheetOpen(false)}>{t(filtered.length === 1 ? 'showResultOne' : 'showResults', { count: filtered.length })}</Button>
         </>}
       >
         <div className="c-fortune-mobile-menu">
@@ -170,7 +162,7 @@ export function FortuneGallery() {
         </div>
       </FilterSheet>
       <div className="c-fortune-gallery__groups">
-        {searchActive && search.status === 'error' ? (
+        {search.status === 'error' ? (
           <FortuneSearchResultsState
             state="error"
             recoverable={search.recoverable}
@@ -203,7 +195,7 @@ export function FortuneGallery() {
 
       <CatalogStickyPanel label={t('fortuneDetails')} className="c-fortune-detail-panel" aria-live="polite">
         {selectedFortune ? (
-          <div className="c-fortune-detail-panel__content">
+          <div className="c-fortune-detail-panel__content" key={selectedFortune.id}>
             <div className="c-fortune-detail-panel__header">
               <h3 className="c-fortune-detail-panel__title">
                 <SearchHighlightedText text={displayFortuneName(selectedFortune.name)} />

@@ -1,5 +1,5 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopPublisherReferenceSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';

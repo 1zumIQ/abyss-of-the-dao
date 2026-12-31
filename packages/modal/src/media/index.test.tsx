@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import { ModalFrame } from '@daoyuan/modal/frame';
+import { modalMessages } from '@daoyuan/modal/messages';
 import { ModalMedia, type ModalMediaRenderRequest } from './index';
 
 type TestImage = { url: string; label: string };
@@ -91,6 +92,21 @@ describe('ModalMedia', () => {
     fireEvent.touchStart(trigger, { touches: [{ clientX: 120, clientY: 20 }] });
     fireEvent.touchEnd(trigger, { changedTouches: [{ clientX: 20, clientY: 24 }] });
     expect(screen.getByRole('img', { name: '第二张' })).toBeInTheDocument();
+  });
+
+  it('keeps the displayed image when returning before its replacement loads', () => {
+    renderMedia();
+    const displayed = screen.getByRole('img', { name: groups[0].images[0].label });
+    fireEvent.load(displayed);
+
+    fireEvent.click(screen.getByRole('button', { name: modalMessages.en.nextImage }));
+    const pending = screen.getByRole('img', { name: groups[0].images[1].label });
+    expect(displayed).toBeVisible();
+    expect(displayed).toHaveAttribute('src', groups[0].images[0].url);
+
+    fireEvent.click(screen.getByRole('button', { name: modalMessages.en.previousImage }));
+    expect(screen.getByRole('img')).toBe(displayed);
+    expect(pending).not.toBeInTheDocument();
   });
 
   it('falls back only the failed active image', () => {

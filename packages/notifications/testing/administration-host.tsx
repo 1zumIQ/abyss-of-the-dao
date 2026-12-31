@@ -8,29 +8,29 @@ import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
 
 import {
   NotificationAdministrationHostProvider,
-  type NotificationAdministrationFailureDetails,
+  type NotificationAdministrationFailedRequest,
   type NotificationAdministrationHost,
 } from '@daoyuan/notifications/administration/ui';
 
 export const ADMINISTRATION_TEST_API_PATH = '/api/admin/notifications';
-export const ADMINISTRATION_TEST_FAILURE_ID_HEADER = 'X-Test-Failure-Id';
 
 /** The signed-in session the test host reports; tests switch it to simulate signing in again. */
 export const administrationTestSession: { key: string | null } = { key: 'admin-first-session' };
 
-export type ReportedAdministrationFailure = Readonly<{ error: Error; failureId?: string }>;
-export const reportedAdministrationFailures: ReportedAdministrationFailure[] = [];
+/** Every failed request the client filed, with what it knew about the request. */
+export const recordedAdministrationFailures = new Map<Error, NotificationAdministrationFailedRequest>();
 
 /** Diagnostics as the canonical copied report, so tests read the facts each failure carries. */
-function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
+function TestFailureDetails({ failure }: ComponentProps<NotificationAdministrationHost['FailureDetails']>) {
+  const request = recordedAdministrationFailures.get(failure);
   const report = formatFailureReport({
-    reference: details.failureId,
-    operation: details.operation,
-    stage: details.stage,
-    code: details.code,
-    outcome: details.outcome,
-    httpStatus: details.httpStatus,
-    serverFailureId: details.serverFailureId,
+    reference: failure.failureId,
+    operation: request?.operation,
+    stage: failure.stage,
+    reason: failure.reason,
+    code: failure.code,
+    outcome: request?.outcome,
+    httpStatus: failure.status,
   });
   return <details><summary>Diagnostics</summary><p>{report}</p></details>;
 }
@@ -92,18 +92,7 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
   StaleData: TestStaleData,
   FailureDetails: TestFailureDetails,
   useSessionKey: useTestSessionKey,
-  describeFailure: (facts, operation) => ({
-    failureId: facts.failureId,
-    code: facts.code,
-    operation,
-    stage: facts.stage,
-    httpStatus: facts.status,
-    outcome: facts.stage === 'not-sent' ? 'not_sent' : facts.outcomeUnknown ? 'unconfirmed' : 'rejected',
-  }),
-  readFailureId: (headers) => headers.get(ADMINISTRATION_TEST_FAILURE_ID_HEADER),
-  reportFailure: (error, context) => {
-    reportedAdministrationFailures.push({ error, ...context });
-  },
+  recordFailure: (error, request) => { recordedAdministrationFailures.set(error, request); },
 });
 
 /** Notification administration under the test host, with one data cache per session. */

@@ -14,30 +14,11 @@ const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
 function detail() {
   return {
-    schemaVersion: 1 as const,
     packageId: PACKAGE_ID,
     version: VERSION,
-    availability: 'yanked' as const,
-    entry: {
-      detailId: ENTRY_ID,
-      entryId: ENTRY_ID,
-      kind: 'regex' as const,
-      title: '详情协议测试正则',
-      actualContentStatus: 'modified-package-content' as const,
-      proposedContentStatus: 'exact' as const,
-      contentChangedFromActual: true,
-      actualEnabled: true,
-      proposedEnabled: true,
-      defaultEnabled: false,
-      switchChangedFromActual: false,
-      diagnostics: [{
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED' as const,
-        effect: 'warning' as const,
-      }],
-    },
+    entryId: ENTRY_ID,
     fields: [{
       fieldId: 'regex.replaceString' as const,
-      label: '替换正文',
       actual: {
         status: 'value' as const,
         preview: '"local"',
@@ -57,12 +38,9 @@ function detail() {
         truncated: false,
       },
       actualChangedFromOriginal: true,
-      proposedChangedFromOriginal: false,
       proposedChangedFromActual: true,
       truncated: false,
     }],
-    truncated: false,
-    usage: { fields: 1, previewUtf8Bytes: 27 },
   };
 }
 
@@ -84,7 +62,6 @@ function node() {
     editable: true,
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: true,
-    contentStatus: 'modified' as const,
     notice: { unusedAutomaticPackage: true, openingPresetCount: 2 },
     entries: [],
     entryGroups: [],
@@ -193,10 +170,7 @@ describe('local preview selected-detail protocol', () => {
           ...detail(),
           raw: { private: true },
           locator: 'forbidden',
-          entry: {
-            ...detail().entry,
-            sourceIndex: 12,
-          },
+          fields: detail().fields.map((field) => ({ ...field, sourceIndex: 12 })),
         },
       },
     });
@@ -209,10 +183,10 @@ describe('local preview selected-detail protocol', () => {
     }
     expect(decoded.result.detail).not.toHaveProperty('raw');
     expect(decoded.result.detail).not.toHaveProperty('locator');
-    expect(decoded.result.detail.entry).not.toHaveProperty('sourceIndex');
+    expect(decoded.result.detail.fields[0]).not.toHaveProperty('sourceIndex');
   });
 
-  it('rejects Envelope-wrapped requests and future nested detail versions', () => {
+  it('rejects Envelope-wrapped requests and unknown detail fields', () => {
     const data = {
       channel: 'local-preview-detail',
       requestId: 'detail_request_3',
@@ -230,7 +204,7 @@ describe('local preview selected-detail protocol', () => {
       status: 'success',
       result: {
         kind: 'package-entry-content',
-        detail: { ...detail(), schemaVersion: 2 },
+        detail: { ...detail(), fields: detail().fields.map((field) => ({ ...field, fieldId: 'regex.unknown' })) },
       },
     })).toThrow();
   });

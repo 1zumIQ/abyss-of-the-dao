@@ -89,7 +89,7 @@ describe('the registered and published version rule', () => {
   });
 
   it('fails with the retryable error when the catalog cannot be read', async () => {
-    const error = new WikiDatasetUnavailableError('Missing published value wiki:current', { key: 'wiki:current' });
+    const error = new WikiDatasetUnavailableError('Missing published value wiki:current', { key: 'wiki:current', reason: 'missing' });
     const versions = createPublishedVersions({ catalog: async () => { throw error; } });
 
     await expect(versions.require('v55')).rejects.toBe(error);

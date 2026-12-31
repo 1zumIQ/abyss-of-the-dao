@@ -72,7 +72,6 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
 
   private readCache<T>(stage: RuntimeCacheStage, read: () => Promise<T | undefined>): Effect.Effect<T | undefined> {
     return portStep(read).pipe(
-      Effect.catchDefect(Effect.fail),
       // A cache read failure falls back to Redis; the warning keeps an outage visible.
       Effect.catch((error) => Effect.sync(() => {
         warnRuntimeCacheFailure(stage, error);
@@ -84,7 +83,6 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
   private scheduleCacheWrite(write: () => Promise<void>): void {
     try {
       this.backgroundTasks.schedule(() => runPromise(portStep(write).pipe(
-        Effect.catchDefect(Effect.fail),
         // A skipped cache write leaves the Redis read standing; the warning keeps it visible.
         Effect.catch((error) => Effect.sync(() => { warnRuntimeCacheFailure('write', error); })),
       )));

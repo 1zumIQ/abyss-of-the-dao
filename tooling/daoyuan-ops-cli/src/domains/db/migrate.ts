@@ -19,9 +19,9 @@ export function pendingMigrations(
   journal: MigrationJournal,
 ) {
   const applied = journal.entryCount;
-  if (applied > plan.length) throw failed(`The ${target} journal is ahead of this repository's migrations`);
+  if (applied > plan.length) throw failed(`The ${target} journal is ahead of this repository's migrations: it records ${applied}, the repository has ${plan.length}`);
   if (journal.waterline && journal.waterline.hash !== plan[applied - 1]?.hash) {
-    throw failed(`The ${target} journal waterline does not match this repository's migration lineage`);
+    throw failed(`The ${target} journal waterline does not match this repository's migration lineage at migration ${applied} (${plan[applied - 1]?.tag ?? 'none'})`);
   }
   return { alreadyAppliedCount: applied, pending: plan.slice(applied).map((migration) => migration.tag) };
 }
@@ -29,7 +29,7 @@ export function pendingMigrations(
 export default defineOperation(dbMigrateContract, Effect.fn('ops-cli.db.migrate')(function* ({ target, apply }, context) {
   const database = context.subject.provision;
   const connection = yield* step(context, 'resolve-connection', portStep(() => (
-    database.connection(target, 'migrate', provisionContext(context))
+    database.connection(target, provisionContext(context))
   )));
   const plan = database.migrationPlan();
   if (!apply) {

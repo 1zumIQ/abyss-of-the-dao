@@ -5,13 +5,13 @@ import {
   type ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@daoyuan/validation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { WorkshopValidationService } from '@daoyuan/validation/server/service';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export class ValidationWorkflowRetryError extends Error {
+  readonly _tag = 'ValidationWorkflowRetryError';
   readonly code = 'VALIDATION_WORKFLOW_RETRY';
 
   constructor(options?: ErrorOptions) {
@@ -28,27 +28,10 @@ export type ValidationWorkflowStepService = Pick<
 
 function requireSettled(
   result: Awaited<ReturnType<ValidationWorkflowStepService['executeValidationAttempt']>>,
-  operation: 'execute_validation' | 'settle_validation',
-  executionId: string,
-  validationRunId: string,
-  attempt: number | undefined,
 ): ValidationExecutionWorkflowResultEnvelopeV1 | null {
   if (result.kind === 'obsolete') return null;
-  if (result.kind !== 'settled') {
-    const error = new ValidationWorkflowRetryError();
-    reportWorkshopFailure(error, {
-      level: 'warning',
-      boundary: 'workflow',
-      subsystem: 'validation',
-      operation: `retry_${operation}`,
-      executionId,
-      workItemId: validationRunId,
-      ...(attempt === undefined ? {} : { attempt }),
-      retryable: true,
-      errorProjection: { kind: 'ValidationWorkflowRetry', reason: result.kind },
-    });
-    throw error;
-  }
+  // The service recorded the attempt's failure; the step only has to fail for it to run again.
+  if (result.kind !== 'settled') throw new ValidationWorkflowRetryError({ cause: result.cause });
   return validationExecutionWorkflowResultCodec.encode({
     validationRunId: result.run.validationRunId,
     status: result.run.status,
@@ -64,7 +47,6 @@ export function createValidationWorkflowOperations(
 ) {
   function operation(
     method: keyof ValidationWorkflowStepService,
-    phase: 'execute_validation' | 'settle_validation',
   ) {
     return (
       validationRunId: string,
@@ -74,16 +56,12 @@ export function createValidationWorkflowOperations(
     ) => runPromise(Effect.gen(function* () {
       return requireSettled(
         (yield* awaitPort(stepService()[method](validationRunId, executionId, attempt, finalAttempt))),
-        phase,
-        executionId,
-        validationRunId,
-        attempt,
       );
     }));
   }
 
   return Object.freeze({
-    executeValidationRunOperation: operation('executeValidationAttempt', 'execute_validation'),
-    settleValidationRunOperation: operation('settleValidationRun', 'settle_validation'),
+    executeValidationRunOperation: operation('executeValidationAttempt'),
+    settleValidationRunOperation: operation('settleValidationRun'),
   });
 }

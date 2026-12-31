@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,11 +9,13 @@ import {
   editNotificationCommandCodec,
   notificationErrorCodec,
   notificationRecipientDirectoryCodec,
+  notificationRecipientSearchCodec,
   notificationSendResultCodec,
   sendNotificationCommandCodec,
   type SendNotificationCommand,
 } from '@daoyuan/notifications/contracts';
-import { ADMINISTRATION_TEST_FAILURE_ID_HEADER, AdministrationTestHost } from '../../../testing/administration-host';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { AdministrationTestHost } from '../../../testing/administration-host';
 import { NotificationForm as HostlessNotificationForm } from './notification-form';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
@@ -21,8 +23,9 @@ import { messages } from './messages';
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 
-function NotificationForm(props: Parameters<typeof HostlessNotificationForm>[0]) {
-  return <AdministrationTestHost runner={test.runner}><HostlessNotificationForm {...props} /></AdministrationTestHost>;
+type FormProps = ComponentProps<typeof HostlessNotificationForm>;
+function NotificationForm({ onAccessFailure = () => undefined, ...props }: Omit<FormProps, 'onAccessFailure'> & Partial<Pick<FormProps, 'onAccessFailure'>>) {
+  return <AdministrationTestHost runner={test.runner}><HostlessNotificationForm {...props} onAccessFailure={onAccessFailure} /></AdministrationTestHost>;
 }
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
@@ -49,8 +52,10 @@ function withDirectory(handler: (path: string, options?: RequestInit) => Promise
   return vi.fn(async (path: string, options?: RequestInit) => {
     if (path.includes('/people')) {
       const search = new URL(path, 'https://admin.test').searchParams.get('q') ?? '';
+      if (search) return Response.json(notificationRecipientSearchCodec.encode({
+        people: '清风qingfeng'.includes(search.replace(/^@/u, '')) ? [QINGFENG] : [],
+      }));
       return Response.json(notificationRecipientDirectoryCodec.encode({
-        people: search !== '' && '清风qingfeng'.includes(search.replace(/^@/u, '')) ? [QINGFENG] : [],
         roles: { moderator: 3, admin: 1 },
         sender: { key: 'administrator:pub_v1_baize', kind: 'administrator', name: '白泽', username: 'baize' },
       }));
@@ -128,7 +133,7 @@ describe('notification authoring', () => {
     await user.click(screen.getByRole('textbox', { name: t('body') }));
     await user.paste('Keep this message for the recipient.');
     await pickRecipient();
-    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '1' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPerson') }));
     await screen.findByRole('button', { name: t('retry') });
     expect(screen.getByLabelText(t('notificationTitle'))).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: t('retry') }));
@@ -154,7 +159,7 @@ describe('notification authoring', () => {
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Personal update' } });
     await pickRecipient();
-    fireEvent.click(screen.getByRole('button', { name: t('sendToPeople', { count: '1' }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('sendToPerson') }));
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', { name: t('loadCurrent') })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: t('retry') }));
@@ -188,7 +193,7 @@ describe('notification authoring', () => {
 
     onSaved.mockClear();
     render(<NotificationForm onSaved={onSaved} onCancel={() => undefined} />);
-    const forms = screen.getAllByRole('radio', { name: /Everyone with a role/u });
+    const forms = screen.getAllByRole('radio', { name: (name) => name.startsWith(t('audience.role')) });
     fireEvent.click(forms.at(-1)!);
     fireEvent.click(await screen.findByRole('button', { name: 'Administrators · 1' }));
     fireEvent.change(screen.getAllByLabelText(t('notificationTitle')).at(-1)!, { target: { value: 'For admins' } });
@@ -221,18 +226,18 @@ describe('notification authoring', () => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     vi.stubGlobal('fetch', withDirectory(async () => Response.json(
       notificationErrorCodec.encode({ code: 'UNAVAILABLE' }),
-      { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
+      { status: 503, headers: { [FAILURE_ID_HEADER]: failureId } },
     )));
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText(t('notificationTitle')), { target: { value: 'Hello' } });
     fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/couldn’t confirm publishing/i);
+    expect(alert).toHaveTextContent(t('publishUnconfirmed'));
     fireEvent.click(within(alert).getByText('Diagnostics'));
     const report = within(alert).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
     expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining([
-      'Operation: publish_notification',
-      'Outcome: unconfirmed',
+      'Operation: notifications_send',
+      'Outcome: unknown',
       'HTTP status: 503',
     ]));
     expect(screen.getByRole('button', { name: t('retry') })).toBeEnabled();
@@ -376,6 +381,16 @@ describe('notification authoring', () => {
     await user.click(screen.getByRole('button', { name: /^Source$/ }));
     expect(screen.queryByRole('region', { name: t('preview') })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: t('body') })).toHaveTextContent('**Updated message**');
+  });
+
+  it('previews only the image sources that publishing accepts', () => {
+    render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByLabelText(t('optionImages', { number: '1' })), {
+      target: { value: 'http://media.example.com/plain.png\nhttps://media.example.com/night.png' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Preview$/ }));
+    const preview = screen.getByRole('region', { name: t('preview') });
+    expect([...preview.querySelectorAll('img')].map((image) => image.getAttribute('src'))).toEqual(['https://media.example.com/night.png']);
   });
 
   it.each([

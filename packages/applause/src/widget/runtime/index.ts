@@ -1,15 +1,11 @@
 import { windowTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
-import type {
-  ApplauseVersionKey as VersionKey,
-} from '@daoyuan/applause/domain';
 import {
   createApplauseHostMessage,
   decodeApplauseEmbedMessage,
   encodeApplauseHostMessage,
   hasApplauseEmbedMessageSource,
   isApplauseGestureStart,
-  PendingApplauseGesture,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
@@ -17,12 +13,13 @@ import {
   type ApplauseEmbedTarget,
   type ApplauseHostMessage,
   type ApplauseMessageOwner,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
+import { PendingApplauseGesture } from '@daoyuan/applause/protocol/gesture';
 import {
   createExternalAuthHostBridge,
-  normalizeHttpOrigin,
   type ExternalAuthHostBridge,
 } from '@daoyuan/auth/external-auth-host';
+import { EMBED_FRAME_SANDBOX } from '@daoyuan/embed/host/iframe-permissions';
 import { withEmbedThemeQuery } from '@daoyuan/embed/protocol/theme';
 import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
@@ -41,37 +38,26 @@ export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 
 const SURFACE_RUNTIME_KEY = '__DaoYuanApplauseSurfaceRuntimeV2__';
-const SANDBOX_TOKENS = [
-  'allow-scripts',
-  'allow-same-origin',
-  'allow-forms',
-  'allow-popups',
-  'allow-popups-to-escape-sandbox',
-  'allow-storage-access-by-user-activation',
-].join(' ');
 
 export type ApplauseRuntimeState = 'idle' | 'loading' | 'ready' | 'error';
 export type ApplauseErrorScope = 'runtime' | 'instance' | 'action';
 /** Bounded facts the host page observed about a runtime failure. */
 export type ApplauseErrorEvidence = Readonly<Record<string, string | number | boolean>>;
-export type ApplauseElementConfig = {
-  characterId: number;
-  label: string;
-  version: VersionKey;
-};
 
 type ActiveOwner = {
   element: DaoyuanApplauseElementPort;
   ownerId: string;
   revision: number;
   surface: ApplauseEmbedSurface;
+  lastAnchor?: ApplauseEmbedAnchor;
+  anchorFrame?: number;
 };
 
 const RELEASED_OWNER_LIMIT = 8;
 
 function sameApplauseTarget(
-  left: ApplauseElementConfig | undefined,
-  right: ApplauseElementConfig | undefined,
+  left: ApplauseEmbedTarget | undefined,
+  right: ApplauseEmbedTarget | undefined,
 ): boolean {
   return left !== undefined
     && right !== undefined
@@ -98,7 +84,7 @@ export interface DaoyuanApplauseElementPort extends HTMLElement {
   readonly revision: number;
   beginInteractionRevision(): number;
   getAnchor(): ApplauseEmbedAnchor;
-  getConfig(): ApplauseElementConfig | undefined;
+  getConfig(): ApplauseEmbedTarget | undefined;
   isInteractionDisabled(): boolean;
   receiveRuntimeMessage(message: ApplauseEmbedMessage): void;
   receiveRuntimeState(state: ApplauseRuntimeState): void;
@@ -141,24 +127,23 @@ type SurfaceRuntimeWindow = Window & {
 
 export function installApplauseSurfaceRuntime(
   surfaceWindow: Window,
-  appOrigin: string = DEFAULT_APPLAUSE_APP_ORIGIN,
+  /** A resolved origin, as `resolveApplauseAppOrigin` gives. */
+  appOrigin: string,
   /** The runtime's timers; tests pass virtual ones. Defaults to the page window's. */
   timers?: TimerPort,
 ): ApplauseSurfaceRuntimeHost {
-  const normalizedOrigin = normalizeHttpOrigin(appOrigin)
-    ?? DEFAULT_APPLAUSE_APP_ORIGIN;
   const runtimeWindow = surfaceWindow as SurfaceRuntimeWindow;
   const existing = runtimeWindow[SURFACE_RUNTIME_KEY];
   if (existing) {
-    if (existing.appOrigin !== normalizedOrigin) {
+    if (existing.appOrigin !== appOrigin) {
       throw new Error('Conflicting DaoYuan applause app origins in one surface document.');
     }
     return existing;
   }
 
   const host: ApplauseSurfaceRuntimeHost = {
-    appOrigin: normalizedOrigin,
-    runtime: new ApplauseSurfaceRuntime(normalizedOrigin, surfaceWindow, timers),
+    appOrigin,
+    runtime: new ApplauseSurfaceRuntime(appOrigin, surfaceWindow, timers),
   };
   Object.defineProperty(runtimeWindow, SURFACE_RUNTIME_KEY, {
     configurable: true,
@@ -186,7 +171,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
    */
   private readonly releasedOwners = new Map<string, Readonly<{
     element: DaoyuanApplauseElementPort;
-    config: ApplauseElementConfig | undefined;
+    config: ApplauseEmbedTarget | undefined;
   }>>();
   private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
@@ -227,8 +212,12 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       this.elements.add(element);
       this.observeElementWindows(element);
     }
+    // Only a change of owner affects the other buttons. A vanished owner's
+    // release also unblocks the button that just arrived.
+    const owner = this.active?.element;
+    if (owner && !owner.ownerDocument.defaultView) this.purgeElement(owner);
+    else this.syncBlockedState([element]);
     element.receiveRuntimeState(this.state);
-    this.syncBlockedState();
   }
 
   unregister(element: DaoyuanApplauseElementPort): void {
@@ -313,7 +302,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       payload: {
         anchor: this.getAnchor(element),
         intent: this.getIntent(element, intent),
-        ...(isApplauseGestureStart(intent) ? { target: toTarget(config) } : {}),
+        ...(isApplauseGestureStart(intent) ? { target: config } : {}),
       },
     }));
   }
@@ -416,7 +405,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`,
       getHostThemeObserver(this.surfaceDocument).getTheme(),
     );
-    iframe.setAttribute('sandbox', SANDBOX_TOKENS);
+    iframe.setAttribute('sandbox', EMBED_FRAME_SANDBOX);
     iframe.setAttribute('allow', 'storage-access');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.addEventListener('error', () => {
@@ -570,15 +559,21 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       encodeApplauseHostMessage(message),
       this.appOrigin,
     );
+    if (this.active && message.type === 'gesture') this.active.lastAnchor = message.payload.anchor;
   }
 
   private readonly publishAnchor = () => {
     const active = this.active;
-    if (!active || this.state !== 'ready') return;
-    this.post(createApplauseHostMessage(this.owner(active), {
-      type: 'anchor',
-      payload: this.getAnchor(active.element),
-    }));
+    if (!active || this.state !== 'ready' || active.anchorFrame !== undefined) return;
+    active.anchorFrame = this.surfaceWindow.requestAnimationFrame(() => {
+      active.anchorFrame = undefined;
+      const anchor = this.getAnchor(active.element);
+      const previous = active.lastAnchor;
+      if (previous && previous.left === anchor.left && previous.top === anchor.top
+        && previous.width === anchor.width && previous.height === anchor.height) return;
+      this.post(createApplauseHostMessage(this.owner(active), { type: 'anchor', payload: anchor }));
+      active.lastAnchor = anchor;
+    });
   };
 
   private owner(
@@ -609,6 +604,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private releaseActive(notifyFrame: boolean, restoreFocus = true): void {
     const active = this.active;
     if (!active) return;
+    if (active.anchorFrame !== undefined) this.surfaceWindow.cancelAnimationFrame(active.anchorFrame);
     if (notifyFrame && this.state === 'ready') {
       this.post(createApplauseHostMessage(this.owner(active), { type: 'release' }));
     }
@@ -639,8 +635,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       && this.active.revision === element.revision;
   }
 
-  private syncBlockedState(): void {
-    for (const element of this.liveElements()) {
+  private syncBlockedState(elements = this.liveElements()): void {
+    for (const element of elements) {
       element.toggleAttribute(
         'data-runtime-blocked',
         Boolean(this.active && this.active.element !== element),
@@ -667,19 +663,24 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.passiveRetryAt = this.timers.now() + PASSIVE_FAILURE_COOLDOWN_MS;
     this.releaseActive(false);
     this.teardownFrame();
+    // The widget has no remote reporter; the console keeps evidence for hosts
+    // that do not listen to `daoyuan-applause-error`, and for a prewarm, which
+    // raises no event because the visitor did not ask for it. A region the
+    // prewarm finds denied is an answer rather than a failure.
+    if (!passive || !isRegionalDenialConfirmed(this.surfaceWindow, this.appOrigin)) {
+      console.warn(`[daoyuan-applause] ${message}`, {
+        code,
+        retryable,
+        ...(passive ? { prewarm: true } : {}),
+        appOrigin: this.appOrigin,
+        ...evidence,
+      });
+    }
     if (passive) {
       this.setState('idle');
       return;
     }
     this.setState('error');
-    // The widget has no remote reporter; the console keeps evidence for hosts
-    // that do not listen to `daoyuan-applause-error`.
-    console.warn(`[daoyuan-applause] ${message}`, {
-      code,
-      retryable,
-      appOrigin: this.appOrigin,
-      ...evidence,
-    });
     for (const element of this.liveElements()) {
       element.reportError('runtime', code, message, retryable, evidence);
     }
@@ -836,6 +837,7 @@ function viewportOffset(
       currentWindow = parentWindow;
     }
   } catch {
+    // A cross-origin parent hides its frame: the offset cannot be known.
     return undefined;
   }
 
@@ -857,6 +859,7 @@ function collectSourceWindows(sourceWindow: Window, surfaceWindow: Window): Wind
       currentWindow = parentWindow;
     }
   } catch {
+    // A cross-origin parent ends the chain before the surface window.
     return [];
   }
 
@@ -868,14 +871,6 @@ function sourceWindowFor(
   fallback: Window,
 ): Window {
   return element.ownerDocument.defaultView ?? fallback;
-}
-
-function toTarget(config: ApplauseElementConfig): ApplauseEmbedTarget {
-  return {
-    characterId: config.characterId,
-    label: config.label,
-    version: config.version,
-  };
 }
 
 function supportsTopLayer(surfaceWindow: Window): boolean {

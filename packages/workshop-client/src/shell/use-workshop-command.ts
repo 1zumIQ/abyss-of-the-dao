@@ -11,21 +11,22 @@ import { refreshWorkshopProjection, WorkshopMutationError } from './client-http'
 
 /**
  * `current`: the committed result's projections are loaded or loading.
- * `stale`: a refresh failed after the commit. `reloaded`: a manual reload
- * succeeded after a stale refresh.
+ * `stale`: a refresh failed after the commit, with the read's `refreshError`.
+ * `reloaded`: a manual reload succeeded after a stale refresh.
  */
-type WorkshopCommandProjection = 'current' | 'stale' | 'reloaded';
+type WorkshopCommandProjection =
+  | Readonly<{ projection: 'current' | 'reloaded' }>
+  | Readonly<{ projection: 'stale'; refreshError: unknown }>;
 
 export type WorkshopCommandState<Action extends string> =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'pending'; action: Action }>
   | Readonly<{ status: 'failed'; action: Action; error: unknown }>
-  | Readonly<{
+  | (Readonly<{
     status: 'committed';
     action: Action;
-    projection: WorkshopCommandProjection;
     refreshing: boolean;
-  }>;
+  }> & WorkshopCommandProjection);
 
 export type WorkshopCommandSubmission =
   | Readonly<{ status: 'ignored' | 'committed' }>
@@ -49,6 +50,14 @@ export function useWorkshopCommand<Action extends string>(options: Readonly<{
   const inFlight = useRef(false);
   const [state, setState] = useState<WorkshopCommandState<Action>>({ status: 'idle' });
 
+  function refresh(refreshed: 'current' | 'reloaded'): Effect.Effect<WorkshopCommandProjection, unknown> {
+    return portStep(() => refreshWorkshopProjection(options.refreshProjections)).pipe(
+      Effect.map((outcome) => (outcome.ok
+        ? { projection: refreshed }
+        : { projection: 'stale', refreshError: outcome.error })),
+    );
+  }
+
   function submit(
     action: Action,
     send: () => Promise<unknown>,
@@ -69,9 +78,9 @@ export function useWorkshopCommand<Action extends string>(options: Readonly<{
         return failed;
       }
       setState({ status: 'committed', action, projection: 'current', refreshing: true });
-      const projection = (yield* portStep(() => refreshWorkshopProjection(options.refreshProjections))) ? 'current' : 'stale';
+      const refreshed = yield* refresh('current');
       inFlight.current = false;
-      setState({ status: 'committed', action, projection, refreshing: false });
+      setState({ status: 'committed', action, refreshing: false, ...refreshed });
       const committed: WorkshopCommandSubmission = { status: 'committed' };
       return committed;
     }));
@@ -82,11 +91,8 @@ export function useWorkshopCommand<Action extends string>(options: Readonly<{
       if (state.status !== 'committed' || state.refreshing) return;
       const committed = state;
       setState({ ...committed, refreshing: true });
-      setState({
-        ...committed,
-        projection: (yield* portStep(() => refreshWorkshopProjection(options.refreshProjections))) ? 'reloaded' : 'stale',
-        refreshing: false,
-      });
+      const { action } = committed;
+      setState({ status: 'committed', action, refreshing: false, ...(yield* refresh('reloaded')) });
     }));
   }
 

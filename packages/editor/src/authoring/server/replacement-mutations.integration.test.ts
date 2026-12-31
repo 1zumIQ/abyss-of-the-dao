@@ -1,3 +1,4 @@
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
@@ -14,6 +15,7 @@ import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
+  seedWorkshopRoleGrant,
 } from '@daoyuan/database/testing/workshop/fixtures';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -90,7 +92,7 @@ function createCommand(draftId: string, expectedRevision: number, patch: Worksho
   return {
     schemaVersion: 3 as const,
     data: {
-      draftId, expectedRevision, contentVersion: 4 as const, ownerVersion: '5.6.0',
+      draftId, expectedRevision, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, ownerVersion: '5.6.0',
       entry: { operation: 'replace' as const, type: 'regex' as const, target, patch },
     },
   };
@@ -109,7 +111,7 @@ async function readPatch(draftId: string, entryId: string) {
 }
 
 async function create(command: ReturnType<typeof createCommand>) {
-  const save = await entries.createEntry.prepare(entries.createEntry.commandSchema.parse(command), checkAccess);
+  const save = await entries.createEntry.prepare(command, checkAccess);
   return transaction(tx => save(actor, tx));
 }
 
@@ -119,9 +121,9 @@ describe('replacement commands', () => {
     const created = await create(createCommand(draftId, 0));
     expect(created).toMatchObject({ entryId: expect.stringMatching(/^entry_/u), revision: 1, changed: true });
     const command = createCommand(draftId, 1, [{ op: 'replace', path: '/disabled', value: false }]);
-    const save = await entries.updateEntry.prepare(entries.updateEntry.commandSchema.parse({
+    const save = await entries.updateEntry.prepare({
       ...command, data: { ...command.data, entryId: created.entryId },
-    }), checkAccess);
+    }, checkAccess);
     const saved = await transaction(tx => save(actor, tx));
     expect(saved).toMatchObject({ revision: 2, changed: true });
 
@@ -149,6 +151,34 @@ describe('replacement commands', () => {
     expect((await testDatabase.database.query('select state from workshop_image_upload_intents')).rows).toEqual([]);
   });
 
+  it('charges a patch an administrator saves on an author\'s MOD to its owner alone', async () => {
+    const administrator: WorkshopActor = {
+      profileId: '01890d57-02d8-7cc1-98a1-123456789aac', publisherId: `pub_v1_${'c'.repeat(32)}`,
+      status: 'active', roles: ['admin'],
+    };
+    // Without a usage ledger: a save that locked the administrator's would fail.
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId: administrator.profileId, publisherId: administrator.publisherId,
+      lastKnownUsername: 'admin', lastKnownDisplayName: 'Admin',
+    });
+    await seedWorkshopRoleGrant(testDatabase, {
+      roleGrantId: '01890d57-02d8-7cc1-98a1-123456789aad', profileId: administrator.profileId, role: 'admin',
+    });
+    const { draftId } = await draft();
+    const save = await entries.createEntry.prepare(
+      createCommand(draftId, 0, [{ op: 'replace', path: '/replaceString', value: 'snow' }]),
+      async (check) => {
+        await transaction(tx => check(administrator, tx));
+        return administrator;
+      },
+    );
+    await expect(transaction(tx => save(administrator, tx))).resolves.toMatchObject({ changed: true, revision: 1 });
+    const usage = await testDatabase.database.query<{ profile_id: string; bytes: string }>(
+      'select profile_id, unpublished_private_blob_bytes as bytes from workshop_profile_usage');
+    expect(usage.rows).toEqual([{ profile_id: actor.profileId, bytes: expect.anything() }]);
+    expect(Number(usage.rows[0]!.bytes)).toBeGreaterThan(0);
+  });
+
   it('reuses an existing patch at full quota and refuses only new bytes', async () => {
     const { draftId } = await draft();
     const patch = [{ op: 'replace' as const, path: '/replaceString', value: 'snow' }];
@@ -158,9 +188,9 @@ describe('replacement commands', () => {
       [WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES, actor.profileId]);
     const update = async (value: string) => {
       const command = createCommand(draftId, 1, [{ ...patch[0]!, value }]);
-      const save = await entries.updateEntry.prepare(entries.updateEntry.commandSchema.parse({
+      const save = await entries.updateEntry.prepare({
         ...command, data: { ...command.data, entryId },
-      }), checkAccess);
+      }, checkAccess);
       return transaction(tx => save(actor, tx));
     };
     await expect(update('snow')).resolves.toMatchObject({ changed: false, revision: 1 });
@@ -175,9 +205,9 @@ describe('replacement commands', () => {
     const { entryId } = await create(createCommand(draftId, 0));
     const prepare = (value: string) => {
       const command = createCommand(draftId, 1, [{ op: 'replace', path: '/replaceString', value }]);
-      return entries.updateEntry.prepare(entries.updateEntry.commandSchema.parse({
+      return entries.updateEntry.prepare({
         ...command, data: { ...command.data, entryId },
-      }), checkAccess);
+      }, checkAccess);
     };
     const first = await prepare('snow');
     const stale = await prepare('rain');
@@ -196,11 +226,11 @@ describe('replacement commands', () => {
         baseHash: 'sha256:33854b93dbe38ddffe201c011bcf9344785b10fed1aaf998b4a15a0b1fc7fc96',
         diff: '@@ -0,0 +1 @@\n+Fresh snow.\n',
       },
-    };
+    } as const;
     const saveAt = async (ownerVersion: string) => {
-      const save = await entries.createEntry.prepare(entries.createEntry.commandSchema.parse({
-        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: 4, ownerVersion, entry },
-      }), checkAccess);
+      const save = await entries.createEntry.prepare({
+        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, ownerVersion, entry },
+      }, checkAccess);
       return transaction(tx => save(actor, tx));
     };
     await expect(saveAt('5.7.0')).rejects.toMatchObject({ code: 'REPLACEMENT_PATCH_INVALID' });
@@ -249,10 +279,11 @@ describe('replacement commands', () => {
     const commands = createWorkshopDraftSectionCommands({
       scriptAuthoringEnabled: async () => false, deploymentEnvironment: () => 'preview', replacementOriginals: scripts,
     });
-    const command = commands.createEntry.commandSchema.parse({
-      schemaVersion: 3, data: { ...createCommand(draftId, 0).data, entry: { operation: 'replace', type: 'script', target: { packageId: 'daoyuan.core', entryId }, patch: [] } },
-    });
-    await expect(commands.createEntry.prepare(command, checkAccess))
+    const command = createCommand(draftId, 0);
+    await expect(commands.createEntry.prepare({
+      ...command,
+      data: { ...command.data, entry: { operation: 'replace', type: 'script', target: { packageId: 'daoyuan.core', entryId }, patch: [] } },
+    }, checkAccess))
       .rejects.toMatchObject({ code: 'SCRIPT_AUTHORING_UNAVAILABLE' });
   });
 
@@ -262,7 +293,7 @@ describe('replacement commands', () => {
       scriptAuthoringEnabled: async () => true,
       deploymentEnvironment: () => 'preview',
     });
-    const command = commands.createEntry.commandSchema.parse(createCommand(draftId, 0));
+    const command = createCommand(draftId, 0);
     await expect(commands.createEntry.prepare(command, checkAccess))
       .rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE' });
   });
@@ -282,12 +313,12 @@ describe('replacement original reads', () => {
     });
   });
 
-  it('reports an invalid published original as unavailable', async () => {
+  it('reports an original its owner version no longer has as unavailable', async () => {
     const broken: WorkshopReplacementOriginalReader = {
-      ...originals, read: async () => ({ status: 'unavailable', reason: 'content-invalid' }),
+      ...originals, read: async () => ({ status: 'unavailable', reason: 'target-missing' }),
     };
     await expect(readWorkshopReplacementOriginal(actor, {
       packageId: 'daoyuan.core', entryId: target.entryId, ownerVersion: '5.6.0',
-    }, broken)).rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE', check: { reason: 'replacement_content_invalid' } });
+    }, broken)).rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE', check: { reason: 'replacement_target_missing' } });
   });
 });

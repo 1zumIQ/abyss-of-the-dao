@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const sourceSchema = z.looseObject({
   env: z.record(z.string(), z.looseObject({})).optional(),

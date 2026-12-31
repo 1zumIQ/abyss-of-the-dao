@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { accountSettingsMessages } from '@daoyuan/ui/messages';
 import type {
   BrowserAuthConsumerResult,
   BrowserAuthFacade,
@@ -32,8 +33,7 @@ import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's account settings dialog, whose catalog isn't exported. */
-const settingsCopy = { account: 'Account', signIn: 'Sign in with Discord' } as const;
+const settingsCopy = { account: accountSettingsMessages.en.account, signIn: translate(accountSettingsMessages, 'en', 'signIn', { provider: 'Discord' }) } as const;
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(
   window,
@@ -90,6 +90,7 @@ function createFacade(
       reason: 'missing',
     })),
     requireConsumer: vi.fn(requireConsumer),
+    prepareLogin: vi.fn(),
     startLogin: vi.fn(),
     continueLogin: vi.fn(),
     fetchConsumer: vi.fn(async () => new Response(null, { status: 401 })),
@@ -183,7 +184,7 @@ describe('Workshop browser Auth provider', () => {
       await waitFor(() => expect(result.current.dialog).toMatchObject({
         kind: 'consumer',
         consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-        initialErrorKey: 'permissionMissing',
+        initialError: PERMISSION_MISSING,
       }));
       expect(outcome.value).toBeUndefined();
     });
@@ -285,7 +286,7 @@ describe('Workshop browser Auth provider', () => {
               {...(auth.dialog.kind === 'consumer'
                 ? {
                     consumerPolicyId: auth.dialog.consumerPolicyId,
-                    initialErrorKey: auth.dialog.initialErrorKey,
+                    initialError: auth.dialog.initialError,
                     onConsumerAuthorized: auth.completeConsumerAuthorization,
                   }
                 : {})}
@@ -317,13 +318,6 @@ describe('Workshop browser Auth provider', () => {
             consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
             authorizationId: 'generation-1',
             expiresAt: '2026-08-24T08:00:00.000Z',
-          },
-          context: {
-            kind: 'dpop-consumer',
-            transport: 'dpop',
-            authorizationClass: 'consumer',
-            consumerPolicyId:
-              WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
           },
         });
       }

@@ -24,13 +24,14 @@ async function boxOf(target: Locator | Box): Promise<Box> {
  */
 export async function settleAnimations(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    await Promise.all(document.getAnimations()
-      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
-      // A canceled animation rejects `finished` with an AbortError; it has settled all the same.
-      .map((animation) => animation.finished.catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
-      })));
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const frame = () => new Promise<void>((resolve) => { requestAnimationFrame(() => { resolve(); }); });
+    // Asked again every frame: a transition inside a closed disclosure leaves the page without ever
+    // settling its `finished`, and a nested one starts only after its parent's ends.
+    while (document.getAnimations().some((animation) => (
+      animation.playState !== 'finished' && animation.effect?.getComputedTiming().iterations !== Infinity
+    ))) await frame();
+    await frame();
+    await frame();
   });
 }
 

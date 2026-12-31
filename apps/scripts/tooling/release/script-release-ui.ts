@@ -1,12 +1,14 @@
 import pc from 'picocolors';
-import type { ScriptChannel } from '../build/build-script-assets';
+import {
+  SCRIPT_BUNDLES,
+  scriptDeploymentTarget,
+  scriptLatestPrefix,
+  scriptReleasePrefix,
+  trimScriptOrigin,
+  type ScriptReleaseManifest,
+} from './script-release-manifest';
 
-type ScriptReleaseUiArgs = {
-  channel: ScriptChannel;
-  releaseId: string;
-  appOrigin: string;
-  assetOrigin: string;
-};
+type ScriptReleaseUiArgs = Pick<ScriptReleaseManifest, 'channel' | 'releaseId' | 'appOrigin' | 'assetOrigin'>;
 
 type SummaryRow = readonly [label: string, value: string];
 
@@ -22,7 +24,7 @@ export function formatReleaseIntro({
 }: Pick<ScriptReleaseUiArgs, 'channel' | 'releaseId'>): string {
   return [
     pc.bold(pc.cyan('Script asset release')),
-    pc.dim(`${channelLabel(channel)} · ${releaseId}`),
+    pc.dim(`${scriptDeploymentTarget(channel)} · ${releaseId}`),
   ].join('\n');
 }
 
@@ -44,30 +46,30 @@ export function formatReleaseSummary({
   appOrigin,
   assetOrigin,
 }: ScriptReleaseUiArgs): string {
-  const normalizedAssetOrigin = normalizeOrigin(assetOrigin);
-  const releasePrefix = `${normalizedAssetOrigin}/scripts/${channel}/releases/${releaseId}`;
-  const latestPrefix = `${normalizedAssetOrigin}/scripts/${channel}/latest`;
+  const normalizedAssetOrigin = trimScriptOrigin(assetOrigin);
+  const releasePrefix = `${normalizedAssetOrigin}/${scriptReleasePrefix(channel, releaseId)}`;
+  const latestPrefix = `${normalizedAssetOrigin}/${scriptLatestPrefix(channel)}`;
 
   return [
     pc.bold(pc.green('Release complete')),
     '',
     formatSection('Release', [
-      ['Channel', channelLabel(channel)],
+      ['Channel', scriptDeploymentTarget(channel)],
       ['Version', releaseId],
-      ['App origin', normalizeOrigin(appOrigin)],
+      ['App origin', trimScriptOrigin(appOrigin)],
       ['Asset origin', normalizedAssetOrigin],
     ]),
     '',
     formatAssetSection('Entrypoints', [
       {
         label: 'Term widget',
-        releaseUrl: `${releasePrefix}/daoyuan-term-widget.min.js`,
-        latestUrl: `${latestPrefix}/daoyuan-term-widget.min.js`,
+        releaseUrl: `${releasePrefix}/${SCRIPT_BUNDLES.loaderMin}`,
+        latestUrl: `${latestPrefix}/${SCRIPT_BUNDLES.loaderMin}`,
       },
       {
         label: 'Applause',
-        releaseUrl: `${releasePrefix}/daoyuan-applause.min.js`,
-        latestUrl: `${latestPrefix}/daoyuan-applause.min.js`,
+        releaseUrl: `${releasePrefix}/${SCRIPT_BUNDLES.applauseMin}`,
+        latestUrl: `${latestPrefix}/${SCRIPT_BUNDLES.applauseMin}`,
       },
     ]),
     '',
@@ -114,12 +116,4 @@ function formatRows(rows: SummaryRow[], indentation: number): string[] {
   return rows.map(([label, value]) => (
     `${indent}${pc.dim(label.padEnd(labelWidth))}  ${value}`
   ));
-}
-
-function channelLabel(channel: ScriptChannel): string {
-  return channel === 'prod' ? 'production' : 'preview';
-}
-
-function normalizeOrigin(origin: string): string {
-  return origin.replace(/\/+$/, '');
 }

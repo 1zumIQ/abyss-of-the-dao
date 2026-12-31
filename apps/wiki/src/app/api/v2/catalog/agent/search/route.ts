@@ -5,7 +5,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 export function GET(request: Request): Promise<Response> {
   return runPromise(portStep(() => getAgentKnowledgeSearchPageResponse(request, {
-      isEnabled: wikiAgentKnowledge.isEnabled,
-      search: wikiAgentKnowledge.searchPage,
-    })));
+    ...wikiAgentKnowledge,
+    search: wikiAgentKnowledge.searchPage,
+  })));
 }

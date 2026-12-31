@@ -17,8 +17,8 @@ import { EntryContentUnavailableError } from '@daoyuan/assets/server/entry-conte
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
-  encodeValidationSnapshot,
 } from './canonical';
+import { encodeValidationSnapshotFixture, freezeStaticWorkshopValidationCatalog } from '@daoyuan/validation/testing/static-catalog';
 import type { FrozenWorkshopValidationCatalog } from './catalog';
 import type {
   PersistedValidationRunRead,
@@ -27,14 +27,12 @@ import type {
 import {
   createWorkshopValidationService,
 } from './service';
-import { WorkshopValidationAdmissionError } from './admission-error';
 import {
   createValidScriptValidationDraft,
   createValidTrustedCatalog,
   createValidStoredValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
@@ -53,14 +51,8 @@ afterEach(() => {
   installWorkshopFailureReporter(() => undefined);
 });
 const snapshot = createValidStoredValidationSnapshot();
-const encodedSnapshot = encodeValidationSnapshot(snapshot);
-const trustedCatalog = trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
-const catalogIdentity = canonicalJsonIdentity(trustedCatalog);
-const frozenCatalog: FrozenWorkshopValidationCatalog = {
-  envelope: trustedCatalog,
-  catalogHash: catalogIdentity.sha256,
-  canonicalBytes: Buffer.byteLength(catalogIdentity.canonicalJson, 'utf8'),
-};
+const encodedSnapshot = encodeValidationSnapshotFixture(snapshot);
+const frozenCatalog = freezeStaticWorkshopValidationCatalog(createValidTrustedCatalog());
 
 function persistenceMock<Transaction = null>(
   overrides: Partial<WorkshopValidationPersistence<Transaction>>,
@@ -79,50 +71,45 @@ function persistenceMock<Transaction = null>(
   } as WorkshopValidationPersistence<Transaction>;
 }
 
+const persistedRunFacts = {
+  validationRunId: validationTestIds.validationRunId,
+  snapshotId: validationTestIds.snapshotId,
+  draftId: validationTestIds.draftId,
+  revision: snapshot.revision,
+  snapshotHash: encodedSnapshot.snapshotHash,
+  catalogHash: snapshot.catalogHash,
+  createdAt: new Date('2026-07-18T00:00:00.000Z'),
+  currentRevision: snapshot.revision,
+  currentWorkflowStatus: 'draft',
+  draftFrozen: false,
+};
+
 function persistedRun(
   report: Parameters<WorkshopValidationPersistence<null>['finalizeRun']>[1]['report'],
 ): PersistedValidationRunRead {
-  return {
-    validationRunId: validationTestIds.validationRunId,
-    snapshotId: validationTestIds.snapshotId,
-    draftId: validationTestIds.draftId,
-    revision: snapshot.revision,
-    snapshotHash: encodedSnapshot.snapshotHash,
-    catalogHash: snapshot.catalogHash,
+  const terminal = {
+    ...persistedRunFacts,
     rulesetVersion: report.rulesetVersion,
-    status: report.status,
-    createdAt: new Date('2026-07-18T00:00:00.000Z'),
     startedAt: new Date('2026-07-18T00:00:01.000Z'),
     completedAt: new Date('2026-07-18T00:00:02.000Z'),
     reportHash: encodeValidationExecutionReport(report).reportHash,
-    report,
-    currentRevision: snapshot.revision,
-    currentWorkflowStatus: 'draft',
-    draftFrozen: false,
   };
+  return report.status === 'completed'
+    ? { ...terminal, status: report.status, report }
+    : { ...terminal, status: report.status, report };
+}
+
+function recordFinalization() {
+  return vi.fn<WorkshopValidationPersistence<null>['finalizeRun']>(async (_transaction, { report }) => ({
+    ok: true,
+    value: { validationRunId: report.validationRunId, status: report.status },
+  }));
 }
 
 function queuedPersistedRun(
   rulesetVersion: string,
 ): PersistedValidationRunRead {
-  return {
-    validationRunId: validationTestIds.validationRunId,
-    snapshotId: validationTestIds.snapshotId,
-    draftId: validationTestIds.draftId,
-    revision: snapshot.revision,
-    snapshotHash: encodedSnapshot.snapshotHash,
-    catalogHash: snapshot.catalogHash,
-    rulesetVersion,
-    status: 'queued',
-    createdAt: new Date('2026-07-18T00:00:00.000Z'),
-    startedAt: null,
-    completedAt: null,
-    reportHash: null,
-    report: null,
-    currentRevision: snapshot.revision,
-    currentWorkflowStatus: 'draft',
-    draftFrozen: false,
-  };
+  return { ...persistedRunFacts, rulesetVersion, status: 'queued', reportHash: null, report: null };
 }
 
 const executionId = `validation-${validationTestIds.validationRunId}`;
@@ -139,7 +126,7 @@ function executionFixture(input: Readonly<{
       value: {
         validationRunId: validationTestIds.validationRunId,
         snapshotId: validationTestIds.snapshotId,
-        snapshotHash: input.snapshot ? encodeValidationSnapshot(input.snapshot).snapshotHash : encodedSnapshot.snapshotHash,
+        snapshotHash: input.snapshot ? encodeValidationSnapshotFixture(input.snapshot).snapshotHash : encodedSnapshot.snapshotHash,
         rulesetVersion: input.rulesetVersion ?? activeWorkshopValidationRuleset.rulesetVersion,
         snapshot: input.snapshot ?? snapshot,
         deadlineAt: input.deadlineAt ?? new Date('2999-07-18T00:03:00.000Z'),
@@ -249,7 +236,7 @@ describe('Workshop validation service execution fences', () => {
     expect(readWorkshopFailurePhase(error)).toMatchObject({ phase, durationMs: expect.any(Number) });
   });
 
-  it('admits the exact identity before snapshot preparation work', async () => {
+  it('admits once against the current catalog before snapshot preparation work', async () => {
     const order: string[] = [];
     const queued = queuedPersistedRun(
       activeWorkshopValidationRuleset.rulesetVersion,
@@ -258,7 +245,7 @@ describe('Workshop validation service execution fences', () => {
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         admitRunPreparation: async (_transaction, identity) => {
-          order.push('admission');
+          order.push(`admission ${identity.catalogHash}`);
           return {
             ok: true,
             value: { kind: 'admitted' as const, ...identity },
@@ -298,7 +285,7 @@ describe('Workshop validation service execution fences', () => {
       created: true,
       run: { status: 'queued' },
     });
-    expect(order).toEqual(['admission', 'catalog', 'prepare']);
+    expect(order).toEqual(['catalog', `admission ${frozenCatalog.catalogHash}`, 'prepare']);
   });
 
   it('returns an exact reusable run without entering snapshot preparation', async () => {
@@ -310,24 +297,17 @@ describe('Workshop validation service execution fences', () => {
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
-        admitRunPreparation: async (_transaction, identity) => (
-          identity.catalogHash === undefined
-            ? {
-                ok: true,
-                value: { kind: 'catalog_required' as const },
-              }
-            : {
-                ok: true,
-                value: {
-                  kind: 'reused' as const,
-                  prepared: {
-                    validationRunId: validationTestIds.validationRunId,
-                    created: false,
-                    run: queued,
-                  },
-                },
-              }
-        ),
+        admitRunPreparation: async () => ({
+          ok: true,
+          value: {
+            kind: 'reused' as const,
+            prepared: {
+              validationRunId: validationTestIds.validationRunId,
+              created: false,
+              run: queued,
+            },
+          },
+        }),
         prepareRun,
       }),
       catalog: { readCurrent: async () => frozenCatalog },
@@ -371,12 +351,6 @@ describe('Workshop validation service execution fences', () => {
           transaction.releaseAdmission = release;
         }
         if (persisted !== null) {
-          if (identity.catalogHash === undefined) {
-            return {
-              ok: true,
-              value: { kind: 'catalog_required' as const },
-            };
-          }
           transaction.releaseAdmission();
           transaction.releaseAdmission = undefined;
           return {
@@ -434,33 +408,6 @@ describe('Workshop validation service execution fences', () => {
     expect([first.created, second.created].sort()).toEqual([false, true]);
     expect(first.validationRunId).toBe(second.validationRunId);
     expect(acceptedCount).toBe(1);
-  });
-
-  it('returns a retryable admission error without reading the catalog', async () => {
-    const readCurrent = vi.fn(async () => frozenCatalog);
-    const service = createWorkshopValidationService({
-      createEntryContentResolver: () => unusedEntryContent,
-      persistence: persistenceMock({
-        admitRunPreparation: async () => ({
-          ok: false,
-          code: 'VALIDATION_INFRASTRUCTURE_FAILED',
-          retryAfterSeconds: 60,
-        }),
-      }),
-      catalog: { readCurrent },
-      registry: activeWorkshopValidationRuleset,
-      runTransaction: (operation) => operation(null),
-      generateId: () => generatedId,
-    });
-
-    await expect(service.prepareValidationRun(actor, null, {
-      schemaVersion: 1,
-      data: {
-        draftId: validationTestIds.draftId,
-        expectedRevision: snapshot.revision,
-      },
-    })).rejects.toEqual(new WorkshopValidationAdmissionError(60));
-    expect(readCurrent).not.toHaveBeenCalled();
   });
 
   it('unwraps execution load failures inside the transaction callback', async () => {
@@ -524,7 +471,7 @@ describe('Workshop validation service execution fences', () => {
     });
 
     await expect(service.executeValidationAttempt(validationTestIds.validationRunId, executionId, 1, false))
-      .resolves.toEqual({ kind: 'retry' });
+      .resolves.toEqual({ kind: 'retry', cause: expect.any(EntryContentUnavailableError) });
     expect(finalizeRun).not.toHaveBeenCalled();
   });
 
@@ -534,10 +481,7 @@ describe('Workshop validation service execution fences', () => {
   ] as const)('reports %s without inventing a rule timeout', async (
     _reason, operation, expired, code,
   ) => {
-    const finalizeRun: WorkshopValidationPersistence<null>['finalizeRun'] = async (_transaction, record) => ({
-      ok: true,
-      value: persistedRun(record.report),
-    });
+    const finalizeRun = recordFinalization();
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
@@ -555,16 +499,9 @@ describe('Workshop validation service execution fences', () => {
       executionId,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: {
-        status: 'failed',
-        report: {
-          failure: {
-            code,
-            retryable: false,
-          },
-        },
-      },
+      run: { status: 'failed' },
     });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({ failure: { code, retryable: false } });
   });
 
   it.each([
@@ -583,9 +520,10 @@ describe('Workshop validation service execution fences', () => {
       if (failure !== null) failures.push(failure);
       return failure;
     });
+    const finalizeRun = recordFinalization();
     const persistence = persistenceMock({
       beginExecution: async () => executionFixture(),
-      finalizeRun: async (_transaction, record) => ({ ok: true, value: persistedRun(record.report) }),
+      finalizeRun,
     });
     vi.spyOn(persistence, operation).mockRejectedValueOnce(error);
     const service = createWorkshopValidationService({
@@ -604,7 +542,10 @@ describe('Workshop validation service execution fences', () => {
       validationTestIds.validationRunId, executionId,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: { report: { failure: { code: 'rule_execution_failed', retryable: false } } },
+      run: { status: 'failed' },
+    });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({
+      failure: { code: 'rule_execution_failed', retryable: false },
     });
     expect(failures).toMatchObject([{
       boundary: 'workflow',
@@ -661,11 +602,12 @@ describe('Workshop validation service execution fences', () => {
       rulesetVersion: 'test-v1',
       rules: [{ definition: rule, severity: 'error' }],
     });
+    const finalizeRun = recordFinalization();
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         beginExecution: async () => executionFixture({ rulesetVersion: registry.rulesetVersion }),
-        finalizeRun: async (_transaction, record) => ({ ok: true, value: persistedRun(record.report) }),
+        finalizeRun,
       }),
       catalog: { readCurrent: async () => frozenCatalog },
       registry,
@@ -682,11 +624,12 @@ describe('Workshop validation service execution fences', () => {
 
     await expect(attempt).resolves.toMatchObject({
       kind: 'settled',
-      run: { report: { failure: {
-        code: 'rule_execution_timed_out', failedRuleId: 'test.slow-rule', retryable: false,
-        message: expect.any(String),
-      } } },
+      run: { status: 'failed' },
     });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({ failure: {
+      code: 'rule_execution_timed_out', failedRuleId: 'test.slow-rule', retryable: false,
+      message: expect.any(String),
+    } });
     expect(reportFailure).toHaveBeenCalledWith(
       expect.objectContaining({
         ruleId: 'test.slow-rule',
@@ -710,9 +653,7 @@ describe('Workshop validation service execution fences', () => {
   });
 
   it('settles a committed result without consulting the current catalog', async () => {
-    const finalizeRun = vi.fn<
-      WorkshopValidationPersistence<null>['finalizeRun']
-    >(async (_transaction, record) => ({ ok: true as const, value: persistedRun(record.report) }));
+    const finalizeRun = recordFinalization();
     const readCurrent = vi.fn(async (): Promise<FrozenWorkshopValidationCatalog> => {
       throw new WorkshopValidationError(
         'CATALOG_SNAPSHOT_FAILED',
@@ -738,9 +679,9 @@ describe('Workshop validation service execution fences', () => {
       run: {
         validationRunId: validationTestIds.validationRunId,
         status: 'completed',
-        report: passingReport(),
       },
     });
+    expect(finalizeRun.mock.lastCall?.[1].report).toEqual(passingReport());
     expect(finalizeRun).toHaveBeenCalledTimes(1);
     expect(readCurrent).not.toHaveBeenCalled();
   });
@@ -771,7 +712,7 @@ describe('Workshop validation service execution fences', () => {
       validationTestIds.validationRunId, executionId,
     )).resolves.toEqual({
       kind: 'settled',
-      run: { validationRunId: validationTestIds.validationRunId, status: 'completed', report },
+      run: { validationRunId: validationTestIds.validationRunId, status: 'completed' },
     });
     expect(readCurrent).not.toHaveBeenCalled();
   });
@@ -790,12 +731,7 @@ describe('Workshop validation service execution fences', () => {
         }),
       }],
     });
-    const finalizeRun = vi.fn<
-      WorkshopValidationPersistence<null>['finalizeRun']
-    >(async (_transaction, record) => ({
-      ok: true as const,
-      value: persistedRun(record.report),
-    }));
+    const finalizeRun = recordFinalization();
     const persistence = persistenceMock({
       beginExecution: async () => executionFixture({ rulesetVersion: 'legacy-v1' }),
       finalizeRun,
@@ -813,13 +749,11 @@ describe('Workshop validation service execution fences', () => {
       validationTestIds.validationRunId, executionId,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: {
-        status: 'failed',
-        report: {
-          rulesetVersion: 'legacy-v1',
-          failure: { code: 'ruleset_integrity_failed' },
-        },
-      },
+      run: { status: 'failed' },
+    });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({
+      rulesetVersion: 'legacy-v1',
+      failure: { code: 'ruleset_integrity_failed' },
     });
     expect(evaluate).not.toHaveBeenCalled();
     expect(finalizeRun).toHaveBeenCalledTimes(1);
@@ -977,10 +911,9 @@ describe('Workshop validation service submission evidence', () => {
       ...submittedVersion(reportHash),
       changed: false,
     };
-    const persisted = {
-      ...persistedRun(report),
-      reportHash,
-    };
+    const run = persistedRun(report);
+    if (run.status !== 'completed') throw new Error('Expected a completed run');
+    const persisted: PersistedValidationRunRead = { ...run, reportHash };
     const persistence = persistenceMock({
       beginSubmission: async () => ({
         ok: true,

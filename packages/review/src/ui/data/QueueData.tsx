@@ -3,8 +3,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import type { ReactNode } from 'react';
-
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   listReviewDecisionsQuerySchemaV1,
@@ -12,15 +10,16 @@ import {
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
 } from '@daoyuan/review/domain';
-import type {
-  WorkshopPublicationOperationsQuery,
+import {
+  WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
+  type WorkshopPublicationOperationsQuery,
 } from '@daoyuan/publication/domain/browser-transport';
 import {
   shouldWithdrawWorkshopData,
   useWorkshopDataReload,
 } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
-import { DeskTabs } from '@daoyuan/review/ui/desk-list';
+import { DeskPage } from '@daoyuan/review/ui/desk-page';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { ReviewDecisions } from '@daoyuan/review/ui/review-decisions';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
@@ -66,9 +65,6 @@ export function QueueData({ desk }: Readonly<{ desk: ReviewDeskQuery }>) {
   return <PublishingData key={desk.packageType} packageType={desk.packageType} />;
 }
 
-/** The publishing tab reads its tasks 20 at a time, newest first. */
-const PUBLISHING_PAGE_LIMIT = 20;
-
 type PublicationOperationsPage = NonNullable<ReturnType<typeof useReviewPublicationOperations>['data']>;
 
 function failedPublications(page: PublicationOperationsPage | undefined): number | undefined {
@@ -84,42 +80,18 @@ function usePublishingFailures(packageType: 'all' | WorkshopPackageType, enabled
   const operations = useReviewPublicationOperations({
     packageType,
     cursor: null,
-    limit: PUBLISHING_PAGE_LIMIT,
+    limit: WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
   }, { enabled });
   return operations.error ? undefined : failedPublications(operations.data);
 }
 
-function DeskPage({
-  view,
-  packageType,
-  busy,
-  waitingCount,
-  publishingFailures,
-  children,
-}: Readonly<{
-  view: 'waiting' | 'publishing' | 'decided';
-  packageType: 'all' | WorkshopPackageType;
-  busy: boolean;
-  waitingCount?: number;
-  publishingFailures?: number;
-  children: ReactNode;
-}>) {
+/** The desk's page head, the same on every tab. */
+function useDeskHead(): Readonly<{ title: string; lead: string }> {
   const translateCopy = useTranslations(messages);
-  return (
-    <ReviewPage
-      busy={busy}
-      lead={translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs")}
-      title={translateCopy("reviewqueuedatapage.reviewQueue")}
-    >
-      <DeskTabs
-        packageType={packageType}
-        publishingFailures={publishingFailures}
-        view={view}
-        waitingCount={waitingCount}
-      />
-      {children}
-    </ReviewPage>
-  );
+  return {
+    title: translateCopy("reviewqueuedatapage.reviewQueue"),
+    lead: translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs"),
+  };
 }
 
 /** An access failure withdraws the tabs, which it would deny as well, but keeps the desk frame. */
@@ -128,12 +100,9 @@ function DeskAccessFailure({
   onRetry,
   returnTo,
 }: Readonly<{ error: unknown; onRetry: () => Promise<unknown>; returnTo: string }>) {
-  const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   return (
-    <ReviewPage
-      lead={translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs")}
-      title={translateCopy("reviewqueuedatapage.reviewQueue")}
-    >
+    <ReviewPage {...head}>
       <ReviewFrameFailure error={error} onRetry={onRetry} returnTo={returnTo} />
     </ReviewPage>
   );
@@ -141,6 +110,7 @@ function DeskAccessFailure({
 
 function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
   const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   // Queue cursors live in the URL for deep links.
   const queuePages = useCursorPages({
     initial: { queue: query.data.cursor },
@@ -162,7 +132,15 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
   }
   return (
     <DeskPage
+      {...head}
       busy={isLoading}
+      typeFilter={data && {
+        allowedPackageTypes: data.allowedPackageTypes,
+        hrefFor: (packageType) => reviewQueuePagePath({
+          schemaVersion: query.schemaVersion,
+          data: { ...query.data, packageType, cursor: null },
+        }),
+      }}
       packageType={query.data.packageType}
       publishingFailures={publishingFailures}
       view="waiting"
@@ -200,6 +178,7 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
 
 function PublishingData({ packageType }: Readonly<{ packageType: 'all' | WorkshopPackageType }>) {
   const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   const reload = useWorkshopDataReload();
   // Publication tasks are a live queue with pagination kept in memory.
   const operationsPages = useCursorPages<{
@@ -210,7 +189,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
   const operationsQuery = {
     packageType,
     cursor: operationsPages.cursors.operations,
-    limit: PUBLISHING_PAGE_LIMIT,
+    limit: WORKSHOP_PUBLICATION_OPERATIONS_DEFAULT_PAGE_SIZE,
   };
   const operations = useReviewPublicationOperations(operationsQuery);
   const operationsNextCursor = operations.data?.nextCursor ?? null;
@@ -221,6 +200,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
   }
   return (
     <DeskPage
+      {...head}
       busy={operations.isLoading}
       packageType={packageType}
       // The shown page's failed tasks; the other tabs count the first page's.
@@ -273,6 +253,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
 
 function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>) {
   const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   const decisionPages = useCursorPages({
     initial: { decisions: query.data.cursor },
     hrefFor: (cursors) => reviewDecisionsPagePath({
@@ -293,7 +274,15 @@ function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>)
   }
   return (
     <DeskPage
+      {...head}
       busy={isLoading}
+      typeFilter={data && {
+        allowedPackageTypes: data.allowedPackageTypes,
+        hrefFor: (packageType) => reviewDecisionsPagePath({
+          schemaVersion: query.schemaVersion,
+          data: { ...query.data, packageType, cursor: null },
+        }),
+      }}
       packageType={query.data.packageType}
       publishingFailures={publishingFailures}
       view="decided"
@@ -306,7 +295,6 @@ function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>)
               nextCursor: data.nextCursor,
               pending: isLoading,
             })}
-            query={decisionsQuery}
           />
         </ReviewStaleData>
       ) : error ? (

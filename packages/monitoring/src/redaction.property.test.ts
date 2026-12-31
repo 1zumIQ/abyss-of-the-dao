@@ -1,7 +1,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
+import {
+  containsCredentialName,
+  endsWithCredentialName,
+  parameterizedQueryMessage,
+  redactUrlQueries,
+} from '@daoyuan/monitoring/redaction';
 
 const secretArb = fc.stringMatching(/^[A-Za-z0-9_-]{12,32}$/u).map((s) => `SIG_${s}`);
 
@@ -43,5 +48,27 @@ describe('Telemetry URL query and Drizzle bound-parameter redaction', () => {
       ),
       { numRuns: 100, seed: 20261236 },
     );
+  });
+});
+
+/** The two reaches differ on purpose; see the redaction rows of docs/operations/observability.md. */
+describe('credential property names', () => {
+  it.each([
+    ['authorization', true, true],
+    ['Set-Cookie', true, true],
+    ['accessToken', true, true],
+    ['api_key', true, true],
+    ['API-Key', true, true],
+    ['privatekey', true, true],
+    ['session-key', true, true],
+    ['X-Amz-Signature', true, true],
+    ['tokenCount', true, false],
+    ['cookies', true, false],
+    ['authorizationHeader', true, false],
+    ['findRegex', false, false],
+    ['key', false, false],
+  ] as const)('%s: a record hides it %s, a Sentry event %s', (key, record, sentry) => {
+    expect(containsCredentialName(key)).toBe(record);
+    expect(endsWithCredentialName(key)).toBe(sentry);
   });
 });

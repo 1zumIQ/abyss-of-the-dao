@@ -6,10 +6,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
-  listWorkshopPackageReleaseGovernanceQuerySchemaV1,
-  workshopModerationPackageRecordIdSchema,
-  workshopPackageReleaseGovernancePackageSchemaV1,
-  workshopPackageReleaseGovernanceReadModelSchemaV1,
+  type ListWorkshopPackageReleaseGovernanceQueryV1,
   type WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -28,25 +25,14 @@ const drizzlePersistence = createDrizzleWorkshopPackageReleaseReadPersistence();
 export function readWorkshopPackageReleases(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  rawPackageRecordId: unknown,
-  rawQuery: unknown,
+  packageRecordId: string,
+  query: ListWorkshopPackageReleaseGovernanceQueryV1,
   persistence: WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction> =
     drizzlePersistence,
 ): Promise<WorkshopPackageReleaseGovernanceReadModelV1 | null> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'moderate_packages');
-    const packageRecordId = workshopModerationPackageRecordIdSchema.parse(
-      rawPackageRecordId,
-    );
-    const query = listWorkshopPackageReleaseGovernanceQuerySchemaV1.parse(rawQuery);
-    const result = yield* awaitPort(persistence.readPackageReleases(
-      transaction,
-      packageRecordId,
-      query,
-    ));
-    return result === null
-      ? null
-      : workshopPackageReleaseGovernanceReadModelSchemaV1.parse(result);
+    return yield* awaitPort(persistence.readPackageReleases(transaction, packageRecordId, query));
   }));
 }
 
@@ -57,19 +43,13 @@ export function readWorkshopPackageReleases(
 export function readWorkshopPackageReleaseGovernancePackage(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  rawPackageRecordId: unknown,
+  packageRecordId: string,
   persistence: WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction> =
     drizzlePersistence,
 ): Promise<WorkshopPackageReleaseGovernanceReadModelV1['package'] | null> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'moderate_packages');
-    const packageRecordId = workshopModerationPackageRecordIdSchema.parse(
-      rawPackageRecordId,
-    );
-    const result = yield* awaitPort(persistence.readPackage(transaction, packageRecordId));
-    return result === null
-      ? null
-      : workshopPackageReleaseGovernancePackageSchemaV1.parse(result);
+    return yield* awaitPort(persistence.readPackage(transaction, packageRecordId));
   }));
 }
 

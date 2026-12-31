@@ -2,19 +2,12 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { AGENT_SDK_DESCRIPTOR } from '@daoyuan/agent-runtime/sdk';
+import type { WikiReferenceExport } from '@daoyuan/app-manifest/provisions';
 import { VERSION_DEFINITIONS } from '@daoyuan/content/versioning/cards';
-import { wikiDatasetKeys, wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetKeys, wikiEntryFromStorage, wikiStoredEntryCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
 import { wikiBuiltinReferenceTree, type WikiBuiltinReferenceVersion } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_ROOT, wikiSdk } from '@daoyuan/wiki-authoring/agent/sdk';
-
-/** What an export wrote. */
-export type WikiReferenceExport = Readonly<{
-  /** The reference tree's directory in the SDK checkout. */
-  directory: string;
-  files: number;
-  versions: readonly Readonly<{ version: string; characters: number; lore: number }>[];
-}>;
 
 /** The builtin documents of each produced Dataset, with the game cards its catalog version describes. */
 function wikiBuiltinReferenceVersions(
@@ -24,9 +17,9 @@ function wikiBuiltinReferenceVersions(
     const documents: WikiEntryDocument[] = [];
     for (const { key, value } of resources) {
       if (!key.startsWith(wikiDatasetKeys.entryPrefix)) continue;
-      const decoded = wikiEntryDocumentCodec.safeDecode(JSON.parse(value) as unknown);
+      const decoded = wikiStoredEntryCodec.safeDecodeJson(value);
       if (!decoded.success) throw new Error(`${datasetId} holds an invalid entry document at ${key}`);
-      documents.push(decoded.data.data);
+      documents.push(wikiEntryFromStorage(decoded.data.data));
     }
     return {
       version,

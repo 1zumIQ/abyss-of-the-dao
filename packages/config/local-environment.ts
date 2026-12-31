@@ -77,12 +77,12 @@ export function readLocalEnvironmentFile(
 
 /**
  * Dotenv text that reads back as `values` in both Node's and the `dotenv`
- * parser: each value sits in a quote it does not contain, and single quotes
- * come first because they expand nothing.
+ * parser: each value sits in a quote it does not contain. Double quotes expand
+ * backslash escapes, so they never hold a backslash.
  */
 export function formatLocalEnvironmentFile(values: Readonly<Record<string, string>>): string {
   return Object.entries(values).map(([name, value]) => {
-    const quote = ["'", '"', '`'].find((mark) => !value.includes(mark));
+    const quote = ["'", '"', '`'].find((mark) => !value.includes(mark) && !(mark === '"' && value.includes('\\')));
     if (quote === undefined || /[\r\n]/u.test(value)) {
       throw new Error(`${name} cannot be written to a dotenv file`);
     }

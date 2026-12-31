@@ -2,12 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const probeWorkshopRegistryReadiness = vi.hoisted(() => vi.fn());
 
-vi.mock('@/platform/monitoring/enablement', () => ({
-  isWorkshopMonitoringEnabled: (
-    environment: Readonly<Record<string, string | undefined>>,
-  ) => environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true',
-}));
-
 vi.mock('@/platform/monitoring/registry-readiness', () => ({
   probeWorkshopRegistryReadiness,
 }));

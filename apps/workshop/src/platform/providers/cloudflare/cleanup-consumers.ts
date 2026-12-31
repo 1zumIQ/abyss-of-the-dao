@@ -2,6 +2,7 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -25,16 +26,18 @@ import type {
 import type { ScriptReviewReportCleanupService } from '@daoyuan/script-review/server/report-cleanup';
 import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
+import { queueDeliveryFailure } from '@daoyuan/workshop-observability/server/queue-delivery';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
+  WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES,
   workshopCleanupQueueNames,
   type WorkshopCleanupDeploymentEnvironment,
 } from './cleanup-queue-topology';
 import {
-  retryWorkshopQueueUntil,
+  workshopQueueRetryDelaySeconds,
   type WorkshopCloudflareQueueBatch,
   type WorkshopCloudflareQueueMessage,
 } from './queue-consumer';
@@ -87,6 +90,17 @@ class CleanupQueueMessageRejected extends Error {
   }
 }
 
+/** The service reported each attempt itself and asked for another, and the queue has none left. */
+class CleanupQueueDeliveriesExhausted extends Error {
+  readonly _tag = 'CleanupQueueDeliveriesExhausted';
+  readonly reason = 'deliveries_exhausted';
+
+  constructor(topic: WorkshopCleanupOutboxTopic, options?: ErrorOptions) {
+    super(`Workshop ${topic} Queue message was not completed within its deliveries`, options);
+    this.name = 'CleanupQueueDeliveriesExhausted';
+  }
+}
+
 function decodeDelivery<Service, Data>(
   lane: CleanupLane<Service, Data>,
   body: unknown,
@@ -104,7 +118,7 @@ function assetDecision(result: WorkshopImageCleanupResult, now: number): Cleanup
     case 'terminal':
       return ACK;
     case 'not_due':
-      return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now) };
+      return { kind: 'handoff', delaySeconds: workshopQueueRetryDelaySeconds(result.retryAt.getTime() - now) };
     case 'retryable':
       return {
         kind: 'retry',
@@ -214,6 +228,17 @@ function consumeCleanupBatch<Service, Data>(
   const deliver = (message: WorkshopCloudflareQueueMessage) => {
     let workItemId: string | undefined;
     let stage: CleanupDeliveryStage = 'decode_message';
+    const failureContext = (error: unknown) => ({
+      boundary: 'maintenance' as const,
+      subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
+      operation: `consume_${lane.topic}`,
+      ...queueDeliveryFailure(error, {
+        messageId: message.id,
+        attempts: message.attempts,
+        maxRetries: WORKSHOP_CLEANUP_QUEUE_MAX_RETRIES[lane.topic],
+        workItemId,
+      }),
+    });
     return Effect.gen(function* () {
       const envelope = decodeDelivery(lane, message.body);
       const id = lane.workItemId(envelope.data);
@@ -228,23 +253,24 @@ function consumeCleanupBatch<Service, Data>(
       ));
       if (decision.kind === 'retry') {
         if (decision.failure !== undefined) {
+          const context = failureContext(decision.failure.cause);
           reportWorkshopFailure(decision.failure.cause, {
-            level: 'warning',
-            boundary: 'maintenance',
-            subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
-            operation: `consume_${lane.topic}`,
-            attempt: message.attempts,
-            workItemId,
+            ...context,
+            // The service settled it as transient; only running out of deliveries makes it an error.
+            level: context.terminal ? 'error' : 'warning',
             retryable: true,
             errorProjection: decision.failure.errorProjection,
           });
+        } else {
+          const exhausted = new CleanupQueueDeliveriesExhausted(lane.topic);
+          const context = failureContext(exhausted);
+          if (context.terminal) reportWorkshopFailure(exhausted, { ...context, retryable: true });
         }
         // The domain due time when the service knows one; otherwise the fixed fallback.
-        const deliveredAt = now();
         message.retry({
           delaySeconds: decision.retryAfterMs === undefined
             ? INFRASTRUCTURE_RETRY_SECONDS
-            : retryWorkshopQueueUntil(new Date(deliveredAt + decision.retryAfterMs), deliveredAt),
+            : workshopQueueRetryDelaySeconds(decision.retryAfterMs),
         });
         return;
       }
@@ -261,15 +287,10 @@ function consumeCleanupBatch<Service, Data>(
       message.ack();
     }).pipe(
       // A delivery that throws is retried and reported like one that fails.
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
-          boundary: 'maintenance',
-          subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
-          operation: `consume_${lane.topic}`,
-          attempt: message.attempts,
-          ...(workItemId === undefined ? {} : { workItemId }),
-          retryable: true,
+          ...failureContext(error),
           errorProjection: {
             // A tagged error names itself; any other failure groups by its exception.
             ...projectWorkshopError(error),
@@ -283,42 +304,6 @@ function consumeCleanupBatch<Service, Data>(
     );
   };
   return runPromise(Effect.forEach(batch.messages, deliver, { concurrency: lane.concurrency, discard: true }));
-}
-
-export function handleAssetExpiryBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => WorkshopImageAssetMaintenanceOperations,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(assetExpiryLane, batch, getService, now, sendQueueMessage);
-}
-
-export function handleAssetGcBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => WorkshopImageAssetMaintenanceOperations,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(assetGcLane, batch, getService, now, sendQueueMessage);
-}
-
-export function handlePublicationCleanupBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => WorkshopPublicationCleanupService,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(publicationCleanupLane, batch, getService, now, sendQueueMessage);
-}
-
-export function handleScriptReviewReportCleanupBatch(
-  batch: WorkshopCloudflareQueueBatch,
-  getService: () => ScriptReviewReportCleanupService,
-  now?: () => number,
-  sendQueueMessage?: WorkshopCleanupQueueSender,
-): Promise<void> {
-  return consumeCleanupBatch(scriptReviewReportCleanupLane, batch, getService, now, sendQueueMessage);
 }
 
 function requireDeploymentEnvironment(
@@ -340,16 +325,16 @@ type CleanupRouteDependencies = Readonly<{
 /** One consumer per topic; a topic without one does not compile. */
 const CLEANUP_BATCH_HANDLERS = Object.freeze({
   asset_expiry: (batch, { getAssetService, now, sendQueueMessage }) => (
-    handleAssetExpiryBatch(batch, getAssetService, now, sendQueueMessage)
+    consumeCleanupBatch(assetExpiryLane, batch, getAssetService, now, sendQueueMessage)
   ),
   asset_gc: (batch, { getAssetService, now, sendQueueMessage }) => (
-    handleAssetGcBatch(batch, getAssetService, now, sendQueueMessage)
+    consumeCleanupBatch(assetGcLane, batch, getAssetService, now, sendQueueMessage)
   ),
   publication_cleanup: (batch, { getPublicationService, now, sendQueueMessage }) => (
-    handlePublicationCleanupBatch(batch, getPublicationService, now, sendQueueMessage)
+    consumeCleanupBatch(publicationCleanupLane, batch, getPublicationService, now, sendQueueMessage)
   ),
   script_review_report_cleanup: (batch, { getScriptReviewReportCleanupService, now, sendQueueMessage }) => (
-    handleScriptReviewReportCleanupBatch(batch, getScriptReviewReportCleanupService, now, sendQueueMessage)
+    consumeCleanupBatch(scriptReviewReportCleanupLane, batch, getScriptReviewReportCleanupService, now, sendQueueMessage)
   ),
 } satisfies Readonly<Record<
   WorkshopCleanupOutboxTopic,

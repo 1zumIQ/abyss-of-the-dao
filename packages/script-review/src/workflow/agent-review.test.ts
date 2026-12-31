@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as z from 'zod';
 
 import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script-fixtures';
 
@@ -46,15 +47,14 @@ const subject = {
 };
 
 describe('Script Review Agent policy', () => {
-  // Only reading, searching, checking a draft, commands in the sandbox and classifying chosen lines.
-  it.each(['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command', 'classify_risk'])(
+  it.each(['read', 'ls', 'find', 'grep', 'exec', 'check_review_answer', 'run_command', 'classify_risk'])(
     'offers %s to a review that classifies',
     (name) => {
       expect(scriptReviewAgentToolOffered(name, true)).toBe(true);
     },
   );
 
-  it.each(['write', 'edit', 'delete', 'exec', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown'])(
+  it.each(['write', 'edit', 'delete', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown'])(
     'never offers %s',
     (name) => {
       expect(scriptReviewAgentToolOffered(name, false)).toBe(false);
@@ -202,6 +202,18 @@ describe('Script Review Agent policy', () => {
     it('strips anything the answer adds', () => {
       // A turn cannot settle, approve or mark anything: unknown keys never leave the schema.
       expect(schema.parse({ ...answer, status: 'completed', approved: true })).toEqual(answer);
+    });
+
+    it('offers an inspection declaration in the final-answer tool and keeps old answers readable', () => {
+      const tool = z.toJSONSchema(schema);
+      expect(tool).toMatchObject({
+        properties: { scripts: { items: { properties: { inspection: { enum: ['complete', 'partial', 'not_inspected'] } } } } },
+      });
+      const parsed = schema.parse({
+        ...answer,
+        scripts: [answer.scripts[0], { ...answer.scripts[1], inspection: 'unrecognized' }],
+      });
+      expect(parsed.scripts.map(({ inspection }) => inspection)).toEqual([undefined, undefined]);
     });
 
     it.each([

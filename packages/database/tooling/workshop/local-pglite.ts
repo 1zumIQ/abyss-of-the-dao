@@ -9,6 +9,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 
 import {
   readWorkshopMigrationPlan,
+  workshopMigrationJournalTable,
   workshopMigrationsFolder as migrationsFolder,
 } from './migration-contract';
 
@@ -44,8 +45,7 @@ export async function createWorkshopPGliteTestDatabase(
     } else {
       await migrate(drizzleDatabase, {
         migrationsFolder,
-        migrationsSchema: 'drizzle',
-        migrationsTable: '__workshop_migrations',
+        ...workshopMigrationJournalTable,
       });
     }
     const execute: WorkshopDatabaseExecutor = async (operation) => operation(

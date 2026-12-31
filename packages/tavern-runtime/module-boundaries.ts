@@ -30,11 +30,17 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'domain.dymod',
       'card-data.character-pool-dlc',
       'content.workshop-identity',
       'card-data.bundles',
+      // Whether installed injection filters the directories, with its chat guidance.
+      'card-data.directory-injection',
+      'card-data.directory-injection-contract',
+      'card-data.directory-injection-messages',
       'effect-kit.defect',
-      'effect-kit.failure-spans',
+      'effect-kit.dom',
+      'effect-kit.failure-run',
       'effect-kit.lifetime',
       'effect-kit.run',
       'effect-kit.timer-port',
@@ -54,9 +60,12 @@ export default {
       'domain.entry-index',
       'domain.tavern',
       'rules.transport',
+      'monitoring.failure-facts',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
+      'monitoring.failure-report',
       'monitoring.sentry',
+      'monitoring.sentry-event',
       'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
       'embed.protocol',
@@ -72,6 +81,7 @@ export default {
       'domain.entry-patch',
     ],
     'tavern-runtime.controller.kinds': [
+      'card-data.card-originals',
       'schema.canonical-json',
       'domain.card-manifest',
       'domain.entry-patch',
@@ -88,18 +98,22 @@ export default {
     'tavern-runtime.controller.support': ['domain.entry-content', 'content.workshop-identity', 'crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['content.workshop-identity', 'domain.entry-content', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
-    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-limits'],
+    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-facts', 'monitoring.failure-grouping', 'schema.origin'],
   },
   entryClosures: [
     // Scripts loading the host-operations entry load only the kernel, its
-    // timer seam and the reported-failure limits: no installation, controller
+    // timer seam and the shared failure facts and grouping: no installation, controller
     // or domain code, no schema runtime and no Effect runtime.
     {
       entry: 'tavern-runtime.host-operations',
       allowedRoots: [
         'packages/tavern-runtime/src/host-operations',
         'packages/effect-kit/src/timer-port.ts',
+        'packages/monitoring/src/failure-facts.ts',
+        'packages/monitoring/src/failure-grouping.ts',
         'packages/monitoring/src/failure-limits.ts',
+        // Imports nothing: the loopback host rule.
+        'packages/schema/src/origin.ts',
       ],
       forbiddenPackages: ['effect', 'zod'],
     },
@@ -128,10 +142,12 @@ export default {
         'packages/tavern-runtime/src/runtime/host-lifecycle.ts',
         'packages/tavern-runtime/src/runtime/host-workload.ts',
         'packages/tavern-runtime/src/runtime/sentry-reporter.ts',
-        'packages/content',
         'packages/crypto',
-        'packages/domain',
-        'packages/effect-kit/src/failure-spans.ts',
+        // Import nothing: the entry-index event name and the identifier bound.
+        // Their contract modules would add about 13 kB gzip.
+        'packages/domain/src/entry-index/state-event.ts',
+        'packages/domain/src/tavern/read-limits.ts',
+        'packages/effect-kit/src/failure-run.ts',
         'packages/effect-kit/src/timer-port.ts',
         'packages/embed',
         'packages/i18n',
@@ -144,5 +160,7 @@ export default {
   entryFamilies: {
     'schema-entry-family': ['tavern-runtime', 'tavern-runtime.controller.support', 'tavern-runtime.domain'],
     'entry-kind-behavior': ['tavern-runtime.controller.kinds'],
+    // The owner host writes a Worldbook entry's card position.
+    'entry-kind-host-abi': ['tavern-runtime'],
   },
 } satisfies WorkspaceBoundaries;

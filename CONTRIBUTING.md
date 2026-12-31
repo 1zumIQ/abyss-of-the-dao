@@ -1,9 +1,9 @@
 # Contributing
 
-These conventions apply to human contributors and agents. Use the
-[README](./README.md) for project structure, development, validation, releases
-and documentation. Use the [game version maintenance guide](./docs/operations/maintenance.md)
-when maintaining game content.
+These conventions apply to human contributors and agents. Start with
+[local setup](./docs/development/local-development.md), then choose the
+[checks for your change](./docs/development/verification.md#checks-by-change).
+See the [documentation index](./docs/README.md) for architecture and operations.
 
 ## Authority
 
@@ -19,7 +19,7 @@ when maintaining game content.
 ## Architecture
 
 - Follow [data modeling](./docs/architecture/data-modeling.md) for data flow, type and schema variants, and business rule ownership.
-- `apps/wiki`, `apps/workshop`, `apps/scripts`, `apps/check-ip`, and `apps/notification-worker` deploy independently; never import app source across apps. An App may completely own its dedicated pages and features, with related components, state, queries, styles and tests kept together. Page-local implementation stays near the route; complete features used across routes live in `src/features`; cross-feature code is organized by its actual responsibility. Do not impose a universal layering scheme or forwarding layer.
+- `apps/wiki`, `apps/workshop`, `apps/scripts`, `apps/check-ip`, `apps/notification-worker`, and `apps/og-worker` deploy independently; never import app source across apps. An App may completely own its dedicated pages and features, with related components, state, queries, styles and tests kept together. Page-local implementation stays near the route; complete features used across routes live in `src/features`; cross-feature code is organized by its actual responsibility. Do not impose a universal layering scheme or forwarding layer.
 - An independent package owns a shared capability or a cohesive boundary with concrete dependency, runtime, verification or maintenance benefits. Consumer count is not the sole criterion, and pages or directories do not mechanically become packages. Keep each capability implementation and its behavior tests cohesive, dependencies acyclic, and browser/server/persistence/runtime requirements explicit. Remove replaced implementations and obsolete forwarding entries when ownership changes. Packages never import app source; cross-workspace imports use explicit `@daoyuan/*` exports, without filesystem deep imports or broad root barrels. See the [capability-package decision](./docs/decisions/2026-10-24-capability-packages-and-domain-consolidation.md).
 - `tooling/*` is non-deployed. Game inputs and generated data belong to the data packages: `@daoyuan/data` (source exports and content data) and `@daoyuan/card-data` (manifest, character-pool and opening data). Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling; runtime implementations and their lifecycle tests belong to their complete capability packages.
 - Workshop and Scripts fail closed unless their enable flag is exactly `true`. Builds/deployments never publish CDN assets; only an explicit `daoyuan scripts release --channel <preview|prod> --apply` (or `daoyuan scripts publish --channel <preview|prod> --apply` for a built package or promotion) may do so.
@@ -40,7 +40,7 @@ when maintaining game content.
 - Keep shipped SQL and migration metadata immutable; append forward migrations through the existing system. Never rebaseline Production lineage, reuse a shipped schema version for changed semantics, or remove readers merely because repository producers changed.
 - Retain, verify, and normalize historical versions at the owning boundary while their bytes can reach supported readers through storage (including Neon and R2/Registry history), immutable artifacts, signed `.dymod` or ReleaseDocument artifacts, browser/Tavern storage, or independent releases. First-party page read responses may require refresh after a deployment; do not retain old endpoints or decoders solely for already-open pages or a short deployment overlap. See the lifecycle policy in [schema evolution](./docs/architecture/schema-evolution.md#21-classify-lifecycle-before-compatibility).
 - Remove a historical reader once its bytes can no longer arrive, and record why in the owning lineage row: the last Production or Scripts writer of that version, the storage or in-flight bound that has since elapsed (TTL, cache freshness, sign-in round trip, best-effort session state, completed backfill), and what a straggler now meets. Do not keep expired readers for caution alone. See [retiring historical readers](./docs/architecture/schema-evolution.md#25-retiring-historical-readers).
-- Same-build boundaries, whose writer and reader always come from one build artifact (a bundler `?worker` Worker, a file one tooling run writes and reads, generated data only the same package build imports), carry no Envelope, `schemaVersion`, version-numbered names or version history; still decode them from `unknown` with their Zod schemas. See [same-build boundaries](./docs/architecture/schema-evolution.md#11-same-build-boundaries).
+- Same-build boundaries, whose writer and reader always come from one build artifact (a bundler `?worker` Worker, a file one tooling run writes and reads, generated data only the same package build imports), carry no Envelope, `schemaVersion`, version-numbered names or version history; still decode them from `unknown` with their Zod schemas, validating a large body whole in one realm only. See [same-build boundaries](./docs/architecture/schema-evolution.md#11-same-build-boundaries).
 - Current-only contracts require proof that all bytes, references, producers, and readers switch atomically, safely regenerate, or follow the first-party page refresh policy. Session scope/content hashes alone do not retire durable browser values, iframes, Service Workers, CDN releases, or independent Scripts hosts.
 - Clearing/rebaselining remote Workshop, Neon, Registry, or R2 data is destructive recovery, requiring exact-target evidence and explicit authorization.
 
@@ -48,6 +48,7 @@ when maintaining game content.
 
 - Use English for development documentation, records, comments, logs, API messages, validation reasons, and diagnostics. Support `en` and `zh` UI through typed i18n resources, with English as default and source for every message; Chinese interface copy belongs only in `zh`.
 - Preserve authored catalog/lore/character content, Unicode test inputs, and frozen historical protocol bytes in their original language. Localize labels without renaming persisted identifiers or rewriting shipped migrations, artifacts, or fixtures.
+- Keep the public URLs of the [authoring guide](./apps/workshop/public/workshop/authoring-guide.md) and [MVU field reference](./apps/workshop/public/workshop/mvu-fields.md) stable. Preserve original MVU keys and lookup names when explaining them in English.
 - For Zod string limits, share the owning field limit with the editor. Count and truncate with `codePointLength` and `truncateCodePoints` from `@daoyuan/schema/text`, and bind `codePointLimit` from `@daoyuan/ui/code-point-limit` to editable controls (Creator uses `textLimit`). Native `maxlength` and JavaScript string offsets count UTF-16 units. Keep byte budgets and DOM selection offsets in their own units.
 - Use repository capabilities or mature maintained dependencies for database access/migrations, schema validation, cryptography, serialization, and dependency/graph analysis. Avoid dependencies for trivial logic; register external versions in the root pnpm catalog and declare them only in consuming workspaces.
 - Mobile layout bounds use viewport/root-relative units rather than fixed pixel dimensions/padding. Keep CSS selectors semantic and flat, follow BEM vocabulary, avoid utility-name collisions, and merge shadcn classes with `cn()`. Follow the [design system](./docs/architecture/design-system.md): change shared tokens and components at their owner instead of overriding them per page.
@@ -85,7 +86,7 @@ Production releases use a release PR from `dev-cf` to `main-cf`. Merge it only
 with explicit Production release authorization; the merge triggers matching
 Production builds. Review the final commit range and relevant verification evidence
 before merging, because new `dev-cf` commits become part of an open release PR.
-Follow the README's independent-target release scope; merging does not require a
+Follow the [release scope for each target](./docs/operations/releases.md#choose-the-target); merging does not require a
 Preview deployment or acceptance run.
 
 PR descriptions explain the problem, resulting behavior and validation, and
@@ -111,10 +112,6 @@ requirements still apply.
 
 ## Verification and release
 
-Follow the README's [checks by change](./README.md#checks-by-change) and [builds and validation](./README.md#builds-and-validation)
-for required checks, Cloudflare acceptance, retained legacy verification and hook
-completion, and [contributions and releases](./README.md#contributions-and-releases)
-for deployment commands and authorization boundaries.
-
-Scripts is the one remaining Vercel project; routine verification targets
-Cloudflare.
+Use the [verification guide](./docs/development/verification.md) for browser tests,
+local checks and builds. Follow the [release guide](./docs/operations/releases.md)
+for migration ordering, Worker deployments and Scripts CDN publication.

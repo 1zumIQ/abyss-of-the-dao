@@ -1,91 +1,45 @@
-import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+import {
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  type ConsumerPolicyId,
+} from '@daoyuan/auth/contracts';
 
-import type {
-  AuthPlanDecision,
-  AuthPlanInput,
-  AuthSessionTransport,
-} from './types';
+import type { AuthNavigation, AuthSurface } from './types';
 
-function cookieNavigation(input: AuthPlanInput): 'popup' | 'redirect' | 'external-browser' {
-  switch (input.surface) {
+/** Whether the surface runs inside another page, where only an embed Cookie can hold the session. */
+export function isEmbeddedAuthSurface(surface: AuthSurface): boolean {
+  switch (surface) {
+    case 'wiki-iframe':
+    case 'workshop-tavern-iframe':
+      return true;
     case 'wiki-top-level':
     case 'workshop-top-level':
-      return input.preferredTopLevelNavigation;
-    case 'wiki-iframe':
-    case 'tauri-wiki-iframe':
-    case 'workshop-tavern-iframe':
-      return input.capabilities.externalBrowser === 'available'
-        ? 'external-browser'
-        : 'popup';
+      return false;
   }
 }
 
-function cookieTransport(input: AuthPlanInput): Exclude<AuthSessionTransport, 'dpop'> {
-  switch (input.surface) {
-    case 'wiki-top-level':
-    case 'workshop-top-level':
-      return 'primary-cookie';
-    case 'wiki-iframe':
-    case 'tauri-wiki-iframe':
-    case 'workshop-tavern-iframe':
-      return 'embed-cookie';
-  }
+/**
+ * How a sign-in leaves the page, decided by the document's lifetime: only a
+ * top-level page with nothing to lose is replaced. The browser's identity or
+ * window size never decides it.
+ */
+export function selectAuthNavigation(input: Readonly<{
+  surface: AuthSurface;
+  /** A verified host offers to open the system browser for this frame. */
+  externalBrowser: boolean;
+  /** The caller's document holds work that a navigation would lose. */
+  preserveDocument: boolean;
+}>): AuthNavigation {
+  if (!isEmbeddedAuthSurface(input.surface)) return input.preserveDocument ? 'new-tab' : 'redirect';
+  return input.externalBrowser ? 'external-browser' : 'new-tab';
 }
 
-export function selectAuthPlan(input: AuthPlanInput): AuthPlanDecision {
-  const transport = cookieTransport(input);
-  if (transport === 'primary-cookie' || (
-    input.accessClass === 'full-session'
-    && input.capabilities.externalBrowser === 'unavailable'
-    && (input.surface === 'wiki-iframe' || input.surface === 'workshop-tavern-iframe')
-  )) {
-    return {
-      kind: 'selected',
-      plan: {
-        kind: 'cookie-session',
-        navigation: cookieNavigation(input),
-        session: transport,
-      },
-    };
-  }
-
-  if (input.capabilities.embedCookieRoundTrip === 'available' || input.capabilities.storageAccess === 'granted') {
-    return {
-      kind: 'selected',
-      plan: {
-        kind: 'cookie-session',
-        navigation: cookieNavigation(input),
-        session: transport,
-      },
-    };
-  }
-  if (input.capabilities.embedCookieRoundTrip === 'unknown') {
-    return { kind: 'indeterminate', reason: 'capability-unknown' };
-  }
-
-  const consumerSurface = input.surface === 'wiki-iframe' || input.surface === 'tauri-wiki-iframe' || (
-    input.surface === 'workshop-tavern-iframe'
-    && input.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID
+/**
+ * Whether an embed whose Cookie cannot return may take a DPoP grant for the
+ * consumer instead. Every other pair signs in with a Cookie only.
+ */
+export function acceptsDpopConsumer(surface: AuthSurface, consumerPolicyId: ConsumerPolicyId): boolean {
+  return surface === 'wiki-iframe' || (
+    surface === 'workshop-tavern-iframe'
+    && consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID
   );
-  if (consumerSurface && input.accessClass === 'consumer' && input.consumerPolicyId !== null) {
-    if (input.capabilities.dpopKey === 'unknown') {
-      return { kind: 'indeterminate', reason: 'capability-unknown' };
-    }
-    if (input.capabilities.dpopKey === 'available') {
-      return {
-        kind: 'selected',
-        plan: {
-          kind: 'dpop-consumer',
-          navigation: input.capabilities.externalBrowser === 'available'
-            ? 'external-browser'
-            : 'popup',
-          session: 'dpop',
-          consumerPolicyId: input.consumerPolicyId,
-        },
-      };
-    }
-  }
-
-  // Full sessions and unregistered surface/consumer combinations stay Cookie-only.
-  return { kind: 'unavailable', reason: 'capability-unavailable' };
 }

@@ -29,7 +29,7 @@ import {
   summarizeChange,
   summarizeHotspots,
 } from '../change-surface/report';
-import type { SourceArea } from '../module-boundaries/rules';
+import type { SourceArea } from '../module-boundaries/import-policy';
 import { workspaceDirsAmong } from '../module-boundaries/workspaces';
 
 const areas: SourceArea[] = [

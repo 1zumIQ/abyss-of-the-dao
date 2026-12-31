@@ -35,13 +35,30 @@ it('keeps the WikiSummaryAgent\'s own rows under its own defaults and key prefix
   database.exec(`INSERT INTO agent (id, provider, model, sdk_revision)
     VALUES (1, 'anthropic', 'claude-opus-5-5', 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8')`);
   const rows = settings.readAgentSettings();
-  expect(rows.agent).toMatchObject({ max_steps: 400, prompt_timeout_minutes: 60 });
+  expect(rows.agent).toMatchObject({ max_steps: 128, prompt_timeout_minutes: 30 });
   expect(wikiAgentSettingsPolicy.decode(rows)).toMatchObject({
     kind: 'configured',
-    settings: { maxSteps: 400, promptTimeoutMinutes: 60, provider: { apiKeySecret: 'WIKI_AGENT_KEY_ANTHROPIC' } },
+    settings: { maxSteps: 128, promptTimeoutMinutes: 30, provider: { apiKeySecret: 'WIKI_AGENT_KEY_ANTHROPIC' } },
   });
-  // Script Review's policy reads neither this Agent's key secret nor its budget.
+  // Script Review's policy rejects this Agent's key prefix.
   expect(scriptReviewAgentSettingsPolicy.decode(rows)).toMatchObject({ kind: 'invalid' });
+});
+
+it.each([
+  [200, 25, { kind: 'configured', settings: { maxSteps: 200, promptTimeoutMinutes: 25 } }],
+  [800, 120, { kind: 'configured', settings: { maxSteps: 400, promptTimeoutMinutes: 60 } }],
+  [801, 121, { kind: 'invalid', problems: ['agent.max_steps', 'agent.prompt_timeout_minutes'] }],
+])('applies the current limits without rewriting the stored Wiki budget of %i steps and %i minutes', (steps, minutes, expected) => {
+  const { database, storage } = sqliteStorage();
+  const ctx = { storage, waitUntil: () => undefined } as never;
+  new WorkshopWikiAgentSettings(ctx, {} as never);
+  database.exec(`INSERT INTO providers (provider, access) VALUES ('opus', 'ai-gateway-anthropic')`);
+  database.prepare(`INSERT INTO agent (id, provider, model, sdk_revision, max_steps, prompt_timeout_minutes)
+    VALUES (1, 'opus', 'writer', 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8', ?, ?)`).run(steps, minutes);
+  const settings = new WorkshopWikiAgentSettings(ctx, {} as never);
+  const rows = settings.readAgentSettings();
+  expect(wikiAgentSettingsPolicy.decode(rows)).toMatchObject(expected);
+  expect(rows.agent).toMatchObject({ max_steps: steps, prompt_timeout_minutes: minutes });
 });
 
 it('reports the deployed Wiki gateway when a stored provider row names an older route', async () => {

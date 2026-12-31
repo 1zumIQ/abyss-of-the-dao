@@ -1,28 +1,26 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
+  type PublicThumbnailV1,
 } from '@daoyuan/registry/domain/contracts';
 import type {
-  consumerDirectoryPageEnvelopeSchemaV1,
-  consumerExactReleasePageEnvelopeSchemaV1,
-  consumerPackagePageEnvelopeSchemaV1,
-  consumerPublisherPageEnvelopeSchemaV1,
+  ConsumerCollectionScope,
+  ConsumerDirectoryItemV1,
+  ConsumerDirectoryPageV1,
+  ConsumerExactReleasePageV1,
+  ConsumerPackagePageV1,
+  ConsumerPublisherPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
-import type {
-  ConsumerReleaseAssetPageV1,
-  ConsumerReleaseContentV1,
-  ConsumerReleaseContentViewV1,
-  ConsumerReleaseEntryDetailPageV1,
-  ConsumerReleaseEntryPageV1,
-  ConsumerReleaseReadmePageV1,
-  ConsumerReleaseStyleDetailPageV1,
-  ConsumerReleaseStylePageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+import type { ReleaseBrowseIdentity } from '@daoyuan/registry/domain/release-browse';
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
+
+import type { WorkshopRegistrySnapshotAcceptance } from './snapshot-client';
 
 export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   'kind',
@@ -54,19 +52,19 @@ export type WorkshopConsumerRegistryQueryV1 = z.infer<
 export type WorkshopConsumerRegistryQueryResultV1 =
   | {
     kind: 'directory';
-    projection: z.infer<typeof consumerDirectoryPageEnvelopeSchemaV1>;
+    projection: ConsumerDirectoryPageV1;
   }
   | {
     kind: 'publisher';
-    projection: z.infer<typeof consumerPublisherPageEnvelopeSchemaV1>;
+    projection: ConsumerPublisherPageV1;
   }
   | {
     kind: 'latest-package';
-    projection: z.infer<typeof consumerPackagePageEnvelopeSchemaV1>;
+    projection: ConsumerPackagePageV1;
   }
   | {
     kind: 'exact-release';
-    projection: z.infer<typeof consumerExactReleasePageEnvelopeSchemaV1>;
+    projection: ConsumerExactReleasePageV1;
   }
   | {
     kind: 'not-found';
@@ -78,6 +76,10 @@ export type WorkshopConsumerRegistryErrorCodeV1 =
   | 'QUERY_INVALID'
   | 'INTERNAL';
 
+/**
+ * Deliberately states no `_tag`: the only query failure that is reported,
+ * `INTERNAL`, is an unknown defect, and Sentry groups those by their exception.
+ */
 export class WorkshopConsumerRegistryQueryError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_REGISTRY_QUERY_FAILED' as const;
 
@@ -85,7 +87,7 @@ export class WorkshopConsumerRegistryQueryError extends Error {
     readonly workerCode: WorkshopConsumerRegistryErrorCodeV1,
     options?: ErrorOptions,
     readonly diagnostic?: Readonly<{
-      queryKind: WorkshopConsumerRegistryQueryV1['kind'];
+      queryKind: WorkshopConsumerRegistryQueryV1['kind'] | 'collection' | 'package-cover' | 'package-name';
       packageCount?: number;
       cardManifestCount?: number;
       indexBytes?: number;
@@ -100,98 +102,20 @@ export type WorkshopConsumerRegistryClient = Readonly<{
   query(
     query: WorkshopConsumerRegistryQueryV1,
   ): Promise<WorkshopConsumerRegistryQueryResultV1>;
+  /**
+   * Reads the loaded Index at once, for a page that renders from it. Throws a
+   * filed query error before the session is ready or when the read fails.
+   */
+  collection(scope: ConsumerCollectionScope): readonly ConsumerDirectoryItemV1[];
+  packageCover(packageId: string): PublicThumbnailV1 | null;
+  packageName(packageId: string): string | null;
+  /** A listed release in the pinned Index, including readable yanked history. */
+  releaseIdentity(packageId: string, version: string): ReleaseBrowseIdentity | null;
 }>;
 
-export type WorkshopConsumerReleaseContentViewResultV1 =
-  | Readonly<{ kind: 'entries'; projection: ConsumerReleaseEntryPageV1 }>
-  | Readonly<{ kind: 'assets'; projection: ConsumerReleaseAssetPageV1 }>
-  | Readonly<{ kind: 'readme'; projection: ConsumerReleaseReadmePageV1 }>
-  | Readonly<{ kind: 'styles'; projection: ConsumerReleaseStylePageV1 }>
-  | Readonly<{
-    kind: 'entry-detail';
-    projection: ConsumerReleaseEntryDetailPageV1;
-  }>
-  | Readonly<{
-    kind: 'style-detail';
-    projection: ConsumerReleaseStyleDetailPageV1;
-  }>;
-
-export type WorkshopConsumerReleaseContentRequestOptions = Readonly<{
-  signal?: AbortSignal;
-}>;
-
-export type WorkshopConsumerReleaseContentErrorCodeV1 =
-  | 'REGISTRY_NOT_READY'
-  | 'SNAPSHOT_EXPIRED'
-  | 'RELEASE_NOT_FOUND'
-  | 'RELEASE_DOCUMENT_INVALID'
-  | 'CONTENT_NOT_LOADED'
-  | 'QUERY_INVALID'
-  | 'CLIENT_PROFILE_LIMIT_EXCEEDED'
-  | 'INTERNAL';
-
-export class WorkshopConsumerReleaseContentError extends Error {
-  readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_FAILED' as const;
-
-  constructor(
-    readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1,
-    options?: ErrorOptions,
-    readonly diagnostic?: Readonly<{
-      stage: 'fetch' | 'verify' | 'project' | 'query';
-      packageId: string;
-      version: string;
-      documentBytes: number;
-      entryCount?: number;
-      worldbookEntryCount?: number;
-      characterEntryCount?: number;
-      regexEntryCount?: number;
-      openingPresetCount?: number;
-      styleCount?: number;
-      assetCount?: number;
-      cachedDocumentCount?: number;
-      cachedBytes?: number;
-      pendingDocumentCount?: number;
-      pendingBytes?: number;
-      deadlineMs?: number;
-      viewKind?: ConsumerReleaseContentViewV1['kind'];
-      offset?: number;
-    }>,
-  ) {
-    super('Workshop release content could not be loaded', options);
-    this.name = 'WorkshopConsumerReleaseContentError';
-  }
-}
-
-export class WorkshopConsumerReleaseContentCancelledError extends Error {
-  readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_CANCELLED' as const;
-
-  constructor(options?: ErrorOptions) {
-    super('Workshop release content request was cancelled', options);
-    this.name = 'WorkshopConsumerReleaseContentCancelledError';
-  }
-}
-
-export type WorkshopConsumerReleaseContentClient = Readonly<{
-  matchesEntries(packageId: string, version: string, query: string, signal: AbortSignal): Promise<boolean>;
-  open(
-    packageId: string,
-    version: string,
-    options?: WorkshopConsumerReleaseContentRequestOptions,
-  ): Promise<ConsumerReleaseContentV1>;
-  query(
-    packageId: string,
-    version: string,
-    view: ConsumerReleaseContentViewV1,
-    options?: WorkshopConsumerReleaseContentRequestOptions,
-  ): Promise<WorkshopConsumerReleaseContentViewResultV1>;
-}>;
-
-export type WorkshopConsumerRegistrySnapshotSourceV1 =
-  | 'current'
-  | 'last-known-good';
+export type WorkshopConsumerRegistrySnapshotSourceV1 = WorkshopRegistrySnapshotAcceptance['source'];
 
 export type WorkshopConsumerRegistryPinnedBytesV1 = Readonly<{
-  source: WorkshopConsumerRegistrySnapshotSourceV1;
   descriptorBytes: Uint8Array;
   indexBytes: Uint8Array;
 }>;
@@ -205,18 +129,21 @@ export type WorkshopConsumerRegistrySessionStatus =
 export type WorkshopConsumerRegistrySessionSnapshot = Readonly<{
   status: WorkshopConsumerRegistrySessionStatus;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  failureId?: string | null;
+  /** The copyable details of the reported failure, the same facts its event carries. */
+  failure?: WorkshopFailureDetailsData | null;
+  /** Why the current directory could not be checked while the last known good one is shown. */
+  refreshFailure?: WorkshopFailureDetailsData | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
-  readOnly: boolean;
 }>;
 
 export type WorkshopConsumerRegistrySessionPort = Readonly<{
   consumerRegistry: WorkshopConsumerRegistryClient;
-  releaseContent: WorkshopConsumerReleaseContentClient;
   getSnapshot(): WorkshopConsumerRegistrySessionSnapshot;
   getServerSnapshot(): WorkshopConsumerRegistrySessionSnapshot;
   subscribe(listener: () => void): () => void;
   connect(): () => void;
   retry(): Promise<boolean>;
   copyPinnedBytesForPreview(): Promise<WorkshopConsumerRegistryPinnedBytesV1>;
+  /** One card's manifest from the pinned, unexpired Index, or null when it lists none for that version. */
+  cardManifest(coreVersion: string): Promise<PublishedCardManifest | null>;
 }>;

@@ -7,17 +7,19 @@ import { messages } from './messages';
 import {
   getAuthMessage,
   isBrowserAuthLoginPending,
+  type AuthAdapterFailure,
   type AuthTerminalPresentation,
-  type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
 import {
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  hasConsumerAuthorization,
 } from '@daoyuan/auth/contracts';
 import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import { useRouter } from 'next/navigation';
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -25,6 +27,8 @@ import {
   type ReactNode,
 } from 'react';
 
+import { workshopAuthFailureDetails } from './auth-failure-reporting';
+import { FailureDetails } from './FailureDetails';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
@@ -33,15 +37,20 @@ import {
 export type LoginActionProps = Readonly<{
   children?: ReactNode;
   returnTo: string;
+  /** The page around the action holds work that leaving for Discord would lose. */
+  preserveDocument?: boolean;
+  /** Access gates already refresh on every change of session. */
+  refreshOnLogin?: boolean;
   secondaryAction?: ReactNode;
 } & Pick<ComponentProps<typeof Button>, 'size' | 'variant'>>;
 
-function presentationFor(
-  result: BrowserAuthLoginResult,
-): AuthTerminalPresentation | undefined {
-  return result.kind === 'failure' || result.kind === 'user-cancelled'
-    ? result.presentation
-    : undefined;
+/** How a sign-in ended without a session: a failure, or the user's own cancellation without one. */
+type LoginEnd = Readonly<{ presentation: AuthTerminalPresentation; failure?: AuthAdapterFailure }>;
+
+/** The copyable facts of a failed sign-in, when it holds more than its message. */
+export function AuthFailureDetails({ failure }: Readonly<{ failure: AuthAdapterFailure }>) {
+  const details = workshopAuthFailureDetails(failure);
+  return details === null ? null : <FailureDetails {...details} />;
 }
 
 /** Continues in top-level Workshop, through the native host when it can open it. */
@@ -65,6 +74,8 @@ export function WorkshopBrowserContinuationLink({ returnTo }: Readonly<{ returnT
 export function LoginAction({
   children,
   returnTo,
+  preserveDocument,
+  refreshOnLogin = true,
   secondaryAction,
   size,
   variant,
@@ -74,36 +85,40 @@ export function LoginAction({
   children ??= translateCopy("workshoploginaction.signInWithDiscord");
   const router = useRouter();
   const { facade, snapshot } = useWorkshopBrowserAuth();
-  const [presentation, setPresentation] = useState<AuthTerminalPresentation>();
+  const [ended, setEnded] = useState<LoginEnd>();
   const [legalAccepted, setLegalAccepted] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
   const pending = isBrowserAuthLoginPending(snapshot.flow);
-  const consumerConnected = !snapshot.session && snapshot.consumerAuthorizations.some(
-    (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  const consumerConnected = !snapshot.session && hasConsumerAuthorization(
+    snapshot.consumerAuthorizations,
+    WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   );
   const loginGeneration = useRef<number | undefined>(undefined);
 
   useEffect(() => facade.subscribeLoginResults((result) => {
-    if (result.kind === 'authorized') {
-      setPresentation(undefined);
-      setLegalAccepted(false);
+    if (result.kind === 'failure' || result.kind === 'user-cancelled') {
+      setEnded(result);
       return;
     }
-    if (result.kind === 'authenticated') {
-      setPresentation(undefined);
-      setLegalAccepted(false);
-      router.refresh();
-      return;
-    }
-    setPresentation(presentationFor(result));
-  }), [facade, router]);
+    setEnded(undefined);
+    if (result.kind === 'redirected') return;
+    setLegalAccepted(false);
+    if (refreshOnLogin && result.kind === 'authenticated') router.refresh();
+  }), [facade, refreshOnLogin, router]);
 
-  useEffect(() => () => {
+  const cancelOwnLogin = useCallback(() => {
     if (loginGeneration.current === facade.getSnapshot().flow.generation) {
       facade.cancelLogin();
     }
     loginGeneration.current = undefined;
-  }, [facade, safeReturnTo]);
+  }, [facade]);
+  useEffect(() => cancelOwnLogin, [cancelOwnLogin, safeReturnTo]);
+
+  const login = ['prompt', {
+    returnTo: safeReturnTo,
+    consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    preserveDocument,
+  }] as const satisfies Parameters<typeof facade.startLogin>;
 
   return (
     <div className="c-workshop-login-action">
@@ -115,7 +130,15 @@ export function LoginAction({
           checked={legalAccepted}
           document={getDaoyuanWikiLegalDocument(locale)}
           version={DAOYUAN_WIKI_LEGAL_VERSION}
-          onCheckedChange={setLegalAccepted}
+          onCheckedChange={(accepted) => {
+            setLegalAccepted(accepted);
+            if (!accepted) {
+              cancelOwnLogin();
+              return;
+            }
+            facade.prepareLogin(...login);
+            loginGeneration.current = facade.getSnapshot().flow.generation;
+          }}
         />
       ) : null}
       {!consumerConnected || pending || secondaryAction ? (
@@ -133,12 +156,9 @@ export function LoginAction({
                 return;
               }
               if (pending || !legalAccepted) return;
-              setPresentation(undefined);
+              setEnded(undefined);
               setLegalAccepted(false);
-              facade.startLogin('prompt', {
-                returnTo: safeReturnTo,
-                consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-              });
+              facade.startLogin(...login);
               loginGeneration.current = facade.getSnapshot().flow.generation;
             }}
           >
@@ -154,7 +174,7 @@ export function LoginAction({
                 facade.cancelLogin();
                 loginGeneration.current = undefined;
                 setLegalAccepted(false);
-                setPresentation(undefined);
+                setEnded(undefined);
               }}
             >
               {translateCopy("workshoploginaction.cancelSignIn")}</Button>
@@ -162,12 +182,13 @@ export function LoginAction({
         </div>
       ) : null}
       {snapshot.flow.noticeKey ? <p role="status">{getAuthMessage(snapshot.flow.noticeKey, locale)}</p> : null}
-      {presentation ? (
+      {ended ? (
         <p className="c-settings-account__error" role="alert">
-          {getAuthMessage(presentation.messageKey, locale)}
+          {getAuthMessage(ended.presentation.messageKey, locale)}
         </p>
       ) : null}
-      {consumerConnected || presentation?.actions.includes('open-top-level-workshop') ? (
+      {ended?.failure ? <AuthFailureDetails failure={ended.failure} /> : null}
+      {consumerConnected || ended?.presentation.actions.includes('open-top-level-workshop') ? (
         <WorkshopBrowserContinuationLink returnTo={safeReturnTo} />
       ) : null}
     </div>

@@ -39,7 +39,6 @@ describe('parseApplausePostRequest', () => {
           { characterId, delta: 3 },
         ],
       },
-      totalDelta: 5,
     });
   });
 
@@ -58,7 +57,6 @@ describe('parseApplausePostRequest', () => {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         increments: [{ characterId, delta: 1 }],
       },
-      totalDelta: 1,
     });
   });
 
@@ -72,7 +70,7 @@ describe('parseApplausePostRequest', () => {
           { characterId: secondId, delta: 40 },
         ],
       },
-    })))).resolves.toMatchObject({ ok: true, totalDelta: 100 });
+    })))).resolves.toMatchObject({ ok: true });
     await expect(parsePost(post(JSON.stringify({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
@@ -93,11 +91,11 @@ describe('parseApplausePostRequest', () => {
       .map((character) => ({ characterId: character.characterId, delta: 1 }));
 
     await expect(write(ones(APPLAUSE_MAX_BATCH_CHARACTERS)))
-      .resolves.toMatchObject({ ok: true, totalDelta: APPLAUSE_MAX_BATCH_CHARACTERS });
+      .resolves.toMatchObject({ ok: true });
     await expect(write(ones(APPLAUSE_MAX_BATCH_CHARACTERS + 1)))
       .resolves.toEqual({ ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE' });
     await expect(write([{ characterId, delta: APPLAUSE_MAX_BATCH_DELTA }]))
-      .resolves.toMatchObject({ ok: true, totalDelta: APPLAUSE_MAX_BATCH_DELTA });
+      .resolves.toMatchObject({ ok: true });
     // One increment above the whole batch cap is malformed, not merely too large.
     await expect(write([{ characterId, delta: APPLAUSE_MAX_BATCH_DELTA + 1 }]))
       .resolves.toEqual({ ok: false, status: 400, code: 'INVALID_REQUEST' });

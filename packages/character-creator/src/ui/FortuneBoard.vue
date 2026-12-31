@@ -3,8 +3,8 @@ import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import { drawOpeningFortunes, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from '../random';
-import { openingModeRules } from '@daoyuan/rules/opening';
-import { type OpeningDraft, type OpeningFortuneCandidate, type OpeningRandomState } from '@daoyuan/domain/opening/draft';
+import { openingFortuneRollsLeft, openingModeRules } from '@daoyuan/rules/opening';
+import { openingFortuneKey as keyOf, sameOpeningFortuneCandidate, type OpeningDraft, type OpeningFortuneCandidate, type OpeningRandomState } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import EmptyState from './EmptyState.vue';
 import FortuneRow from './FortuneRow.vue';
@@ -30,8 +30,7 @@ const rules = computed(() => openingModeRules(props.draft.mode, props.version));
 const free = computed(() => props.draft.random.customSelection);
 const pool = computed(() => free.value ? getOpeningSelectableFortunes(props.draft, props.version) : props.draft.random.candidates);
 const selected = computed(() => props.draft.random.selected);
-const keyOf = (candidate: OpeningFortuneCandidate) => `${candidate.kind}:${candidate.isTrue ? 'true' : ''}:${candidate.fortune.name}`;
-const isSelected = (candidate: OpeningFortuneCandidate) => selected.value.some((item) => item.kind === candidate.kind && item.fortune.name === candidate.fortune.name);
+const isSelected = (candidate: OpeningFortuneCandidate) => selected.value.some((item) => sameOpeningFortuneCandidate(item, candidate));
 const filters = computed(() => {
   if (!free.value) return [];
   const counts = { all: pool.value.length, normal: 0, ero: 0, true: 0, chosen: selected.value.length };
@@ -63,7 +62,7 @@ const matches = computed(() => {
   });
 });
 const { visible, remaining, size, more } = usePaged(matches, [search, filter, free]);
-const left = computed(() => rules.value.fortuneRolls === null ? null : rules.value.fortuneRolls - props.draft.random.fortuneRolls);
+const left = computed(() => openingFortuneRollsLeft(props.draft));
 const rollsLeft = computed(() => left.value === null ? ccText('Unlimited') : ccText('{left} rolls left · not refunded', { left: left.value }));
 const options = computed(() => [
   ...(rules.value.cheat ? [{ key: 'cheat' as const, label: ccText('Defy fate'), on: props.draft.random.cheat }] : []),
@@ -92,7 +91,7 @@ function toggle(key: 'cheat' | 'ero' | 'heavy' | 'customSelection', on: boolean)
 function pick(candidate: OpeningFortuneCandidate) {
   try {
     const next = selectOpeningFortune(props.draft, candidate, props.version);
-    const nowSelected = next.random.selected.some((item) => item.kind === candidate.kind && item.fortune.name === candidate.fortune.name);
+    const nowSelected = next.random.selected.some((item) => sameOpeningFortuneCandidate(item, candidate));
     emit('change', next, false, { name: candidate.fortune.name, selected: nowSelected });
   } catch (error) { emit('error', error); }
 }

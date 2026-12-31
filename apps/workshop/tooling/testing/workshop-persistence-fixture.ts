@@ -307,12 +307,12 @@ export function createFixedActorRequestIdentity(
     readActor: async () => actor,
     async withExistingActor(_request, callback) {
       const result = await inTransaction((transaction) => callback(actor, transaction));
-      return { actor, created: false, lookupKeyRotated: false, result };
+      return { actor, result };
     },
     async withMutationActor(_request, mutation) {
       const decision = await inTransaction((transaction) => mutation(actor, transaction));
       if (decision.status === 'rollback') throw decision.error;
-      return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+      return { actor, result: decision.value };
     },
   };
 }

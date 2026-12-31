@@ -26,14 +26,24 @@ export default {
     'schema-entry-family': ['workshop-observability.failure', 'workshop-observability.server'],
   },
   allowedEdges: {
-    'workshop-observability.failure': ['monitoring.browser-failure-channel', 'monitoring.failure-reference', 'monitoring.failure-report', 'monitoring.sentry'],
+    'workshop-observability.failure': [
+      'monitoring.browser-failure-channel',
+      'monitoring.browser-failure-reports',
+      'monitoring.failure-facts',
+      'monitoring.failure-grouping',
+      'monitoring.failure-reference',
+      'monitoring.failure-report',
+      'monitoring.recorded-failures',
+      'monitoring.sentry-event',
+    ],
     'workshop-observability.server': [
+      'monitoring.failure-facts',
       'monitoring.failure-phase',
       'monitoring.failure-reference',
       'monitoring.invocation',
+      'monitoring.recorded-failures',
       'workshop-observability.failure',
     ],
   },
-  srcTopLevelRoots: ['packages/workshop-observability/src'],
   strictSourceRoots: ['packages/workshop-observability/src'],
 } satisfies WorkspaceBoundaries;

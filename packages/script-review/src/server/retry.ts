@@ -115,13 +115,15 @@ export function createScriptReviewRetry<Transaction>(options: Readonly<{
     // Once the retry committed, a failed start or response leaves its outcome unknown.
     return yield* Effect.gen(function* () {
       if (attempt.status === 'pending') yield* portStep(() => options.start(attempt.attemptId, environment));
-      return scriptReviewRetryResponseSchemaV1.shape.data.parse({
-        attemptId: attempt.attemptId,
-        changed,
-        bypassedStages: attempt.bypassedToolStages,
+      return yield* Effect.try({
+        try: () => scriptReviewRetryResponseSchemaV1.shape.data.parse({
+          attemptId: attempt.attemptId,
+          changed,
+          bypassedStages: attempt.bypassedToolStages,
+        }),
+        catch: (cause) => cause,
       });
     }).pipe(
-      Effect.catchDefect(Effect.fail),
       Effect.mapError((error) => new WorkshopMutationOutcomeUnknownError(error)),
     );
   }));

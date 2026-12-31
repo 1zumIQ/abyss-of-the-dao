@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/applause/client/auth-events';
 import {
   useApplauseCharacterConsumer,
+  useApplauseFailureText,
   useApplauseStore,
   useApplauseStoreReady,
 } from '@daoyuan/applause/client/provider';
@@ -21,27 +22,28 @@ import type {
   ApplauseActionFailureKey,
   ApplauseWriteRef,
 } from '@daoyuan/applause/client/store-contract';
-import type { ApplauseFeedbackPresentation } from '@daoyuan/applause/client/feedback-presentation';
 import {
   createApplauseEmbedMessage,
   createApplauseEmbedReadyMessage,
   decodeApplauseHostMessage,
   encodeApplauseEmbedMessage,
   isApplauseGestureStart,
-  PendingApplauseGesture,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
+  type ApplauseEmbedState,
   type ApplauseEmbedSurface,
   type ApplauseEmbedTarget,
-} from '@daoyuan/applause/protocol';
+} from '@daoyuan/applause/protocol/embed-messages';
+import { PendingApplauseGesture } from '@daoyuan/applause/protocol/gesture';
 import {
   ApplauseControl,
-  type ApplauseControlState,
   type ApplauseTriggerRenderState,
   type ApplauseGestureController,
 } from '@daoyuan/applause/ui';
 import { useAuth } from '@daoyuan/auth/wiki/client';
+import { applauseChannelIdSchema } from '@daoyuan/embed/protocol/regional-denial';
+import { closeApplauseFeedback } from '@daoyuan/applause/client/feedback-events';
 
 type ActiveOwner = {
   anchor: ApplauseEmbedAnchor;
@@ -49,8 +51,6 @@ type ActiveOwner = {
   revision: number;
   target: ApplauseEmbedTarget;
 };
-
-const CHANNEL_PATTERN = /^[a-z0-9_-]{16,128}$/i;
 
 /** The interactions whose accepted applause for one character joined one write. */
 type WriteOwners = {
@@ -119,6 +119,7 @@ export function ApplauseEmbedClient({
     () => readChannelId() ?? '',
     () => '',
   );
+  const failureText = useApplauseFailureText();
   const { dismissPrompt } = useAuth();
   const parentOriginRef = useRef<string | undefined>(undefined);
   /** The interaction that last applauded each character, for results that settle later. */
@@ -170,7 +171,7 @@ export function ApplauseEmbedClient({
     controllerRef.current?.cancel();
     queuedGestureRef.current = undefined;
     dismissPrompt();
-    document.dispatchEvent(new CustomEvent('daoyuan:applause-feedback-close'));
+    closeApplauseFeedback();
     feedbackOpenRef.current = false;
     publishSurface('closed');
   }, [dismissPrompt, publishSurface]);
@@ -307,16 +308,12 @@ export function ApplauseEmbedClient({
     });
   }, []);
 
-  const handleFeedbackPresentation = useCallback((
-    presentation: ApplauseFeedbackPresentation | null,
-  ) => {
-    feedbackOpenRef.current = Boolean(presentation?.open);
-    if (lastSurfaceRef.current !== 'auth') {
-      publishSurface(presentation?.open ? 'feedback' : 'closed');
-    }
+  const handleFeedbackOpen = useCallback((open: boolean) => {
+    feedbackOpenRef.current = open;
+    if (lastSurfaceRef.current !== 'auth') publishSurface(open ? 'feedback' : 'closed');
   }, [publishSurface]);
 
-  const handleState = useCallback((state: ApplauseControlState) => {
+  const handleState = useCallback((state: ApplauseEmbedState) => {
     publishForActive({ type: 'state', payload: state });
   }, [publishForActive]);
 
@@ -342,9 +339,9 @@ export function ApplauseEmbedClient({
         channelId,
         ownerId: owner.ownerId,
         revision: owner.revision,
-      }, { type: 'error', payload: { ...ACTION_ERRORS[failure.messageKey], message: failure.message } }));
+      }, { type: 'error', payload: { ...ACTION_ERRORS[failure.messageKey], message: failureText(failure) } }));
     }
-  }), [channelId, post, store]);
+  }), [channelId, failureText, post, store]);
 
   const renderTrigger = useCallback(({
     disabled,
@@ -377,7 +374,7 @@ export function ApplauseEmbedClient({
           character={{ id: active.target.characterId, name: active.target.label }}
           announceFeedback={false}
           onAction={handleAction}
-          onFeedbackPresentationChange={handleFeedbackPresentation}
+          onFeedbackOpenChange={handleFeedbackOpen}
           onGestureControllerChange={handleControllerChange}
           onStateChange={handleState}
           renderTrigger={renderTrigger}
@@ -439,7 +436,7 @@ function ApplauseContinuationTrigger({
 function readChannelId(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   const value = new URLSearchParams(window.location.hash.slice(1)).get('channel');
-  return value && CHANNEL_PATTERN.test(value) ? value : undefined;
+  return applauseChannelIdSchema.safeParse(value).data;
 }
 
 function applyGesture(controller: ApplauseGestureController, intent: ApplauseEmbedGestureIntent): void {

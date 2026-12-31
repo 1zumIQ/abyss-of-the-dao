@@ -1,29 +1,30 @@
 import 'server-only';
 
 import { workshopDymodReleaseAssetPathnameSchema } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
+import {
+  buildCloudflareImageUrl,
+  CLOUDFLARE_IMAGE_QUALITY,
+  CLOUDFLARE_IMAGE_ROUTE,
+  CLOUDFLARE_IMAGE_SOURCE_PREFIX,
+  normalizeCloudflareImageWidth,
+} from '@daoyuan/ui/image/cloudflare';
 
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
+import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
-import {
-  readFailurePhase,
-  readRuntimeFailureFacts,
-} from '@daoyuan/monitoring/failure-phase';
+import { ownValue } from '@daoyuan/monitoring/failure-facts';
+import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
 
 import { parseBareHttpOriginConfig } from '@/platform/assets/config';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
-import { logWikiServerFailure, WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
-import {
-  catalogImagePathFromCloudflareSource,
-  normalizeWikiImageWidth,
-  WIKI_CLOUDFLARE_IMAGE_ROUTE,
-  WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX,
-  WIKI_IMAGE_QUALITY,
-} from '@/platform/image';
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { catalogImagePathFromCloudflareSource } from '@/platform/image';
+import { portStep, withDeadlineSignal } from '@daoyuan/effect-kit/ports';
 
 import { wikiResponseHeaders } from '../response-headers';
 
@@ -76,7 +77,7 @@ type ImageTransformer = Readonly<{
   }>): Readonly<{
     output(options: Readonly<{
       format: 'image/webp';
-      quality: typeof WIKI_IMAGE_QUALITY;
+      quality: typeof CLOUDFLARE_IMAGE_QUALITY;
       anim: false;
     }>): Promise<ImageTransformation>;
   }>;
@@ -107,7 +108,7 @@ function errorResponse(status: number, message: string, allow?: string, failureI
     status,
     headers: wikiResponseHeaders({
       ...(allow ? { Allow: allow } : {}),
-      ...(failureId === undefined ? {} : { [WIKI_FAILURE_ID_HEADER]: failureId }),
+      ...(failureId === undefined ? {} : { [FAILURE_ID_HEADER]: failureId }),
       'Cache-Control': 'no-store',
       'Cloudflare-CDN-Cache-Control': 'no-store',
       'Content-Type': 'text/plain; charset=utf-8',
@@ -117,9 +118,9 @@ function errorResponse(status: number, message: string, allow?: string, failureI
 }
 
 function isPrivateImageRequest(url: URL): boolean {
-  return url.pathname === WIKI_CLOUDFLARE_IMAGE_ROUTE
+  return url.pathname === CLOUDFLARE_IMAGE_ROUTE
     && url.searchParams.getAll('url').some(
-      (source) => source.startsWith(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX),
+      (source) => source.startsWith(CLOUDFLARE_IMAGE_SOURCE_PREFIX),
     );
 }
 
@@ -129,45 +130,33 @@ function parseRequestedWidth(value: string): number {
 }
 
 function workshopImagePathFromCloudflareSource(source: string): string | null {
-  if (!source.startsWith(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX)) return null;
-  const pathname = source.slice(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX.length);
+  if (!source.startsWith(CLOUDFLARE_IMAGE_SOURCE_PREFIX)) return null;
+  const pathname = source.slice(CLOUDFLARE_IMAGE_SOURCE_PREFIX.length);
   return workshopDymodReleaseAssetPathnameSchema.safeParse(pathname).success ? `/${pathname}` : null;
 }
 
-function parseImageRequest(url: URL): Readonly<{
-  assetPath: string;
-  width: number;
-}> | null {
-  const keys = [...url.searchParams.keys()];
-  if (keys.some((key) => key !== 'url' && key !== 'w' && key !== 'q')) return null;
+/**
+ * Why an image URL is not one the Wiki publishes: which part differs, never its
+ * value. `encoding` is a published image spelled differently, such as with a
+ * decoded source, which would fill a second cache entry for the same bytes.
+ */
+type ImageRequestRejection = 'parameters' | 'quality' | 'source' | 'width' | 'encoding';
 
-  const sources = url.searchParams.getAll('url');
-  const widths = url.searchParams.getAll('w');
-  const qualities = url.searchParams.getAll('q');
+function parseImageRequest(url: URL): Readonly<{ assetPath: string; width: number }> | ImageRequestRejection {
+  const { url: source, w, q, ...others } = Object.fromEntries(url.searchParams);
   if (
-    sources.length !== 1
-    || widths.length !== 1
-    || qualities.length !== 1
-    || qualities[0] !== String(WIKI_IMAGE_QUALITY)
+    source === undefined || w === undefined || q === undefined
+    || Object.keys(others).length > 0 || url.searchParams.size !== 3
   ) {
-    return null;
+    return 'parameters';
   }
-
-  const source = sources[0]!;
+  if (q !== String(CLOUDFLARE_IMAGE_QUALITY)) return 'quality';
   const assetPath = catalogImagePathFromCloudflareSource(source)
     ?? workshopImagePathFromCloudflareSource(source);
-  const requestedWidth = parseRequestedWidth(widths[0]!);
-  const width = normalizeWikiImageWidth(requestedWidth);
-  const canonicalUrl = buildCloudflareImageUrl(source, requestedWidth);
-  if (
-    !assetPath
-    || width === null
-    || width !== requestedWidth
-    || canonicalUrl !== `${url.pathname}${url.search}`
-  ) {
-    return null;
-  }
-
+  if (!assetPath) return 'source';
+  const width = parseRequestedWidth(w);
+  if (normalizeCloudflareImageWidth(width) !== width) return 'width';
+  if (buildCloudflareImageUrl(source, width) !== `${url.pathname}${url.search}`) return 'encoding';
   return { assetPath, width };
 }
 
@@ -177,7 +166,10 @@ export function resolveWikiImageOptimizationRequest(
   const url = new URL(request.url);
   if (!isPrivateImageRequest(url)) return undefined;
   if (request.method !== 'GET') return errorResponse(405, 'Method Not Allowed', 'GET');
-  return parseImageRequest(url) ?? errorResponse(400, 'Invalid image request');
+  const image = parseImageRequest(url);
+  if (typeof image !== 'string') return image;
+  logWikiServerFailure({ event: 'wiki_image_rejected', operation: 'optimize_image', reason: image }, undefined, 'warning');
+  return errorResponse(400, 'Invalid image request');
 }
 
 function upstreamImageRequest(assetOrigin: string, assetPath: string, signal: AbortSignal): Request {
@@ -273,8 +265,15 @@ type ImageFailureStage = 'config' | 'source' | 'source_response' | 'transform' |
 type ImageResponseRejection = 'status' | 'content_type' | 'missing_body';
 
 /**
+ * A missing origin or a provider that refuses its answers fails image after
+ * image the same way, so an isolate records each such cause once per window.
+ */
+const recordRefusal = createRepeatedFailures<string>();
+
+/**
  * Image pipeline failure with its source asset, provider status and original
- * exception. Returns the failure ID for the 5xx response.
+ * exception. Returns the failure ID for the 5xx response; a repeated refusal
+ * returns the ID of the record that stands for it.
  */
 function logImageFailure(
   stage: ImageFailureStage,
@@ -283,29 +282,33 @@ function logImageFailure(
     providerStatus?: number;
     rejection?: ImageResponseRejection;
     contentType?: string | null;
+    invalidVariables?: readonly string[];
     source?: Readonly<SourceFailureTelemetry>;
     error?: unknown;
   }>,
 ): string | undefined {
   try {
     const code: unknown = facts.error !== null && typeof facts.error === 'object'
-      ? Object.getOwnPropertyDescriptor(facts.error, 'code')?.value
+      ? ownValue(facts.error, 'code')
       : undefined;
-    return logWikiServerFailure({
+    const record = (suppressedRecords?: number) => logWikiServerFailure({
       event: 'wiki_image_failure',
-      stage,
+      operation: 'optimize_image',
+      // `source` covers both the headers and the body; the recorded phase tells them apart.
+      stage: readFailurePhase(facts.error)?.phase ?? stage,
       assetPath: image.assetPath,
       width: image.width,
       ...(facts.providerStatus === undefined ? {} : { providerStatus: facts.providerStatus }),
       ...(facts.rejection === undefined ? {} : { rejection: facts.rejection }),
       ...(facts.contentType === undefined ? {} : { contentType: facts.contentType }),
       ...(Number.isSafeInteger(code) ? { providerCode: code } : {}),
+      ...(facts.invalidVariables === undefined ? {} : { invalidVariables: facts.invalidVariables }),
       ...(facts.source ?? {}),
-      ...(facts.error === undefined ? {} : {
-        ...readRuntimeFailureFacts(facts.error),
-        ...readFailurePhase(facts.error),
-      }),
+      ...(suppressedRecords === undefined ? {} : { suppressedRecords }),
     }, facts.error);
+    if (facts.error !== undefined) return record();
+    const cause = [stage, facts.providerStatus, facts.rejection, ...facts.invalidVariables ?? []];
+    return recordRefusal(cause.join(':'), record);
   } catch {
     // Diagnostics never replace the image response.
     return undefined;
@@ -330,16 +333,13 @@ function readSource(
   imageRequest: ImageRequest,
   telemetry: SourceFailureTelemetry,
 ): Effect.Effect<Uint8Array<ArrayBuffer> | Response, unknown> {
-  return Effect.scoped(Effect.gen(function* () {
+  const sourceTimedOut = () => new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError');
+  return withDeadlineSignal(SOURCE_DEADLINE_MS, sourceTimedOut, Effect.fnUntraced(function* (signal) {
     const clock = yield* Clock.Clock;
-    const sourceDeadline = new AbortController();
-    yield* Effect.forkScoped(Effect.sleep(SOURCE_DEADLINE_MS).pipe(Effect.andThen(Effect.sync(() => {
-      sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
-    }))));
     // The platform traces the source subrequest; its rejection is the source stage.
     const sourceFetchStartedAt = clock.monotonicTimeNanosUnsafe();
     const source = yield* Effect.tryPromise({
-      try: () => fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal)),
+      try: () => fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, signal)),
       // The platform's rejection stays as raised.
       catch: (cause) => cause,
     }).pipe(withFailurePhase('wiki.image.source_fetch'));
@@ -361,7 +361,6 @@ function readSource(
     }
     Object.assign(telemetry, sourceResponseTelemetry(source, sourceType), { sourceFetchDurationMs });
     return yield* readImageSource(source, sourceBody, telemetry, clock).pipe(
-      Effect.catchDefect(Effect.fail),
       withFailurePhase('wiki.image.source_body'),
     );
   }));
@@ -383,7 +382,7 @@ export function handleWikiImageOptimization(
     );
     if (!assetOrigin) {
       // A deployment without its asset origin cannot serve any image.
-      const failureId = logImageFailure('config', imageRequest, {});
+      const failureId = logImageFailure('config', imageRequest, { invalidVariables: [originVariable] });
       return errorResponse(503, 'Image origin unavailable', undefined, failureId);
     }
 
@@ -401,7 +400,7 @@ export function handleWikiImageOptimization(
         })
         .output({
           format: IMAGE_OUTPUT.format,
-          quality: WIKI_IMAGE_QUALITY,
+          quality: CLOUDFLARE_IMAGE_QUALITY,
           anim: IMAGE_OUTPUT.anim,
         })).pipe(withFailurePhase('wiki.image.transform'));
       const response = transformed.response();
@@ -417,7 +416,7 @@ export function handleWikiImageOptimization(
       }
       return optimizedImageResponse(response);
     }).pipe(
-      Effect.catchDefect(Effect.fail),
+      failWithRecordedDefects,
       Effect.catch((error) => Effect.sync(() => {
         const failureId = logImageFailure(stage, imageRequest, {
           ...(stage === 'source' ? { source: sourceTelemetry } : {}),

@@ -5,13 +5,15 @@ import {
   registryOpeningDirectoryLocatorSchemaV1,
   assertRegistrySnapshotDescriptorFreshAtV1,
 } from '@daoyuan/domain/registry/snapshot';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
+import { registryContentBaseUrlSchema, registryContentUrl } from '@daoyuan/domain/registry/authority';
 import {
   authenticateOpeningDirectoryCanonicalBytes,
   selectOpeningDirectoryReleases,
   type VerifiedOpeningDirectoryV1,
+  openingDirectoryMatchesReleases,
 } from '@daoyuan/domain/registry/opening-directory';
 import type {
+  MaterializedRegistryByteFetcher,
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
 } from './registry-reader';
@@ -19,14 +21,9 @@ import type {
 import * as Effect from 'effect/Effect';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createColdReadLeases } from './cold-read-lease';
-
-export type MaterializedOpeningDirectoryByteFetcher = (
-  url: string,
-  options: Readonly<{ cache: 'force-cache'; expectedByteLength: number }>,
-) => Promise<Uint8Array>;
 
 export type MaterializedOpeningDirectoryReader = () => Promise<string>;
 
@@ -37,32 +34,6 @@ export class MaterializedOpeningDirectoryReadError extends Error {
   }
 }
 
-/** The signed Index identifies the complete current source set; no RD reads are needed. */
-function assertCurrentDirectorySources(
-  snapshot: MaterializedRegistrySnapshot,
-  directory: VerifiedOpeningDirectoryV1,
-): void {
-  const expected = selectOpeningDirectoryReleases(snapshot.index).map(({ pkg, release }) => ({
-    packageId: pkg.packageId,
-    version: release.version,
-    displayName: release.displayName,
-    count: release.counts.openingPresets,
-  })).sort((left, right) => left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0);
-  const { sources, presets } = directory.wire.data;
-  const sourceCounts = new Map<number, number>();
-  for (const preset of presets) {
-    sourceCounts.set(preset.source, (sourceCounts.get(preset.source) ?? 0) + 1);
-  }
-  if (expected.length !== sources.length || expected.some((source, index) => (
-    source.packageId !== sources[index]?.packageId
-    || source.version !== sources[index]?.version
-    || source.displayName !== sources[index]?.displayName
-    || source.count !== sourceCounts.get(index)
-  ))) {
-    throw new MaterializedOpeningDirectoryReadError('invalid-directory');
-  }
-}
-
 /**
  * Each call obtains a current authenticated snapshot and checks its complete
  * validity interval, including cache hits. Only immutable directory validation
@@ -70,7 +41,7 @@ function assertCurrentDirectorySources(
  */
 export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   loadSnapshot: MaterializedRegistryReader;
-  fetchBytes: MaterializedOpeningDirectoryByteFetcher;
+  fetchBytes: MaterializedRegistryByteFetcher;
   now?: () => number;
   /** Runs the cold-read leases; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
@@ -92,15 +63,12 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
     }
   }
 
-  function assertFresh(snapshot: MaterializedRegistrySnapshot): void {
-    try {
-      assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
-    } catch (cause) {
-      throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
-    }
-  }
-
   const unavailable = (cause: unknown) => new MaterializedOpeningDirectoryReadError('unavailable', { cause });
+
+  const requireFresh = (snapshot: MaterializedRegistrySnapshot) => Effect.try({
+    try: () => assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now()),
+    catch: unavailable,
+  });
 
   const verifyDirectory = Effect.fn('registry.materialized.verify-opening-directory')(function* (
     directoryUrl: string,
@@ -116,7 +84,7 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       try: () => authenticateOpeningDirectoryCanonicalBytes(bytes, locator),
       catch: (cause) => cause,
     }).pipe(
-      Effect.map((authenticated) => {
+      Effect.flatMap((authenticated) => Effect.try({ try: () => {
         // The digest was the last await: reuse a directory another request
         // settled meanwhile, or decode and remember it in one synchronous run.
         const settled = verifiedDirectories.get(locator.sha256);
@@ -124,8 +92,7 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
         const verified = authenticated.decode();
         remember(locator.sha256, verified);
         return verified;
-      }),
-      Effect.catchDefect(Effect.fail),
+      }, catch: (cause) => cause })),
       Effect.mapError((error) => new MaterializedOpeningDirectoryReadError(
         error instanceof UnsupportedRegistryWireSchemaVersionError
           ? 'incompatible' : 'invalid-directory',
@@ -136,10 +103,10 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
 
   const read = Effect.fn('registry.materialized.read-opening-directory')(function* (): Effect.fn.Return<
     string,
-    unknown
+    MaterializedOpeningDirectoryReadError
   > {
     const snapshot = yield* Effect.tryPromise({ try: () => options.loadSnapshot(), catch: unavailable });
-    assertFresh(snapshot);
+    yield* requireFresh(snapshot);
     if (snapshot.index.openingDirectory === null) {
       return yield* Effect.fail(new MaterializedOpeningDirectoryReadError('incompatible'));
     }
@@ -147,8 +114,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       try: () => {
         const parsed = registryOpeningDirectoryLocatorSchemaV1.parse(snapshot.index.openingDirectory);
         const base = registryContentBaseUrlSchema.parse(snapshot.descriptor.contentBaseUrl);
-        const url = new URL(parsed.pathname, base).toString();
-        if (url !== `${base}${parsed.pathname}`) throw new TypeError('Invalid locator');
+        const url = registryContentUrl(base, parsed.pathname);
+        if (url === null) throw new TypeError('Invalid locator');
         return { locator: parsed, directoryUrl: url };
       },
       catch: (cause) => new MaterializedOpeningDirectoryReadError('invalid-directory', { cause }),
@@ -164,11 +131,14 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
     if (directory.identity.byteLength !== locator.byteLength) {
       return yield* Effect.fail(new MaterializedOpeningDirectoryReadError('invalid-directory'));
     }
-    assertCurrentDirectorySources(snapshot, directory);
-    assertFresh(snapshot);
+    // The signed Index identifies the complete current source set; no ReleaseDocument reads are needed.
+    if (!openingDirectoryMatchesReleases(directory.wire, selectOpeningDirectoryReleases(snapshot.index))) {
+      return yield* Effect.fail(new MaterializedOpeningDirectoryReadError('invalid-directory'));
+    }
+    yield* requireFresh(snapshot);
     remember(sha256, directory);
     return directory.identity.canonicalJson;
-  }, Effect.catchDefect(Effect.fail));
+  });
 
-  return () => runServerEffect(read(), runOptions);
+  return () => runPromise(read(), runOptions);
 }

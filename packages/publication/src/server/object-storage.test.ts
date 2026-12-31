@@ -1,13 +1,16 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildReleaseArtifactBlobPathname,
-  buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
+  asServerOwnedPathname,
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 
@@ -24,11 +27,11 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const bytes = Buffer.from('immutable publication object');
 const sha256 = createHash('sha256').update(bytes).digest('hex');
-const pathname = buildReleaseImageBlobPathname({
+const pathname = asServerOwnedPathname(buildWorkshopDymodReleaseAssetPathnameV1({
   packageRecordId,
   version: '1.0.0',
   sha256,
-});
+}));
 const url = `https://public.example/${pathname}`;
 const downloadUrl = `${url}?download=1`;
 
@@ -136,18 +139,18 @@ PublicationPublicBlobIdentity {
 }
 
 describe('publication object storage', () => {
-  it('hostile-reads a frozen source through HEAD and GET', async () => {
+  it('reads and verifies a frozen source with one GET', async () => {
     const fixture = createPublicStore({
       initial: { bytes, metadata: metadata() },
     });
 
     const verified = await runPromise(readVerifiedPublicationSource(
       fixture.store,
-      identity({ etag: 'etag-v1' }),
+      { ...identity(), etag: 'etag-v1' },
     ));
 
-    expect(verified.bytes).toEqual(bytes);
-    expect(fixture.head).toHaveBeenCalledTimes(1);
+    expect(verified).toEqual({ bytes, sha256 });
+    expect(fixture.head).not.toHaveBeenCalled();
     expect(fixture.get).toHaveBeenCalledTimes(1);
   });
 
@@ -161,10 +164,42 @@ describe('publication object storage', () => {
 
     await expect(runPromise(readVerifiedPublicationSource(
       fixture.store,
-      identity({ byteLength: Buffer.byteLength('different bytes') }),
+      { ...identity({ byteLength: Buffer.byteLength('different bytes') }), etag: 'etag-v1' },
     ))).rejects.toMatchObject({
       code: 'OBJECT_IDENTITY_CONFLICT',
+      reason: 'digest-mismatch',
     });
+  });
+
+  it('keeps the metadata refusal when discarding the refused body also fails', async () => {
+    const fixture = createPublicStore({ initial: { bytes, metadata: metadata() } });
+    fixture.get.mockImplementationOnce(async () => ({
+      stream: new ReadableStream({ cancel: () => { throw new Error('cancel failed'); } }),
+      metadata: metadata({ etag: 'etag-v2' }),
+    }));
+    await expect(runPromise(readVerifiedPublicationSource(fixture.store, { ...identity(), etag: 'etag-v1' })))
+      .rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT', reason: 'etag-mismatch' });
+  });
+
+  it('verifies a returned PUT with one GET of the version it wrote', async () => {
+    const fixture = createPublicStore();
+
+    await expect(runPromise(putImmutablePublicationObject({
+      store: fixture.store, identity: identity(), body: bytes, cacheControlMaxAge: 31_536_000,
+    }))).resolves.toMatchObject({ pathname, etag: 'etag-v1' });
+    expect(fixture.head).toHaveBeenCalledOnce();
+    expect(fixture.get).toHaveBeenCalledOnce();
+  });
+
+  it('refuses the same bytes under another version than the PUT returned', async () => {
+    const fixture = createPublicStore();
+    fixture.get.mockImplementationOnce(async () => ({
+      stream: stream(bytes), metadata: metadata({ etag: 'another-write' }),
+    }));
+
+    await expect(runPromise(putImmutablePublicationObject({
+      store: fixture.store, identity: identity(), body: bytes, cacheControlMaxAge: 31_536_000,
+    }))).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT', reason: 'etag-mismatch' });
   });
 
   it('recovers a lost immutable PUT response only after hostile readback', async () => {
@@ -180,7 +215,7 @@ describe('publication object storage', () => {
     expect(fixture.put).toHaveBeenCalledTimes(1);
     expect(fixture.head).toHaveBeenCalledTimes(2);
     expect(fixture.get).toHaveBeenCalledTimes(1);
-    expect(verified.destination).toEqual({
+    expect(verified).toEqual({
       pathname,
       url,
       downloadUrl,
@@ -235,8 +270,7 @@ describe('publication object storage', () => {
       cacheControlMaxAge: 0,
     }));
     await expect(write(store)).resolves.toEqual({
-      metadata: head,
-      destination: { pathname, url, etag: head.etag, contentType: head.contentType, byteLength: bytes.byteLength },
+      pathname, url, etag: head.etag, contentType: head.contentType, byteLength: bytes.byteLength,
     });
     for (const changed of [{ etag: 'another-write' }, { url: `${url}?token=temporary` }]) {
       await expect(write({

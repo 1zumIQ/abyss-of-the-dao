@@ -14,9 +14,9 @@ import {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
 
 import {
-  asServerOwnedPathname,
   classifyPrivateImageGc,
   lockMaintenanceLedgers,
 } from './drizzle-persistence-primitives';

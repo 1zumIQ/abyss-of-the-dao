@@ -181,7 +181,8 @@ describe('Workshop access policy', () => {
     expect(context).toMatchObject({ httpStatus: 503,
       errorProjection: { kind: 'WorkshopAccessUnavailable', reason: 'flags' } });
     expect(`${String(error)} ${JSON.stringify(context)}`).not.toMatch(/secret provider|opaque-verified-subject/);
-    expect(reportedRequest).toBeUndefined();
+    // The reporter takes the Ray ID and the query-free path from it.
+    expect(reportedRequest).toBe(request);
   });
 
   it('does not report an expected unauthenticated or denied check', async () => {

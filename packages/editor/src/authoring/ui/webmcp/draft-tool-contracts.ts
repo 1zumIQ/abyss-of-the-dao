@@ -1,23 +1,20 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
-import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
+import {
+  authoringDraftBasicSliceValueSchemaV1,
+  authoringDraftRelationsSliceValueSchemaV1,
+} from '@daoyuan/domain/mod-content/draft';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryContentSchemaAt,
   workshopEntryKindsAt,
-  workshopReplacementEntrySchema,
+  workshopDraftReplacementEntrySchema,
 } from '@daoyuan/domain/entry-content';
 import {
   draftEntryResourceReferenceMembers,
   isWorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
-import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
-
-const relationsValueSchema = z.strictObject({
-  dependencies: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
-  conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
-});
 
 /**
  * Worldbook and Character additions of the current entry-content version, the
@@ -35,16 +32,6 @@ const webMcpDraftEntrySchema = z.discriminatedUnion(
   webMcpDraftEntityOptions as [typeof webMcpDraftEntityOptions[number], ...typeof webMcpDraftEntityOptions],
 );
 
-/** A replacement as stored: its target and patch. Agents change it with manage_entries. */
-const webMcpDraftEntryReplacementOptions = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-  .map((kind) => workshopReplacementEntrySchema(kind, 'draft'));
-const webMcpDraftEntryReplacementSchema = z.union(
-  webMcpDraftEntryReplacementOptions as [
-    typeof webMcpDraftEntryReplacementOptions[number],
-    ...typeof webMcpDraftEntryReplacementOptions,
-  ],
-);
-
 /** A Regex/script entry as its metadata and resource identity, never its content. */
 const webMcpDraftEntryResourceSchema = z.discriminatedUnion('type', [
   draftEntryResourceReferenceMembers.regex,
@@ -52,12 +39,12 @@ const webMcpDraftEntryResourceSchema = z.discriminatedUnion('type', [
 ]);
 
 export const workshopDraftWebMcpValueSchemas = {
-  basic: workshopAuthoringBasicValueSchemaV1,
-  relations: relationsValueSchema,
+  basic: authoringDraftBasicSliceValueSchemaV1,
+  relations: authoringDraftRelationsSliceValueSchemaV1,
   readme: normalizedTextSchema,
   entry: webMcpDraftEntrySchema,
   entryResource: webMcpDraftEntryResourceSchema,
-  entryReplacement: z.object({ entry: webMcpDraftEntryReplacementSchema }).transform(({ entry }) => entry),
+  entryReplacement: z.object({ entry: workshopDraftReplacementEntrySchema }).transform(({ entry }) => entry),
   style: normalizedTextSchema,
 } as const;
 

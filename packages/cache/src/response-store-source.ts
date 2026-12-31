@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { Deployment, WorkerVersion } from '@daoyuan/cache/response-store-policy';
 

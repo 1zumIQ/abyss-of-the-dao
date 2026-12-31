@@ -2,7 +2,7 @@
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   useCallback,
@@ -29,13 +29,18 @@ import type {
 } from '@daoyuan/applause/client/store-contract';
 import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@daoyuan/applause/domain';
 
-import { exceedsApplausePressSlop } from '@daoyuan/applause/protocol';
+import type { ApplauseEmbedState } from '@daoyuan/applause/protocol/embed-messages';
+import {
+  exceedsApplausePressSlop,
+  isApplauseActivationKey,
+  isPrimaryApplausePointer,
+} from '@daoyuan/applause/protocol/gesture';
 
-const LONG_PRESS_DELAY_MS = 400;
+export const LONG_PRESS_DELAY_MS = 400;
 const LONG_PRESS_INTERVAL_MS = 40;
 const LONG_PRESS_LIMIT = APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
 
-export type ApplauseHoldState = 'idle' | 'arming' | 'active' | 'complete';
+export type ApplauseHoldState = ApplauseEmbedState['holdState'];
 
 type PointerInput = {
   kind: 'pointer';
@@ -114,16 +119,6 @@ export type ApplauseGestureController = {
   }) => void;
 };
 
-function isActivationKey(key: string): key is KeyboardInput['key'] {
-  return key === 'Enter' || key === ' ';
-}
-
-function isPrimaryPointerButton(button: number | undefined, pointerType: string | undefined): boolean {
-  return button === undefined
-    || button === 0
-    || (pointerType === 'touch' && button === -1);
-}
-
 function stopModeForState(state: ApplauseHoldState): StopMode {
   return state === 'active' ? 'flush' : 'cancel';
 }
@@ -138,23 +133,14 @@ function tryVibrate(durationMs: number, input: ActiveInput | undefined): void {
   }
 }
 
+/** `useApplauseAuthorization` settles every sign-in to a boolean, so only `onSettled` itself can fail here. */
 function resolveAuthorization(
   authorize: () => boolean | Promise<boolean>,
   onSettled: (authorized: boolean) => void,
 ): void {
-  try {
-    const result = authorize();
-    if (typeof result === 'boolean') {
-      onSettled(result);
-      return;
-    }
-    void runPromise(Effect.match(awaitPort(result), {
-      onSuccess: onSettled,
-      onFailure: () => onSettled(false),
-    }));
-  } catch {
-    onSettled(false);
-  }
+  const result = authorize();
+  if (typeof result === 'boolean') onSettled(result);
+  else fork(Effect.map(awaitPort(result), onSettled));
 }
 
 export function useApplauseLongPress({
@@ -667,7 +653,10 @@ export function useApplauseLongPress({
     stopGesture(stopModeForState(stateRef.current), true);
   }, [stopGesture]);
 
-  useEffect(() => {
+  // Only the button that owns a gesture needs to see input outside it.
+  const listening = holdState !== 'idle';
+  useLayoutEffect(() => {
+    if (!listening) return;
     const stopCurrentGesture = (locked: boolean) => {
       if (stateRef.current === 'idle') return;
       stopGestureRef.current(stopModeForState(stateRef.current), locked);
@@ -696,7 +685,7 @@ export function useApplauseLongPress({
         return;
       }
       if (
-        isActivationKey(event.key)
+        isApplauseActivationKey(event.key)
         && event.target !== triggerRef.current
         && !event.repeat
       ) {
@@ -732,7 +721,7 @@ export function useApplauseLongPress({
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [ownerId, triggerRef]);
+  }, [listening, ownerId, triggerRef]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -767,7 +756,7 @@ export function useApplauseLongPress({
 
   const onPointerDown: PointerEventHandler<HTMLButtonElement> = useCallback((event) => {
     if (
-      !isPrimaryPointerButton(event.button, event.pointerType)
+      !isPrimaryApplausePointer(event.button, event.pointerType)
       || event.isPrimary === false
     ) return;
     event.stopPropagation();
@@ -822,7 +811,7 @@ export function useApplauseLongPress({
   }, [movePointer]);
 
   const onKeyDown: KeyboardEventHandler<HTMLButtonElement> = useCallback((event) => {
-    if (!isActivationKey(event.key)) {
+    if (!isApplauseActivationKey(event.key)) {
       if (event.key === 'Escape' && stateRef.current !== 'idle') {
         event.preventDefault();
         event.stopPropagation();
@@ -841,7 +830,7 @@ export function useApplauseLongPress({
   }, [quotaExhausted, startKey, stopGesture]);
 
   const onKeyUp: KeyboardEventHandler<HTMLButtonElement> = useCallback((event) => {
-    if (!isActivationKey(event.key)) return;
+    if (!isApplauseActivationKey(event.key)) return;
     if (quotaExhausted) {
       event.stopPropagation();
       return;

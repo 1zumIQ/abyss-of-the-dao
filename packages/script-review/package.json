@@ -38,7 +38,6 @@
     "./workflow/stages": "./src/workflow/stages.ts",
     "./workflow/tool-stages": "./src/workflow/tool-stages.ts",
     "./ui/AnalysisSection": "./src/ui/AnalysisSection.tsx",
-    "./ui/ReportPanel": "./src/ui/ReportPanel.tsx",
     "./ui/data/hooks": "./src/ui/data/hooks.ts",
     "./testing/messages": "./testing/messages.ts",
     "./testing/report-fixtures": "./testing/report-fixtures.ts",

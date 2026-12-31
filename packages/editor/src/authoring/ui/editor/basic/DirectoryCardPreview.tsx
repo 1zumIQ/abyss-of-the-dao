@@ -5,7 +5,7 @@ import { messages } from './messages';
 import { useMemo } from 'react';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
-import type { WorkshopAuthoringBasicValueV1 } from '@daoyuan/editor/domain/basic-value';
+import type { AuthoringDraftBasicValue } from '@daoyuan/domain/mod-content/draft';
 import { PackageCard, type PackageCardItem } from '@daoyuan/registry/ui/client/PackageCard';
 import { createImageAdapter, ImageAdapterProvider } from '@daoyuan/ui/image/client';
 
@@ -31,7 +31,7 @@ type DirectoryCardIdentity = Readonly<{
 
 type DirectoryCardValues = Readonly<{
   identity: DirectoryCardIdentity;
-  value: WorkshopAuthoringBasicValueV1;
+  value: AuthoringDraftBasicValue;
   updatedAt: string;
 }>;
 

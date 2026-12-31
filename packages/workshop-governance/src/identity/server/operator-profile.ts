@@ -19,13 +19,14 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, onDatabase, promiseFunction, settledPortStep } from '@daoyuan/effect-kit/ports';
 
-import { readWorkshopCurrentActor } from './drizzle-read-only-profile-persistence';
+import {
+  inReadOnlyProfileTransaction,
+  readWorkshopCurrentActor,
+} from './drizzle-read-only-profile-persistence';
 import type {
-  WorkshopExistingActorOutcome,
+  WorkshopActorOutcome,
   WorkshopExistingProfileCallback,
-  WorkshopIdentityMutationOutcome,
   WorkshopProfileMutation,
-  WorkshopReadOnlyActorOutcome,
   WorkshopReadOnlyProfileCallback,
 } from './profile-persistence';
 import {
@@ -63,7 +64,7 @@ export type WorkshopOperatorReadOnlyActors<Transaction> = Readonly<{
     profileId: string,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
     signal?: AbortSignal,
-  ) => Promise<WorkshopReadOnlyActorOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
 }>;
 
 export type WorkshopOperatorActors<Transaction> =
@@ -72,12 +73,12 @@ export type WorkshopOperatorActors<Transaction> =
   withExistingActor: <Result>(
     profileId: string,
     callback: WorkshopExistingProfileCallback<Transaction, Result>,
-  ) => Promise<WorkshopExistingActorOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
   /** Locks the operator Profile row before the mutation runs. */
   withMutationActor: <Result>(
     profileId: string,
     mutation: WorkshopProfileMutation<Transaction, Result>,
-  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
   /**
    * Leaves the operator Profile row unlocked; the mutation takes its own lock
    * and must re-read the actor under it.
@@ -85,13 +86,8 @@ export type WorkshopOperatorActors<Transaction> =
   withCallerLockedMutationActor: <Result>(
     profileId: string,
     mutation: WorkshopProfileMutation<Transaction, Result>,
-  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+  ) => Promise<WorkshopActorOutcome<Result>>;
 }>;
-
-const READ_ONLY_TRANSACTION = Object.freeze({
-  isolationLevel: 'repeatable read',
-  accessMode: 'read only',
-} as const);
 
 const resolveOperatorProfile = Effect.fn('governance.resolve-operator-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -164,7 +160,7 @@ export function createDrizzleWorkshopOperatorProfileReader(
       rawProfileId: string,
     ) {
       const profileId = workshopProfileIdSchema.parse(rawProfileId);
-      return yield* inReadOnlyTransaction(
+      return yield* inReadOnlyProfileTransaction(
         execute,
         (transaction) => resolveOperatorProfile(transaction, profileId, false),
       );
@@ -172,19 +168,12 @@ export function createDrizzleWorkshopOperatorProfileReader(
   });
 }
 
-function inReadOnlyTransaction<Result>(
-  execute: WorkshopDatabaseExecutor,
-  body: (transaction: WorkshopDatabaseTransaction) => Effect.Effect<Result, unknown>,
-): Effect.Effect<Result, unknown> {
-  return onDatabase(execute, (database) => inProfileTransaction(database, body, READ_ONLY_TRANSACTION));
-}
-
 function withOperatorCallback<Result>(
   execute: WorkshopDatabaseExecutor,
   profileId: string,
   callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
 ): Effect.Effect<Readonly<{ actor: WorkshopActor; result: Result }>, unknown> {
-  return inReadOnlyTransaction(execute, (transaction) => Effect.gen(function* () {
+  return inReadOnlyProfileTransaction(execute, (transaction) => Effect.gen(function* () {
     const actor = yield* requireOperatorActor(transaction, profileId, false);
     const result = yield* settledPortStep((stop) => callback(actor, transaction, stop)).pipe(
       withFailurePhase('profile_callback'),
@@ -198,7 +187,7 @@ export function createDrizzleWorkshopOperatorReadOnlyActors(
   execute: WorkshopDatabaseExecutor,
 ): WorkshopOperatorReadOnlyActors<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    readActor: (profileId, signal) => runPromise(inReadOnlyTransaction(
+    readActor: (profileId, signal) => runPromise(inReadOnlyProfileTransaction(
       execute,
       (transaction) => requireOperatorActor(transaction, profileId, false),
     ), { signal }),
@@ -217,19 +206,14 @@ export function createDrizzleWorkshopOperatorActors(
     profileId: string,
     mutation: WorkshopProfileMutation<WorkshopDatabaseTransaction, Result>,
     lock: boolean,
-  ): Promise<WorkshopIdentityMutationOutcome<Result>> {
+  ): Promise<WorkshopActorOutcome<Result>> {
     return runPromise(onDatabase(execute, (database) => inProfileTransaction(
       database,
       (transaction) => Effect.gen(function* () {
         const actor = yield* requireOperatorActor(transaction, profileId, lock);
         yield* assertProfileUsageExists(transaction, actor.profileId);
         const result = yield* runWorkshopProfileMutation(mutation, actor, transaction);
-        return Object.freeze({
-          actor,
-          created: false as const,
-          lookupKeyRotated: false,
-          result,
-        });
+        return Object.freeze({ actor, result });
       }),
     )).pipe(Effect.mapError(workshopProfileMutationFailure)));
   }
@@ -237,14 +221,7 @@ export function createDrizzleWorkshopOperatorActors(
   return Object.freeze({
     ...createDrizzleWorkshopOperatorReadOnlyActors(execute),
 
-    withExistingActor: (profileId, callback) => runPromise(
-      withOperatorCallback(execute, profileId, callback).pipe(Effect.map(({ actor, result }) => Object.freeze({
-        actor,
-        created: false as const,
-        lookupKeyRotated: false,
-        result,
-      }))),
-    ),
+    withExistingActor: (profileId, callback) => runPromise(withOperatorCallback(execute, profileId, callback)),
 
     withMutationActor(profileId, mutation) {
       return runMutation(profileId, mutation, true);

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** The issues of a rejected parse, with union branches flattened. */
 export function zodIssues(run: () => unknown): z.core.$ZodIssue[] {

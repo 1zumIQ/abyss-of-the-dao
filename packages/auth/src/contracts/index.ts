@@ -1,5 +1,5 @@
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
-import { z } from 'zod';
+import * as z from 'zod';
 
 export {
   AUTH_BROWSER_SCHEMA_VERSION,
@@ -21,44 +21,43 @@ export { AUTH_FAILURE_ID_HEADER, readAuthFailureId } from './failure-id';
 export * from './browser-flow';
 export * from './dpop-consumer';
 export * from './embed-cookie-probe';
+export * from './external-auth/attempt-start';
 export * from './legal';
-export { workshopAuthRecoveryCodec } from './workshop-auth-recovery';
+export { workshopAuthRecoveryCodec } from './external-auth/workshop-recovery';
 
 export {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,
   EXTERNAL_AUTH_SCHEMA_VERSION,
-  decodeExternalAuthAttemptCreateRequest,
-  decodeExternalAuthAttemptCreateResponse,
-  decodeExternalAuthAttemptResultRequest,
-  decodeExternalAuthAttemptResultResponse,
   decodeExternalAuthCapabilityRequest,
   decodeExternalAuthHostCapability,
   decodeExternalAuthOpenFailure,
   decodeExternalAuthOpenRequest,
-  encodeExternalAuthAttemptCreateRequest,
-  encodeExternalAuthAttemptCreateResponse,
-  encodeExternalAuthAttemptResultRequest,
-  encodeExternalAuthAttemptResultResponse,
   encodeExternalAuthCapabilityRequest,
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenFailure,
   encodeExternalAuthOpenRequest,
-  externalAuthAttemptCreateResponseCodec,
-  externalAuthAttemptIdSchema,
-  externalAuthAttemptResultResponseCodec,
-  externalAuthEmbedReturnToSchema,
-  externalAuthPollSecretSchema,
-  isExternalAuthAttemptId,
-  isExternalAuthEmbedReturnTo,
-  type ExternalAuthAttemptCreateRequest,
-  type ExternalAuthAttemptCreateResponse,
-  type ExternalAuthAttemptResultRequest,
-  type ExternalAuthAttemptResultResponse,
   type ExternalAuthCapabilityRequest,
   type ExternalAuthHostCapability,
   type ExternalAuthNavigator,
   type ExternalAuthOpenRequest,
+} from './external-auth/messages';
+export * from './external-auth/return-path';
+
+export {
+  decodeExternalAuthAttemptCreateRequest,
+  decodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthAttemptCreateRequest,
+  encodeExternalAuthAttemptCreateResponse,
+  encodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthAttemptResultResponse,
+  externalAuthAttemptCreateResponseCodec,
+  externalAuthAttemptResultResponseCodec,
+  externalAuthPollSecretSchema,
+  type ExternalAuthAttemptCreateRequest,
+  type ExternalAuthAttemptCreateResponse,
+  type ExternalAuthAttemptResultRequest,
+  type ExternalAuthAttemptResultResponse,
 } from './external-embed-auth';
 
 export {
@@ -68,19 +67,18 @@ export {
   AUTH_RETURN_TO_MAX_SEARCH_CHARS,
   DISCORD_AUTH_START_SCHEMA_VERSION,
   authReturnToPathSchema,
-  decodeDiscordAuthStartRequest,
-  decodeDiscordAuthStartResponse,
+  authSurfaceSchema,
   discordAuthStartRequestCodec,
   discordAuthStartResponseCodec,
   encodeDiscordAuthStartRequest,
   encodeDiscordAuthStartResponse,
   normalizeAuthReturnTo,
   normalizeAuthReturnToLocation,
+  normalizeWorkshopAuthReturnTo,
   type AuthReturnToPath,
+  type AuthSurface,
   type DiscordAuthStartRequest,
   type DiscordAuthStartResponse,
-  type DiscordAuthSurface,
-  type DiscordAuthWindowMode,
 } from './discord-navigation';
 
 export const discordSubjectSchema = z.string().regex(/^\d{1,32}$/u);
@@ -128,11 +126,6 @@ export const discordPublicDisplayNameSchema = z.string()
     }
   });
 
-export const authPrincipalSchema = z.strictObject({
-  provider: z.literal('discord'),
-  subject: discordSubjectSchema,
-});
-
 export const authIdentitySnapshotSchema = z.strictObject({
   username: discordUsernameSchema,
   displayName: discordDisplayNameSchema,
@@ -169,16 +162,12 @@ export function deriveDiscordPublicDisplayName(
   return discordPublicDisplayNameProjectionSchema.parse(identitySnapshot);
 }
 
-/** NumericDate from the authenticated session's protected JWT `iat` claim. */
-const authSessionIssuedAtSchema = z.number().int().nonnegative().max(253_402_300_799);
-
-export const verifiedAuthSessionSchema = z.strictObject({
-  principal: authPrincipalSchema,
-  identitySnapshot: authIdentitySnapshotSchema,
-  issuedAt: authSessionIssuedAtSchema,
-});
-
-export type AuthPrincipal = z.infer<typeof authPrincipalSchema>;
+export type AuthPrincipal = Readonly<{ provider: 'discord'; subject: DiscordIdentity['id'] }>;
 export type AuthIdentitySnapshot = z.infer<typeof authIdentitySnapshotSchema>;
 export type DiscordPublicDisplayName = z.infer<typeof discordPublicDisplayNameSchema>;
-export type VerifiedAuthSession = z.infer<typeof verifiedAuthSessionSchema>;
+export type VerifiedAuthSession = Readonly<{
+  principal: AuthPrincipal;
+  identitySnapshot: AuthIdentitySnapshot;
+  /** NumericDate from the authenticated session's protected JWT `iat` claim. */
+  issuedAt: number;
+}>;

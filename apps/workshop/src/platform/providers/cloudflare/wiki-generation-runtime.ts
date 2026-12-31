@@ -7,13 +7,13 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { agentCredentialAvailable, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { agentSdkObjectKey, readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
-import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
+import { workshopEntryId, workshopEntryUuid } from '@daoyuan/content/workshop-identity';
 import { WIKI_GENERATION_MAX_WRITING_LANES, type WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
 import {
   recordGeneratedWikiProposal,
-  refreshGeneratedWikiEntryImages,
+  refreshGeneratedWikiImages,
   selectGeneratedWikiEntryRevision,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
@@ -69,7 +69,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
       Effect.map((loaded) => loaded?.document ?? null),
     )),
     readReferenceIndex: (revision) => readWikiSdkReferenceIndex(env.WORKSHOP_PRIVATE_OBJECTS, revision),
-    prepareImages: (release, entryIds) => runPromise(Effect.gen(function* () {
+    prepareImages: (release, entryIds, remaining) => runPromise(Effect.gen(function* () {
       const loaded = yield* readWorkshopReleaseDocument(release, 'available');
       if (loaded === null) return null;
       const preparation = yield* portStep(() => prepareWikiReleaseImages({
@@ -77,14 +77,16 @@ export function createWorkshopWikiGenerationLaneRuntime(
         document: loaded.document,
         publicStore: createWorkshopBlobPlatform().publicStore,
         derive: deriveReleaseImageOg,
-        entryIds: new Set(entryIds.map((entryId) => `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`)),
+        remaining,
+        entryIds: new Set(entryIds.map((entryId) => workshopEntryId(entryId))),
       }));
       return {
+        document: loaded.document,
         pending: preparation.pending,
         created: preparation.created,
         // The release keys its entries `entry_<uuid>`; a run names them by the UUID.
         images: Object.fromEntries(preparation.entries.map(({ entryId, images }) => (
-          [entryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length), images]
+          [workshopEntryUuid(entryId), images]
         ))),
       };
     })),
@@ -97,7 +99,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     narrowGroup: (entryIds) => agent.narrowGroup(entryIds),
     clearTurn: () => agent.clearMessages(),
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
-    refreshImages: (input) => withWorkshopDb((database) => refreshGeneratedWikiEntryImages(database, input)),
+    refreshImages: (input) => withWorkshopDb((database) => refreshGeneratedWikiImages(database, input)),
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
     readProposed: (runId, entryIds) => withWorkshopDb((database) => readProposedWikiGenerationEntries(database, runId, entryIds)),
     propose: (input) => withWorkshopDb((database) => recordGeneratedWikiProposal(database, input)),

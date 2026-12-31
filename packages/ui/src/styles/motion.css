@@ -1,8 +1,8 @@
 /*
- * Enter and exit motion for the shared Radix floating surfaces (Popover, DropdownMenu, Select, Tooltip) and the
- * Checkbox mark. Only opacity and transform animate, so every animation stays on the compositor in
- * Android WebView and iOS WKWebView. Radix Presence keeps a closing surface mounted until its exit
- * animation ends.
+ * Press feedback for the shared Button and Toggle, the icon swap, and enter and exit motion for the shared Radix
+ * floating surfaces (Popover, DropdownMenu, Select, Tooltip) and the Checkbox mark. Only opacity and transform
+ * animate, so every animation stays on the compositor in Android WebView and iOS WKWebView. Radix Presence keeps a
+ * closing surface mounted until its exit animation ends.
  *
  * Each selector carries one attribute of specificity, so a consumer class with its own state animation
  * (for example `.c-pub-card-utility-menu[data-state]`) keeps it. A surface moves in from the side it opens
@@ -69,6 +69,53 @@
   animation: c-floating-fade-out 100ms var(--ease-in-out) forwards;
 }
 
+/* Buttons and toggles go down at once and spring back. :where() lets any consumer class replace the transition or
+   the transform, so a control with its own pressed or positioning transform never adds the two. A control that opens
+   a popup keeps still under it. */
+:where([data-slot="button"], [data-slot="toggle"]) {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--motion-release);
+}
+
+:where([data-slot="button"], [data-slot="toggle"]):where(:active:not([aria-haspopup])) {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--motion-press);
+}
+
+:where([data-slot="button"][data-size^="icon"]) {
+  --press-scale: var(--press-scale-icon);
+}
+
+/* IconSwap stacks its icons in one cell; the leaving one shrinks away while the current one springs in. */
+.c-icon-swap__icon {
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--motion-release);
+}
+
+.c-icon-swap__icon:not([data-current]) {
+  transform: scale(0.5);
+}
+
+/* A count ticks into place when it changes (ChangingCount sets is-changed and clears it when the tick ends), and so
+   does short text that follows a selection. It starts partly visible, so quick successive changes never blink. */
+.c-changing-count {
+  display: inline-block;
+}
+
+.c-changing-count.is-changed {
+  animation: c-tick-in var(--duration-base) var(--ease-out);
+}
+
+@keyframes c-tick-in {
+  from { opacity: 0.35; transform: translateY(0.3rem); }
+}
+
 /* The check mark enters only on the reader's check (Checkbox sets data-mark-entering on the click and clears it when
    this animation ends); unchecking removes it with the box's colour change. */
 [data-slot="checkbox"][data-mark-entering] > [data-slot="checkbox-indicator"][data-state="checked"] {
@@ -121,6 +168,14 @@
 
 /* Reduced motion keeps the fades and drops every movement. */
 @media (prefers-reduced-motion: reduce) {
+  .c-icon-swap__icon:not([data-current]) {
+    transform: none;
+  }
+
+  .c-changing-count.is-changed {
+    animation: none;
+  }
+
   :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):where([data-state="open"]) {
     animation-name: c-floating-fade-in;
   }

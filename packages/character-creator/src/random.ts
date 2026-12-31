@@ -1,12 +1,13 @@
 import {
   getOpeningBuiltinData,
   getOpeningEroFortunePool,
+  openingFortuneCandidates,
   openingRootGrades,
   toOpeningFortuneCandidate,
   validateOpeningRandomState,
 } from '@daoyuan/card-data/opening';
 import type { OpeningSourceData, OpeningSourceFortune } from '@daoyuan/card-data/opening/contracts';
-import { canRollOpeningRoots, openingFortuneCandidateLimit, openingModeRules, validateOpeningRandomRules } from '@daoyuan/rules/opening';
+import { canRollOpeningRoots, openingFortuneCandidateLimit, openingFortuneRollsLeft, openingModeRules, validateOpeningRandomRules } from '@daoyuan/rules/opening';
 import { sameOpeningFortuneCandidate, type OpeningDraft, type OpeningFortuneCandidate } from '@daoyuan/domain/opening/draft';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 
@@ -54,10 +55,11 @@ export function drawOpeningSpiritRoot(draft: OpeningDraft, coreVersion: string, 
 
 export function drawOpeningFortunes(draft: OpeningDraft, coreVersion: string, rng: OpeningRng = Math.random): OpeningDraft {
   const next = structuredClone(draft);
-  const { fortuneRolls: limit, mixedFortunes } = openingModeRules(next.mode, coreVersion);
+  const { mixedFortunes } = openingModeRules(next.mode, coreVersion);
+  const left = openingFortuneRollsLeft(next);
   const count = openingFortuneCandidateLimit(next, coreVersion);
   if (next.random.customSelection) throw new OpeningRuleError('customSelectionActive');
-  if (limit !== null && next.random.fortuneRolls >= limit) throw new OpeningRuleError('fortuneRollsExhausted');
+  if (left !== null && left <= 0) throw new OpeningRuleError('fortuneRollsExhausted');
   const data = getOpeningBuiltinData(coreVersion);
   const stateIssues = [...validateOpeningRandomRules(next, coreVersion), ...validateOpeningRandomState(coreVersion, next)];
   if (stateIssues.length) throw new OpeningRuleError(stateIssues[0]!.code);
@@ -76,7 +78,7 @@ export function drawOpeningFortunes(draft: OpeningDraft, coreVersion: string, rn
       const index = indices.splice(position, 1)[0]!;
       let fortune = pool[index]!;
       let isTrue = false;
-      if (kind === 'normal' && next.random.cheat && next.mode !== 'hard') {
+      if (kind === 'normal' && next.random.cheat) {
         // Original algorithm substitutes the SAME normal-pool index with 5% probability.
         if (rng() < 0.05 && index < data.trueFortunePresets.length) {
           fortune = data.trueFortunePresets[index]!;
@@ -116,26 +118,40 @@ export function drawOpeningFortunes(draft: OpeningDraft, coreVersion: string, rn
   return next;
 }
 
+// A creator displays one pool at a time. Picks change the draft, but only
+// these two switches change which of the card's original fortunes it offers.
+let lastPool: (Pick<OpeningDraft['random'], 'cheat' | 'ero'> & {
+  coreVersion: string;
+  candidates: readonly OpeningFortuneCandidate[];
+}) | undefined;
+
 /** The original simple-mode panel includes every ero pool; heavy is not a strict filter. */
-export function getOpeningSelectableFortunes(draft: OpeningDraft, coreVersion: string): OpeningFortuneCandidate[] {
+export function getOpeningSelectableFortunes(draft: OpeningDraft, coreVersion: string): readonly OpeningFortuneCandidate[] {
   if (draft.mode !== 'simple') return [];
-  const data = getOpeningBuiltinData(coreVersion);
-  return [
-    ...(draft.random.cheat ? data.trueFortunePresets.map((fortune) => toOpeningFortuneCandidate(fortune, 'normal', true)) : []),
-    ...data.restrictedFortunePresets.map((fortune) => toOpeningFortuneCandidate(fortune, 'normal')),
-    ...(draft.random.ero ? getOpeningEroFortunePool(data).map((fortune) => toOpeningFortuneCandidate(fortune, 'ero')) : []),
-  ];
+  const { cheat, ero } = draft.random;
+  if (lastPool?.coreVersion === coreVersion && lastPool.cheat === cheat && lastPool.ero === ero) {
+    return lastPool.candidates;
+  }
+  const candidates = Object.freeze(openingFortuneCandidates(coreVersion).filter(
+    (item) => (!item.isTrue || cheat) && (item.kind !== 'ero' || ero),
+  ));
+  lastPool = { coreVersion, cheat, ero, candidates };
+  return candidates;
 }
 
 export function selectOpeningFortune(draft: OpeningDraft, input: OpeningFortuneCandidate, coreVersion: string): OpeningDraft {
+  const pool = draft.random.customSelection ? getOpeningSelectableFortunes(draft, coreVersion) : draft.random.candidates;
+  if (!pool.includes(input) && !pool.some((entry) => sameOpeningFortuneCandidate(entry, input))) throw new OpeningRuleError('fortuneUnavailable');
   const next = structuredClone(draft);
   const item = structuredClone(input);
-  const pool = next.random.customSelection ? getOpeningSelectableFortunes(next, coreVersion) : next.random.candidates;
-  if (!pool.some((entry) => sameOpeningFortuneCandidate(entry, item))) throw new OpeningRuleError('fortuneUnavailable');
-  const alreadySelected = next.random.selected.some((entry) => entry.fortune.name === item.fortune.name);
-  if (alreadySelected) next.random.selected = next.random.selected.filter((entry) => entry.fortune.name !== item.fortune.name);
-  else if (next.random.customSelection) next.random.selected.push(item);
-  else next.random.selected = [...next.random.selected.filter((entry) => next.random.ero && entry.kind !== item.kind), item];
+  const { selected, customSelection, ero } = next.random;
+  if (selected.some((entry) => sameOpeningFortuneCandidate(entry, item))) {
+    next.random.selected = selected.filter((entry) => !sameOpeningFortuneCandidate(entry, item));
+  } else {
+    // Selected names stay unique, so another pool's fortune of the same name is replaced.
+    next.random.selected = [...selected.filter((entry) => entry.fortune.name !== item.fortune.name
+      && (customSelection || (ero && entry.kind !== item.kind))), item];
+  }
   return next;
 }
 

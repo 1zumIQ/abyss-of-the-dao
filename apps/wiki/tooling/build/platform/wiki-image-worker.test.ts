@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { parse } from 'jsonc-parser';
 import { Miniflare, Response as MiniflareResponse } from 'miniflare';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { applauseHttpResponseSchema } from '@daoyuan/applause/protocol';
 import { buildCloudflareWikiImageUrl } from '@/platform/image';
@@ -36,8 +36,24 @@ async function dispatchFixedWindowBatch(
 
 // Miniflare exercises the production Worker and Images binding, but does not
 // implement per-entrypoint Workers Cache. Cache HIT requires edge verification.
+/** Asks for an image the Worker rejects and answers the reason it logs, which the runtime relays after the response. */
+async function rejectionReason(runtime: Miniflare, url: string): Promise<unknown> {
+  const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    const response = await runtime.dispatchFetch(url);
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    await response.arrayBuffer();
+    await vi.waitFor(() => { expect(output).toHaveBeenCalledOnce(); });
+    return (JSON.parse(String(output.mock.calls[0]?.[0])) as { reason: unknown }).reason;
+  } finally {
+    output.mockRestore();
+  }
+}
+
 describe('Wiki image worker runtime', () => {
   let runtime: Miniflare;
+  let bundledFiles: string[] = [];
   let sourceStatus = 200;
   let sourceRequests: { url: string; cookie: string | null; authorization: string | null }[] = [];
 
@@ -47,17 +63,18 @@ describe('Wiki image worker runtime', () => {
       entryPoints: [fromProjectRoot('src/app/cloudflare-worker.ts')],
       bundle: true,
       write: false,
+      metafile: true,
       format: 'esm',
       platform: 'browser',
       conditions: ['cloudflare'],
       external: ['cloudflare:workers', 'node:*'],
       alias: {
         '@': fromProjectRoot('src'),
-        '@/platform/applause': fixture,
         'vinext/server/fetch-handler': fixture,
         'server-only': fixture,
       },
     });
+    bundledFiles = Object.keys(bundle.metafile.inputs);
     runtime = new Miniflare({
       cf: false,
       telemetry: { enabled: false },
@@ -115,6 +132,11 @@ describe('Wiki image worker runtime', () => {
     sourceStatus = 200;
   });
   afterAll(async () => { await runtime?.dispose(); });
+
+  // Every isolate evaluates the entry's closure before its first request.
+  it('starts without the Applause store and Auth clients', () => {
+    expect(bundledFiles.filter((file) => /node_modules\/(?:@upstash|jose)\//u.test(file))).toEqual([]);
+  });
 
   it('meters Applause before the framework and shares the read bucket across routes and methods', async () => {
     const request = (suffix: string, method: string, ip = '192.0.2.10') => runtime.dispatchFetch(
@@ -261,8 +283,7 @@ describe('Wiki image worker runtime', () => {
     sourceRequests = [];
     const invalid = new URL(url);
     invalid.searchParams.set('url', `/_daoyuan/image/packages/01900000-0000-7000-8000-000000000001/drafts/private/assets/${'a'.repeat(64)}.webp`);
-    const rejected = await runtime.dispatchFetch(invalid);
-    expect(rejected.status).toBe(400);
+    expect(await rejectionReason(runtime, invalid.href)).toBe('source');
     expect(sourceRequests).toEqual([]);
   });
 
@@ -276,10 +297,7 @@ describe('Wiki image worker runtime', () => {
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       await response.arrayBuffer();
     }
-    const malformed = await runtime.dispatchFetch(`${imageUrl}&w=640`);
-    expect(malformed.status).toBe(400);
-    expect(malformed.headers.get('Cache-Control')).toBe('no-store');
-    await malformed.arrayBuffer();
+    expect(await rejectionReason(runtime, `${imageUrl}&w=640`)).toBe('parameters');
     expect(sourceRequests).toEqual([]);
   });
 

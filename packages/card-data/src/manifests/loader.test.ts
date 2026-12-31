@@ -32,12 +32,12 @@ describe('published CardManifest loader', () => {
     expect(loader.coreVersions).toEqual(['5.2.0']);
     expect(loader.has('5.2.0')).toBe(true);
     expect(loader.has('5.2')).toBe(false);
-    const firstSnapshotPromise = loader.loadSnapshot('5.2.0');
-    expect(loader.loadSnapshot('5.2.0')).toBe(firstSnapshotPromise);
+    const firstSnapshot = await loader.loadSnapshot('5.2.0');
+    await expect(loader.loadSnapshot('5.2.0')).resolves.toBe(firstSnapshot);
     await expect(loader.load('5.2.0')).resolves.toEqual(
       V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
     );
-    await expect(firstSnapshotPromise).resolves.toEqual({
+    expect(firstSnapshot).toEqual({
       cardManifestHash: await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
       published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       card: V52_PARTIAL_CORE,
@@ -58,6 +58,25 @@ describe('published CardManifest loader', () => {
     expect(source).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['loadCoreSnapshot', 'loadSnapshot'] as const)('%s loads a version again after its source failed', async (read) => {
+    const failure = new Error('transient import failure');
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': vi.fn(async (): Promise<unknown> => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE).mockRejectedValueOnce(failure),
+    });
+
+    await expect(loader[read]('5.2.0')).rejects.toMatchObject({ code: 'INVALID_PUBLISHED_CARD_MANIFEST', cause: failure });
+    await expect(loader[read]('5.2.0')).resolves.toMatchObject({ published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE });
+  });
+
+  it.each(['loadCoreSnapshot', 'loadSnapshot'] as const)('%s answers a caller while an earlier load never settles', async (read) => {
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': vi.fn(async (): Promise<unknown> => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE).mockReturnValueOnce(new Promise(() => {})),
+    });
+
+    void loader[read]('5.2.0');
+    await expect(loader[read]('5.2.0')).resolves.toMatchObject({ published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE });
+  });
+
   it('serves a v1 manifest as published and as the single core', async () => {
     const loader = createPublishedCardManifestLoader({
       '5.2.0': async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
@@ -69,13 +88,12 @@ describe('published CardManifest loader', () => {
       published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       card: V52_PARTIAL_CORE,
     });
-    expect(loader.loadCoreSnapshot('5.2.0')).toBe(loader.loadCoreSnapshot('5.2.0'));
+    await expect(loader.loadCoreSnapshot('5.2.0')).resolves.toBe(core);
     expect(Object.isFrozen(core.card.entryGroups)).toBe(true);
     // Both views read the one decoded envelope and its hash.
-    const reviewed = await loader.loadReviewedSnapshot('5.2.0');
-    expect(reviewed.published).toBe(core.published);
-    expect(reviewed.envelope).toBe(core.published);
-    expect(reviewed.cardManifestHash).toBe(core.cardManifestHash);
+    const snapshot = await loader.loadSnapshot('5.2.0');
+    expect(snapshot.published).toBe(core.published);
+    expect(snapshot.cardManifestHash).toBe(core.cardManifestHash);
   });
 
   it('serves a v2 manifest as published, hashing the v2 envelope, without a component view', async () => {
@@ -91,7 +109,7 @@ describe('published CardManifest loader', () => {
     expect(core.cardManifestHash).not.toBe(
       await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
     );
-    await expect(loader.loadReviewedSnapshot('5.2.0')).rejects.toBeInstanceOf(
+    await expect(loader.loadSnapshot('5.2.0')).rejects.toBeInstanceOf(
       CardManifestComponentViewUnavailableError,
     );
     await expect(loader.load('5.2.0')).rejects.toBeInstanceOf(
@@ -122,49 +140,23 @@ describe('published CardManifest loader', () => {
     );
   });
 
-  it('validates package edges against the explicit frozen inventory', async () => {
-    const externalManifest = {
-      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
-      data: {
-        ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
-        components: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.components.map((component) => (
-          component.id === 'daoyuan.聚宝乾坤'
-            ? {
-                ...component,
-                dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
-              }
-            : component
-        )),
-      },
-    };
-    const source = async () => externalManifest;
-    const loaderWithoutInventory = createPublishedCardManifestLoader({
-      '5.2.0': source,
-    });
-    const loaderWithInventory = createPublishedCardManifestLoader(
-      { '5.2.0': source },
-      {
-        externalNodesByCoreVersion: {
-          '5.2.0': [{
-            id: 'dlc:daoyuan.bridge',
-            dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-            conflicts: {},
-          }],
+  it('rejects a component that depends on a package the card does not list', async () => {
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': async () => ({
+        ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+        data: {
+          ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+          components: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.components.map((component) => (
+            component.id === 'daoyuan.聚宝乾坤'
+              ? { ...component, dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' } }
+              : component
+          )),
         },
-      },
-    );
+      }),
+    });
 
-    await expect(loaderWithoutInventory.loadReviewedSnapshot('5.2.0'))
-      .resolves.toMatchObject({
-        envelope: externalManifest,
-        manifest: externalManifest.data,
-      });
-    await expect(loaderWithoutInventory.load('5.2.0')).rejects.toBeInstanceOf(
-      InvalidPublishedCardManifestError,
-    );
-    await expect(loaderWithInventory.load('5.2.0')).resolves.toEqual(
-      externalManifest.data,
-    );
+    await expect(loader.loadCoreSnapshot('5.2.0')).resolves.toMatchObject({ published: { schemaVersion: 1 } });
+    await expect(loader.load('5.2.0')).rejects.toBeInstanceOf(InvalidPublishedCardManifestError);
   });
 
   it('rejects non-canonical registry keys before serving data', () => {

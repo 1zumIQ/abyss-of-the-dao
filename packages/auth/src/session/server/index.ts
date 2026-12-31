@@ -5,8 +5,11 @@ import { randomBytes } from 'node:crypto';
 import {
   authIdentitySnapshotSchema,
   authSessionKeySchema,
+  authTokenIssuer,
   daoyuanWikiLegalVersionSchema,
   discordSubjectSchema,
+  type AuthSessionResponse,
+  type AuthSessionUnauthenticatedReason,
   type DiscordIdentity,
   type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
@@ -16,10 +19,14 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { parseCookie } from 'cookie';
 import { EncryptJWT, jwtDecrypt } from 'jose';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { declareTokenRejection } from '../../token-rejection';
+
+/** For other tokens encrypted with the session secret, such as the notification ticket. */
+export { declareTokenRejection };
 
 export const AUTH_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const AUTH_SESSION_SCHEMA_VERSION = 3 as const;
@@ -38,8 +45,12 @@ const discordSessionClaimsCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
   dataSchema: discordSessionClaimsDataSchema,
 });
+/** A sealed session token as the sign-in relays store it. */
+export const sessionTokenSchema = z.string().min(1).max(4_096);
+
 const jwtTimingSchema = z.object({
-  iat: z.number().int().nonnegative(),
+  // Consumers turn this NumericDate into a Date, so it ends with year 9999.
+  iat: z.number().int().nonnegative().max(253_402_300_799),
   exp: z.number().int().positive(),
 }).refine(({ iat, exp }) => exp > iat, { message: 'Invalid session lifetime' });
 
@@ -61,7 +72,7 @@ export type RequestSession = Readonly<{
   source: AuthSessionSource;
 }>;
 
-export type RequestSessionUnauthenticatedReason = 'cookie-missing' | 'session-invalid';
+export type RequestSessionUnauthenticatedReason = Exclude<AuthSessionUnauthenticatedReason, 'unknown'>;
 
 export type RequestSessionInspection =
   | Readonly<{
@@ -73,8 +84,8 @@ export type RequestSessionInspection =
     reason: RequestSessionUnauthenticatedReason;
   }>;
 
-function issuerFor(config: AuthSessionRuntimeConfig): string {
-  return `daoyuan:${config.environment}`;
+export function authSessionCookieName(config: AuthSessionRuntimeConfig, source: AuthSessionSource): string {
+  return source === 'primary' ? config.primaryCookieName : config.embedCookieName;
 }
 
 const sessionToken = Effect.fn('auth.session.create-token')(function* (
@@ -95,7 +106,7 @@ const sessionToken = Effect.fn('auth.session.create-token')(function* (
   const session = sessionFromClaims(claims.data, issuedAt, expiresAt);
   const token = yield* portStep(() => new EncryptJWT(claims)
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-session+jwe' })
-    .setIssuer(issuerFor(config))
+    .setIssuer(authTokenIssuer(config.environment))
     .setAudience(AUTH_SESSION_AUDIENCE)
     .setIssuedAt(issuedAt)
     .setExpirationTime(expiresAt)
@@ -112,7 +123,10 @@ export function createDiscordSessionToken(
   return runPromise(sessionToken(identityInput, config, legalVersionInput, now));
 }
 
-/** A token that is expired, tampered, malformed or sealed with another secret fails, never dies. */
+/**
+ * A token that is expired, tampered, malformed or sealed with another secret
+ * fails. A key this server cannot import is a defect, never an invalid session.
+ */
 const sessionFromToken = Effect.fn('auth.session.decrypt-token')(function* (
   token: string,
   config: AuthSessionRuntimeConfig,
@@ -122,14 +136,14 @@ const sessionFromToken = Effect.fn('auth.session.decrypt-token')(function* (
     token,
     new Uint8Array(config.sessionSecret),
     {
-      issuer: issuerFor(config),
+      issuer: authTokenIssuer(config.environment),
       audience: AUTH_SESSION_AUDIENCE,
       currentDate: now,
       clockTolerance: 1,
       keyManagementAlgorithms: ['dir'],
       contentEncryptionAlgorithms: ['A256GCM'],
     },
-  ));
+  ), declareTokenRejection);
   if (protectedHeader.typ !== 'daoyuan-session+jwe') return yield* Effect.fail(new Error('Invalid session'));
   return yield* Effect.try({
     try: (): DiscordSession => {
@@ -149,7 +163,9 @@ export function decryptDiscordSessionToken(
   return runPromise(sessionFromToken(token, config, now));
 }
 
-function readCookie(header: string | null, name: string): string | null {
+/** The first Cookie of a name, without percent-decoding. An empty value reads as absent. */
+export function readCookie(request: Request, name: string): string | null {
+  const header = request.headers.get('cookie');
   if (!header) return null;
   const value = parseCookie(header, { decode: (candidate) => candidate })[name];
   return value || null;
@@ -161,11 +177,9 @@ const requestSessionInspection = Effect.fn('auth.session.inspect-request')(funct
   now: Date,
   sources: readonly AuthSessionSource[],
 ): Effect.fn.Return<RequestSessionInspection> {
-  const cookieHeader = request.headers.get('cookie');
   let foundSessionCookie = false;
   for (const source of sources) {
-    const cookieName = source === 'primary' ? config.primaryCookieName : config.embedCookieName;
-    const token = readCookie(cookieHeader, cookieName);
+    const token = readCookie(request, authSessionCookieName(config, source));
     if (!token) continue;
     foundSessionCookie = true;
     const session = yield* sessionFromToken(token, config, now).pipe(
@@ -206,4 +220,17 @@ export function readRequestSession(
   return runPromise(requestSessionInspection(request, config, now, sources).pipe(
     Effect.map((inspection) => (inspection.authenticated ? inspection.requestSession : null)),
   ));
+}
+
+/** The session a browser may see. Only the Wiki proxies avatars, so each application passes its own URL. */
+export function toAuthSessionResponse(
+  session: DiscordSession,
+  avatarUrl: Extract<AuthSessionResponse, { authenticated: true }>['profile']['avatarUrl'],
+): AuthSessionResponse {
+  return {
+    authenticated: true,
+    profile: { username: session.username, displayName: session.displayName, avatarUrl },
+    sessionKey: session.sessionKey,
+    expiresAt: new Date(session.expiresAt * 1_000).toISOString(),
+  };
 }

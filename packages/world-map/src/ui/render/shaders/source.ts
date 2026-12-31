@@ -1,0 +1,66 @@
+import { FRAME, PIPELINES, type AtOnce, type OnDemand, type Pipeline, type Sizes } from '../pipelines';
+import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
+import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
+import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
+import { MISTS, SCENE, WHOLE } from './scene';
+import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
+import { SPOTLIGHT } from './spotlight';
+import { AREA, bareOf, BEACON, GLOW, PICTURE, RECTANGLE, THROUGH, TILE, UNCOVERED, WINDOW } from './tiles';
+import { VEIL } from './veil';
+
+/** What the vertex and the fragment shader of a pipeline add to what all of them read. */
+export type Stage = readonly [vertex: string, fragment: string];
+/** Those of a scene. `wonders.ts` puts the scenes together, and nothing here may read that, so that a map begins without them. */
+export type Stages = Readonly<Partial<Record<OnDemand, Stage>>>;
+
+export const STAGES: Readonly<Record<AtOnce, Stage>> = {
+  tile: [THROUGH, TILE], window: [UNCOVERED, WINDOW], outline: [THROUGH, PICTURE], inset: [RECTANGLE, PICTURE], spotlight: [RECTANGLE, SPOTLIGHT],
+  bareGround: [AREA, bareOf('ground')], bareMaps: [AREA, bareOf('maps')], bareFronts: [AREA, bareOf('fronts')],
+  piece: [PIECE, PAINT], pieceMaps: [PIECE, STILL], pieceOutline: [PIECE, OUTLINE], wheel: [RING, BAND],
+  haze: [WHOLE, MISTS], scene: [WHOLE, SCENE], beacon: [BEACON, GLOW],
+  scrim: [RECTANGLE, SCRIM], rule: [RULES, RULED], mark: [DIAMONDS, DIAMOND], name: [NAMES, LETTERED], veil: [WHOLE, VEIL],
+  flame: [PANEL, PATCHES.flame], plume: [PANEL, PATCHES.plume], column: [PANEL, PATCHES.column], ripples: [PANEL, PATCHES.ripples],
+  glow: [PANEL, PATCHES.glow], sun: [PANEL, PATCHES.sun], burn: [PANEL, PATCHES.burn], jet: [PANEL, PATCHES.jet],
+  cast: [PANEL, PATCHES.cast], swell: [PANEL, PATCHES.swell], sign: [PANEL, PATCHES.sign], soul: [PANEL, SOUL],
+  dial: [PANEL, DIAL], meteor: [PANEL, METEOR], glare: [PANEL, GLARE],
+  trail: [RIBBON, TRAIL], vein: [RIBBON, VEIN], air: [RIBBON, AIR], halo: [RIBBON, HALO], sword: [RIBBON, SWORD], furnace: [RIBBON, FURNACE], fire: [CURTAIN, FIRE],
+  star: [STARS, STAR], bolt: [BOLT, CORE], spark: [SPARKS, SPARK], sheet: [SHEETS, SHEET], bird: [BIRDS, BIRD],
+};
+
+const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.entries(sizes).map(([number, size]) => (
+  `  ${number}: ${typeof size === 'number' ? size === 1 ? 'f32' : `vec${size}f` : `array<vec4f, ${size.rows}>`},`
+)).join('\n')}\n}`;
+
+/**
+ * What the shaders of a pipeline read, declared in WGSL. The map counts rows from the south everywhere, as OpenGL does. WebGPU counts
+ * them from the north, so there targets are painted upside down, which leaves every row where the map looks for it, and the
+ * canvas is painted upright.
+ */
+export function headOf(pipeline: Pipeline, rowsFrom: 'south' | 'north'): string {
+  const { on, textures, numbers } = PIPELINES[pipeline];
+  const onCanvas = on === 'canvas' || on === 'signs';
+  const [upsideDown, upright] = [rowsFrom === 'north' && !onCanvas, rowsFrom === 'north' && onCanvas];
+  return `diagnostic(off, derivative_uniformity);
+${structOf('Frame', FRAME)}
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var clamped: sampler;
+@group(0) @binding(2) var tiled: sampler;
+${textures.map((name, index) => `@group(1) @binding(${index}) var ${name}: texture_2d<f32>;`).join('\n')}
+${Object.keys(numbers).length > 0 ? `${structOf('Its', numbers)}\n@group(2) @binding(0) var<uniform> its: Its;` : ''}
+
+/** Where a pixel of the canvas lies on what is painted on. */
+fn clip(pixel: vec2f) -> vec4f { return vec4f((pixel / frame.pixels * 2. - 1.) * vec2f(1., ${upsideDown ? '-1.' : '1.'}), 0., 1.); }
+/** The pixel of the canvas that a fragment paints. */
+fn pixelOf(position: vec4f) -> vec2f { let spot = position.xy * frame.grain; return ${upright ? 'vec2f(spot.x, frame.pixels.y - spot.y)' : 'spot'}; }
+/** What a map holds whose colours are numbers of their own, which stand side by side. */
+fn apart(map: texture_2d<f32>, at: vec2f, level: f32) -> vec3f {
+  let q = vec2f(at.x / 3., at.y); let next = vec2f(1. / 3., 0.);
+  return vec3f(textureSampleLevel(map, clamped, q, level).r, textureSampleLevel(map, clamped, q + next, level).r, textureSampleLevel(map, clamped, q + 2. * next, level).r);
+}
+/** The rest of a division, which has the sign of the divisor. */
+fn wrapped(value: f32, by: f32) -> f32 { return value - by * floor(value / by); }
+fn wrapped2(value: vec2f, by: vec2f) -> vec2f { return value - by * floor(value / by); }`;
+}
+
+/** The shaders of a pipeline as one WGSL module. */
+export const shadersOf = (pipeline: Pipeline, rowsFrom: 'south' | 'north', stage: Stage) => [headOf(pipeline, rowsFrom), ...stage].join('\n');

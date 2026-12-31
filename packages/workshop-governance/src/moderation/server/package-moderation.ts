@@ -3,7 +3,6 @@ import 'server-only';
 import {
   restoreWorkshopPackageCommandCodec,
   softDeleteWorkshopPackageCommandCodec,
-  workshopPackageModerationMutationSchemaV1,
   WorkshopModerationError,
   type WorkshopModerationErrorCode,
   type WorkshopPackageModerationMutationV1,
@@ -46,7 +45,6 @@ export function createWorkshopPackageModerationCommands(
     hiddenCode: 'PACKAGE_NOT_FOUND',
     integrityCode: 'MODERATION_DATA_INTEGRITY_FAILED',
     fail: (code, options) => new WorkshopModerationError(code, failureMessages[code], options),
-    mutationSchema: workshopPackageModerationMutationSchemaV1,
     persistence: createDrizzleWorkshopModerationPersistence(registryAvailability),
   });
 

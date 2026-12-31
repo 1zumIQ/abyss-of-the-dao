@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 const buildPublicKeyRegistrySchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -31,7 +31,8 @@ const buildPublicKeyRegistrySchema = z.strictObject({
   }),
 });
 
-function readCanonicalHttpsOrigin(raw) {
+/** The exact HTTPS origin of `raw`, or null: `@daoyuan/schema/origin` for configs that load before TypeScript. */
+export function readCanonicalHttpsOrigin(raw) {
   if (typeof raw !== 'string' || raw !== raw.trim()) return null;
   try {
     const value = new URL(raw);

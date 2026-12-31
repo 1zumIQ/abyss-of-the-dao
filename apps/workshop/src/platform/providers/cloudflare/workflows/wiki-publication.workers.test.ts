@@ -19,6 +19,7 @@ import {
   createRecordingWorkflowStep,
   createWorkflowEntrypointTestContext,
 } from '../../../../../tooling/testing/cloudflare-workflow-step-harness';
+import { recordWorkflowSentryEvents } from '../../../../../tooling/testing/workflow-sentry-transport';
 
 type PublicationSource = typeof import('@daoyuan/wiki-authoring/server/publication-source');
 const mocks = vi.hoisted(() => ({
@@ -219,6 +220,7 @@ it('advances the Wiki pointer from the catalog it replaced, then writes the oper
 });
 
 it('retries a run whose pointer advance failed and reads the pointer again', async () => {
+  const warned = captureRecords('warn');
   const { pointer, environment } = createNamespace();
   pointer.advance.mockRejectedValueOnce(new Error('The Wiki is unavailable'));
   mocks.readSelections.mockResolvedValue(selections('first'));
@@ -228,9 +230,11 @@ it('retries a run whose pointer advance failed and reads the pointer again', asy
   await expect(result).resolves.toMatchObject({ status: 'published' });
   expect(harness.calls).toEqual([{ name: 'publish wiki catalog', attempts: 2, delays: [2_000] }]);
   expect(pointer.read).toHaveBeenCalledTimes(2);
+  expect(warned()).toMatchObject([{ operation: 'publish_wiki_catalog', attempt: 1, terminal: false }]);
 });
 
 it('replays the advance to the served catalog when a retried run finds it published', async () => {
+  const warned = captureRecords('warn');
   const { pointer, environment } = createNamespace();
   const apply = pointer.advance.getMockImplementation()!;
   pointer.advance.mockImplementationOnce(async (request) => {
@@ -247,9 +251,11 @@ it('replays the advance to the served catalog when a retried run finds it publis
   expect(harness.calls).toEqual([{ name: 'publish wiki catalog', attempts: 2, delays: [2_000] }]);
   expect(pointer.advance.mock.calls.map(([request]) => wikiCatalogPointerAdvanceCodec.decodeJson(request).data))
     .toEqual([{ from: null, to: retried.catalog }, { from: retried.catalog, to: retried.catalog }]);
+  expect(warned()).toMatchObject([{ operation: 'publish_wiki_catalog', attempt: 1, terminal: false }]);
 });
 
 it('rereads selections when a throttled write is retried', async () => {
+  const warned = captureRecords('warn');
   const { values, namespace, environment } = createNamespace();
   namespace.put.mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'));
   mocks.readSelections
@@ -273,6 +279,35 @@ it('rereads selections when a throttled write is retried', async () => {
   const reached = manifest.entries.map(({ document }) => read(wikiDatasetKeys.entry(document))).join('\n');
   expect(reached).toContain('latest');
   expect(reached).not.toContain('stale');
+  expect(warned()).toMatchObject([{ operation: 'publish_wiki_catalog', attempt: 1, terminal: false }]);
+});
+
+it('records a step failure the Sentry SDK captures once, with its identity and original cause', async () => {
+  const warned = captureRecords('warn');
+  const failed = captureRecords('error');
+  const { environment } = createNamespace();
+  const sentry = recordWorkflowSentryEvents();
+  // The database driver's own error, which every attempt of a schema behind the code meets.
+  mocks.readSelections.mockImplementation(async () => {
+    const driver = Object.assign(new Error('column "operation" does not exist'), { code: '42703' });
+    throw new Error('Failed query: select "entry_id"', { cause: driver });
+  });
+
+  const { result } = run(publish, { ...environment, ...sentry.environment } as Partial<CloudflareEnv>);
+  await expect(result).rejects.toThrow('Failed query');
+  await vi.waitFor(() => expect(sentry.events).toHaveLength(1));
+
+  const identity = { operation: 'publish_wiki_catalog', executionId: 'wf-wiki-publication-workers-test' };
+  expect(warned()).toMatchObject([1, 2, 3, 4, 5].map((attempt) => ({ ...identity, attempt, terminal: false })));
+  expect(failed()).toMatchObject([{
+    ...identity, attempt: 6, terminal: true,
+    error: { classification: 'database_schema', code: '42703' },
+    exception: { cause: { message: 'column "operation" does not exist' } },
+  }]);
+  expect(sentry.events).toMatchObject([{
+    tags: { 'daoyuan.failure_id': failed()[0]!.failureId, 'daoyuan.operation': 'publish_wiki_catalog' },
+    contexts: { workshop: { attempt: 6, terminal: true } },
+  }]);
 });
 
 it('does not retry a selected document that cannot be projected', async () => {

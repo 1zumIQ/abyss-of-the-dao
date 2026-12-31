@@ -1,19 +1,19 @@
 import fs from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 
 import type { CardFileInspection, CatalogVersionsProvision, InputState } from '@daoyuan/app-manifest/provisions';
 import { failed } from '@daoyuan/cli/operation';
-import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
+import { isRegisteredVersionKey, REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { VERSION_DEFINITIONS } from '@daoyuan/content/versioning/cards';
 import { decodeCardFile, readReferencedCardSource, type DecodedCardFile } from '@daoyuan/data/card-file';
 import { CATALOG_TERM_INDEX_ORIGINS, buildCatalogData, catalogTimestampInputs } from '@daoyuan/data/catalog-build';
 import { loadExtractionConfig } from '@daoyuan/data/extraction-config';
 import { compareImageIndexSnapshots, upstreamImageIndexUrl } from '@daoyuan/data/image-index-snapshot';
-import { catalogDataCardSourcePath, catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
+import { catalogDataCardSourcePath, catalogDataPackageRoot, catalogSeriesPath } from '@daoyuan/data/paths';
 import { diffCardSources, summarizeCardSourceDiff } from '@daoyuan/data/source-diff';
-import { termSummaryOutputPath } from '@daoyuan/data/term-summaries';
 import { generateTermSummaries, loadDaoyuanToolingEnv, openAiCompatibleLlmClient } from '@daoyuan/data/term-summaries/generate';
 import {
   VERSION_DEFINITIONS_PATH,
@@ -24,7 +24,7 @@ import {
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import semver from 'semver';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const reviewedSummariesSchema = z.record(z.string().min(1), z.string());
 
@@ -53,11 +53,10 @@ function registeredSeries(key: string) {
   return VERSION_DEFINITIONS.catalog.find((series) => series.key === key);
 }
 
-function requireRegisteredSeries(series: string): ConcreteVersionKey {
-  if (!(REGISTERED_VERSION_KEYS as readonly string[]).includes(series)) {
-    throw failed(`Series ${series} is not registered; registered series: ${REGISTERED_VERSION_KEYS.join(', ')}`);
-  }
-  return series as ConcreteVersionKey;
+function requireRegisteredSeries(series: string): Effect.Effect<ConcreteVersionKey, unknown> {
+  return isRegisteredVersionKey(series)
+    ? Effect.succeed(series)
+    : Effect.fail(failed(`Series ${series} is not registered; registered series: ${REGISTERED_VERSION_KEYS.join(', ')}`));
 }
 
 /** Writes bytes only when they differ, creating the directory; reports the input's state. */
@@ -71,22 +70,17 @@ function write(target: string, bytes: Uint8Array | string): void {
   fs.writeFileSync(target, bytes);
 }
 
-/** A provision method whose body runs synchronously: its throw rejects the Promise the provision declares. */
-function settled<A>(body: () => A): Promise<A> {
-  return runPromise(Effect.try({ try: body, catch: (error) => error }));
-}
-
 /** Card inputs, registration, image snapshots and summaries of the game catalog. */
 export const catalogVersions = {
-  inspectCard: (cardPath, context) => settled(() => inspection(readCard(cardPath, context.repositoryRoot))),
+  inspectCard: (cardPath, context) => runPromise(portStep(() => inspection(readCard(cardPath, context.repositoryRoot)))),
 
-  extract: ({ cardPath, coreVersion, series, apply }, context) => settled(() => {
+  extract: ({ cardPath, coreVersion, series, apply }, context) => runPromise(portStep(() => {
     seriesForCoreVersion(coreVersion);
     const seriesKey = series ?? seriesForCoreVersion(coreVersion).key;
     const decoded = readCard(cardPath, context.repositoryRoot);
     const report = inspection(decoded);
     const sourcePath = catalogDataCardSourcePath(coreVersion);
-    const coverPath = catalogDataPath('data/catalog/versions', seriesKey, 'cover.png');
+    const coverPath = catalogSeriesPath(seriesKey, 'cover.png');
     const sourceState: InputState = decoded.sourceBytes ? stateOf(sourcePath, decoded.sourceBytes) : 'unavailable';
     const selected = registeredSeries(seriesKey)?.coreVersion;
     // A cover follows its series selection: an older patch never replaces the current one.
@@ -119,9 +113,9 @@ export const catalogVersions = {
         executedContent: false,
       },
     };
-  }),
+  })),
 
-  diff: ({ from, to }, context) => settled(() => {
+  diff: ({ from, to }, context) => runPromise(portStep(() => {
     try {
       const before = readReferencedCardSource({ coreVersion: from }, context.repositoryRoot);
       const after = readReferencedCardSource(to, context.repositoryRoot);
@@ -130,9 +124,9 @@ export const catalogVersions = {
     } catch (error) {
       throw failed((error as Error).message, { cause: error });
     }
-  }),
+  })),
 
-  register: (request, context) => settled(() => {
+  register: (request, context) => runPromise(portStep(() => {
     const sourcePath = catalogDataCardSourcePath(request.coreVersion);
     const extracted = fs.existsSync(sourcePath);
     // A plan may precede extraction when it names the card's formal name; writing never does.
@@ -179,10 +173,10 @@ export const catalogVersions = {
       card: plan.card,
       written,
     };
-  }),
+  })),
 
   refreshImages: ({ series, filePath, revision, fetch: fetchUpstream, apply }, context) => runPromise(Effect.gen(function* () {
-    const key = requireRegisteredSeries(series);
+    const key = yield* requireRegisteredSeries(series);
     if (loadExtractionConfig(key).imageDiscovery !== 'images-json') {
       return yield* Effect.fail(failed(`Series ${series} discovers images from its card source, not an ImageIndex snapshot`));
     }
@@ -195,19 +189,17 @@ export const catalogVersions = {
       candidate = new Uint8Array(yield* portStep(() => response.arrayBuffer()));
     } else {
       const absolute = path.resolve(context.repositoryRoot, filePath!);
-      if (!fs.existsSync(absolute)) throw failed(`ImageIndex file does not exist: ${filePath}`);
-      candidate = new Uint8Array(fs.readFileSync(absolute));
+      if (!fs.existsSync(absolute)) return yield* Effect.fail(failed(`ImageIndex file does not exist: ${filePath}`));
+      candidate = new Uint8Array(yield* portStep(() => readFile(absolute)));
     }
-    const target = catalogDataPath('data/catalog/versions', series, 'images.json');
-    const current = fs.existsSync(target) ? new Uint8Array(fs.readFileSync(target)) : null;
-    let comparison;
-    try {
-      comparison = compareImageIndexSnapshots(current, candidate);
-    } catch (error) {
-      throw failed((error as Error).message, { cause: error });
-    }
+    const target = catalogSeriesPath(key, 'images.json');
+    const current = fs.existsSync(target) ? new Uint8Array(yield* portStep(() => readFile(target))) : null;
+    const comparison = yield* Effect.try({
+      try: () => compareImageIndexSnapshots(current, candidate),
+      catch: (error) => failed((error as Error).message, { cause: error }),
+    });
     const state: InputState = current === null ? 'created' : comparison.identical ? 'reused' : 'updated';
-    if (apply && state !== 'reused') write(target, candidate);
+    if (apply && state !== 'reused') yield* portStep(() => write(target, candidate));
     return {
       series,
       path: relative(context, target),
@@ -217,22 +209,26 @@ export const catalogVersions = {
       entities: comparison.entities,
       sourceUrls: comparison.sourceUrls,
     };
-  }).pipe(Effect.catchDefect(Effect.fail))),
+  })),
 
   summaries: ({ series, recordIds, reviewedPath, llm, apply, stagingRoot }, context) => runPromise(Effect.gen(function* () {
-    const key = requireRegisteredSeries(series);
+    const key = yield* requireRegisteredSeries(series);
     let reviewed: Record<string, string> = {};
     if (reviewedPath) {
-      const parsed = reviewedSummariesSchema.safeParse(JSON.parse(fs.readFileSync(path.resolve(context.repositoryRoot, reviewedPath), 'utf8')));
-      if (!parsed.success) throw failed(`${reviewedPath} must map record IDs to reviewed summaries`);
-      reviewed = parsed.data;
+      const text = yield* portStep(() => readFile(path.resolve(context.repositoryRoot, reviewedPath), 'utf8'));
+      reviewed = yield* Effect.try({
+        try: () => reviewedSummariesSchema.parse(JSON.parse(text)),
+        catch: (cause) => failed(`${reviewedPath} must map record IDs to reviewed summaries`, { cause }),
+      });
     }
     // The committed catalog may hold stale summaries, so records come from a staging build.
     yield* portStep(() => buildCatalogData({ outputRoot: stagingRoot, termSummaries: 'unchecked' }));
     let llmClient: ReturnType<typeof openAiCompatibleLlmClient> | undefined;
     if (llm) {
-      loadDaoyuanToolingEnv();
-      llmClient = openAiCompatibleLlmClient({ ...process.env, ...context.environment } as Parameters<typeof openAiCompatibleLlmClient>[0]);
+      llmClient = yield* portStep(() => {
+        loadDaoyuanToolingEnv();
+        return openAiCompatibleLlmClient({ ...process.env, ...context.environment } as Parameters<typeof openAiCompatibleLlmClient>[0]);
+      });
     }
     const records: { id: string; action: string }[] = [];
     const result = yield* portStep(() => generateTermSummaries({
@@ -245,17 +241,15 @@ export const catalogVersions = {
       generation: llm ? 'llm' : 'defer',
       reviewed,
       ...(llmClient ? { llmClient } : {}),
-      onProgress: (event) => {
-        if (event.type === 'record') records.push({ id: event.recordId, action: event.action });
-      },
+      onRecord: ({ recordId, action }) => records.push({ id: recordId, action }),
     }));
     return {
       series,
-      path: relative(context, termSummaryOutputPath(catalogDataPackageRoot, key)),
+      path: relative(context, catalogSeriesPath(key, 'term-summaries.json')),
       written: result.versions.some(({ written, changedCount }) => written && changedCount > 0),
       records: records.sort((left, right) => left.id.localeCompare(right.id)),
     };
-  }).pipe(Effect.catchDefect(Effect.fail))),
+  })),
 
   timestampInputs: () => catalogTimestampInputs(),
 } satisfies CatalogVersionsProvision;

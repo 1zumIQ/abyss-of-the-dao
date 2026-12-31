@@ -15,7 +15,6 @@ import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   resolveWorkshopR2RuntimeConfig,
 } from '@daoyuan/blob/workshop/server/r2-runtime-config';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopAssetAttachmentHttpHandlers,
@@ -31,8 +30,7 @@ export const workshopAssetAttachmentHttpHandlers =
       }),
       requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
       environment: resolveWorkshopR2RuntimeConfig(process.env).environment,
-      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox([outboxId], process.env),
     }),
     environment: process.env,
-    reportFailure: reportWorkshopFailure,
   });

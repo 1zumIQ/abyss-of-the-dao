@@ -2,9 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { getAuthMessage, type AuthMessageKey } from '@daoyuan/auth/browser';
 import {
-  AUTH_POPUP_MESSAGE_TYPE,
+  AUTH_REDIRECT_RESULT_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
-  decodeDiscordAuthStartRequest,
   encodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,6 +60,13 @@ function sessionResponse() {
   });
 }
 
+/** Leaves the result that Discord's callback page stores before it returns to settings. */
+function storeRedirectResult(result: { ok: true } | { ok: false; error: 'cancelled' | 'failed' }) {
+  sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
+    type: AUTH_REDIRECT_RESULT_TYPE, surface: 'settings', ...result,
+  })));
+}
+
 describe('restored Wiki account confirmation', () => {
   let reads: Array<(response: Response) => void>;
   /** The facade's deadlines run on this virtual clock. */
@@ -69,12 +75,7 @@ describe('restored Wiki account confirmation', () => {
   beforeEach(() => {
     test = makeTestRunner();
     reads = [];
-    sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
-      type: AUTH_POPUP_MESSAGE_TYPE,
-      requestId: 'r'.repeat(32),
-      ok: true,
-      surface: 'settings',
-    })));
+    storeRedirectResult({ ok: true });
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
       if (String(input) !== '/api/auth/session') throw new Error(`Unexpected request: ${String(input)}`);
       return new Promise<Response>((resolve) => reads.push(resolve));
@@ -113,8 +114,6 @@ describe('restored Wiki account confirmation', () => {
     fireEvent.click(login);
     expect(submit).toHaveBeenCalledOnce();
     expect(reads).toHaveLength(2);
-    expect(login).toBeVisible();
-    expect(login).toBeDisabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     await act(async () => { await test.advance(0); });
 
@@ -138,61 +137,44 @@ describe('restored Wiki account confirmation', () => {
   });
 
   it.each([
-    { outcome: 'failed', messageKey: 'signInFailed' },
-    { outcome: 'cancelled', messageKey: 'cancelled' },
-  ] as const)(
-    'does not start a passive read after the retry is $outcome', async ({ outcome, messageKey }) => {
-      let requestId: string | undefined;
-      vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
-        const encoded = new FormData(this).get('request');
-        if (typeof encoded === 'string') {
-          const decoded: unknown = JSON.parse(encoded);
-          requestId = decodeDiscordAuthStartRequest(decoded)?.requestId;
-        }
-      });
-      renderAuth();
-      await act(async () => { await test.advance(0); });
-      await act(async () => { await test.advance(10_000); });
-      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-      expect(requestId).toBeDefined();
-      expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    { error: 'failed', messageKey: 'signInFailed' },
+    { error: 'cancelled', messageKey: 'cancelled' },
+  ] as const)('reopens settings with a $error return and a way to sign in again', async ({ error, messageKey }) => {
+    storeRedirectResult({ ok: false, error });
+    renderAuth();
+    await act(async () => { await test.advance(0); });
+    await act(async () => {
+      reads[0]?.(Response.json({ schemaVersion: 2, data: { authenticated: false, reason: 'cookie-missing' } }));
+      await test.advance(0);
+    });
 
-      const popup = { window: null as unknown, postMessage: vi.fn(), close: vi.fn() };
-      popup.window = popup;
-      const message = new MessageEvent('message', {
-        data: encodeAuthResultMessage({
-          type: AUTH_POPUP_MESSAGE_TYPE, requestId, ok: false, surface: 'settings', error: outcome,
-        }),
-        origin: window.location.origin,
-      });
-      Object.defineProperty(message, 'source', { value: popup });
-      await act(async () => {
-        window.dispatchEvent(message);
-        await test.advance(0);
-      });
-
-      expect(screen.getByText(authMessage(messageKey))).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
-      expect(reads).toHaveLength(2);
-    },
-  );
+    expect(screen.getByText(authMessage(messageKey))).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    // Only the page's own session check: a refused sign-in left nothing to confirm.
+    expect(reads).toHaveLength(1);
+  });
 
   it('does not repeat a passive session read after it reports a service failure', async () => {
     sessionStorage.removeItem(AUTH_SESSION_STORAGE_RESULT_KEY);
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValueOnce(Response.json({
       schemaVersion: 2, data: { authenticated: false, reason: 'cookie-missing' },
-    })).mockResolvedValueOnce(new Response(null, { status: 503 }));
+    })).mockImplementation(async () => new Response(null, { status: 503 }));
     renderAuth();
     await act(async () => { await test.advance(0); });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
       await test.advance(0);
     });
+    for (let retry = 0; retry < 3; retry += 1) {
+      await act(async () => { await test.advance(await test.nextWakeUp()); });
+    }
 
     expect(screen.getByText(authMessage('serviceUnavailable'))).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const requests = fetchMock.mock.calls.length;
+    await act(async () => { await test.advance('1 minute'); });
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
   });
 
   it('shows an independently recovered session after a confirmation timeout', async () => {
@@ -213,5 +195,25 @@ describe('restored Wiki account confirmation', () => {
     expect(screen.getByText('Recovered Account')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(screen.queryByText(authMessage('sessionTimeout'))).not.toBeInTheDocument();
+  });
+
+  it('leaves nothing rejected when the provider goes away during a sign-out', async () => {
+    renderAuth();
+    await act(async () => { await test.advance(0); });
+    await act(async () => {
+      for (const resolve of reads) resolve(sessionResponse());
+      await test.advance(0);
+    });
+    const requests = vi.mocked(fetch).mockImplementation(() => new Promise<Response>(() => {}));
+    requests.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      await test.advance(0);
+    });
+    expect(requests).toHaveBeenCalled();
+
+    // Disposal interrupts the sign-out. Vitest fails the run on an unhandled rejection.
+    cleanup();
+    await test.dispose();
   });
 });

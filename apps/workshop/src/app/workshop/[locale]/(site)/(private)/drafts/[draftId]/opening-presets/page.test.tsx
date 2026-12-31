@@ -37,7 +37,7 @@ beforeEach(() => { loadBundle.mockResolvedValue(bundle()); });
 
 describe('Opening preset editor page', () => {
   it('opens the validated preset selection with a working authoritative-source preview', async () => {
-    const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: secondId }) });
+    const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId, locale: 'en' }), searchParams: Promise.resolve({ preset: secondId }) });
     render(<DraftEditorProvider draftId={draftId} revision={4}><TooltipProvider>{page}</TooltipProvider></DraftEditorProvider>);
     expect(screen.getByRole('textbox', { name: "Preset name" })).toHaveValue('第二份预设');
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
@@ -45,14 +45,14 @@ describe('Opening preset editor page', () => {
   });
 
   it('falls back to the first preset for an invalid preset selector', async () => {
-    const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: ['unexpected', firstId] }) });
+    const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId, locale: 'en' }), searchParams: Promise.resolve({ preset: ['unexpected', firstId] }) });
     render(<DraftEditorProvider draftId={draftId} revision={4}><TooltipProvider>{page}</TooltipProvider></DraftEditorProvider>);
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林青');
   });
 
   it('keeps the selected preset and creation controls read-only for a frozen draft', async () => {
     loadBundle.mockResolvedValue(bundle(false));
-    const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: secondId }) });
+    const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId, locale: 'en' }), searchParams: Promise.resolve({ preset: secondId }) });
     render(<DraftEditorProvider draftId={draftId} revision={4}><TooltipProvider>{page}</TooltipProvider></DraftEditorProvider>);
 
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
@@ -63,6 +63,6 @@ describe('Opening preset editor page', () => {
 
   it('returns the existing not-found behavior when the identity-scoped bundle is unavailable', async () => {
     loadBundle.mockResolvedValue(null);
-    await expect(DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({}) })).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
+    await expect(DraftOpeningPresetsPage({ params: Promise.resolve({ draftId, locale: 'en' }), searchParams: Promise.resolve({}) })).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
   });
 });

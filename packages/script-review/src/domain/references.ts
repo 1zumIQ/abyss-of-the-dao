@@ -5,7 +5,7 @@ import {
   type AgentSdkDefinition,
 } from '@daoyuan/agent-runtime/sdk';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const ScriptReviewSdkManifestSchemaVersion = 1 as const;
 

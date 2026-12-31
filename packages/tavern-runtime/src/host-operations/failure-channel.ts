@@ -37,6 +37,7 @@ export function readForwardedFailureId(diagnostics: unknown): string | undefined
     const value: unknown = Reflect.get(diagnostics, FORWARDED_FAILURE_ID_FIELD);
     return isHostTraceId(value) ? value : undefined;
   } catch {
+    // Diagnostics from another realm that cannot be read forward no ID.
     return undefined;
   }
 }
@@ -52,6 +53,7 @@ function* candidateWindows(start: Window | undefined): Generator<Window> {
     try {
       parent = current.parent;
     } catch {
+      // A parent this window may not read ends the search.
       return;
     }
     current = parent === current ? undefined : parent;
@@ -127,13 +129,14 @@ export function createSurfaceFailureReporter(options: SurfaceFailureReporterOpti
       start = options.start();
       surfaceDiagnostics = options.diagnostics?.();
     } catch {
+      // A closed surface has no window to forward from; the Console already has the failure.
       return;
     }
     const diagnostics = report.diagnostics === undefined && surfaceDiagnostics === undefined
       ? undefined
       : { ...surfaceDiagnostics, ...report.diagnostics };
     forwardToWorkshopFailureReporter(start, {
-      operation: surfaceOperation(options.surface, report.operation),
+      operation: options.surface === undefined ? report.operation : surfaceOperation(options.surface, report.operation),
       error: report.error,
       failureId: report.traceId,
       ...(report.actionId === undefined ? {} : { actionId: report.actionId }),
@@ -142,8 +145,8 @@ export function createSurfaceFailureReporter(options: SurfaceFailureReporterOpti
   };
 }
 
-function surfaceOperation(surface: string | undefined, operation: string): string {
-  if (surface === undefined) return operation;
+/** The operation a surface's failure is reported under, which its copied report states too. */
+export function surfaceOperation(surface: string, operation: string): string {
   const name = surface.trim().split(/\s+/u).at(-1)?.toLowerCase();
   const named = name !== undefined && name !== ''
     && operation.toLowerCase().split(/[\s_-]+/u).includes(name);

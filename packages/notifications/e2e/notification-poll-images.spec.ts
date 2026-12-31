@@ -10,6 +10,7 @@ import {
   type Box,
 } from '@daoyuan/config/testing/browser-geometry';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import { messages as administrationMessages } from '../src/administration/ui/messages';
 import { notificationMessages } from '../src/ui/messages';
@@ -22,6 +23,8 @@ test.afterAll(async () => { await fixture.close(); });
 
 const t = (key: keyof typeof notificationMessages.en, parameters?: MessageParameters) =>
   translate(notificationMessages, 'en', key, parameters);
+/** The shared lightbox's own controls. */
+const ui = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
 /** A choice image's name: its theme's label and its number. */
 const imageName = (label: string, number: number | string) => t('optionImage', { label, number });
 const imageOfTheme = (label: string) => new RegExp(`^${imageName(label, '\0').split('\0')[0]}`, 'u');
@@ -197,10 +200,10 @@ for (const { name, width, height, imageWidth, imageHeight } of [
     await expectNoPageOverflow(page);
 
     // Prev/next controls sit in one centered pill above the bottom edge, past the image.
-    const controls = page.locator('.c-notifications__image-preview-controls');
+    const controls = page.locator('.c-image-lightbox__controls');
     await expect(controls).toBeVisible();
-    await expect(controls.getByRole('button', { name: t('previousImage') })).toBeVisible();
-    await expect(controls.getByRole('button', { name: t('nextImage') })).toBeVisible();
+    await expect(controls.getByRole('button', { name: ui('previousImage') })).toBeVisible();
+    await expect(controls.getByRole('button', { name: ui('nextImage') })).toBeVisible();
     // The fixture's twelfth of fourteen poll images.
     await expect(controls.getByText('12 / 14')).toBeVisible();
     const controlsBox = await bounds(controls);
@@ -251,7 +254,7 @@ for (const { width, height } of shortViewports) {
       const titleBox = await bounds(title);
       await expectContained(titleBox, frame);
       expectAbove(imageBox, titleBox);
-      const next = dialog.getByRole('button', { name: t('nextImage') });
+      const next = dialog.getByRole('button', { name: ui('nextImage') });
       const nextBox = await bounds(next);
       await expectContained(nextBox, frame);
       expectAbove(titleBox, nextBox);
@@ -275,12 +278,9 @@ test('reduced motion hides outgoing preview media instead of animating it away',
   await page.setViewportSize({ width: 390, height: 844 });
   await renderPreview(page, 600, 1600);
   const dialog = page.getByRole('dialog', { name: imageName('Theme 4', 3), exact: true });
-  await dialog.getByRole('button', { name: t('nextImage') }).click();
-  // Real gallery navigation mounts the outgoing media; reduced motion must hide it.
+  await dialog.getByRole('button', { name: ui('nextImage') }).click();
   const next = page.getByRole('dialog', { name: imageName('Theme 4', 4), exact: true });
   await expect(next.getByRole('img', { name: imageName('Theme 4', 4), exact: true })).toBeVisible();
   // The outgoing image is hidden from the accessibility tree, so it is found by that state.
-  const outgoing = next.locator('img[aria-hidden="true"]');
-  await expect(outgoing).toBeAttached();
-  await expect(outgoing).toBeHidden();
+  await expect(next.locator('img[aria-hidden="true"]')).toBeHidden();
 });

@@ -23,6 +23,7 @@ export default {
   ],
   allowedEdges: {
     'validation.resolution.server': [
+      'domain.mod-content',
       'effect-kit.ports',
       'effect-kit.run',
       'content.workshop-identity',
@@ -40,17 +41,18 @@ export default {
       'domain.content-diff.computation',
       'domain.entry-patch',
       'schema.deep-freeze',
+      'schema.text',
       'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',
       'domain.dymod',
-      'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.assets',
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
+      'effect-kit.failure',
       'effect-kit.ports',
       // Rule deadlines and execution time run on an injected Effect runner's clock.
       'effect-kit.run',
@@ -81,11 +83,9 @@ export default {
       'database.workshop.contract',
       'validation.domain',
       'validation.server',
-      'workshop-observability.server',
     ],
   },
   // Submission admission admits no analysis; Script Review admits its own attempts.
   forbiddenImports: { workspace: ['@daoyuan/script-review'] },
-  srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

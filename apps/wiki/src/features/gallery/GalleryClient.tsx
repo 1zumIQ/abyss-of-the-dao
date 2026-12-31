@@ -2,36 +2,36 @@
 
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from './gallery-client-messages';
+import { messages as componentMessages } from './components/messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
-import { publicWikiRoute } from '@/shared/routing/public-route';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useQueryState } from 'nuqs';
 import {
   ArrowUpRight,
-  Users,
-  BookOpen,
-  History,
   Menu,
   Settings,
-  Sparkles,
   Store,
   Trophy,
 } from 'lucide-react';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
+import { GalleryFontPreload } from '@daoyuan/ui/font-preload';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { REVEAL_STATE_CLASS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { GALLERY_REVEAL_WINDOW_MS } from '@/features/gallery/components/gallery-reveal';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
-import { useHydrated } from '@/shared/shell/useHydrated';
+import { useHydrated } from '@daoyuan/ui/use-hydrated';
 import { useToast } from '@daoyuan/ui/toast';
 import { RankingsToggle } from '@/shared/shell/RankingsToggle';
+import { wikiMainNavigation } from '@/shared/shell/main-navigation';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import {
   MobileShellChrome,
@@ -44,20 +44,22 @@ import { FilterPanel, GalleryFilterSheet, SortModeControl } from '@/features/gal
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
+import type { CardApplause } from './components/CharacterCard';
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { VirtualizedCharacterGrid } from '@/features/gallery/components/VirtualizedCharacterGrid';
 import { ThemeToggle } from '@daoyuan/ui/theme';
+import type { MapSize } from '@daoyuan/world-map/ui';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } from '@/features/gallery/gallery';
-import { catalogListPath } from '@/shared/routing/catalog-list-path';
-import { gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
+import { galleryCharacterPath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
-import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useHasRouteModal } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
-import { useGalleryFilters, useGallerySearchModes } from "./use-gallery-filters";
+import { useGallerySearchModes } from "./gallery-search-modes";
+import { useGalleryFilters } from "./use-gallery-filters";
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from "./use-gallery-ordering";
 import { useGalleryModalOpening } from '@/features/gallery/navigation/use-gallery-modal-opening';
@@ -66,13 +68,13 @@ import {
   useApplauseStore,
   useApplauseWeeklyConsumer,
 } from '@daoyuan/applause/client/provider';
-import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { fortuneIndexPath } from '@/features/fortune/routes';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 
 export interface GalleryClientProps {
+  /** What follows the gallery on the page. */
+  children?: ReactNode;
   initialData: GalleryData;
   /** The version's weekly rankings; a gallery without applause links none. */
   rankingsHref?: Route;
@@ -85,13 +87,20 @@ const SOURCE_TITLES = {
   workshop: { mobileTitle: 'workshopCharacters', heading: 'workshopCharacters' },
 } as const satisfies Record<GallerySource['kind'], Readonly<Record<string, keyof typeof messages.en>>>;
 
+const MENU_SECTION_LABELS = {
+  character: 'characterList',
+  lore: 'lore',
+  fortune: 'fortuneLibrary',
+  changelog: 'changelog',
+} as const;
 const NO_PACKAGES: readonly GalleryPackage[] = [];
+/** Characters the map's inscription names. */
+const NAMED_RESIDENTS = 6;
 
 // Narrow subscriptions: a modal's sequence patch or presence change that keeps
 // these values re-renders nothing here.
 const selectModalVariant = (state: ModalInteractionState) => state.variant;
 const selectModalBackgroundSearch = (state: ModalInteractionState) => state.backgroundSearch;
-const selectHasRouteModal = (status: RouteModalStatus) => status.isRouteModalOpening || status.hasActiveRouteModal;
 
 /**
  * Owns the reveal phase, so clearing the reveal class when its window ends re-renders only this root; the page
@@ -100,8 +109,10 @@ const selectHasRouteModal = (status: RouteModalStatus) => status.isRouteModalOpe
 function GalleryPageRoot({
   pending,
   filterPanelCollapsed,
+  covered,
+  map,
   children,
-}: Readonly<{ pending: boolean; filterPanelCollapsed: boolean; children: ReactNode }>) {
+}: Readonly<{ pending: boolean; filterPanelCollapsed: boolean; /** Whether the map takes the whole screen. */ covered: boolean; map: ReactNode; children: ReactNode }>) {
   const revealPhase = useRevealPhase(pending, GALLERY_REVEAL_WINDOW_MS);
 
   if (pending) {
@@ -109,42 +120,58 @@ function GalleryPageRoot({
   }
 
   return (
-    <main
-      className={`l-app-shell c-gallery-page${filterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
-    >
-      {children}
-    </main>
+    <>
+      <main
+        inert={covered}
+        className={`l-app-shell c-gallery-page${filterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
+      >
+        {children}
+      </main>
+      {map}
+    </>
   );
 }
 
-export function GalleryClient(props: GalleryClientProps) {
-  // Applause belongs to a version's characters; the Workshop gallery keeps the store inert.
+type GalleryViewProps = GalleryClientProps & {
+  CardApplause?: CardApplause;
+  map?: typeof import('./components/WorldMapFilter');
+  /** The map module did not load, so a linked place cannot narrow the gallery. */
+  mapFailed?: boolean;
+};
+
+export function GalleryClient(props: GalleryViewProps) {
   return (
-    <ApplauseCoreBoundary enabled={gallerySourceVersion(props.initialData.source) !== null}>
+    <>
+      <GalleryFontPreload />
       <GalleryClientContent {...props} />
-    </ApplauseCoreBoundary>
+    </>
   );
 }
 
 function GalleryClientContent({
+  CardApplause,
+  map,
+  mapFailed = false,
   initialData,
   rankingsHref,
   initialShareToastMessage,
-}: GalleryClientProps) {
+  children,
+}: GalleryViewProps) {
   const t = useTranslations(messages);
+  const componentText = useTranslations(componentMessages);
   const searchModes = useGallerySearchModes();
   const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
   const { openSettings } = useAuth();
   const { showToast } = useToast();
-  const router = useRouter();
+  const router = usePageRouter();
   const pathname = publicPathname(usePathname() ?? '');
   const [fromHome, setFromHome] = useQueryState('fromHome');
   const { patchModalInteractionState } = useModalInteractionActions();
   const modalVariant = useModalInteractionSelector(selectModalVariant);
   const modalBackgroundSearch = useModalInteractionSelector(selectModalBackgroundSearch);
-  const hasRouteModal = useRouteModalStatus(selectHasRouteModal);
+  const hasRouteModal = useHasRouteModal();
   const {
     favoriteIds,
     toggleFavorite,
@@ -182,6 +209,10 @@ function GalleryClientContent({
     searchMode,
     setSearchMode,
     filterGroups,
+    locationIds,
+    placeLinked,
+    setLocation,
+    mappedCharacters,
     favoritesOnly,
     setFavoritesOnly,
     orderMode,
@@ -191,8 +222,7 @@ function GalleryClientContent({
     searchIndexState,
     preloadSearchIndex,
     retrySearchIndex,
-    activeFilterCount,
-    isFilteredView,
+    activeFilters,
     hasFemalePortraits,
     hasSpecialPortraits,
     galleryBackgroundSearch,
@@ -202,9 +232,12 @@ function GalleryClientContent({
     packages: 'packages' in data ? data.packages : NO_PACKAGES,
     favoriteIds,
     source,
+    map,
     preservedBackgroundSearch: preserveBackgroundSearch ? modalBackgroundSearch : undefined,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
   });
+  const activeFilterCount = activeFilters.length;
+  const canResetFilters = activeFilterCount > 0;
   const ordering = useGalleryOrdering({
     candidates,
     searchActive,
@@ -212,12 +245,11 @@ function GalleryClientContent({
     weeklyRanking,
     featuredTop: 'featuredTop' in data ? data.featuredTop : undefined,
     featuredColumnCount: gridColumnCount,
-    featureEnabled: !isFilteredView,
+    featureEnabled: !canResetFilters,
     freezeWeeklyRanking: freezeGridMeasurements,
   });
   const {
-    characterSequenceEntries,
-    getGalleryModalRouteScope,
+    galleryModalOrigin,
     selectCharacter,
     buildCharacterRouteTarget,
     prefetchCharacterRoute,
@@ -231,8 +263,7 @@ function GalleryClientContent({
   useGalleryPendingModalTargetOpening({
     source,
     characters: data.characters,
-    characterSequenceEntries,
-    getGalleryModalRouteScope,
+    galleryModalOrigin,
     consumePendingTarget: consumeShareModalPendingTarget,
   });
 
@@ -272,10 +303,43 @@ function GalleryClientContent({
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [mapSize, setMapSize] = useState<MapSize>('folded');
+  const mapCoversPage = map !== undefined && mapSize === 'full';
+  const placeNames = useMemo(
+    () => [...locationIds].map((id) => map?.placeName(id) ?? componentText('unrecordedPlace')),
+    [componentText, locationIds, map],
+  );
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
+  /** Where focus goes after a map that the phone's filter sheet opened: that sheet is gone by then, and a phone draws no folded map. */
+  const mapReturnFocusRef = useRef<(() => void) | null>(null);
+  const changeMapSize = (size: MapSize) => {
+    setMapSize(size);
+    if (size !== 'folded') return;
+    mapReturnFocusRef.current?.();
+    mapReturnFocusRef.current = null;
+  };
+  const mapEntry = map ? (
+    <map.WorldMapEntry selected={locationIds} onOpen={() => {
+      mapReturnFocusRef.current = filterReturnFocusRef.current;
+      filterReturnFocusRef.current = null;
+      setFilterSheetOpen(false);
+      setMapSize('full');
+    }} />
+  ) : undefined;
+  const residentsOf = (locationId: string) => {
+    if (!map) return [];
+    return ordering.characters.filter(map.inPlaces(new Set([locationId]))).slice(0, NAMED_RESIDENTS).map((character) => {
+      const target = buildCharacterRouteTarget(character);
+      return {
+        name: character.name,
+        href: target.displayPath ?? galleryCharacterPath(source, character),
+        onOpen: () => selectCharacter(character),
+        onIntent: () => prefetchCharacterRoute(target),
+      };
+    });
+  };
   const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useSidebarState(false);
   const changeSidebar = setIsFilterPanelCollapsed;
-  const canResetFilters = activeFilterCount > 0;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
   const searchStatusLabel = searchProgress === 'initial-loading'
     ? t('loadingCharacterSearch')
@@ -286,12 +350,12 @@ function GalleryClientContent({
         : undefined;
   const hasResultsState = searchIndexState.status === 'error'
     || candidates.length === 0;
-  // Hydration and fromHome deep links wait for preferences before showing the page.
+  // A fromHome link waits for the preferred version, so the version it names never flashes.
   // The first ready frame plays the staggered reveal once per window.
-  const galleryPending = !hydrated
-    || (redirectsFromHome && (!isVersionHydrated || defaultVersion !== version));
-  // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
-  useAppEntranceReadiness({ ready: !galleryPending });
+  const galleryPending = redirectsFromHome && (!isVersionHydrated || defaultVersion !== version);
+  // The site preloader also waits for hydration, which settles the visit's order and reads fromHome;
+  // search, rankings and portraits stay lazy.
+  useAppEntranceReadiness({ ready: hydrated && !galleryPending });
 
   const mobileSearch = useMemo<MobileShellSearchRegistration | undefined>(() => (searchable ? {
     prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />,
@@ -399,14 +463,25 @@ function GalleryClientContent({
     weeklyRanking.state,
   ]);
 
+  // The trophy beside the menu opens rankings; the Workshop's gallery offers no fortunes.
+  const menuSections = wikiMainNavigation(version, version ?? defaultVersion).flatMap((item) => (
+    item.section === 'rankings' || (item.section === 'fortune' && version === null)
+      ? []
+      : [{ ...item, labelKey: MENU_SECTION_LABELS[item.section] }]
+  ));
+
   return (
-    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed}>
+    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapCoversPage} map={map ? (
+      <map.GalleryMap size={mapSize} onSizeChange={changeMapSize} characters={mappedCharacters} placeNames={placeNames}
+        selected={locationIds} onSelect={setLocation} resultCount={candidates.length} residentsOf={residentsOf} />
+    ) : null}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
         title={t(titles.mobileTitle)}
         search={mobileSearch}
         menu={mobileMenu}
+        inert={mapCoversPage}
       />
       <GalleryFilterSheet
         open={filterSheetOpen}
@@ -422,6 +497,7 @@ function GalleryClientContent({
         canReset={canResetFilters}
         onReset={resetFilters}
         groups={filterGroups}
+        mapEntry={mapEntry}
       />
       <header className="c-gallery-topbar c-app-entrance__topbar">
         <Topbar className="c-app-entrance__cascade">
@@ -430,15 +506,14 @@ function GalleryClientContent({
             onClick={() => changeSidebar((collapsed) => !collapsed)}>
             <Menu aria-hidden="true" />
           </button>
-          <a className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></a>
+          <DocumentLink className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></DocumentLink>
           <TopbarMenu label={t('characterList')}>
             <nav aria-label={t('wikiMainNavigation')}>
-              <WikiMainNavigationLink href={galleryPath} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={catalogListPath('lore', version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
-              {version === null ? null : (
-                <WikiMainNavigationLink href={fortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
-              )}
-              <WikiMainNavigationLink href={publicWikiRoute('/changelog')}><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>
+              {menuSections.map(({ section, icon: Icon, href, labelKey }) => (
+                <WikiMainNavigationLink key={section} href={href} aria-current={section === 'character' ? 'page' : undefined}>
+                  <Icon aria-hidden="true" />{t(labelKey)}
+                </WikiMainNavigationLink>
+              ))}
             </nav>
           </TopbarMenu>
           <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={changeVersion} /></div>
@@ -457,7 +532,7 @@ function GalleryClientContent({
             )}
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label={t('settings')} onClick={openSettings}><Settings aria-hidden="true" /></button>
-            <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
+            <DocumentLink href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={t('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></DocumentLink>
           </div>
         </Topbar>
       </header>
@@ -479,7 +554,9 @@ function GalleryClientContent({
           totalCount={data.characters.length}
           resultCount={candidates.length}
           resultStatusLabel={searchStatusLabel}
-          activeFilterCount={activeFilterCount}
+          activeFilters={activeFilters}
+          placeNames={placeNames}
+          onReset={resetFilters}
           isCollapsed={isFilterPanelCollapsed}
           onCollapsedChange={changeSidebar}
         />
@@ -487,6 +564,9 @@ function GalleryClientContent({
         <div
           className={`l-results-panel c-app-entrance__main${hasResultsState ? ' l-results-panel--empty' : ''}`}
         >
+          {mapFailed && placeLinked ? (
+            <GalleryResultsState state="place-unavailable" onReload={() => window.location.reload()} />
+          ) : null}
           {searchIndexState.status === 'error' ? (
             <GalleryResultsState
               state="error"
@@ -497,12 +577,14 @@ function GalleryClientContent({
           ) : candidates.length === 0 ? (
             <GalleryResultsState
               state="empty"
-              onResetFilters={activeFilterCount > 0 ? resetFilters : undefined}
+              onResetFilters={canResetFilters ? resetFilters : undefined}
             />
           ) : (
             <VirtualizedCharacterGrid
+              CardApplause={CardApplause}
               characters={ordering.characters}
-              featuredRow={ordering.featuredRow}
+              featuredCount={ordering.featuredCount}
+              deferImages={ordering.provisional}
               onColumnCountChange={setGridColumnCount}
               source={source}
               favoriteIds={favoriteIds}
@@ -516,6 +598,7 @@ function GalleryClientContent({
           )}
         </div>
       </div>
+      {children}
     </GalleryPageRoot>
   );
 }

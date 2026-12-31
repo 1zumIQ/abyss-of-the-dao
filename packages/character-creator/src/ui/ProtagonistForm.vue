@@ -2,7 +2,7 @@
 import { textLimit } from './text-limit';
 import { codePointLength } from '@daoyuan/schema/text';
 import { ccText } from '../i18n';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import {
   OPENING_LINE_MAX_LENGTH,
   OPENING_NAME_MAX_LENGTH,
@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/domain/opening/contracts';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
-import { OPENING_NORMAL_REALMS, openingModeRules } from '@daoyuan/rules/opening';
+import { openingModeRules } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import ModeLedger from './ModeLedger.vue';
@@ -21,8 +21,9 @@ import LongTextDialog from './LongTextDialog.vue';
 import { vAutosize } from './autosize';
 
 type TextField = 'name' | 'gender' | 'race' | 'identity' | 'realm' | 'spiritRoot' | 'appearance';
-defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
+const props = defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
 const emit = defineEmits<{ mode: [mode: Mode]; field: [field: AtomicField]; input: [field: TextField, value: string]; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
+const rules = computed(() => openingModeRules(props.draft.mode, props.version));
 function input(field: TextField, event: Event) {
   emit('input', field, (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value);
 }
@@ -111,7 +112,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
       @preset="emit('field', 'protagonist.realm')"
     >
       <span
-        v-if="draft.mode === 'normal'"
+        v-if="rules.realms && rules.realms.length > 1"
         class="cc-cell__select"
       >
         <select
@@ -122,7 +123,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
           @change="input('realm', $event)"
         >
           <option
-            v-for="realm in OPENING_NORMAL_REALMS"
+            v-for="realm in rules.realms"
             :key="realm"
           >
             {{ realm }}
@@ -136,12 +137,12 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         class="cc-cell__input"
         :value="draft.protagonist.realm"
         v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
-        :disabled="disabled || draft.mode === 'hard'"
+        :disabled="disabled || rules.realms !== null"
         @input="input('realm', $event)"
       >
     </SheetCell>
     <SheetCell
-      v-if="draft.mode === 'simple'"
+      v-if="rules.spiritRootRolls === 0"
       v-slot="{ id }"
       :label="ccText('Spirit root')"
       input-id="cc-spiritRoot"
@@ -161,7 +162,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         @input="input('spiritRoot', $event)"
       />
       <SpiritRootRoll
-        v-if="openingModeRules(draft.mode, version).batchRoots"
+        v-if="rules.batchRoots"
         :draft="draft"
         :version="version"
         :disabled="disabled"

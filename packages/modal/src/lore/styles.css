@@ -1,15 +1,22 @@
 /* Shared Wiki and Workshop Lore reader. Only the title shares space with actions.
    The metadata, keywords and body use the full reading column. */
-.c-lore {
+.c-modal-frame__dialog.c-lore {
   --lore-inset: 1rem;
   --lore-control: 2.25rem;
   --lore-pad: 2.5rem;
   --lore-media: 20rem;
   --lore-media-collapsed: 8.5rem;
+  --lore-end: 2rem;
+  --code-viewer-end: var(--lore-end);
   inline-size: min(52rem, calc(100vw - 3rem));
   block-size: auto;
   max-block-size: min(calc(100dvh - 3rem), 47.5rem);
   background: var(--modal-canvas, var(--panel-strong));
+}
+
+.c-modal-frame__dialog.c-lore--code {
+  inline-size: min(64rem, calc(100vw - 3rem));
+  max-block-size: min(calc(100dvh - 3rem), 52rem);
 }
 
 /* Entrance, once per opening (ModalFrameEnvelope marks it): the dialog rises and settles, the backdrop fades. */
@@ -70,8 +77,8 @@
   line-height: inherit;
   cursor: pointer;
   transition:
-    border-color var(--duration-fast, 140ms) var(--ease-out),
-    color var(--duration-fast, 140ms) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
     transform 260ms var(--ease-spring);
 }
 
@@ -87,6 +94,12 @@
     background: var(--modal-canvas, var(--panel-strong));
     box-shadow: 0 0.375rem 1rem -0.375rem color-mix(in srgb, var(--shadow-color) 55%, transparent);
   }
+}
+
+/* A control whose card or menu is open. */
+.c-lore .c-lore__control:is([data-state="open"], .is-open) {
+  border-color: color-mix(in srgb, var(--gold-bright) 60%, transparent);
+  color: var(--gold-bright);
 }
 
 .c-lore .c-lore__control:active:not(:disabled) {
@@ -150,7 +163,7 @@
   position: relative;
   flex: 1 1 auto;
   min-block-size: 0;
-  padding: 0 var(--lore-pad) 2rem;
+  padding: 0 var(--lore-pad) var(--lore-end);
   overflow-y: auto;
   scrollbar-gutter: auto;
   scrollbar-width: none;
@@ -214,7 +227,7 @@
   padding: 0.125rem 0.5rem;
   overflow-wrap: anywhere;
   border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-full, 999px);
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 500;
@@ -235,7 +248,7 @@
   block-size: 2.25rem;
   padding-inline: 1rem 0.75rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 50%, transparent);
-  border-radius: var(--radius-full, 999px);
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--gold-bright);
   font: inherit;
@@ -243,7 +256,7 @@
   font-weight: 500;
   cursor: pointer;
   transition:
-    background-color var(--duration-fast, 140ms) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
     transform 260ms var(--ease-spring);
 }
 
@@ -311,13 +324,19 @@
 
 /* Phone */
 @media (max-width: 47.99rem) {
-  .c-lore {
+  .c-modal-frame__dialog.c-lore {
     --lore-inset: 0.75rem;
     --lore-control: 2rem;
     --lore-pad: 1.25rem;
     --lore-media: 12.75rem;
     --lore-media-collapsed: 6.5rem;
+    --lore-end: 1.25rem;
     inline-size: min(calc(100vw - 1.25rem), 24rem);
+    max-block-size: calc(100dvh - 1.25rem);
+  }
+
+  .c-modal-frame__dialog.c-lore--code {
+    inline-size: calc(100vw - 1.25rem);
     max-block-size: calc(100dvh - 1.25rem);
   }
 
@@ -332,10 +351,6 @@
 
   .c-lore__media-fallback {
     font-size: 2.25rem;
-  }
-
-  .c-lore__content {
-    padding-block-end: 1.25rem;
   }
 
   .c-lore__header {

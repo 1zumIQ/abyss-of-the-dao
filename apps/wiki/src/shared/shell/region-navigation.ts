@@ -2,6 +2,7 @@
 
 import type { Route } from 'next';
 import { publicPathname } from '@daoyuan/i18n/routing';
+import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -12,6 +13,8 @@ import {
 export type AnchorClickTarget = {
   anchor: HTMLAnchorElement;
   url: URL;
+  /** The destination's page, whatever the language of its address. */
+  pathname: string;
 };
 
 /**
@@ -21,14 +24,7 @@ export type AnchorClickTarget = {
  * fragment links, other origins and the current location.
  */
 export function regionAnchorClickTarget(event: MouseEvent<HTMLElement>): AnchorClickTarget | null {
-  if (
-    event.defaultPrevented
-    || event.button !== 0
-    || event.metaKey
-    || event.altKey
-    || event.ctrlKey
-    || event.shiftKey
-  ) return null;
+  if (!isPlainPrimaryClick(event)) return null;
   if (typeof window === 'undefined' || !(event.target instanceof Element)) return null;
 
   const anchor = event.target.closest('a[href]');
@@ -40,7 +36,7 @@ export function regionAnchorClickTarget(event: MouseEvent<HTMLElement>): AnchorC
 
   const url = new URL(href, window.location.href);
   if (url.origin !== window.location.origin) return null;
-  return { anchor, url };
+  return { anchor, url, pathname: publicPathname(url.pathname) };
 }
 
 /**

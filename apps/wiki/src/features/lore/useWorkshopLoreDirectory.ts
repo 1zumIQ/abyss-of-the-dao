@@ -6,8 +6,23 @@ import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { useCallback, useMemo, useState } from 'react';
 import useSWR from 'swr';
 
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
+import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
-import type { WorkshopLoreDirectory } from './lore-source';
+import type { WorkshopLoreDirectory, WorkshopLoreList } from './lore-source';
+
+const directoryOptions = { revalidateOnFocus: false, dedupingInterval: 60_000 };
+
+/** Supply the list's original, unfiltered directory to the first entry in the same
+ * SWR window. A restored list must not overwrite a directory an entry already loaded. */
+export function useSeedWorkshopLoreDirectory({ source, groups }: WorkshopLoreList) {
+  const searchSession = useCatalogSearchSession(WORKSHOP_SEARCH_SOURCE);
+  useSWR<WorkshopLoreDirectory>(
+    WORKSHOP_LORE_DIRECTORY_PATH,
+    () => ({ source, groups, searchSession }),
+    { ...directoryOptions, revalidateIfStale: false, revalidateOnReconnect: false },
+  );
+}
 
 function fetchDirectory(path: string): Promise<WorkshopLoreDirectory> {
   return runPromise(Effect.gen(function* () {
@@ -27,16 +42,21 @@ export type WorkshopLoreDirectoryNotice = Readonly<{ state: 'loading' | 'error';
 /**
  * The Workshop Lore directory of a Workshop Lore entry page, which the
  * browser loads beside the stored entry. The last one loaded shows at once on
- * the next entry while a newer one loads. `refresh` loads it again for a
- * search session whose resources are gone, and always supplies a new session
- * object, as a refreshed page does.
+ * the next entry, and is loaded again there only when it is over a minute old:
+ * its response is never stored, so each load is the whole directory. `refresh`
+ * loads it again at once for a search session whose resources are gone, and
+ * always supplies a new session object, as a refreshed page does.
  */
 export function useWorkshopLoreDirectory(): Readonly<{
   directory: WorkshopLoreDirectory | undefined;
   notice: WorkshopLoreDirectoryNotice | null;
   refresh(): void;
 }> {
-  const { data, error, mutate } = useSWR<WorkshopLoreDirectory, unknown>(WORKSHOP_LORE_DIRECTORY_PATH, fetchDirectory);
+  const { data, error, mutate } = useSWR<WorkshopLoreDirectory, unknown>(
+    WORKSHOP_LORE_DIRECTORY_PATH,
+    fetchDirectory,
+    directoryOptions,
+  );
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => {
     fork(portStep(() => mutate()).pipe(

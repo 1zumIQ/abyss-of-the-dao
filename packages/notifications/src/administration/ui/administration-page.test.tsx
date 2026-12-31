@@ -8,6 +8,8 @@ import {
   adminSenderListCodec,
   deleteNotificationResultCodec,
   notificationErrorCodec,
+  notificationRecipientDirectoryCodec,
+  notificationSendResultCodec,
   type AdminAnnouncementPage,
   type AdminMessageList,
 } from '@daoyuan/notifications/contracts';
@@ -131,7 +133,7 @@ describe('notification management', () => {
     expect(rows.map((row) => within(row).getAllByRole('cell')[0]!.textContent)).toEqual([`${notification.title}Edited`, `${poll.title}by 白泽`]);
     expect(within(rows[1]!).getByText(/2 polls · open until/u)).toBeVisible();
     expect(within(rows[0]!).getByText(t('pollsNone'))).toBeVisible();
-    expect(within(rows[0]!).getByText(/Not counted/u)).toBeInTheDocument();
+    expect(within(rows[0]!).getByText(t('readNotCounted'))).toBeInTheDocument();
     const tabList = screen.getByRole('navigation', { name: t('tabs') });
     expect(within(tabList).getByRole('button', { name: /Announcements\s*12/u })).toHaveAttribute('aria-current', 'page');
     expect(within(tabList).getByRole('button', { name: /Personal\s*18,406/u })).toBeVisible();
@@ -247,6 +249,20 @@ describe('notification management', () => {
     expect(screen.getByRole('button', { name: `More for ${notification.title}` })).toBeEnabled();
   });
 
+  it('closes an open row menu when a refresh fails, so it cannot act on stale rows', async () => {
+    vi.stubGlobal('fetch', async (path: string) => (path.includes('polls=') ? unavailable() : announcements()));
+    mount();
+    await screen.findByText(notification.title);
+    openRowMenu(notification.title);
+    expect(screen.getByRole('menuitem', { name: t('delete') })).toBeVisible();
+
+    // The open menu hides the page from assistive technology while the filter still answers.
+    fireEvent.click(screen.getByRole('button', { name: t('pollsEnded'), hidden: true }));
+    await screen.findByRole('alert', { hidden: true });
+
+    await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
+  });
+
   it('keeps a failed deletion visible and allows retrying the same item', async () => {
     let attempts = 0;
     vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
@@ -264,11 +280,34 @@ describe('notification management', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Couldn’t confirm deletion.*Retry/u);
     fireEvent.click(within(dialog).getByText('Diagnostics'));
-    const report = within(dialog).getByText(/Operation: delete_notification/u);
-    expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining(['Code: UNAVAILABLE', 'Outcome: unconfirmed']));
+    const report = within(dialog).getByText(/Operation: notifications_remove/u);
+    expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining(['Code: UNAVAILABLE', 'Outcome: unknown']));
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('deleted'));
+  });
+
+  it('refreshes the list after sending without reloading the closing recipient directory', async () => {
+    let people = 0;
+    let sent = false;
+    vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
+      if (options?.method === 'POST') {
+        sent = true;
+        return Response.json(notificationSendResultCodec.encode({ batchId: id, count: 1, first: notification }));
+      }
+      if (isList(path)) return announcements(sent ? [announcement] : []);
+      people++;
+      return Response.json(notificationRecipientDirectoryCodec.encode({
+        roles: { admin: 1, moderator: 0 },
+        sender: { key: 'administrator:demo', kind: 'administrator', name: 'Demo', username: null },
+      }));
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: t('newAnnouncement') }));
+    fireEvent.change(await screen.findByLabelText(t('notificationTitle')), { target: { value: notification.title } });
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
+    expect(await screen.findByText(notification.title)).toBeVisible();
+    expect(people).toBe(1);
   });
 
   it('recovers after signing in again when a publication first detects session expiry', async () => {

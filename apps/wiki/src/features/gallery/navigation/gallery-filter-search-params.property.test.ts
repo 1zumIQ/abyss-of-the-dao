@@ -5,10 +5,10 @@ import { AFFILIATIONS } from '@daoyuan/content/character/domain';
 import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
+import { GALLERY_SEARCH_MODE_VALUES } from '@/features/gallery/gallery-search-modes';
 import {
   buildGalleryFilterBackgroundSearch,
   GALLERY_FILTER_RESET,
-  GALLERY_SEARCH_MODE_VALUES,
   galleryFilterSearchParams,
   mergeGalleryFilterSearch,
   type GalleryFilterValues,

@@ -1,7 +1,8 @@
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { WorkshopAuthoringApiError } from '../api/request';
 import { presentDraftSaveMessage } from '../failures';
-import { describe, expect, it, vi } from 'vitest';
+import { readRelatedFailures } from '@daoyuan/effect-kit/failure-run';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DraftMutationObservationError,
@@ -11,6 +12,7 @@ import {
   DraftStructuralReloadError,
   type DraftSectionAdapter,
 } from './draft-mutation-coordinator';
+import { draftNavigationBlockReason } from './navigation-guard';
 
 type SectionValue = Readonly<{ title: string }>;
 
@@ -34,6 +36,23 @@ function coordinatorWith(adapter: DraftSectionAdapter<SectionValue>) {
 }
 
 describe('DraftMutationCoordinator', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('keeps the read that could not confirm a save beside the save it follows', async () => {
+    const lost = new DraftMutationRequestError('connection lost', true);
+    const unread = new WorkshopDataError('request-failed', 'offline');
+    const coordinator = coordinatorWith({
+      load: async () => { throw unread; },
+      save: async () => { throw lost; },
+    });
+    coordinator.update('basic', { title: '新标题' });
+
+    const conflict = await coordinator.flush('basic').catch((error: unknown) => error);
+
+    expect(conflict).toMatchObject({ code: 'DRAFT_REVISION_CONFLICT', cause: lost });
+    expect(readRelatedFailures(conflict)).toEqual([unread]);
+  });
+
   it('blocks an older section instead of saving its content with a newer shell revision', async () => {
     const save = vi.fn();
     const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 8 });
@@ -128,11 +147,11 @@ describe('DraftMutationCoordinator', () => {
       state: 'error', value: { title: '尚未保存的标题' },
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
     });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).not.toBeNull();
     expect(load).not.toHaveBeenCalled();
     await coordinator.flush('basic');
     expect(coordinator.read('basic')).toMatchObject({ state: 'clean', code: null, failureId: null });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(false);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).toBeNull();
   });
 
   it('publishes only the section whose observable snapshot changed', () => {
@@ -321,7 +340,7 @@ describe('DraftMutationCoordinator', () => {
   });
 
   it('fails closed before structural work while an Agent replacement is unsaved', async () => {
-    const saveFailure = new Error('请求已拒绝');
+    const saveFailure = new WorkshopAuthoringApiError(422, 'ENTRY_CONTENT_INVALID', '请求已拒绝');
     const save = vi.fn(async () => {
       throw saveFailure;
     });
@@ -541,17 +560,19 @@ describe('DraftMutationCoordinator', () => {
     expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain('Changes applied');
   });
 
-  it.each(['http', 'network', 'decode', 'unknown'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (kind) => {
+  it.each(['http-status', 'request-failed', 'response-incompatible', 'bug'] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (reason) => {
     const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const raised = vi.fn();
+    vi.stubGlobal('reportError', raised);
+    const readFailure = reason === 'bug'
+      ? new TypeError('private read detail')
+      : new WorkshopDataError(reason, 'private read detail', reason === 'http-status' ? 503 : null, 'SERVICE_UNAVAILABLE', undefined, failureId);
     const coordinator = coordinatorWith({
       load: async () => ({ revision: 4, value: { title: '已更新' } }),
       save: async (_value, revision) => ({ revision, changed: false }),
     });
     coordinator.register('readme', { revision: 3, value: { title: '保留说明' } }, {
-      load: async () => {
-        if (kind === 'unknown') throw new Error('private read detail');
-        throw new WorkshopDataError(kind, 'private read detail', kind === 'http' ? 503 : null, 'SERVICE_UNAVAILABLE', undefined, failureId);
-      },
+      load: async () => { throw readFailure; },
       save: async (_value, revision) => ({ revision, changed: false }),
     });
 
@@ -561,16 +582,17 @@ describe('DraftMutationCoordinator', () => {
       expectedRevision: 3,
       mutate: async (revision) => ({ revision: revision + 1 }),
       reloadSectionIds: ['basic', 'readme'],
-    })).rejects.toMatchObject({ code: 'DRAFT_RELOAD_REQUIRED', committed: true });
+    })).rejects.toMatchObject({ code: 'DRAFT_RELOAD_REQUIRED', committed: true, cause: readFailure });
 
+    expect(raised.mock.calls).toEqual(reason === 'bug' ? [[readFailure]] : []);
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read('basic')).toMatchObject({ code: null, failureId: null });
     expect(coordinator.read('basic').operation).toBeUndefined();
     expect(coordinator.read('readme')).toMatchObject({
       value: { title: "保留说明" },
       state: 'conflict',
-      code: kind === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
-      failureId: kind === 'unknown' ? null : failureId,
+      code: reason === 'bug' ? null : 'SERVICE_UNAVAILABLE',
+      failureId: reason === 'bug' ? null : failureId,
       operation: 'validate_draft',
     });
     const message = presentDraftSaveMessage(coordinator.read('readme').message, 'en');
@@ -622,7 +644,70 @@ describe('DraftMutationCoordinator', () => {
 
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'clean' });
     expect(coordinator.read('basic').operation).toBeUndefined();
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(false);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).toBeNull();
+  });
+
+  it('stops the rest of an upload if a stale section mounts during a write', async () => {
+    const adapter = {
+      load: async () => ({ revision: 4, value: { title: 'Updated' } }),
+      save: async (_value: SectionValue, revision: number) => ({ revision, changed: false }),
+    };
+    const coordinator = coordinatorWith(adapter);
+    const next = vi.fn(async (revision: number) => ({ revision: revision + 1 }));
+
+    await expect(coordinator.structural('basic', 'attach_image', [
+      async () => {
+        coordinator.register('style:assets/a.css', { revision: 2, value: { title: 'Stale' } }, adapter);
+        return { revision: 4 };
+      },
+      next,
+    ])).rejects.toBeInstanceOf(DraftRevisionConflictError);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(coordinator.getSnapshot()).toMatchObject({ blocked: true, revision: 4 });
+  });
+
+  it('rebases a late-mounted style on the confirmed deletions when the last response was lost', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 4, value: { title: 'First deletion applied' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    const style = 'style:assets/a.css';
+    const loadStyle = vi.fn(async () => ({ revision: 4, value: 'a {}' }));
+    const lost = new DraftMutationRequestError('Lost response', true);
+
+    await expect(coordinator.structural('basic', 'delete_draft_asset', [
+      async () => {
+        coordinator.register(style, { revision: 3, value: 'a {}' }, {
+          load: loadStyle,
+          save: async (_value, revision) => ({ revision, changed: false }),
+        });
+        return { revision: 4 };
+      },
+      async () => {
+        coordinator.update(style, 'a { color: red }');
+        throw lost;
+      },
+    ], ({ sections }) => Object.keys(sections))).rejects.toBe(lost);
+
+    expect(coordinator.getSnapshot()).toMatchObject({ blocked: false, revision: 4 });
+    expect(coordinator.read('basic')).toMatchObject({ state: 'error', value: { title: 'First deletion applied' } });
+    expect(loadStyle).toHaveBeenCalledOnce();
+    expect(coordinator.read(style)).toMatchObject({ state: 'dirty', value: 'a { color: red }' });
+  });
+
+  it('blocks when an uncertain write advances beyond the last confirmed revision in a batch', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 5, value: { title: 'Another change' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    const lost = new DraftMutationRequestError('Lost response', true);
+
+    await expect(coordinator.structural('basic', 'attach_image', [
+      async () => ({ revision: 4 }),
+      async () => { throw lost; },
+    ])).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT', cause: lost });
+    expect(coordinator.getSnapshot().blocked).toBe(true);
   });
 
   it('stops the global queue on revision conflict while retaining local input', async () => {
@@ -641,7 +726,7 @@ describe('DraftMutationCoordinator', () => {
       value: { title: '我的未保存输入' },
       state: 'conflict',
     });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).not.toBeNull();
     await expect(coordinator.flush('basic')).rejects.toThrow(DraftRevisionConflictError);
   });
 
@@ -665,7 +750,7 @@ describe('DraftMutationCoordinator', () => {
       savedGeneration: 0,
       state: 'conflict',
     });
-    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
+    expect(draftNavigationBlockReason(coordinator.getSnapshot())).not.toBeNull();
   });
 
   it('accepts semantically equal JSON after a response loss changes object key order', async () => {
@@ -768,7 +853,7 @@ describe('DraftMutationCoordinator', () => {
   it('acknowledges a committed structural mutation but blocks when its refresh fails', async () => {
     const coordinator = coordinatorWith({
       load: async () => {
-        throw new Error("Couldn’t load");
+        throw new WorkshopDataError('request-failed', "Couldn’t load");
       },
       save: async (_value, revision) => ({ revision, changed: false }),
     });

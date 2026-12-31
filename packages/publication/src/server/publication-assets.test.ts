@@ -1,12 +1,14 @@
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  buildWorkshopDymodReleaseAssetPathnameV2,
+} from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { createHash } from 'node:crypto';
 
 import { getDownloadUrl } from '@vercel/blob';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  buildPackageImageBlobPathname,
   buildPrivateImageBlobPathname,
-  buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
@@ -39,13 +41,13 @@ const sourcePathname = buildPrivateImageBlobPathname({
   privateObjectId,
   sha256,
 });
-const destinationPathname = buildReleaseImageBlobPathname({
+const destinationPathname = buildWorkshopDymodReleaseAssetPathnameV1({
   packageRecordId,
   version: '1.0.0',
   sha256,
 });
 /** Where a profile v4 publication stores the image: shared by the package's releases. */
-const sharedDestinationPathname = buildPackageImageBlobPathname({ packageRecordId, sha256 });
+const sharedDestinationPathname = buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId, sha256 });
 const publicOrigin = 'https://public.example';
 const fence: PublicationFence = Object.freeze({
   releasePublicationId,
@@ -254,7 +256,6 @@ function ledgerPersistence(task: PublicationAssetTask, options: Readonly<{
     listAssetTasks,
     recordPublishedObject,
     readFinalization: unsupported,
-    lockCurrentEligibility: unsupported,
     lockFinalization: unsupported,
     relockFinalization: unsupported,
     finalizeReleasePostCas: unsupported,
@@ -273,8 +274,8 @@ function ledgerPersistence(task: PublicationAssetTask, options: Readonly<{
 /** Records every full image decode the service asks the platform for. */
 function imageDecoder(verdict: () => Promise<void> = async () => undefined) {
   const decoded: Uint8Array[] = [];
-  const verifyImage: PublicationImageVerifier = async (input) => {
-    decoded.push(Uint8Array.from(input));
+  const verifyImage: PublicationImageVerifier = async (image) => {
+    decoded.push(Uint8Array.from(image.bytes));
     return verdict();
   };
   return { verifyImage, decoded };
@@ -375,20 +376,76 @@ describe('publication asset work', () => {
     }));
   });
 
+  it('stops on an internal defect instead of scheduling a retry', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    // A row the persistence port returns without its ledger breaks the step's own code.
+    const broken = { ...task, ledger: undefined } as unknown as PublicationAssetTask;
+    const persistence = { ...ledger.persistence, listAssetTasks: async () => ({ ok: true as const, value: [broken] }) };
+    const blobs = blobPlatform();
+    const { service } = stepService(persistence, blobs);
+
+    const error = await service.publishAsset(fence, objectId).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(service.classifyFailure('publish_assets', error)).toEqual({
+      failure: {
+        code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED',
+        classification: 'object_write',
+        retryable: false,
+        safeMessage: 'Publication stopped on an unclassified internal failure',
+      },
+    });
+    expectNoBlobAccess(blobs);
+  });
+
+  it('retries a Blob write the provider lost before the object became visible', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform();
+    // The binding's own error, as a raw R2 failure arrives: no code or retry flag.
+    blobs.publicPut.mockRejectedValueOnce(new Error('put: We encountered an internal error. Please try again. (10001)'));
+    const { service } = stepService(ledger.persistence, blobs);
+
+    const error = await service.publishAsset(fence, objectId).catch((caught: unknown) => caught);
+
+    expect(service.classifyFailure('publish_assets', error).failure).toMatchObject({
+      code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      retryable: true,
+    });
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
+  });
+
   it('verifies a stored package-shared object without a second PUT when no verified row exists', async () => {
     const task = assetTask(sharedDestinationPathname);
     const ledger = ledgerPersistence(task, { reusable: false });
     // An earlier run stored the bytes but never verified a ledger row for them.
     const blobs = blobPlatform(sharedDestinationPathname);
-    const { service } = stepService(ledger.persistence, blobs);
+    const decoder = imageDecoder();
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
 
     await expect(service.publishAsset(fence, objectId)).resolves.toEqual({ verifiedCount: 1 });
 
+    expect(blobs.privateGet).not.toHaveBeenCalled();
+    expect(decoder.decoded).toEqual([Uint8Array.from(bytes)]);
     expect(blobs.publicPut).not.toHaveBeenCalled();
     expect(blobs.publicGet).toHaveBeenCalledOnce();
     expect(ledger.recordPublishedObject).toHaveBeenCalledWith(transaction, expect.objectContaining({
       destination: expect.objectContaining({ etag: 'stored-etag' }),
     }));
+  });
+
+  it('refuses an existing image if its frozen source version has changed', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform(sharedDestinationPathname);
+    blobs.privateHead.mockResolvedValue(metadata('private', sourcePathname, 'changed-etag'));
+    const { service } = stepService(ledger.persistence, blobs);
+
+    await expect(service.publishAsset(fence, objectId)).rejects.toMatchObject({
+      code: 'OBJECT_IDENTITY_CONFLICT', reason: 'etag-mismatch',
+    });
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
   });
 
   it('records no published object when the destination reads back different bytes', async () => {
@@ -412,7 +469,7 @@ describe('publication asset work', () => {
     const ledger = ledgerPersistence(task, { reusable: false });
     const blobs = blobPlatform();
     const decoder = imageDecoder(async () => {
-      throw new PublicationImageVerificationError();
+      throw new PublicationImageVerificationError('digest_mismatch');
     });
     const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
 
@@ -421,23 +478,6 @@ describe('publication asset work', () => {
     );
     expect(blobs.publicPut).not.toHaveBeenCalled();
     expect(blobs.publicGet).not.toHaveBeenCalled();
-    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
-  });
-
-  it('rejects a sealed image pathname that is not this image\'s own object', async () => {
-    const otherPathname = buildPackageImageBlobPathname({
-      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37199',
-      sha256,
-    });
-    const task = assetTask(otherPathname);
-    const ledger = ledgerPersistence(task, { reusable: false });
-    const blobs = blobPlatform();
-    const { service } = stepService(ledger.persistence, blobs);
-
-    await expect(service.publishAsset(fence, objectId)).rejects.toMatchObject({
-      code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
-    });
-    expect(blobs.publicPut).not.toHaveBeenCalled();
     expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
   });
 });

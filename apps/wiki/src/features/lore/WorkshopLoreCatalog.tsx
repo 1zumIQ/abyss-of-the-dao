@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreCategoryPage, LoreIndexPage } from './LoreDirectoryPages';
+import { useSeedWorkshopLoreDirectory } from './useWorkshopLoreDirectory';
 import {
   listedLoreGroups,
   useLoreLocation,
@@ -11,7 +12,7 @@ import {
 } from './lore-source';
 
 /**
- * The Lore pages over every public Workshop Lore entry: `/lore/workshop`,
+ * The Lore pages over every public Workshop Lore entry: `/vws/lore`,
  * the overview or the category `?category=` names, of the package
  * `?package=` names, both read in the browser.
  */
@@ -19,6 +20,7 @@ export function WorkshopLoreCatalog({
   source: listSource,
   groups,
 }: WorkshopLoreList) {
+  useSeedWorkshopLoreDirectory({ source: listSource, groups });
   const source = useWorkshopLoreSource(listSource);
   const listedGroups = useMemo(() => listedLoreGroups(source, groups), [groups, source]);
   const { category } = useLoreLocation(source, listedGroups);

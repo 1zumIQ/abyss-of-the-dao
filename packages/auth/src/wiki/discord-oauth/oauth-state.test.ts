@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import {
-  AUTH_RETURN_TO_MAX_CHARS,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
@@ -14,7 +13,6 @@ import {
   createOAuthState,
   createPkcePair,
   decryptOAuthState,
-  normalizeAuthReturnTo,
   oauthStateCookieName,
 } from './oauth-state';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -44,10 +42,9 @@ describe('OAuth state and PKCE', () => {
     const created = await runPromise(createOAuthState({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       verifier: pkce.verifier,
-      surface: 'embed',
-      mode: 'popup',
+      surface: 'settings',
+      mode: 'redirect',
       returnTo: '/embed/v52/characters/example?x=1',
-      requestId: 'a'.repeat(32),
     }, config, NOW));
     expect(created.token).not.toContain(pkce.verifier);
     expect(oauthStateCookieName(config, created.value.state)).toMatch(/^daoyuan-oauth-development-/u);
@@ -95,10 +92,9 @@ describe('OAuth state and PKCE', () => {
     const legacy = {
       state: 's'.repeat(32),
       verifier: 'v'.repeat(48),
-      surface: 'embed' as const,
-      mode: 'popup' as const,
+      surface: 'settings' as const,
+      mode: 'redirect' as const,
       returnTo: '/embed/applause',
-      requestId: 'r'.repeat(32),
     };
     const token = await new EncryptJWT({ schemaVersion: 2, data: legacy })
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
@@ -176,7 +172,10 @@ describe('OAuth state and PKCE', () => {
     await expect(runPromise(decryptOAuthState(created.token, config, NOW))).resolves.toEqual(created.value);
   });
 
-  it('rejects a future envelope version around otherwise valid current state', async () => {
+  it.each([
+    { reason: 'future envelope', schemaVersion: OAUTH_STATE_SCHEMA_VERSION + 1, fields: {} },
+    { reason: 'retired popup', schemaVersion: OAUTH_STATE_SCHEMA_VERSION, fields: { mode: 'popup', requestId: 'r'.repeat(32) } },
+  ])('rejects encrypted OAuth state for a $reason', async ({ schemaVersion, fields }) => {
     const current = await runPromise(createOAuthState({
       verifier: 'v'.repeat(48),
       surface: 'settings',
@@ -186,8 +185,8 @@ describe('OAuth state and PKCE', () => {
     }, config, NOW));
     const issuedAt = Math.floor(NOW.getTime() / 1000);
     const token = await new EncryptJWT({
-      schemaVersion: OAUTH_STATE_SCHEMA_VERSION + 1,
-      data: current.value,
+      schemaVersion,
+      data: { ...current.value, ...fields },
     })
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
       .setIssuer('daoyuan:development')
@@ -198,17 +197,5 @@ describe('OAuth state and PKCE', () => {
 
     await expect(runPromise(decryptOAuthState(current.token, config, NOW))).resolves.toEqual(current.value);
     await expect(runPromise(decryptOAuthState(token, config, NOW))).rejects.toThrow();
-  });
-
-  it.each([
-    ['/', '/'],
-    ['/v52?x=1#part', '/v52?x=1#part'],
-    ['//evil.example', null],
-    ['https://evil.example', null],
-    ['/\\evil', null],
-    [`/${'a'.repeat(AUTH_RETURN_TO_MAX_CHARS)}`, null],
-    ['', null],
-  ])('normalizes returnTo %p', (input, expected) => {
-    expect(normalizeAuthReturnTo(input, config.authOrigin)).toBe(expected);
   });
 });

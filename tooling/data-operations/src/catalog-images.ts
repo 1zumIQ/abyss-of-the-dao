@@ -8,13 +8,16 @@ import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/conte
 import {
   cleanUnusedImageAssets,
   createImageCleanupR2Client,
-  DEFAULT_IMAGE_CLEANUP_DIRECTORY,
-  IMAGE_ASSET_CLEANUP_MANIFEST_PATH,
   normalizeImageCleanupDirectory,
 } from '@daoyuan/data/image-cleanup';
-import { readImageAssetManifest, writeImageAssetManifest, type ImageAssetManifest } from '@daoyuan/data/image-manifest';
 import {
   IMAGE_ASSET_MANIFEST_PATH,
+  IMAGE_NAMESPACE,
+  readImageAssetManifest,
+  writeImageAssetManifest,
+  type ImageAssetManifest,
+} from '@daoyuan/data/image-manifest';
+import {
   readSourceImageEntries,
   resolveImageSyncVersions,
   syncImageAssetsWithSummary,
@@ -57,7 +60,7 @@ export const catalogImages = {
   selectVersions: selectImageSyncVersions,
   readCatalog: (versions) => ({
     entries: readSourceImageEntries(versions),
-    current: readImageAssetManifest(IMAGE_ASSET_MANIFEST_PATH),
+    current: readImageAssetManifest(),
   }),
   sync: ({ entries, current, ...options }, context) => syncImageAssetsWithSummary({
     ...options,
@@ -67,11 +70,11 @@ export const catalogImages = {
     log: context.log,
   }),
   diff: diffImageAssetManifestEntries,
-  writeManifest: (manifest) => writeImageAssetManifest(manifest, IMAGE_ASSET_MANIFEST_PATH),
-  cleanupDirectory: (directory) => normalizeImageCleanupDirectory(directory ?? DEFAULT_IMAGE_CLEANUP_DIRECTORY),
-  readCleanupManifest: () => readImageAssetManifest(IMAGE_ASSET_CLEANUP_MANIFEST_PATH),
+  writeManifest: (manifest) => writeImageAssetManifest(manifest),
+  cleanupDirectory: (directory) => normalizeImageCleanupDirectory(directory ?? IMAGE_NAMESPACE),
+  readCleanupManifest: () => readImageAssetManifest(),
   cleanupClient: (context) => runPromise(portStep(() => createImageCleanupR2Client({ environment: context.environment })).pipe(
-    // Wrangler output can carry the token, so the cause is not kept.
+    // oxlint-disable-next-line daoyuan-errors/map-error-keeps-cause -- Wrangler output can carry the token.
     Effect.mapError(() => blocked(
       'Cloudflare R2 credentials are unavailable: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or log in with wrangler for a single account',
       { missing: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] },

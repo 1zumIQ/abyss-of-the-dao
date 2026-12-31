@@ -3,6 +3,7 @@ import { parseEnvelope, type ErrorEvent } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SENTRY_DATA_COLLECTION } from '@daoyuan/monitoring/sentry-collection';
+import { WikiDatasetNotListedError, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import { dispatchWeeklyCronRevalidation } from '@/platform/applause/cron-revalidate';
 import { onRequestError } from '@/instrumentation';
@@ -14,7 +15,7 @@ const ENABLED = { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WIKI_SENTRY_ENABLED: '
 const signature = 'X-Amz-Signature=0123456789abcdef';
 const signedUrl = `https://assets.example/images/a.png?${signature}`;
 
-vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/cache', () => ({ cacheLife: vi.fn(), revalidatePath: vi.fn() }));
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -230,16 +231,24 @@ describe('wiki Cloudflare Sentry events', () => {
     expect(JSON.stringify(event)).not.toMatch(/private-(session|agent|draft)|203\.0\.113\.7/u);
   });
 
-  it('keeps records without an exception out of Sentry', async () => {
+  it('sends a failure nothing threw as a labelled message and keeps a warning out of Sentry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const events = recordSentryEvents();
 
     await invoke(ENABLED, async () => {
-      logWikiServerFailure({ event: 'applause_api_failure', stage: 'write-limit' });
-      return new Response(null, { status: 429 });
+      logWikiServerFailure({ event: 'applause_api_failure', stage: 'write-limit' }, undefined, 'warning');
+      logWikiServerFailure({ event: 'wiki_image_failure', operation: 'optimize_image', stage: 'source_response' });
+      return new Response(null, { status: 502 });
     });
 
-    expect(events).toEqual([]);
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0]).toMatchObject({
+      message: 'wiki_image_failure',
+      level: 'error',
+      fingerprint: ['{{ default }}', 'wiki', 'cloudflare-worker', 'wiki_image_failure', 'optimize_image', 'source_response'],
+      tags: { 'daoyuan.app': 'wiki', 'wiki.stage': 'source_response' },
+    });
   });
 
   it('sends uncaught Worker exceptions and framework request errors tagged as wiki', async () => {
@@ -277,6 +286,57 @@ describe('wiki Cloudflare Sentry events', () => {
     expect(JSON.stringify(events[1])).not.toContain('code=secret');
   });
 
+  it('groups one unusable Dataset resource across pages and keeps each page as context', async () => {
+    const events = recordSentryEvents();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fortuneIndex = () => new WikiDatasetUnavailableError('Unusable fortune-index resource', {
+      key: `wiki:resource:${'a'.repeat(64)}`, reason: 'undecodable', resource: 'fortune-index',
+    });
+    const failures = [
+      { path: '/zh/v56/lore', routePath: '/[locale]/[version]/lore', error: new WikiDatasetNotListedError('builtin:v56') },
+      { path: '/zh/v55/characters', routePath: '/[locale]/[version]/characters', error: new WikiDatasetNotListedError('builtin:v55') },
+      // A page may wrap the reader's error; the group still names the reader's failure.
+      { path: '/zh/v56/fortunes', routePath: '/[locale]/[version]/fortunes', error: new Error('render failed', { cause: fortuneIndex() }) },
+    ];
+
+    for (const { error, path, routePath } of failures) {
+      await invoke(ENABLED, async () => {
+        await onRequestError(
+          error,
+          { path, method: 'GET', headers: {} },
+          { routerKind: 'App Router', routePath, routeType: 'render', renderSource: 'react-server-components', revalidateReason: undefined },
+        );
+        return new Response(null, { status: 500 });
+      });
+    }
+
+    await vi.waitFor(() => expect(events).toHaveLength(3));
+    const notListed = ['wiki', 'component', 'wiki_dataset', 'not-listed', 'dataset'];
+    expect(events.map(({ fingerprint }) => fingerprint)).toEqual([
+      notListed, notListed, ['wiki', 'component', 'wiki_dataset', 'undecodable', 'fortune-index'],
+    ]);
+    expect(events.map(({ contexts }) => contexts?.wiki)).toMatchObject(failures.map(({ path, routePath }) => ({ path, routePath })));
+    expect(events[2]?.tags).toMatchObject({ 'daoyuan.component': 'wiki_dataset', 'daoyuan.operation': 'handle_next_request' });
+  });
+
+  it('writes one record and event for an error two owners report, under one ID', async () => {
+    const events = recordSentryEvents();
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('store lost');
+    const failureIds: string[] = [];
+
+    await invoke(ENABLED, async () => {
+      failureIds.push(logWikiServerFailure({ event: 'wiki_image_failure', operation: 'optimize_image' }, error));
+      failureIds.push(logWikiServerFailure({ event: 'wiki_request_failure', operation: 'handle_next_request' }, error));
+      return new Response(null, { status: 500 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(output).toHaveBeenCalledOnce();
+    expect(failureIds[1]).toBe(failureIds[0]);
+    expect(events[0]?.tags).toMatchObject({ 'wiki.failure_id': failureIds[0], 'wiki.operation': 'optimize_image' });
+  });
+
   it('records the render digest the error screen shows on the request record and its Sentry event', async () => {
     const events = recordSentryEvents();
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -310,7 +370,7 @@ describe('wiki Cron failures in Sentry', () => {
     // The Worker's own Sentry options: no default integrations, so no dedupe integration.
     const worker = Sentry.withSentry(wikiCloudflareSentryOptions, {
       scheduled: async () => {
-        await dispatchWeeklyCronRevalidation(async () => { throw new TypeError('dispatch failed'); }, {
+        await dispatchWeeklyCronRevalidation('https://wiki.internal', async () => { throw new TypeError('dispatch failed'); }, {
           env: { APPLAUSE_CRON_TOKEN: 'cron-token' },
           scheduledTime: Date.UTC(2026, 11, 6, 16),
         });

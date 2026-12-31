@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 // Shared by the operator CLI and the scheduled Response Store Workflow.
 export const CACHE_ROOT = 'runtime-cache/';
@@ -17,7 +17,7 @@ export function cacheVersionPrefix(id: string): string {
   return `${CACHE_ROOT}${id}/`;
 }
 
-export const workerVersionIdSchema = z.string().refine(isVersionId, 'Expected a Worker version ID');
+export const workerVersionIdSchema = z.string().regex(versionIdPattern, 'Expected a Worker version ID');
 
 export type Deployment = Readonly<{ createdOn: string; versionIds: readonly string[] }>;
 export type WorkerVersion = Readonly<{ id: string; createdOn: string }>;

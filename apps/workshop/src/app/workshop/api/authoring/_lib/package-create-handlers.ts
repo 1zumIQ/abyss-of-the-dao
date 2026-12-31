@@ -17,6 +17,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { findPostgresError } from '@daoyuan/database/workshop/server';
+import { workshopPackageNameConstraints } from '@daoyuan/database/workshop/schema';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import {
@@ -32,14 +33,8 @@ import { WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
 import { runWorkshopRoute, workshopRouteStep } from '@/app/workshop/api/_lib/http-effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-const PACKAGE_SLUG_CONSTRAINTS = Object.freeze([
-  'workshop_packages_package_id_unique',
-  'workshop_packages_mod_owner_slug_unique',
-  'workshop_packages_dlc_slug_unique',
-]);
-
 function mapPackageSlugConflict(error: unknown): unknown {
-  if (!findPostgresError(error, { code: '23505', constraint: PACKAGE_SLUG_CONSTRAINTS })) {
+  if (!findPostgresError(error, { code: '23505', constraint: Object.values(workshopPackageNameConstraints) })) {
     return error;
   }
   const mapped = new WorkshopAuthoringError(

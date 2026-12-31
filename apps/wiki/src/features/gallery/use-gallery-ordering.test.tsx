@@ -1,41 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { renderToString } from 'react-dom/server';
 import type { ApplauseWeeklyRankingSnapshot } from '@daoyuan/applause/client/store-contract';
-import type { GalleryCharacter } from '@/features/gallery/gallery';
-import {
-  useGalleryOrdering,
-  useRetainedWeeklyRanking,
-} from "./use-gallery-ordering";
-
-const CANDIDATES: GalleryCharacter[] = [
-  {
-    id: 1,
-    entryId: 'wiki:1',
-    name: '测试角色甲',
-    aliases: [],
-    affiliation: '散修',
-    affiliations: ['散修'],
-    gender: '女',
-    world: '玄天界',
-    realm: '筑基初期',
-    realmTier: '筑基期',
-    cardSummary: '测试身份',
-  },
-  {
-    id: 2,
-    entryId: 'wiki:2',
-    name: '测试角色乙',
-    aliases: [],
-    affiliation: '玉灵宫',
-    affiliations: ['玉灵宫'],
-    gender: '男',
-    world: '玄天界',
-    realm: '金丹初期',
-    realmTier: '金丹期',
-    cardSummary: '测试身份',
-  },
-];
+import type { BuiltinGalleryCharacter, GalleryOrderMode } from './gallery';
+import { useGalleryOrdering, useRetainedWeeklyRanking } from "./use-gallery-ordering";
 
 function readySnapshot(
   authorityAtMs: number,
@@ -51,23 +18,6 @@ function readySnapshot(
 }
 
 describe('gallery ordering', () => {
-  it('keeps candidates visible before the document shuffle seed hydrates', () => {
-    function ServerOrderingProbe() {
-      const ordering = useGalleryOrdering({
-        candidates: CANDIDATES,
-        searchActive: false,
-        mode: 'discovery',
-        weeklyRanking: { state: 'idle', refreshing: false },
-        featureEnabled: true,
-        freezeWeeklyRanking: false,
-      });
-
-      return <span>{ordering.characters.length}</span>;
-    }
-
-    expect(renderToString(<ServerOrderingProbe />)).toContain('>2<');
-  });
-
   it('retains the opening snapshot while a modal is active and releases the latest on close', () => {
     const initial = readySnapshot(1, new Map([[1, 10], [2, 5]]));
     const beforeOpen = readySnapshot(1.5, new Map([[1, 9], [2, 6]]));
@@ -84,5 +34,39 @@ describe('gallery ordering', () => {
     expect(result.current).toBe(beforeOpen);
     rerender({ snapshot: latest, frozen: false });
     expect(result.current).toBe(latest);
+  });
+
+  const candidates = [1, 2, 3].map((id): BuiltinGalleryCharacter => ({
+    id, entryId: `wiki:${id}`, name: `c${id}`, aliases: [], affiliation: '散修', gender: '女',
+    world: '玄天界', realm: '金丹期', realmTier: '金丹期', cardSummary: '',
+  }));
+  const rising = readySnapshot(1, new Map([[1, 1], [2, 2], [3, 3]]));
+  const falling = readySnapshot(2, new Map([[1, 3], [2, 2], [3, 1]]));
+  const renderOrdering = (mode: GalleryOrderMode) => renderHook(
+    (props: { mode: GalleryOrderMode; weeklyRanking: ApplauseWeeklyRankingSnapshot }) => useGalleryOrdering({
+      candidates, searchActive: false, featureEnabled: false, freezeWeeklyRanking: false, ...props,
+    }),
+    { initialProps: { mode, weeklyRanking: rising } },
+  );
+
+  it.each(['discovery', 'legacy'] as const)('keeps the %s list when a new weekly ranking arrives', (mode) => {
+    const { result, rerender } = renderOrdering(mode);
+    const { characters } = result.current;
+
+    rerender({ mode, weeklyRanking: falling });
+
+    expect(result.current.characters).toBe(characters);
+  });
+
+  it('orders by the current ranking as soon as the reader ranks, and again when it changes', () => {
+    const { result, rerender } = renderOrdering('discovery');
+    const ids = () => result.current.characters.map((character) => 'id' in character && character.id);
+    rerender({ mode: 'discovery', weeklyRanking: falling });
+
+    rerender({ mode: 'ranked', weeklyRanking: falling });
+    expect(ids()).toEqual([1, 2, 3]);
+
+    rerender({ mode: 'ranked', weeklyRanking: rising });
+    expect(ids()).toEqual([3, 2, 1]);
   });
 });

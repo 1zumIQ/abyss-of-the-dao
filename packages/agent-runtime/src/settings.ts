@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { agentSdkRevisionSchema } from '@daoyuan/agent-runtime/sdk';
 
@@ -64,6 +64,11 @@ function columns(table: string, error: z.ZodError): string[] {
   return [...new Set(error.issues.map(({ path }) => [table, ...path.map(String)].join('.')))];
 }
 
+/** Whether AI Gateway holds the provider credentials, whichever API the access speaks through it. */
+export function agentAccessThroughGateway(access: AgentProvider['access']): boolean {
+  return access === 'ai-gateway' || access === 'ai-gateway-anthropic' || access === 'ai-gateway-openai';
+}
+
 /**
  * The Agent model identity a result records: access method, provider row,
  * model and effort. Base URLs and keys are never part of it.
@@ -78,26 +83,27 @@ export function agentModelName(modelId: string): string {
   return model.slice(model.lastIndexOf('/') + 1);
 }
 
-export type AgentSettingsPolicyOptions = Readonly<{
+type AgentBudgetLimits = Readonly<{ maxSteps: number; maxPromptTimeoutMinutes: number }>;
+
+export type AgentSettingsPolicyOptions = AgentBudgetLimits & Readonly<{
   /**
-   * A provider key lives in a Worker secret whose name the provider row gives.
+   * A provider row names an entry in the task's key dictionary or a local secret.
    * Only names under this prefix are read, so a row cannot send another
    * binding, such as a database credential, to an operator-chosen endpoint.
    */
   keySecretPrefix: string;
   /** What a stored `agent` row defaults to. */
   defaults: Readonly<{ maxSteps: number; promptTimeoutMinutes: number }>;
-  maxSteps: number;
-  /** A turn waits at most this long; the task's Workflow enforces the same bound. */
-  maxPromptTimeoutMinutes: number;
+  /** Earlier limits still valid in operator rows and snapshots of runs already admitted. */
+  storedLimits?: AgentBudgetLimits;
 }>;
 
 /** One task's settings policy: its limits, the decoding of its rows and their administration view. */
 export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
   const { keySecretPrefix } = options;
   const secretNameSchema = z.string().regex(new RegExp(`^${keySecretPrefix}[A-Z0-9_]{1,40}$`, 'u'));
-  const maxStepsSchema = z.number().int().min(1).max(options.maxSteps);
-  const promptTimeoutMinutesSchema = z.number().int().min(1).max(options.maxPromptTimeoutMinutes);
+  const storedLimits = options.storedLimits ?? options;
+  const positiveInteger = z.number().int().positive();
 
   /** One `providers` row as an operator stored it. */
   const providerRowSchema = z.object({
@@ -107,7 +113,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     api_key_secret: secretNameSchema.nullable(),
   }).superRefine((row, context) => {
     const issue = (column: string, message: string) => context.addIssue({ code: 'custom', path: [column], message });
-    if (row.access === 'ai-gateway' || row.access === 'ai-gateway-anthropic' || row.access === 'ai-gateway-openai') {
+    if (agentAccessThroughGateway(row.access)) {
       // AI Gateway holds the provider credentials and has no base URL of its own.
       if (row.base_url !== null) issue('base_url', 'AI Gateway access has no base URL');
       if (row.api_key_secret !== null) issue('api_key_secret', 'AI Gateway access needs no key');
@@ -124,11 +130,12 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     provider: slugSchema,
     model: modelSchema,
     effort: effortSchema,
-    max_steps: maxStepsSchema,
-    prompt_timeout_minutes: promptTimeoutMinutesSchema,
+    max_steps: positiveInteger.max(storedLimits.maxSteps),
+    prompt_timeout_minutes: positiveInteger.max(storedLimits.maxPromptTimeoutMinutes),
     sdk_revision: agentSdkRevisionSchema,
   });
 
+  // A pending command replays the settings it pinned, even after the admission limits fall.
   const settingsSchema = z.object({
     provider: z.object({
       id: providerRowSchema.shape.provider,
@@ -149,6 +156,8 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
   const viewSchema = z.discriminatedUnion('status', [
     settingsSchema.extend({
       status: z.literal('configured'),
+      maxSteps: positiveInteger.max(options.maxSteps),
+      promptTimeoutMinutes: positiveInteger.max(options.maxPromptTimeoutMinutes),
       provider: settingsSchema.shape.provider.extend({ keyConfigured: z.boolean() }),
       modelId: z.string().min(1).max(200),
     }),
@@ -195,8 +204,9 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
         },
         model: agent.data.model,
         effort,
-        maxSteps: agent.data.max_steps,
-        promptTimeoutMinutes: agent.data.prompt_timeout_minutes,
+        // Apply today's limits to new runs without changing the operator's stored row.
+        maxSteps: Math.min(agent.data.max_steps, options.maxSteps),
+        promptTimeoutMinutes: Math.min(agent.data.prompt_timeout_minutes, options.maxPromptTimeoutMinutes),
         sdkRevision: agent.data.sdk_revision,
       },
     };

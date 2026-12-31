@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  decodeDpopAttemptResultResponse,
+  dpopAttemptResultResponseCodec,
   encodeBoundDpopAttempt,
   encodeDpopAttemptResultRequest,
 } from '@daoyuan/auth/contracts';
@@ -52,7 +52,7 @@ function resultRequest(secret = POLL_SECRET): Request {
 
 describe('/api/auth/dpop/attempt/result', () => {
   beforeEach(() => {
-    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
   });
 
@@ -71,7 +71,7 @@ describe('/api/auth/dpop/attempt/result', () => {
     repository.consume.mockResolvedValueOnce(completed);
 
     const response = await POST(resultRequest());
-    const decoded = decodeDpopAttemptResultResponse(await response.json());
+    const decoded = dpopAttemptResultResponseCodec.decode(await response.json()).data;
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('no-store');
@@ -91,7 +91,7 @@ describe('/api/auth/dpop/attempt/result', () => {
       attempt: ATTEMPT,
       secretDigest: createHash('sha256').update(POLL_SECRET).digest('hex'),
     });
-    expect(decodeDpopAttemptResultResponse(await (await POST(resultRequest())).json()))
+    expect(dpopAttemptResultResponseCodec.decode(await (await POST(resultRequest())).json()).data)
       .toEqual({ status: 'pending' });
     expect(repository.consume).not.toHaveBeenCalled();
 

@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
+import { failureLabel } from '@daoyuan/monitoring/failure-facts';
 
 import { sanitizedWorkshopFailureSchema } from './contract';
 import {
   createSanitizedWorkshopFailure,
-  createWorkshopFailureId,
   normalizeSanitizedWorkshopError,
   projectWorkshopError,
 } from './sanitizer';
@@ -19,17 +20,23 @@ describe('Workshop failure sanitizer', () => {
     }
   });
 
-  it('keeps failures distinguishable in an HTTP Tavern frame without randomUUID', () => {
-    vi.stubGlobal('crypto', {
-      getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
-    });
-    try {
-      const first = createWorkshopFailureId();
-      const second = createWorkshopFailureId();
-      expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
-      expect(second).not.toBe(first);
-    } finally {
-      vi.unstubAllGlobals();
+  it('keeps a refusing guard, host facts and write outcomes only as bounded labels', () => {
+    const refusal = {
+      kind: 'WorkshopTavernFailure', reason: 'conflict-target-changed',
+      origin: 'settings-save-indeterminate', checkpoint: 'settings-admission',
+      hostOperation: 'checkSettingsWrites', hostRelease: 'scripts-2026.12.20', durationMs: 1, budgetMs: 30_000,
+      writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 11_826 }],
+    };
+    expect(normalizeSanitizedWorkshopError(refusal)).toEqual(refusal);
+    // Tavern content in place of a label, or an unbounded write list, fails the whole projection.
+    for (const invalid of [
+      { ...refusal, origin: 'Private Character' },
+      { ...refusal, hostOperation: 'read Private Worldbook' },
+      { ...refusal, writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 1, name: 'Private Worldbook' }] },
+      { ...refusal, writes: Array.from({ length: 17 }, () => refusal.writes[0]) },
+      { ...refusal, budgetMs: 0 },
+    ]) {
+      expect(normalizeSanitizedWorkshopError(invalid)).toBeNull();
     }
   });
 
@@ -189,5 +196,17 @@ describe('Workshop failure counters', () => {
       kind: 'watermark',
       counters: { 'not a label': 1 },
     })).toBeNull();
+  });
+});
+
+describe('Workshop failure labels', () => {
+  it.each(['a', 'run_step', 'HTTP:503', 'x'.repeat(128)])('records a label an error may state: %s', (reason) => {
+    expect(failureLabel(reason)).toBe(reason);
+    expect(sanitizedWorkshopFailureSchema.shape.operation.safeParse(reason).success).toBe(true);
+  });
+
+  it.each(['', 'free text', 'x'.repeat(129)])('refuses what no error may state: %j', (reason) => {
+    expect(failureLabel(reason)).toBeUndefined();
+    expect(sanitizedWorkshopFailureSchema.shape.operation.safeParse(reason).success).toBe(false);
   });
 });

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { TavernJsonImportEntryCandidateV2 } from '@daoyuan/editor/domain/tavern-json-import';
+import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 
+import { DraftMutationRequestError } from '../../failures';
 import { importTavernEntries } from './entry-import';
 
 const api = vi.hoisted(() => ({
@@ -18,7 +19,7 @@ vi.mock('../../api/entry-content-upload', async (importOriginal) => ({
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
 
-function regex(name: string): TavernJsonImportEntryCandidateV2 {
+function regex(name: string): EditorImportCandidate {
   return {
     type: 'regex',
     sourceId: null,
@@ -33,7 +34,7 @@ const worldbook = {
   type: 'worldbook',
   sourceId: 7,
   content: { worldbook: { comment: 'North', content: 'Snow lore' } },
-} as unknown as TavernJsonImportEntryCandidateV2;
+} as unknown as EditorImportCandidate;
 
 /** A structural mutation applied in order against an advancing revision, as the coordinator does. */
 function structuralLog() {
@@ -91,7 +92,7 @@ describe('importTavernEntries', () => {
 
   it('appends the resources it uploaded and returns those it could not upload', async () => {
     const { operations, structural } = structuralLog();
-    const uploadError = new Error('upload failed');
+    const uploadError = new DraftMutationRequestError('upload failed');
     api.prepareEntryContent
       .mockImplementationOnce(async () => { throw uploadError; })
       .mockImplementation(async ({ nativeJson }) => prepared(JSON.parse(nativeJson).scriptName));
@@ -120,7 +121,7 @@ describe('importTavernEntries', () => {
 
   it('cancels every upload when the import command is refused, leaving the Draft unchanged', async () => {
     const { structural } = structuralLog();
-    const refused = new Error('upload intent expired');
+    const refused = new DraftMutationRequestError('upload intent expired');
     api.importEntries.mockRejectedValueOnce(refused);
 
     await expect(importTavernEntries({
@@ -135,7 +136,7 @@ describe('importTavernEntries', () => {
     const { structural } = structuralLog();
     api.prepareEntryContent
       .mockImplementationOnce(async ({ nativeJson }) => prepared(JSON.parse(nativeJson).scriptName))
-      .mockImplementationOnce(async () => { throw new Error('upload failed'); });
+      .mockImplementationOnce(async () => { throw new DraftMutationRequestError('upload failed'); });
 
     await expect(importTavernEntries({
       draftId, mode: 'replace', entries: [regex('a'), regex('b')], structural,

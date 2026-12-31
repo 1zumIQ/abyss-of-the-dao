@@ -1,6 +1,7 @@
+import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
-import { canonicalJsonByteLength, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
+import { canonicalJsonByteLength, canonicalJsonEquals, sameParsedJson } from '@daoyuan/schema/canonical-json';
+import * as z from 'zod';
 
 export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =
@@ -22,19 +23,18 @@ export const registryTrustDomainSchema = z.enum(['production', 'preview']);
 export const registryContentBaseUrlSchema = z.url()
   .max(REGISTRY_CONTENT_BASE_URL_MAX_LENGTH)
   .refine((value) => {
-    try {
-      const parsed = new URL(value);
-      return parsed.protocol === 'https:'
-        && parsed.username === ''
-        && parsed.password === ''
-        && parsed.search === ''
-        && parsed.hash === ''
-        && parsed.pathname.endsWith('/')
-        && parsed.toString() === value;
-    } catch {
-      return false;
-    }
+    const parsed = canonicalHttpsUrl(value);
+    return parsed !== null && parsed.search === '' && parsed.pathname.endsWith('/');
   }, 'Registry content base URL must be a canonical HTTPS directory URL');
+
+/**
+ * The URL of an object a signed document names by pathname, or null when the
+ * pathname would resolve outside the authenticated content base.
+ */
+export function registryContentUrl(contentBaseUrl: string, pathname: string): string | null {
+  const resolved = new URL(pathname, contentBaseUrl).toString();
+  return resolved === `${contentBaseUrl}${pathname}` ? resolved : null;
+}
 
 /**
  * Every Registry snapshot object (the current pointer, Indexes and opening
@@ -134,6 +134,21 @@ const registrySnapshotProtectedMessageObjectSchemaV1 = z.strictObject({
   payload: registrySnapshotDescriptorUnsignedPayloadSchemaV1,
 });
 
+const droppedMemberIssue = {
+  code: 'custom',
+  path: [],
+  message: 'Registry wire decoding must preserve every JSON member',
+} satisfies z.core.$ZodIssue;
+
+/**
+ * The member check alone, for a value read from bytes already proven canonical
+ * and within the byte limit: `createRegistryLosslessCanonicalWireSchema` would
+ * measure and compare the tree again.
+ */
+export function assertRegistryWireMembersPreserved(input: unknown, parsed: unknown): void {
+  if (!sameParsedJson(input, parsed)) throw new z.ZodError([droppedMemberIssue]);
+}
+
 /**
  * Preserves every member of a Registry cryptographic wire while composing its
  * domain schema with the strict canonical JSON representation boundary.
@@ -165,10 +180,7 @@ export function createRegistryLosslessCanonicalWireSchema<Output>(
       return z.NEVER;
     }
     if (!canonicalJsonEquals(parsed.data, input)) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Registry wire decoding must preserve every JSON member',
-      });
+      context.addIssue(droppedMemberIssue);
       return z.NEVER;
     }
     const maxCanonicalByteLength = options.maxCanonicalByteLength;
@@ -235,9 +247,6 @@ export function createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1(
 
 export type RegistrySnapshotDescriptorWireV1 = z.infer<
   typeof registrySnapshotDescriptorWireSchemaV1
->;
-export type RegistrySnapshotDescriptorUnsignedPayloadV1 = z.infer<
-  typeof registrySnapshotDescriptorUnsignedPayloadSchemaV1
 >;
 export type RegistrySnapshotProtectedMessageV1 = z.infer<
   typeof registrySnapshotProtectedMessageSchemaV1

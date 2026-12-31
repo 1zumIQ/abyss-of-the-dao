@@ -7,7 +7,7 @@ import { messages } from './messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import {
   DataFailure,
 } from '@daoyuan/workshop-client/shell/DataFailure';
@@ -40,12 +40,14 @@ export function ReviewDataFailure({
       contextDescription={contextDescription}
       forbiddenActions={(
         <Button asChild variant="outline">
-          <Link href={publicPageRoute('/workshop')}>{translateCopy("reviewdatafailure.returnToWorkshop")}</Link>
+          <ReturnLink href={publicPageRoute('/workshop')}>{translateCopy("reviewdatafailure.returnToWorkshop")}</ReturnLink>
         </Button>
       )}
       forbiddenDescription={translateCopy("reviewdatafailure.communityModsRequireReviewerOrAdministratorPermissionsOnlyAdministrators")}
       forbiddenTitle={translateCopy("reviewdatafailure.thisAccountDoesNotHaveReviewPermissions")}
       onRetry={onRetry}
+      // A section or Diff that failed stands beside the reviewer's unsaved decision.
+      preserveDocument
       returnTo={returnTo}
       scopeLabel={scopeLabel ?? translateCopy("reviewdatafailure.reviewDesk")}
     />

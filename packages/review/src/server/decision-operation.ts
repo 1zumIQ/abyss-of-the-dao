@@ -15,6 +15,7 @@ import type {
 } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import {
   reviewSubmissionIdSchema,
+  reviewSubmissionLineageSchemaV1,
   type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionRequestCommandV1,
@@ -37,7 +38,6 @@ import {
 } from './approval-publication';
 import {
   encodeReviewDecisionDetails,
-  encodeReviewFeedback,
   encodePublicationBuildPlan,
 } from './canonical';
 import { submissionApprovalCatalog } from './current-publication-policy';
@@ -53,7 +53,7 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import {
-  readReviewSubmission,
+  readReviewSubmissionAccess,
   requireVisibleReviewAccess,
   reviewFailure,
   unwrapReviewPersistence,
@@ -101,7 +101,10 @@ export type ReviewFeedbackBodies = Readonly<{
  * replays the stored decision or refuses a different one without them.
  */
 export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Readonly<{
-  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
+  persistence: Pick<
+    WorkshopReviewReadPersistence<Transaction>,
+    'readSubmissionAccess' | 'readSubmissionDecision' | 'readSubmissionContent'
+  >;
   entryContent: ReviewEntryContentResolverFactory;
 }>) {
   return function openFeedbackBodies(
@@ -111,17 +114,18 @@ export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Rea
     entryIds: readonly string[],
   ): Promise<() => Promise<ReviewFeedbackBodies | null>> {
     return runPromise(Effect.gen(function* () {
-      const submission = yield* readReviewSubmission(options.persistence, transaction, submissionId);
-      requireVisibleReviewAccess(actor, submission);
-      if (submission.decision !== null) return () => runPromise(Effect.gen(function* () {
-    return null;
-  }));
-      return () => runPromise(Effect.gen(function* () {
-    return Object.freeze({
-        snapshotHash: submission.queueItem.snapshotHash,
-        entries: (yield* readNativeSubmissionEntries(submission, entryIds, options.entryContent)),
-      });
-  }));
+      const access = yield* awaitPort(readReviewSubmissionAccess(options.persistence, transaction, submissionId));
+      requireVisibleReviewAccess(actor, access);
+      const decision = unwrapReviewPersistence(
+        yield* awaitPort(options.persistence.readSubmissionDecision(transaction, access)),
+      );
+      if (decision !== null) return () => Promise.resolve(null);
+      const content = unwrapReviewPersistence(
+        yield* awaitPort(options.persistence.readSubmissionContent(transaction, access)),
+      );
+      return () => runPromise(readNativeSubmissionEntries(content, entryIds, options.entryContent).pipe(
+        Effect.map((entries) => Object.freeze({ snapshotHash: access.queueItem.snapshotHash, entries })),
+      ));
     }));
   };
 }
@@ -256,14 +260,6 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
             feedback,
           };
       const encodedDetails = encodeReviewDecisionDetails(details);
-      const encodedFeedback = feedback.map((value) => {
-        const encoded = encodeReviewFeedback(value);
-        return Object.freeze({
-          value,
-          envelope: encoded.envelope,
-          hash: encoded.sha256,
-        });
-      });
       const decisionId = generateId();
       const auditEventId = generateId();
       const publication = approvalCatalog === null
@@ -272,23 +268,12 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
             const releasePublicationId = generateId();
             const plannedReleaseId = generateId();
             const initialAttemptId = generateId();
-            const lineage = target.queueItem;
             const buildPlan = options.approvalPublicationPlan.createPlan({
               plannedReleaseId,
               sourceLineage: {
                 releasePublicationId,
                 approvalDecisionId: decisionId,
-                submissionId: lineage.submissionId,
-                packageRecordId: lineage.packageRecordId,
-                workItemId: lineage.workItemId,
-                snapshotId: lineage.snapshotId,
-                snapshotHash: lineage.snapshotHash,
-                validationRunId: lineage.validationRunId,
-                rulesetVersion: lineage.rulesetVersion,
-                reportHash: lineage.reportHash,
-                contentHash: lineage.contentHash,
-                packageId: lineage.packageId,
-                version: lineage.version,
+                ...reviewSubmissionLineageSchemaV1.parse(target.queueItem),
                 baseReleaseId: target.baseReleaseId,
               },
               approvalCatalogReference: approvalCatalog.reference,
@@ -314,7 +299,6 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
           details,
           detailsEnvelope: encodedDetails.envelope,
           detailsHash: encodedDetails.sha256,
-          feedback: encodedFeedback,
         }))),
       );
       // Only a fresh decision joins the participant; replays returned above.

@@ -25,11 +25,6 @@ type ResolvePortraitRouteStateInput = {
   waitForPreferenceHydration?: boolean;
 };
 
-function currentPortraitSearchParam(): string | undefined {
-  if (typeof window === 'undefined') return undefined;
-  return new URLSearchParams(window.location.search).get('portrait') ?? undefined;
-}
-
 function supportsPortraitVariant(
   character: CharacterRecord,
   variant: PortraitVariant,
@@ -106,8 +101,10 @@ export function resolvePortraitRouteState({
   };
 }
 
+/** The portrait state of the browser's address, or of `search` when the address is still to take it. */
 export function resolvePortraitRouteStateFromLocation(
   input: Omit<ResolvePortraitRouteStateInput, 'currentUrlPortrait'>,
+  search?: string,
 ): PortraitRouteState {
   if (typeof window === 'undefined') {
     return {
@@ -118,7 +115,7 @@ export function resolvePortraitRouteStateFromLocation(
 
   return resolvePortraitRouteState({
     ...input,
-    currentUrlPortrait: currentPortraitSearchParam(),
+    currentUrlPortrait: new URLSearchParams(search ?? window.location.search).get('portrait') ?? undefined,
   });
 }
 

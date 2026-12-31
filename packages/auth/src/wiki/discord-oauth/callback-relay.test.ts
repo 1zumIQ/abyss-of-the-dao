@@ -18,7 +18,6 @@ import {
   type DpopAttemptState,
 } from '@daoyuan/auth/wiki/dpop-consumer';
 import {
-  claimExternalEmbedAuthAttempt,
   createExternalEmbedAuthAttempt,
   pollExternalEmbedAuthAttempt,
   type ExternalEmbedAttemptCompletion,
@@ -202,7 +201,6 @@ function callbackDependencies(
   return {
     createDpopAttemptRepository: () => repositories.dpop ?? unused(),
     createExternalEmbedAttemptRepository: () => repositories.external ?? unused(),
-    createEmbedGrantRepository: unused,
     resolveDpopSubject,
     reportFailure,
     reportWarning: () => undefined,
@@ -248,7 +246,7 @@ async function openExternalRelay(): Promise<Relay> {
   const created = await createExternalEmbedAuthAttempt(
     returnTo, DAOYUAN_WIKI_LEGAL_VERSION, config.authOrigin, attempts,
   );
-  await claimExternalEmbedAuthAttempt(created.attemptId, 'c'.repeat(64), attempts);
+  await attempts.claim(created.attemptId);
   const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
@@ -390,8 +388,8 @@ describe.each(RELAYS)('%s relay outcome', (_relay, stage, openRelay) => {
     expect(reports).toHaveLength(2);
     for (const secret of [credential!, relay.attemptId]) expect(reports.join('\n')).not.toContain(secret);
     expect(relay.reportFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ stage, errorType: 'UpstashError', relayOutcome: 'unconfirmed' }),
-      expect.objectContaining({ message: expect.stringContaining('[Redacted]') }),
+      expect.objectContaining({ stage, relayOutcome: 'unconfirmed' }),
+      expect.objectContaining({ name: 'UpstashError', message: expect.stringContaining('[Redacted]') }),
     );
   });
 });

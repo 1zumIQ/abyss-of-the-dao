@@ -6,9 +6,13 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { messages as cardMessages } from '@/features/gallery/components/messages';
 import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
-import { GalleryClient } from "./GalleryClient";
-import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { GalleryClient } from './GalleryClient';
+import { VersionGalleryClient } from './VersionGalleryClient';
+import { messages as applauseMessages } from '@daoyuan/applause/ui/messages';
+import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
+import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
+import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { BuiltinGalleryCharacter, GalleryData, WorkshopGalleryCharacter, WorkshopGalleryData } from '@/features/gallery/gallery';
@@ -16,7 +20,7 @@ import { encodeFavoriteListPreference, encodeVersionPreference } from '@/feature
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { writeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
-import { translate, type LocalizedText } from '@daoyuan/i18n/core';
+import { translate, type LocalizedText, type MessageParameters } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
@@ -45,10 +49,10 @@ const replaceMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
 const searchMocks = vi.hoisted(() => ({ get: vi.fn(), preload: vi.fn(), search: vi.fn(), reset: vi.fn() }));
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
-const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 
 // Keep the gallery adapter and useCatalogSearch real; control only provider outcomes.
 
+const shownCount = (shown: number, all: number) => galleryComponents('visibleCharacterCount', { p0: shown, p1: all });
 const viewDetails = (name: string) => translate(cardMessages, 'en', 'viewCharacterDetails', { p0: name });
 
 /** The gallery card a character's details link sits on. */
@@ -73,7 +77,6 @@ vi.mock('@daoyuan/auth/wiki/client', () => ({
 
 const mockData: GalleryData = {
   source: { kind: 'builtin', version: 'v51' },
-  generatedAt: GALLERY_GENERATED_AT,
   characters: [
     {
       id: 1,
@@ -135,6 +138,7 @@ function renderGallery(options: {
   showModalInteractionSnapshot?: boolean;
 } = {}) {
   const initialVersion = options.initialVersion ?? 'v51';
+  const initialData = options.initialData ?? mockData;
   const searchSession = options.searchSession === undefined
     ? {
       sourceVersion: initialVersion,
@@ -149,22 +153,25 @@ function renderGallery(options: {
         <NuqsAdapter>
           <UserPreferencesProvider initialVersion={initialVersion}>
             <ModalInteractionProvider>
-              <RouteModalCoordinatorProvider>
+              <RouteModalCoordinatorStateProvider>
                 <CatalogSearchSessionProvider session={searchSession}>
-                  <GalleryClient
-                    initialData={options.initialData ?? mockData}
-                    initialShareToastMessage={options.initialShareToastMessage}
-                    rankingsHref={'rankingsHref' in options ? options.rankingsHref : '/applause/rankings/weekly/2026-W31'}
-                  />
+                  {'packages' in initialData ? <GalleryClient initialData={initialData} /> : (
+                    <VersionGalleryClient
+                      initialData={initialData}
+                      initialShareToastMessage={options.initialShareToastMessage}
+                      rankingsHref={'rankingsHref' in options ? options.rankingsHref : '/applause/rankings/weekly/2026-W31'}
+                    />
+                  )}
                 </CatalogSearchSessionProvider>
                 {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
-              </RouteModalCoordinatorProvider>
+                <RouteModalOpeningView />
+              </RouteModalCoordinatorStateProvider>
             </ModalInteractionProvider>
           </UserPreferencesProvider>
         </NuqsAdapter>
       </ToastProvider>
     </WikiCatalogDataProvider>,
-    { wrapper: ({ children }) => <LocaleProvider initialLocale="en">{children}</LocaleProvider> },
+    { wrapper: ({ children }) => <LocaleProvider>{children}</LocaleProvider> },
   );
 }
 
@@ -199,7 +206,7 @@ function queueAnimationFrames() {
 }
 
 function ModalInteractionSnapshot() {
-  const { state } = useModalInteraction();
+  const state = useModalInteractionSelector((current) => current);
   return (
     <pre data-testid="modal-interaction-snapshot">
       {JSON.stringify(state)}
@@ -235,7 +242,6 @@ function makeMockCharacter(index: number): BuiltinGalleryCharacter {
 function makeLargeMockData(count: number): GalleryData {
   return {
     source: { kind: 'builtin', version: 'v51' },
-    generatedAt: GALLERY_GENERATED_AT,
     characters: Array.from({ length: count }, (_, index) => makeMockCharacter(index + 1)),
   };
 }
@@ -255,7 +261,7 @@ describe('Gallery application integration', () => {
     searchMocks.search.mockReset().mockImplementation(async (query: string) => searchResult(
       (new Map([['玉', [1, 2]], ['阵天宗', [2]], ['灵根设定', [1]], ['唯一检索关键词', [47]]]).get(query.trim()) ?? []),
     ));
-    vi.stubGlobal('fetch', vi.fn());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
   });
 
   afterEach(() => {
@@ -270,9 +276,10 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: '林若悠' }) })).toBeInTheDocument();
     animationFrames.runFrames();
 
-    expect(fetch).not.toHaveBeenCalled();
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([WORLD_MAP_VISIBILITY_PATH]);
   });
 
   it.each([204, 404])('offers the Workshop gallery in a version menu according to the visibility response (%s)', async (status) => {
@@ -283,7 +290,7 @@ describe('Gallery application integration', () => {
     await userEvent.setup().click(getVersionButton());
 
     const choices = within(screen.getByRole('menu')).getAllByRole('menuitem');
-    expect(choices.some((item) => item.getAttribute('href') === '/characters/workshop')).toBe(status === 204);
+    expect(choices.some((item) => item.getAttribute('href') === '/vws/characters')).toBe(status === 204);
   });
 
   it('does not prefetch route data during passive gallery render', async () => {
@@ -391,7 +398,7 @@ describe('Gallery application integration', () => {
     );
     renderGallery({ showModalInteractionSnapshot: true });
 
-    expect(await screen.findByText('2/2 characters')).toBeInTheDocument();
+    expect(await screen.findByRole('status', { name: shownCount(2, 2) })).toBeInTheDocument();
     const linCard = cardOf('林若悠')!;
     await user.click(within(linCard).getByRole('link', { name: viewDetails('林若悠') }));
 
@@ -413,7 +420,7 @@ describe('Gallery application integration', () => {
       };
       expect(state.backgroundSearch).toBe(backgroundSearch);
     });
-    expect(screen.getByText('2/2 characters')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: shownCount(2, 2) })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: "Search mode: + Content" })[0]!).toBeInTheDocument();
   });
 
@@ -425,18 +432,32 @@ describe('Gallery application integration', () => {
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     const filterPanel = screen.getByRole('region', { name: "Character filters" });
     const affiliationGroup = within(filterPanel).getByRole('group', { name: "Sect / faction" });
-    await user.click(within(affiliationGroup).getByRole('button', { name: /Sect \/ faction/ }));
-    await user.click(within(affiliationGroup).getByRole('button', { name: "Clear" }));
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '玉灵宫' }));
 
     await waitFor(() => {
-      expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext&favorites=false&affiliation=');
+      expect(window.location.search).toBe(`?sort=legacy&searchMode=fulltext&favorites=false&affiliation=${encodeURIComponent('玉灵宫')}`);
     });
 
-    await user.click(screen.getByRole('button', { name: galleryComponents('clearFilters') }));
+    await user.click(screen.getByRole('button', { name: galleryComponents('resetAll') }));
 
     await waitFor(() => {
       expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext');
     });
+  });
+
+  it('lets go of realms and sects of a world the reader leaves', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', `/v51?realm=${encodeURIComponent('玄仙境')}&affiliation=${encodeURIComponent('玉灵宫,阵天宗')}`);
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('group', { name: galleryComponents('world') })).getByRole('checkbox', { name: '玄天界' }));
+
+    await waitFor(() => {
+      const search = new URLSearchParams(window.location.search);
+      expect([search.get('world'), search.get('realm'), search.get('affiliation')]).toEqual(['玄天界', null, '阵天宗']);
+    });
+    expect(await screen.findByText('乔梦玉')).toBeInTheDocument();
   });
 
   it('opens a pending share modal target after returning to the gallery background', async () => {
@@ -510,7 +531,7 @@ describe('Gallery application integration', () => {
     renderGallery();
     const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '灵根设定');
-    expect(await screen.findByRole('status')).toHaveTextContent("Loading search");
+    expect((await screen.findAllByText(galleryClient('loadingCharacterSearch'))).length).toBeGreaterThan(0);
     expect(screen.getByRole('region', { name: "Character list" })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '乔梦玉' }) })).toBeInTheDocument();
@@ -603,17 +624,20 @@ describe('Gallery application integration', () => {
     const filterPanel = screen.getByRole('region', { name: "Character filters" });
     const affiliationGroup = within(filterPanel).getByRole('group', { name: "Sect / faction" });
 
-    await user.click(within(affiliationGroup).getByRole('button', { name: /Sect \/ faction/ }));
-    await user.click(within(affiliationGroup).getByRole('button', { name: "Clear" }));
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '玉灵宫' }));
+    expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
+    expect(screen.getByRole('status', { name: shownCount(1, 2) })).toBeInTheDocument();
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '玉灵宫' }));
+    await user.click(within(affiliationGroup).getByRole('checkbox', { name: '蜀山剑门' }));
 
-    expect(screen.getByText("0/2 characters")).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: shownCount(0, 2) })).toBeInTheDocument();
     expect(screen.getByText(galleryComponents('noMatchingCharacters'))).toBeInTheDocument();
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: galleryComponents('clearFilters') }));
 
-    expect(await screen.findByText("2/2 characters")).toBeInTheDocument();
+    expect(await screen.findByRole('status', { name: shownCount(2, 2) })).toBeInTheDocument();
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
   });
@@ -635,19 +659,6 @@ describe('Gallery application integration', () => {
 
     expect(cardOf('林若悠')).toBeDefined();
     expect(cardOf('乔梦玉')).toBeUndefined();
-  });
-
-  it('scrolls the gallery back to the top from the toolbar shortcut', async () => {
-    const user = userEvent.setup();
-    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-
-    renderGallery();
-
-    expect(await screen.findByText('林若悠')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: "Back to top" }));
-
-    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
 
   it('switches page versions by updating the default version preference and replacing the version route', async () => {
@@ -773,12 +784,12 @@ describe('Gallery with the Workshop source', () => {
   beforeEach(async () => {
     pushMock.mockClear();
     replaceMock.mockClear();
-    await startQueryStateNavigation('/characters/workshop');
+    await startQueryStateNavigation('/vws/characters');
     window.localStorage.clear();
     window.sessionStorage.clear();
     searchMocks.get.mockReset().mockReturnValue({ preload: searchMocks.preload, search: searchMocks.search });
     searchMocks.search.mockReset();
-    vi.stubGlobal('fetch', vi.fn());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
   });
 
   afterEach(() => {
@@ -786,7 +797,7 @@ describe('Gallery with the Workshop source', () => {
   });
 
   it('shows the Workshop characters on the gallery page without version-bound controls', async () => {
-    const { container } = renderWorkshopGallery();
+    renderWorkshopGallery();
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workshop characters' })).toBeInTheDocument();
     expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']);
@@ -794,20 +805,20 @@ describe('Gallery with the Workshop source', () => {
     expect(within(linCard).getByText('蜀山剑门、天剑宗')).toBeInTheDocument();
     expect(within(linCard).getByText('未知')).toBeInTheDocument();
     expect(within(linCard).getByText('Golden Core')).toBeInTheDocument();
-    expect(container.querySelector('.c-character-card__applause-pill')).toBeNull();
+    expect(within(linCard).queryByRole('button', { name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: 'Lin' }) })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Rankings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Sort order' })).not.toBeInTheDocument();
   });
 
   it('opens a card\'s Workshop entry in the route Modal over the Workshop gallery, which steps through the filtered cards', async () => {
-    window.history.replaceState({}, '', '/characters/workshop?gender=%E7%94%B7');
+    window.history.replaceState({}, '', '/vws/characters?gender=%E7%94%B7');
     renderGallery({ initialData: workshopData, searchSession: null, rankingsHref: undefined, showModalInteractionSnapshot: true });
 
     const link = await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Su' }) });
-    expect(link).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
+    expect(link).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(4)}`);
     fireEvent.click(link);
 
-    expect(pushMock).toHaveBeenCalledWith(`/modal/characters/workshop/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(`/modal/vws/characters/${workshopEntryUuid(4)}`, MODAL_NAVIGATION_OPTIONS);
     const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
       backgroundSearch?: string;
       characterSequenceEntries?: unknown[];
@@ -828,7 +839,7 @@ describe('Gallery with the Workshop source', () => {
     const versionButton = await screen.findByRole('button', { name: 'Version' });
     expect(versionButton).toHaveTextContent('Workshop characters');
     await user.click(versionButton);
-    expect(await screen.findByRole('menuitem', { current: 'page' })).toHaveAttribute('href', '/characters/workshop');
+    expect(await screen.findByRole('menuitem', { current: 'page' })).toHaveAttribute('href', '/vws/characters');
     const latest = VERSION_SELECTOR_ORDER[0]!;
     await user.click(screen.getByRole('menuitemradio', { name: VERSION_LABELS[latest] }));
 
@@ -837,7 +848,7 @@ describe('Gallery with the Workshop source', () => {
 
   it('filters by package, preselecting the package a link names and ignoring one the gallery does not list', async () => {
     const user = userEvent.setup();
-    window.history.replaceState({}, '', `/characters/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
+    window.history.replaceState({}, '', `/vws/characters?package=${encodeURIComponent(MOD_PACKAGE_ID)}`);
     const { unmount } = renderWorkshopGallery();
 
     await waitFor(() => expect(shownCharacters()).toEqual(['Mayor']));
@@ -849,7 +860,7 @@ describe('Gallery with the Workshop source', () => {
     await waitFor(() => expect(new URLSearchParams(window.location.search).has('package')).toBe(false));
     unmount();
 
-    window.history.replaceState({}, '', '/characters/workshop?package=dlc%3Adaoyuan.unknown');
+    window.history.replaceState({}, '', '/vws/characters?package=dlc%3Adaoyuan.unknown');
     renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
   });
@@ -861,41 +872,86 @@ describe('Gallery with the Workshop source', () => {
     expect(screen.queryByRole('group', { name: 'Package' })).not.toBeInTheDocument();
   });
 
-  it('lists only the filter options its characters carry and filters by a package\'s own faction', async () => {
-    const user = userEvent.setup();
+  const filterGroup = (key: Parameters<typeof galleryComponents>[0]) => within(screen.getByRole('group', { name: galleryComponents(key) }));
+
+  it('lists only the filter options its characters carry, an unknown faction first', async () => {
     renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
 
-    function options(group: string) {
-      return within(screen.getByRole('group', { name: group })).getAllByRole('checkbox')
-        .map((checkbox) => (checkbox as HTMLInputElement).labels?.[0]?.textContent);
-    }
-    expect(options('Gender')).toEqual(['男', '女']);
-    expect(options('World')).toEqual(['玄天界', '未知']);
-    expect(options('Realm')).toEqual(['金丹期', '未知']);
-    expect(options('Sect / faction')).toEqual(['蜀山剑门', '天剑宗']);
-    expect(screen.queryByText('Xuantian factions')).not.toBeInTheDocument();
+    const options = (key: Parameters<typeof filterGroup>[0]) => filterGroup(key).getAllByRole('checkbox').map((checkbox) => checkbox.textContent);
+    expect(options('gender')).toEqual(['男', '女']);
+    expect(options('world')).toEqual(['玄天界', '未知']);
+    expect(options('affiliation')).toEqual(['未知', '蜀山剑门', '天剑宗']);
+  });
 
-    // Mayor names no faction, so it is shown only while every faction is selected.
-    const factions = screen.getByRole('group', { name: 'Sect / faction' });
-    await user.click(within(factions).getByRole('checkbox', { name: '蜀山剑门' }));
+  it('offers the realms its characters carry as seals under their world, and the unknown one outside it', async () => {
+    renderWorkshopGallery();
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+
+    const realms = filterGroup('realm');
+    const xuantian = within(realms.getByRole('group', { name: '玄天界' }));
+    expect(xuantian.getAllByRole('button')).toEqual([realms.getByRole('button', { name: '金丹期' })]);
+    expect(realms.queryByRole('group', { name: '仙界' })).not.toBeInTheDocument();
+    expect(realms.getByRole('button', { name: '未知' })).toBeInTheDocument();
+  });
+
+  it.each([
+    { faction: '天剑宗', shown: ['Lin', 'Su'] },
+    { faction: '未知', shown: ['Mayor'] },
+  ])('filters by the faction $faction and keeps it in the URL', async ({ faction, shown }) => {
+    const user = userEvent.setup();
+    renderWorkshopGallery();
+    await user.click(filterGroup('affiliation').getByRole('checkbox', { name: faction }));
+    await waitFor(() => expect(shownCharacters()).toEqual(shown));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('affiliation')).toBe(faction));
+  });
+
+  it('drops the faction from the URL once the last tick is gone', async () => {
+    window.history.replaceState({}, '', `/vws/characters?affiliation=${encodeURIComponent('天剑宗')}`);
+    const user = userEvent.setup();
+    renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su']));
-    expect(new URLSearchParams(window.location.search).get('affiliation')).toBe('天剑宗');
-    await user.click(within(factions).getByRole('checkbox', { name: '蜀山剑门' }));
+    await user.click(filterGroup('affiliation').getByRole('checkbox', { name: '天剑宗' }));
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
     await waitFor(() => expect(new URLSearchParams(window.location.search).has('affiliation')).toBe(false));
   });
 
-  it('offers no filter group for a facet with nothing to choose from', async () => {
+  it('keeps a realm chosen and open while the world it is named under is filtered out', async () => {
+    const user = userEvent.setup();
+    renderWorkshopGallery({ ...workshopData, characters: [{ ...lin, world: '魔界', realmTier: '金丹期' }, su, mayor] });
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']));
+
+    const seal = screen.getByRole('button', { name: '金丹期' });
+    seal.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin', 'Su']));
+    await user.click(filterGroup('world').getByRole('checkbox', { name: '魔界' }));
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
+    expect(seal).toBeEnabled();
+    expect(seal).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('counts chosen realms instead of naming a run when the unknown one is among them', async () => {
+    const user = userEvent.setup();
+    renderWorkshopGallery({ ...workshopData, characters: [{ ...lin, realmTier: '元婴期' }, su, mayor] });
+    const realms = filterGroup('realm');
+    realms.getByRole('button', { name: '元婴期' }).focus();
+    await user.keyboard('{Enter}');
+    realms.getByRole('button', { name: '未知' }).focus();
+    await user.keyboard('{Enter}');
+    expect(await realms.findByText(galleryComponents('realmCount', { p0: 2 }))).toBeInTheDocument();
+  });
+
+  it('offers no filter group for a facet with fewer than two options', async () => {
     renderWorkshopGallery({ ...workshopData, characters: [mayor] });
 
     expect(await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Mayor' }) })).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Gender' })).getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.queryByRole('group', { name: 'Gender' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Sect / faction' })).not.toBeInTheDocument();
   });
 
   it('opens a link to a custom Workshop world and offers that world in the filter', async () => {
-    window.history.replaceState({}, '', `/characters/workshop?world=${encodeURIComponent('魔界')}`);
+    window.history.replaceState({}, '', `/vws/characters?world=${encodeURIComponent('魔界')}`);
     renderWorkshopGallery({ ...workshopData, characters: [{ ...lin, world: '魔界' }, su, mayor] });
 
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
@@ -906,12 +962,12 @@ describe('Gallery with the Workshop source', () => {
   });
 
   it('reads the filters a link names, keeping characters without a faction while every faction is selected', async () => {
-    window.history.replaceState({}, '', `/characters/workshop?affiliation=${encodeURIComponent('蜀山剑门')}`);
+    window.history.replaceState({}, '', `/vws/characters?affiliation=${encodeURIComponent('蜀山剑门')}`);
     const { unmount } = renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
     unmount();
 
-    window.history.replaceState({}, '', `/characters/workshop?gender=${encodeURIComponent('男')}`);
+    window.history.replaceState({}, '', `/vws/characters?gender=${encodeURIComponent('男')}`);
     renderWorkshopGallery();
     await waitFor(() => expect(shownCharacters()).toEqual(['Su', 'Mayor']));
   });
@@ -941,7 +997,7 @@ describe('Gallery with the Workshop source', () => {
     searchMocks.get.mockClear();
     renderWorkshopGallery();
     expect(await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Lin' }) })).toBeInTheDocument();
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: galleryClient('searchCharacters') })).not.toBeInTheDocument();
     expect(searchMocks.get).not.toHaveBeenCalled();
   });
 

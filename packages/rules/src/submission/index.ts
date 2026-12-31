@@ -30,7 +30,6 @@ export {
   workshopReplacementOriginalRequests,
   type WorkshopReplacementAnalysis,
   type WorkshopReplacementEvaluation,
-  type WorkshopReplacementMerge,
   type WorkshopReplacementOriginal,
   type WorkshopReplacementOriginalRequest,
   type WorkshopReplacementOriginals,

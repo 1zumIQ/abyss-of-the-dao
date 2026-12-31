@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { useId } from 'vue';
-import type { Mode } from '@daoyuan/domain/opening/contracts';
+import { modeSchema, type Mode } from '@daoyuan/domain/opening/contracts';
 import { openingModeRules } from '@daoyuan/rules/opening';
 import CcIcon from './CcIcon.vue';
 import { modeDescriptions, modeLabels } from './fields';
@@ -10,7 +10,7 @@ import { modeDescriptions, modeLabels } from './fields';
 const props = defineProps<{ mode: Mode; disabled: boolean; version?: string }>();
 const emit = defineEmits<{ mode: [mode: Mode] }>();
 const id = useId();
-const modes = (Object.keys(modeLabels) as Mode[]).map((mode) => {
+const modes = modeSchema.options.map((mode) => {
   const rules = openingModeRules(mode, props.version);
   return {
     mode,
@@ -77,7 +77,7 @@ const modes = (Object.keys(modeLabels) as Mode[]).map((mode) => {
       </button>
     </div>
     <p class="cc-ledger__note">
-      <CcIcon name="info" />{{ version === '5.7.0' && mode === 'hard' ? ccText('Start as a mortal with five spirit root rolls and five fortune rolls. No companions.') : modeDescriptions[mode] }}
+      <CcIcon name="info" />{{ openingModeRules(mode, version).mixedFortunes ? ccText('Start as a mortal with five spirit root rolls and five fortune rolls. No companions.') : modeDescriptions[mode] }}
     </p>
   </section>
 </template>

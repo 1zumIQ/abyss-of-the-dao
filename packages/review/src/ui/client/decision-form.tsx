@@ -28,9 +28,11 @@ import {
   type FeedbackDraft,
   type ReviewLocatorOptions,
 } from './commands';
+import type { WorkshopRequestReport } from '@daoyuan/workshop-client/data';
 import {
   refreshWorkshopProjection,
   sendWorkshopMutation,
+  workshopDataFailureDetails,
   workshopMutationFailureDetails,
   WorkshopMutationError,
 } from '@daoyuan/workshop-client/shell/client-http';
@@ -48,7 +50,10 @@ import {
 } from '@daoyuan/review/ui/display/ReviewSection';
 import { useWorkshopCommand } from '@daoyuan/workshop-client/shell/use-workshop-command';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
+import { reviewSubmissionDecisionsApiPath } from '@daoyuan/review/ui/routes';
 import { presentReviewMutationFailure } from './failure-presentation';
+
+const DECIDE_SUBMISSION: WorkshopRequestReport = { subsystem: 'review', operation: 'decide_submission' };
 
 type ReviewDecisionFormProps = Readonly<{
   children?(section: React.ReactNode): React.ReactNode;
@@ -134,7 +139,7 @@ export function ReviewDecisionForm({
     if (!nextTab) return;
     event.preventDefault();
     setActiveDecision(nextTab.id);
-    decisionTabRefs.current[nextIndex]?.focus({ preventScroll: true });
+    decisionTabRefs.current[nextIndex]?.focus();
   }
 
   if (disabled && prepared !== null) setPrepared(null);
@@ -142,8 +147,8 @@ export function ReviewDecisionForm({
   function submitDecision(decision: PreparedReviewDecision): void {
     setPreparationFailureCode(null);
     void command.submit(decision.action, () => sendWorkshopMutation({
-      report: { subsystem: 'review', operation: 'decide_submission' },
-      pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
+      report: DECIDE_SUBMISSION,
+      pathname: reviewSubmissionDecisionsApiPath(submissionId),
       body: decision.command,
       responseSchema: reviewDecisionTransportCodec.decodedSchema,
     }));
@@ -233,7 +238,7 @@ export function ReviewDecisionForm({
           <div
             aria-label={translateCopy("reviewdecisionform.reviewDecision")}
             aria-orientation="horizontal"
-            className="c-segmented c-segmented--fill"
+            className="c-segmented c-segmented--fill c-segmented--wrap c-segmented--wrap-labels"
             role="tablist"
           >
             {decisionTabs.map((tab, index) => (
@@ -342,7 +347,7 @@ export function ReviewDecisionForm({
                   ? translateCopy("reviewdecisionform.rejecting")
                   : committedAction === 'reject'
                     ? translateCopy("reviewdecisionform.rejectionDecisionSaved")
-                    : translateCopy("reviewdecisionform.confirmRejection")}
+                    : translateCopy("reviewdecisionform.rejectAndRequestRevisions")}
               </Button>
             </div>
           </form>
@@ -352,9 +357,9 @@ export function ReviewDecisionForm({
           <p aria-live="polite" className="c-feedback-text">{message}</p>
         ) : null}
         {failure ? (
-          <FailureDetails {...workshopMutationFailureDetails(failure, 'review_decision')} />
+          <FailureDetails {...workshopMutationFailureDetails(failure, DECIDE_SUBMISSION)} />
         ) : null}
-        {state.status === 'committed' && state.projection === 'stale' ? (
+        {state.status === 'committed' && state.projection === 'stale' ? <>
           <div className="c-review-actions">
             <RefreshActionButton
               label={translateCopy("reviewdecisionform.reloadSavedDecision")}
@@ -363,7 +368,8 @@ export function ReviewDecisionForm({
               pendingLabel={translateCopy("reviewdecisionform.reloadingSavedDecision")}
             />
           </div>
-        ) : null}
+          <FailureDetails {...workshopDataFailureDetails(state.refreshError)} committedAction={DECIDE_SUBMISSION.operation} />
+        </> : null}
       <HighRiskConfirmDialog
         busy={pending}
         onCloseAutoFocus={(event) => {

@@ -19,17 +19,16 @@ import {
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
   workshopValidationRuns,
-  WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES,
 } from '@daoyuan/database/workshop/schema';
+import { WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES } from '@daoyuan/validation/server/snapshot-limits';
 import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
-import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
+import { createStaticWorkshopValidationCatalogPort, encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { createWorkshopValidationService } from '@daoyuan/validation/server/service';
 import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 
@@ -85,7 +84,7 @@ async function seedFixture() {
     packageType: 'dlc' as const,
     packageId: 'dlc:daoyuan.snow',
   };
-  const encodedSnapshot = encodeValidationSnapshot(snapshot);
+  const encodedSnapshot = encodeValidationSnapshotFixture(snapshot);
   assert(encodedSnapshot.payloadBytes <= WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES);
 
   await testDatabase.database.query(`
@@ -188,15 +187,19 @@ try {
   );
   assert.equal(settled.kind, 'settled');
   assert.equal(settled.run.status, 'completed');
-  assert.equal(settled.run.report?.status, 'completed');
+  assert.equal(settled.run.validationRunId, validationTestIds.validationRunId);
 
   const [stored] = await testDatabase.database.query<{
     status: string;
+    report_status: string | null;
+    gate: string | null;
     submission_content_hash: string | null;
     submission_payload_bytes: number | null;
     candidate_entries: number | null;
   }>(`
     select status, submission_content_hash, submission_payload_bytes,
+      report_envelope #>> '{data,status}' as report_status,
+      report_envelope #>> '{data,summary,gate}' as gate,
       (select count(*)::int from jsonb_each(
         submission_candidate_envelope -> 'data' -> 'entries'
       )) as candidate_entries
@@ -204,10 +207,11 @@ try {
     where validation_run_id = $1
   `, [validationTestIds.validationRunId]).then(({ rows }) => rows);
   assert(stored);
+  assert.equal(stored.report_status, 'completed');
   process.stdout.write(`${JSON.stringify({
     shape,
     status: stored.status,
-    gate: settled.run.report.summary.gate,
+    gate: stored.gate,
     candidateHash: stored.submission_content_hash,
     candidateBytes: stored.submission_payload_bytes,
     candidateEntries: stored.candidate_entries,

@@ -3,14 +3,16 @@ import { createWriteStream } from 'node:fs';
 import { relative } from 'node:path';
 import { finished } from 'node:stream/promises';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { blocked, failed, type OperationContext } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { awaitOperationChild, runDaoyuan } from '../../kernel/child-command';
 import { defineOperation } from '../../kernel/operation';
-import { runDaoyuan, type ChildEnvelope } from '../acceptance/invoke';
-import { checkStatusOfRun, summarizeRun } from '../acceptance/render';
-import { readAcceptance, updateAcceptance, withAttempt, type AcceptanceRecord, type CheckStatus } from '../acceptance/store';
+import { CHECK_STATUS_OF, checkStatusOfRun, summarizeRun } from '../acceptance/render';
+import { readAcceptance, sameCandidate, updateAcceptance, withAttempt, type AcceptanceRecord, type CheckStatus } from '../acceptance/store';
 import { describeCommand, suiteNamed, type StepCommand, type SuiteInput, type SuiteStep } from '../acceptance/suites';
 import { verifySuiteContract } from './contract';
 import { step as recordStep } from '../../kernel/step';
@@ -37,10 +39,6 @@ type StepReport = Readonly<{
   resumedFrom?: string;
 }>;
 
-const ENVELOPE_CHECK: Readonly<Record<ChildEnvelope['status'], CheckStatus>> = {
-  passed: 'passed', failed: 'failed', blocked: 'blocked', manual_required: 'blocked',
-};
-
 /** Runs a focused test command, through the shared verification slot when one is configured. */
 const runTest = Effect.fn('ops-cli.verify.run-test')(function* (command: Extract<StepCommand, { kind: 'test' }>, check: string, acceptance: string, context: OperationContext) {
   const logName = `${check.replaceAll('/', '-')}.log`;
@@ -49,29 +47,18 @@ const runTest = Effect.fn('ops-cli.verify.run-test')(function* (command: Extract
   const [file, args] = slot
     ? [slot, ['run', `acceptance-${acceptance}`, '--', command.command, ...command.args]]
     : [command.command, [...command.args]];
-  const started = Date.now();
-  const code = yield* Effect.callback<number | null, unknown>((resume) => {
-    const child = spawn(file, args, {
-      cwd: context.repositoryRoot,
-      env: { ...(context.environment as NodeJS.ProcessEnv), ...command.environment },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    child.stdout.pipe(log, { end: false });
-    child.stderr.pipe(log, { end: false });
-    const abort = () => child.kill('SIGINT');
-    context.signal.addEventListener('abort', abort, { once: true });
-    child.once('error', (error) => { resume(Effect.fail(error)); });
-    child.once('close', (exit) => {
-      context.signal.removeEventListener('abort', abort);
-      resume(Effect.succeed(exit));
-    });
-    // An interrupted check stops its command as the operation's deadline does.
-    return Effect.sync(abort);
+  const child = spawn(file, args, {
+    cwd: context.repositoryRoot,
+    env: { ...(context.environment as NodeJS.ProcessEnv), ...command.environment },
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+  child.stdout.pipe(log, { end: false });
+  child.stderr.pipe(log, { end: false });
+  const ended = yield* Effect.result(awaitOperationChild(context, child, describeCommand(command)));
   log.end();
   // The log is the check's evidence; a log that could not be written fails the step instead of pointing at a broken file.
   yield* portStep(() => finished(log));
-  return { code, durationMs: Date.now() - started, log: relative(context.repositoryRoot, context.artifacts.path(logName)) };
+  return { failure: Result.isFailure(ended) ? ended.failure.message : null, log: relative(context.repositoryRoot, context.artifacts.path(logName)) };
 });
 
 export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.suite')(function* (input, context) {
@@ -79,9 +66,7 @@ export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.su
   let record: AcceptanceRecord = yield* recordStep(context, 'read-acceptance', Effect.gen(function* () {
     const current = yield* readAcceptance(context.repositoryRoot, context.environment, input.acceptance);
     if (current.target !== input.target) return yield* Effect.fail(failed(`Acceptance ${current.id} targets ${current.target}, not ${input.target}`));
-    const same = current.candidate.commit.toLowerCase().startsWith(input.candidate.toLowerCase())
-      || input.candidate.toLowerCase().startsWith(current.candidate.commit.toLowerCase());
-    if (!same) return yield* Effect.fail(failed(`Acceptance ${current.id} is for candidate ${current.candidate.commit}, not ${input.candidate}; start a new acceptance for a moved candidate`));
+    if (!sameCandidate(current.candidate.commit, input.candidate)) return yield* Effect.fail(failed(`Acceptance ${current.id} is for candidate ${current.candidate.commit}, not ${input.candidate}; start a new acceptance for a moved candidate`));
     if (!current.suites.includes(suite.name)) {
       return yield* Effect.fail(failed(`Acceptance ${current.id} does not select ${suite.name}; add it with daoyuan acceptance start --suite ${suite.name}`));
     }
@@ -171,7 +156,7 @@ export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.su
       if (command.kind === 'daoyuan') {
         const envelope = yield* runDaoyuan(context, command.args);
         runId = envelope.runId;
-        status = ENVELOPE_CHECK[envelope.status];
+        status = CHECK_STATUS_OF[envelope.status];
         reason = envelope.reason;
         debugCommand = envelope.debugCommand;
         if (envelope.artifactPath) evidence.push(envelope.artifactPath);
@@ -196,8 +181,8 @@ export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.su
       } else {
         const result = yield* runTest(command, step.check, record.id, context);
         evidence.push(result.log);
-        status = result.code === 0 ? 'passed' : 'failed';
-        if (status !== 'passed') reason = `${describeCommand(command)} exited with ${result.code ?? 'a signal'}; see ${result.log}`;
+        status = result.failure === null ? 'passed' : 'failed';
+        if (result.failure !== null) reason = `${result.failure}; see ${result.log}`;
       }
       const recorded: CheckStatus = status ?? 'failed';
       record = yield* updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => {
@@ -225,10 +210,10 @@ export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.su
       // that passed before its result could be recorded has not passed.
       if (status === 'passed') {
         status = 'failed';
-        reason = `${step.check} passed but its result could not be recorded: ${error instanceof Error ? error.message : String(error)}`;
+        reason = `${step.check} passed but its result could not be recorded: ${formatCliFailure(error, 'unknown error')}`;
       }
     })));
-    // A step that threw before recording (the child could not start) reads its run, if any.
+    // A step that failed before recording reads its run, if any.
     status ??= runId ? checkStatusOfRun((yield* summarizeRun(context.repositoryRoot, context.environment, runId))) : 'failed';
     if (status === 'passed') previous[step.check] = { evidence };
     report.push({

@@ -65,7 +65,7 @@ function request(body: unknown, pathname = ''): Request {
     `${origin}/workshop/api/admin/packages/${ids.packageRecord}/releases/${ids.release}${pathname}`,
     {
       method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: origin },
       body: JSON.stringify(body),
     },
   );
@@ -84,8 +84,6 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
       if (decision.status === 'rollback') throw decision.error;
       return {
         actor: moderator,
-        created: false,
-        lookupKeyRotated: false,
         result: decision.value,
       };
     }),
@@ -138,7 +136,6 @@ function handlers(
 ) {
   return createReleaseModerationHandlers({
     requestIdentity: requestIdentity(),
-    evaluateMutationRequest: () => ({ ok: true }),
     environment,
     ...overrides,
     requirePrimarySession:

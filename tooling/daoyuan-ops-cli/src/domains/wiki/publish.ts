@@ -1,3 +1,5 @@
+import type { WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import type { OperationResult } from '@daoyuan/cli/operation';
 import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import * as Effect from 'effect/Effect';
@@ -22,7 +24,7 @@ import { step } from '../../kernel/step';
 /** A reused key outside the published catalog must outlive the window by this long, which covers the run and its publication. */
 const REUSE_MARGIN_MS = 24 * 60 * 60 * 1_000;
 
-type SelectionOutcome = 'selected' | 'unchanged' | 'conflict';
+type SelectionOutcome = Awaited<ReturnType<WikiPublicationProvision['select']>>;
 
 /**
  * Publishes the builtin Datasets of this checkout. It uploads every immutable
@@ -135,8 +137,8 @@ export default defineOperation(wikiPublishContract, Effect.fn('ops-cli.wiki.publ
     Effect.map((instanceId): OperationResult => ({ status: 'passed', data: { ...data, publication: { state: 'started', instanceId } } })),
     Effect.catch((error) => Effect.succeed<OperationResult>({
       status: 'failed',
-      reason: `The selections are saved but unpublished: ${(error as Error).message}. `
-        + `Run wiki publish --target ${target} --apply again, or let the two-hour reconciliation run publish them.`,
+      reason: 'The selections are saved but unpublished. '
+        + `Run wiki publish --target ${target} --apply again, or let the two-hour reconciliation run publish them: ${formatCliFailure(error, 'unknown error')}`,
       data: { ...data, publication: { state: 'not-started', cause: 'start-failed' } },
     })),
   );

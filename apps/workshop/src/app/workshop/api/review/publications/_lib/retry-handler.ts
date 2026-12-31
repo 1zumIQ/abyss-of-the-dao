@@ -1,18 +1,15 @@
 import 'server-only';
 
-import { z } from 'zod';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
-  getWorkshopPublicationStatusCommandSchemaV1,
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryResponseSchemaV1,
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
@@ -27,19 +24,18 @@ import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governanc
 
 import {
   projectWorkshopPublicationHttpError,
+  publicationParametersSchema,
   workshopPublicationHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { hasNoQueryParameters } from '@daoyuan/http/request-body';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
-const publicationParametersSchema = z.strictObject({
-  releasePublicationId: getWorkshopPublicationStatusCommandSchemaV1
-    .shape.data.shape.releasePublicationId,
-});
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
 export function workshopPublicationRetryHttpHandler(
@@ -47,7 +43,7 @@ export function workshopPublicationRetryHttpHandler(
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    if (!isWorkshopZoneEnabled(process.env)) {
       return workshopPublicationHttpError('NOT_FOUND');
     }
     const rejected = rejectWorkshopBrowserMutation(
@@ -60,7 +56,7 @@ export function workshopPublicationRetryHttpHandler(
       return workshopPublicationHttpError('INVALID_REQUEST');
     }
     const body = yield* parseWorkshopJson(request, retryWorkshopPublicationCommandSchemaV1);
-    if (!body.ok) return workshopPublicationHttpError(body.code, body.status);
+    if (!body.ok) return workshopPublicationHttpError(body.code);
     const command = workshopPublicationRetryRequestSchema.parse({
       releasePublicationId: parameters.releasePublicationId,
       ...body.value.data,

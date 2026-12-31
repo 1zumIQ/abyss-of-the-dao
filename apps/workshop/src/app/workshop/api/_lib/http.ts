@@ -3,7 +3,7 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { contentLengthExceedsLimit, hasIdentityContentEncoding } from '@daoyuan/http/request-body';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
@@ -25,6 +25,18 @@ export const WORKSHOP_API_NO_STORE_HEADERS = Object.freeze({
 export const WORKSHOP_ADMIN_API_NO_STORE_HEADERS = Object.freeze({
   ...WORKSHOP_API_NO_STORE_HEADERS,
   'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
+
+/** Author content served as a document runs no script and is unreadable from other origins. */
+export const WORKSHOP_UNTRUSTED_SOURCE_HEADERS = Object.freeze({
+  'Content-Security-Policy': "default-src 'none'; sandbox",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
+
+/** Private author content no cache may keep. */
+export const WORKSHOP_PRIVATE_SOURCE_HEADERS = Object.freeze({
+  ...WORKSHOP_API_NO_STORE_HEADERS,
+  ...WORKSHOP_UNTRUSTED_SOURCE_HEADERS,
 } satisfies Readonly<Record<string, string>>);
 
 export const WORKSHOP_API_JSON_MAX_BYTES = 64 * 1024;
@@ -67,7 +79,7 @@ export type WorkshopApiTransportErrors = Readonly<Record<
   WorkshopApiErrorMapping
 >>;
 
-export const WORKSHOP_API_TRANSPORT_ERROR_STATUSES = Object.freeze({
+const WORKSHOP_API_TRANSPORT_ERROR_STATUSES = Object.freeze({
   INVALID_REQUEST: 400,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
@@ -136,8 +148,8 @@ export type ParsedWorkshopJson<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{
     ok: false;
+    /** The area's error table owns its status. */
     code: WorkshopApiJsonErrorCode;
-    status: 400 | 413 | 415;
   }>;
 
 function hasSupportedJsonContentType(value: string | null): boolean {
@@ -165,10 +177,15 @@ function cancelReading(reader: ReadableStreamDefaultReader<Uint8Array>): Effect.
   );
 }
 
+/**
+ * The request body as text: `null` when it is empty, `too-large` past
+ * `maxBytes` and `malformed` when it is not UTF-8, which are the client's
+ * input. A body the runtime fails to read is the step's failure.
+ */
 function readBoundedUtf8Body(
   request: Request,
   maxBytes: number,
-): Effect.Effect<string | null | 'too-large', unknown> {
+): Effect.Effect<string | null | 'too-large' | 'malformed', unknown> {
   const { body } = request;
   if (!body) return Effect.succeed(null);
   return Effect.acquireUseRelease(
@@ -188,6 +205,11 @@ function readBoundedUtf8Body(
         pendingText = [];
         pendingCodeUnits = 0;
       };
+      // The fatal decoder throws on bytes that are not UTF-8, which the client sent.
+      const decoded = (decode: () => string) => Effect.result(Effect.try({
+        try: () => appendText(decode()),
+        catch: (cause) => cause,
+      }));
       for (;;) {
         const { done, value } = yield* portStep(() => reader.read());
         if (done) break;
@@ -197,9 +219,12 @@ function readBoundedUtf8Body(
           return 'too-large' as const;
         }
         byteLength += value.byteLength;
-        yield* Effect.try({ try: () => appendText(decoder.decode(value, { stream: true })), catch: (cause) => cause });
+        if (Result.isFailure(yield* decoded(() => decoder.decode(value, { stream: true })))) {
+          yield* cancelReading(reader);
+          return 'malformed' as const;
+        }
       }
-      yield* Effect.try({ try: () => appendText(decoder.decode()), catch: (cause) => cause });
+      if (Result.isFailure(yield* decoded(() => decoder.decode()))) return 'malformed' as const;
       if (byteLength === 0) return null;
       if (pendingText.length > 0) textSegments.push(pendingText.join(''));
       return textSegments.join('');
@@ -212,70 +237,52 @@ function readBoundedUtf8Body(
   );
 }
 
+/**
+ * Reads and validates a JSON request body. What the client sent wrong (media
+ * type, encoding, size, UTF-8, JSON or schema) is the answer it gets; a body
+ * the runtime fails to read and a defect of the parse are the step's failure,
+ * which the route's projection answers and reports.
+ */
 export function parseWorkshopJson<Value>(
   request: Request,
   schema: z.ZodType<Value>,
   options: WorkshopJsonParseOptions = {},
-): Effect.Effect<ParsedWorkshopJson<Value>> {
-  return Effect.gen(function* (): Effect.fn.Return<ParsedWorkshopJson<Value>> {
+): Effect.Effect<ParsedWorkshopJson<Value>, unknown> {
+  return Effect.gen(function* (): Effect.fn.Return<ParsedWorkshopJson<Value>, unknown> {
     const maxBytes = options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES;
     if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
       return yield* Effect.die(new TypeError('Workshop JSON byte limit must be a positive safe integer'));
     }
     if (!hasIdentityContentEncoding(request.headers.get('content-encoding'))
       || !hasSupportedJsonContentType(request.headers.get('content-type'))) {
-      return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
+      return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE' };
     }
     if (contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)) {
-      return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
+      return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
     }
 
-    const body = yield* Effect.result(readBoundedUtf8Body(request, maxBytes).pipe(Effect.catchDefect(Effect.fail)));
-    if (Result.isFailure(body)) return { ok: false, code: 'INVALID_REQUEST', status: 400 };
-    if (body.success === 'too-large') {
-      return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
-    }
-    if (!body.success) return { ok: false, code: 'INVALID_REQUEST', status: 400 };
-    return parseJsonBody(body.success, schema);
+    const body = yield* readBoundedUtf8Body(request, maxBytes);
+    if (body === 'too-large') return { ok: false, code: 'PAYLOAD_TOO_LARGE' };
+    if (body === null || body === 'malformed') return { ok: false, code: 'INVALID_REQUEST' };
+    // The client sent bytes that are not JSON; the answer is its INVALID_REQUEST.
+    const json = yield* Effect.result(Effect.try({ try: (): unknown => JSON.parse(body), catch: (cause) => cause }));
+    if (Result.isFailure(json)) return { ok: false, code: 'INVALID_REQUEST' };
+    const parsed = schema.safeParse(json.success);
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, code: 'INVALID_REQUEST' };
   }).pipe(Effect.withSpan('workshop.http.parse-json'));
 }
 
-function parseJsonBody<Value>(body: string, schema: z.ZodType<Value>): ParsedWorkshopJson<Value> {
-  try {
-    const parsed = schema.safeParse(
-      JSON.parse(body),
-    );
-    if (!parsed.success) {
-      return { ok: false, code: 'INVALID_REQUEST', status: 400 };
-    }
-    return { ok: true, value: parsed.data };
-  } catch {
-    return { ok: false, code: 'INVALID_REQUEST', status: 400 };
-  }
-}
-
-/** Parses dynamic route parameters; an invalid or unavailable value is null. */
+/**
+ * Parses dynamic route parameters; an invalid value is null. A parameter set
+ * the framework fails to provide is not invalid input: it stays the step's
+ * failure, which the route's projection answers and reports.
+ */
 export function readWorkshopRouteParameters<Parameters>(
   params: Promise<unknown>,
   schema: z.ZodType<Parameters>,
-): Effect.Effect<Parameters | null> {
-  return awaitPort(params).pipe(
-    Effect.map((value) => {
-      const parsed = schema.safeParse(value);
-      return parsed.success ? parsed.data : null;
-    }),
-    Effect.catchDefect(Effect.fail),
-    // An unavailable or unreadable parameter set answers like an invalid one: the route is not found.
-    Effect.orElseSucceed(() => null),
-  );
-}
-
-export function hasNoQueryParameters(request: Request): boolean {
-  return new URL(request.url).searchParams.size === 0;
-}
-
-export function hasNoRequestBody(request: Request): boolean {
-  if (request.body !== null || request.headers.has('transfer-encoding')) return false;
-  const contentLength = request.headers.get('content-length');
-  return contentLength === null || /^\s*0\s*$/u.test(contentLength);
+): Effect.Effect<Parameters | null, unknown> {
+  return awaitPort(params).pipe(Effect.map((value) => {
+    const parsed = schema.safeParse(value);
+    return parsed.success ? parsed.data : null;
+  }));
 }

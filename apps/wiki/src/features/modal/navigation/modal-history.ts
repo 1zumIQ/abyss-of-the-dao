@@ -1,10 +1,15 @@
-import { cleanModalRoutePath } from '@/features/modal/navigation/route-path';
-import { internalRoutePathSchema, internalRoutePathStorageCodec } from '@/features/modal/navigation/route-path';
+import {
+  internalRoutePathSchema,
+  internalRoutePathStorageCodec,
+  isSameModalRoute,
+  modalRoutePathSetHas,
+  parseModalRoutePath,
+} from '@/features/modal/navigation/route-path';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
@@ -95,31 +100,11 @@ const modalNavigationSessionCodec = createVersionedEnvelopeCodec({
   },
 });
 
-export const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
-
 export type ModalNavigationSession = z.output<typeof modalNavigationSessionDataSchema>;
 
-export function normalizeModalNavigationDepth(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return 0;
-  return Math.trunc(value);
-}
-
+/** The open modal's route, without the query and fragment that only select its view. */
 export function getCurrentModalRoutePath(): string {
-  if (typeof window === 'undefined') return '';
-  return cleanModalRoutePath(`${window.location.pathname}${window.location.search}`);
-}
-
-function cleanOptionalModalRoutePath(path: string | null | undefined): string | undefined {
-  return path ? cleanModalRoutePath(path) : undefined;
-}
-
-export function buildActiveModalRoutePathSet(...paths: Array<string | null | undefined>): Set<string> {
-  return new Set(paths.map(cleanOptionalModalRoutePath).filter((path): path is string => Boolean(path)));
-}
-
-export function modalRoutePathSetHas(paths: ReadonlySet<string>, path: string | null | undefined): boolean {
-  const cleanPath = cleanOptionalModalRoutePath(path);
-  return Boolean(cleanPath && paths.has(cleanPath));
+  return typeof window === 'undefined' ? '' : window.location.pathname;
 }
 
 function parseModalNavigationSession(value: string | null): {
@@ -166,7 +151,7 @@ export function readModalNavigationState(): { depth: number; session: ModalNavig
       );
     }
     return {
-      depth: parsedDepth?.success ? normalizeModalNavigationDepth(parsedDepth.data.data) : 0,
+      depth: parsedDepth?.success ? parsedDepth.data.data : 0,
       session: parsedSession?.session ?? null,
     };
   } catch {
@@ -176,12 +161,12 @@ export function readModalNavigationState(): { depth: number; session: ModalNavig
 
 export function modalNavigationHistoryState(displayPath: string) {
   const { session } = readModalNavigationState();
-  return session && cleanModalRoutePath(session.currentPath) === cleanModalRoutePath(displayPath)
+  return session && isSameModalRoute(session.currentPath, displayPath)
     ? { [MODAL_NAVIGATION_HISTORY_KEY]: modalNavigationSessionCodec.encode(session) }
     : {};
 }
 
-export function readModalNavigationHistoryState() {
+function readModalNavigationHistoryState() {
   const state: unknown = window.history.state;
   if (!state || typeof state !== 'object') return null;
   const decoded = modalNavigationSessionCodec.safeDecode(Reflect.get(state, MODAL_NAVIGATION_HISTORY_KEY));
@@ -204,6 +189,7 @@ export function readModalNavigationPendingPath(): string | null {
     }
     return parsed.data.data;
   } catch {
+    // Refused session storage holds no navigation state.
     return null;
   }
 }
@@ -222,6 +208,7 @@ function readModalNavigationPendingAt(): number | null {
     }
     return timestamp.data.data;
   } catch {
+    // Refused session storage holds no navigation state.
     return null;
   }
 }
@@ -255,7 +242,7 @@ function writeModalNavigationPendingPath(pendingPath: string) {
   } catch {}
 }
 
-export function clearModalNavigationPendingPath() {
+function clearModalNavigationPendingPath() {
   if (typeof window === 'undefined') return;
 
   try {
@@ -265,7 +252,7 @@ export function clearModalNavigationPendingPath() {
   } catch {}
 }
 
-export function clearModalNavigationState() {
+function clearModalNavigationState() {
   if (typeof window === 'undefined') return;
 
   try {
@@ -281,9 +268,8 @@ export function writeModalNavigationState(depth: number, session?: ModalNavigati
   if (typeof window === 'undefined') return;
 
   try {
-    const normalizedDepth = normalizeModalNavigationDepth(depth);
-    if (session && (normalizedDepth > 0 || typeof pendingPath === 'string')) {
-      const parsedDepth = nonNegativeSafeIntegerSchema.safeParse(normalizedDepth);
+    if (session && (depth > 0 || typeof pendingPath === 'string')) {
+      const parsedDepth = nonNegativeSafeIntegerSchema.safeParse(depth);
       if (!parsedDepth.success) {
         clearModalNavigationState();
         return;
@@ -308,6 +294,21 @@ export function writeModalNavigationState(depth: number, session?: ModalNavigati
   } catch {}
 }
 
+/**
+ * The query a linked navigation asked a Modal to open with, until the Modal
+ * settles it. An embed's router address leaves it out, so the browser's
+ * address cannot tell. Undefined when no such navigation is arriving here.
+ */
+export function requestedModalSearch(displayPath: string): string | undefined {
+  const pendingPath = readModalNavigationPendingPath();
+  return pendingPath !== null
+    && isSameModalRoute(pendingPath, displayPath)
+    && !isModalNavigationPendingStale()
+    && readModalNavigationState().session?.currentPath === pendingPath
+    ? parseModalRoutePath(pendingPath).search
+    : undefined;
+}
+
 export function readModalCloseToPath(): import('next').Route | undefined {
   if (typeof window === 'undefined') return undefined;
 
@@ -322,6 +323,7 @@ export function readModalCloseToPath(): import('next').Route | undefined {
     }
     return value.data.data as import('next').Route;
   } catch {
+    // Refused session storage holds no navigation state.
     return undefined;
   }
 }
@@ -349,28 +351,45 @@ export function clearModalCloseToPath() {
   } catch {}
 }
 
-export function reconcileStaleModalNavigationPendingState(): number {
-  const currentPath = getCurrentModalRoutePath();
-  const { session } = readModalNavigationState();
-  const currentPathIndex = session?.pathStack.lastIndexOf(currentPath) ?? -1;
-
-  if (!session || currentPathIndex === -1) {
-    clearModalNavigationState();
-    return 0;
+/** A slow route can commit at its slot address before the public detail address is projected. */
+export function reconcileStaleModalNavigationPendingState(
+  activeRoutePaths: ReadonlySet<string>,
+  session: ModalNavigationSession | null,
+): number {
+  if (session) {
+    for (let depth = session.pathStack.length - 1; depth > 0; depth--) {
+      const path = session.pathStack[depth];
+      if (!modalRoutePathSetHas(activeRoutePaths, path)) continue;
+      writeModalNavigationState(depth, { currentPath: path, pathStack: session.pathStack.slice(0, depth + 1) });
+      return depth;
+    }
   }
+  clearModalNavigationState();
+  return 0;
+}
 
-  const pathStack = session.pathStack.slice(0, currentPathIndex + 1);
-  const depth = normalizeModalNavigationDepth(currentPathIndex);
-  const reconciledSession = {
-    currentPath,
-    pathStack: pathStack.length > 0 ? pathStack : [currentPath],
-  };
+/** Accept a linked push or restore a traversed entry using the same route identities. */
+export function restoreModalNavigationDepth(activeRoutePaths: ReadonlySet<string>): number {
+  const pendingPath = readModalNavigationPendingPath();
+  const historyState = pendingPath ? null : readModalNavigationHistoryState();
+  const { depth, session } = historyState && modalRoutePathSetHas(activeRoutePaths, historyState.session.currentPath)
+    ? historyState
+    : readModalNavigationState();
 
-  if (depth > 0) {
-    writeModalNavigationState(depth, reconciledSession);
-    return depth;
+  if (pendingPath && isModalNavigationPendingStale()) {
+    return reconcileStaleModalNavigationPendingState(activeRoutePaths, session);
   }
-
+  if (depth > 0 && session && modalRoutePathSetHas(activeRoutePaths, session.currentPath)) {
+    if (pendingPath && modalRoutePathSetHas(activeRoutePaths, pendingPath)) {
+      clearModalNavigationPendingPath();
+      return depth;
+    }
+    if (!pendingPath && session.pathStack.length === depth + 1
+      && modalRoutePathSetHas(activeRoutePaths, session.pathStack.at(-1))) {
+      writeModalNavigationState(depth, session);
+      return depth;
+    }
+  }
   clearModalNavigationState();
   return 0;
 }
@@ -378,7 +397,7 @@ export function reconcileStaleModalNavigationPendingState(): number {
 export function buildNextModalNavigationSession(nextPath: string): ModalNavigationSession {
   const currentPath = getCurrentModalRoutePath();
   const { session } = readModalNavigationState();
-  const pathStack = session?.currentPath === currentPath && session.pathStack.length > 0
+  const pathStack = session && isSameModalRoute(session.currentPath, currentPath)
     ? session.pathStack
     : [currentPath];
 
@@ -391,17 +410,11 @@ export function buildNextModalNavigationSession(nextPath: string): ModalNavigati
 export function buildPreviousModalNavigationSession(): ModalNavigationSession {
   const currentPath = getCurrentModalRoutePath();
   const { session } = readModalNavigationState();
-  const pathStack = session?.pathStack.length ? [...session.pathStack] : [currentPath];
+  if (!session) return { currentPath, pathStack: [currentPath] };
 
-  if (pathStack.length > 1) {
-    pathStack.pop();
-  }
-
-  const previousPath = pathStack.length > 1 || session?.currentPath === currentPath
-    ? (pathStack.at(-1) ?? currentPath)
+  const pathStack = session.pathStack.length > 1 ? session.pathStack.slice(0, -1) : session.pathStack;
+  const previousPath = pathStack.length > 1 || isSameModalRoute(session.currentPath, currentPath)
+    ? pathStack.at(-1)!
     : currentPath;
-  return {
-    currentPath: previousPath,
-    pathStack: pathStack.length > 0 ? pathStack : [previousPath],
-  };
+  return { currentPath: previousPath, pathStack };
 }

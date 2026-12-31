@@ -1,0 +1,58 @@
+.c-workshop-home .c-character-detail__reader-panel {
+  align-content: start;
+}
+
+.c-workshop-home__package {
+  scroll-margin-top: 6rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 0.0625rem solid var(--border);
+}
+
+.c-workshop-home__package h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-workshop-home__package h3 {
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
+
+.c-workshop-home__package h4 {
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.c-workshop-home__package p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.c-workshop-home__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-block: 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.c-workshop-home__links a {
+  display: inline-block;
+  padding-block: 0.25rem;
+}
+
+.c-workshop-home__links span {
+  color: var(--muted-foreground);
+}
+
+.c-workshop-home a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}

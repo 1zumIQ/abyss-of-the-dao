@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,11 +15,11 @@ import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 
-/** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
 const diagnosticsCopy = {
-  summary: 'Diagnostics',
-  copy: 'Copy diagnostics',
-  copied: /copied.*copy diagnostics/iu,
+  summary: diagnosticsMessages.en.diagnostics,
+  sendAutomatically: diagnosticsUploadMessages.en.sendAutomatically,
+  copy: diagnosticsMessages.en.copyDiagnostics,
+  copied: translate(diagnosticsMessages, 'en', 'copiedCopyAgain', { action: diagnosticsMessages.en.copyDiagnostics }),
 } as const;
 
 const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
@@ -105,7 +106,7 @@ describe('Workshop failure details', () => {
       </DiagnosticsUploadAvailability>);
       fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
 
-      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary })); });
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.sendAutomatically })); });
       await act(async () => { await Promise.resolve(); });
 
       expect(upload).toHaveBeenCalledOnce();
@@ -127,6 +128,8 @@ describe('Workshop failure details', () => {
 
   describe('stale data', () => {
     const retry = vi.fn();
+    /** The note itself; the copy action after it announces its own outcome. */
+    const staleNote = () => screen.getAllByRole('status')[0]!;
     const form = <><label>Draft name<input defaultValue="原名称" /></label><button>Save draft</button></>;
 
     function failRefreshAfterEditing() {
@@ -161,11 +164,11 @@ describe('Workshop failure details', () => {
     });
 
     it('says how old the paused content is and what the failed refresh pauses', () => {
-      const error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
+      const error = new WorkshopDataError('http-status', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
       const content = <button>Unlist</button>;
       const description = 'Refreshing failed, so unlisting is paused until it works.';
       const view = render(<StaleData error={undefined} onRetry={() => undefined} subject="list">{content}</StaleData>);
-      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(staleNote()).toBeEmptyDOMElement();
 
       view.rerender(
         <StaleData description={description} error={error} onRetry={() => undefined} subject="list">{content}</StaleData>,
@@ -175,9 +178,20 @@ describe('Workshop failure details', () => {
       const age = escapeRegExp(t('stalenote.showingFrom', { subject: 'list', time: 'TIME' }))
         .replace('TIME', String.raw`\d{1,2}:\d{2}\s?[AP]M`);
       expect(screen.getByRole('button', { name: 'Unlist' })).toBeDisabled();
-      expect(screen.getByRole('status'))
-        .toHaveTextContent(new RegExp(`^${age} ${escapeRegExp(description)}${escapeRegExp(t('stalenote.retry'))}$`, 'u'));
-      expect(screen.getByRole('status')).not.toHaveTextContent(failureId);
+      expect(staleNote())
+        .toHaveTextContent(new RegExp(`^${age} ${escapeRegExp(description)}$`, 'u'));
+    });
+
+    it('copies the failed read with its server reference', async () => {
+      const clipboard = stubClipboard();
+      const error = new WorkshopDataError('http-status', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
+      render(<StaleData error={error} onRetry={() => undefined}><button>Unlist</button></StaleData>);
+      fireEvent.click(screen.getByText(t('failuredetails.line')));
+
+      await copyDiagnostics();
+
+      expect(clipboard.text).toContain(failureId);
+      expect(clipboard.text).toContain('SERVICE_UNAVAILABLE');
     });
 
     it('names the data by default when it says how old the paused content is', () => {
@@ -188,16 +202,16 @@ describe('Workshop failure details', () => {
 
       const age = escapeRegExp(t('stalenote.showingFrom', { subject: t('stalenote.data'), time: 'TIME' }))
         .replace('TIME', String.raw`\d{1,2}:\d{2}\s?[AP]M`);
-      expect(screen.getByRole('status')).toHaveTextContent(
-        new RegExp(`^${age} ${escapeRegExp(t('stalenote.refreshingFailed'))}${escapeRegExp(t('stalenote.retry'))}$`, 'u'),
+      expect(staleNote()).toHaveTextContent(
+        new RegExp(`^${age} ${escapeRegExp(t('stalenote.refreshingFailed'))}$`, 'u'),
       );
     });
 
     it('leaves out an age it does not know', () => {
       render(<StaleData error={new Error('refresh unavailable')} onRetry={() => undefined}><button>Unlist</button></StaleData>);
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        new RegExp(`^${escapeRegExp(t('stalenote.refreshingFailed'))}${escapeRegExp(t('stalenote.retry'))}$`, 'u'),
+      expect(staleNote()).toHaveTextContent(
+        new RegExp(`^${escapeRegExp(t('stalenote.refreshingFailed'))}$`, 'u'),
       );
     });
   });

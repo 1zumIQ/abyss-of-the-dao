@@ -74,6 +74,12 @@
   width: 0.875rem;
   height: 0.875rem;
   color: var(--muted-foreground);
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+/* The chevron turns with the menu it opens. */
+.c-topbar__section[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .c-topbar__search {
@@ -219,7 +225,7 @@
 }
 
 .c-topbar__search-clear:focus-visible {
-  outline: 0.125rem solid var(--ring, var(--foreground));
+  outline: 0.125rem solid var(--ring);
   outline-offset: 0.0625rem;
 }
 
@@ -282,11 +288,12 @@
 }
 
 .c-back-button:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
 }
 
 .c-back-button:focus-visible {
-  outline: none;
+  /* Forced colors drops the ring below and paints this outline instead. */
+  outline: 0.125rem solid transparent;
   border-color: var(--ring);
   box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--ring) 50%, transparent);
 }
@@ -343,16 +350,23 @@
 }
 
 .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale-icon));
+}
+
+.c-topbar__section {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+/* A wide label moves further at the same scale, so it presses less than the icons. */
+.c-topbar__section:active {
+  transform: scale(var(--press-scale));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit {
+  .c-topbar__icon, .c-topbar .c-theme-toggle, .c-topbar__exit, .c-topbar__section, .c-topbar__section svg {
     transition: none;
-  }
-
-  .c-topbar__icon:active, .c-topbar .c-theme-toggle:active, .c-topbar__exit:active {
-    transform: none;
   }
 }
 

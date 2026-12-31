@@ -7,7 +7,7 @@ import {
   WorkshopIdentityError,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
+import * as z from 'zod';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -26,7 +26,6 @@ const bootstrapAdminInputSchema = z.strictObject({
 
 const failureMessages = {
   PROFILE_BANNED: 'The Workshop publisher profile is not active',
-  FORBIDDEN: 'An active Workshop administrator is required',
   TARGET_PROFILE_NOT_FOUND: 'The target Workshop publisher profile does not exist',
   BOOTSTRAP_ALREADY_COMPLETED: 'A Workshop administrator has already been granted',
 } as const satisfies Record<WorkshopRbacFailureCode, string>;

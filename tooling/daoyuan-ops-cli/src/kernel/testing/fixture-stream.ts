@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import type { OperationResult } from '@daoyuan/cli/operation';
 import * as Effect from 'effect/Effect';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { defineOperation, defineOperationContract, inCli } from '../operation';
 import { relayStopSignals } from '../stop-signals';

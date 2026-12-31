@@ -1,29 +1,32 @@
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 /** Other cards' saved Workshop links for installation maintenance. */
 import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
+  workshopTavernRegexEnabledFromDisabled,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
-import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
 import { WorkshopTavernHostError } from '../host-operations/errors';
+import { createFailureTally } from '../host-operations/failure-tally';
 import type { CharacterRegexSwitch } from '../shared/character-bridge';
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import {
   workshopTavernCharacterIdSchema,
   workshopTavernWorldbookNameSchema,
-  WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  isWorkshopWorldbookName,
   workshopTavernCharacterLinkKey,
 } from '../domain';
-import { projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
+import { projectPersistedCharacterLinks, type PersistedSettingsReader } from './owner-host';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
+import type { WorkshopTavernCharacterLinks } from '../shared/read-bridge';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 
-const cardNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
+const cardNameSchema = z.string().max(WORKSHOP_CONTENT_LIMITS.name);
 
 // The Tavern host decodes the request again at its own trust boundary.
 const characterLinksRequestSchema = z.object({
@@ -37,6 +40,11 @@ const characterLinksRequestSchema = z.object({
 
 type CardRow = { displayName: string | null; primary: string | null | undefined; regexes?: readonly CharacterRegexSwitch[] };
 
+/** Only a full /characters/all row can stand in for an addressed card read. */
+export function isCompleteRosterCard(row: Readonly<Record<string, unknown>>): boolean {
+  return row.shallow !== true && isRecord(row.data);
+}
+
 /**
  * Every card's Workshop links: additional links from persisted settings and
  * primary links from the characters, which also name the cards. Lists
@@ -48,14 +56,18 @@ export function describeWorkshopCharacterLinks(
   frame: TavernFrame,
   input: unknown,
   readSettings: PersistedSettingsReader,
-  readCharacter = (avatar: string) => hostCall((signal) => readPersistedCharacter(frame, avatar, signal)),
+  readCharacter = (avatar: string) => hostCall((signal) => frame.fetchCharacter(avatar, { signal })),
   readRoster = () => hostCall((signal) => frame.fetchCharacters({ signal })),
-): Effect.Effect<unknown, unknown> {
+  fallbackMs?: number,
+): Effect.Effect<WorkshopTavernCharacterLinks, unknown> {
   return Effect.suspend(() => {
     const { characterIds, signal, migration } = characterLinksRequestSchema.parse(input);
     // The caller bounds the read and aborts it through `signal`. A read scope
     // shares its settings read with the scan that asked for these links.
-    return untilAborted(collectCharacterLinks(frame, characterIds, readSettings, readCharacter, readRoster, migration), signal);
+    return untilAborted(
+      collectCharacterLinks(frame, characterIds, readSettings, readCharacter, readRoster, migration, fallbackMs),
+      signal,
+    );
   }).pipe(thrownAsFailure);
 }
 
@@ -66,38 +78,43 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   readCharacter: (avatar: string) => Effect.Effect<unknown, unknown>,
   readRoster: () => Effect.Effect<unknown, unknown>,
   migration?: boolean,
-) {
+  fallbackMs?: number,
+): Effect.fn.Return<WorkshopTavernCharacterLinks, unknown> {
+  // The page is told the first failure. The Console lists them all when there are more.
   let diagnostic: WorkshopTavernFailureDiagnostic | undefined;
-  const describeFailure = (error: unknown): WorkshopTavernFailureDiagnostic => ({
-    stage: 'ownership-scan',
-    field: 'worldbook-bindings',
-    ...diagnoseTavernHostFailure(error),
-  });
+  const tally = createFailureTally();
+  const failed = (step: string, error: unknown) => {
+    tally.add(step, error);
+    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', ...diagnoseTavernHostFailure(error) };
+  };
   const records = yield* readSettings().pipe(
     Effect.flatMap((settings) => Effect.try({ try: () => projectPersistedCharacterLinks(settings), catch: (error) => error })),
     Effect.catch((error) => Effect.sync((): ReturnType<typeof projectPersistedCharacterLinks> => {
-      diagnostic = describeFailure(error);
+      failed('settings-read', error);
       return [];
     })),
   );
   const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
   const linkedNames = new Map<string, string[]>();
   const link = (characterKey: string, worldbookName: string) => {
-    if (!worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return;
+    if (!isWorkshopWorldbookName(worldbookName)) return;
     linkedNames.set(characterKey, [...linkedNames.get(characterKey) ?? [], worldbookName]);
   };
   for (const { characterKey, worldbookNames } of records) {
     for (const name of worldbookNames) link(characterKey, name);
   }
   const limit = WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards;
-  const invalid = () => {
-    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-response-invalid' };
+  const invalid = (step: string) => {
+    failed(step, new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character data is invalid'));
+  };
+  const oversized = (step: string) => {
+    failed(step, new WorkshopTavernHostError('size-limit-exceeded', 'Too many cards to read'));
   };
   const candidates = new Map<string, CardRow>();
   function discover(row: unknown, durable: boolean) {
     const avatar = isRecord(row) ? row.avatar : undefined;
     if (!isRecord(row) || typeof avatar !== 'string' || !workshopTavernCharacterIdSchema.safeParse(avatar).success) {
-      invalid();
+      invalid('roster-row');
       return;
     }
     if (candidates.has(avatar)) return;
@@ -111,12 +128,12 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   yield* readRoster().pipe(
     Effect.flatMap((roster) => Effect.try({
       try: () => {
-        if (!Array.isArray(roster)) invalid();
+        if (!Array.isArray(roster)) invalid('roster-read');
         else for (const row of roster) discover(row, true);
       },
       catch: (error) => error,
     })),
-    Effect.catch((error) => Effect.sync(() => { diagnostic ??= describeFailure(error); })),
+    Effect.catch((error) => Effect.sync(() => { failed('roster-read', error); })),
   );
   // Stock filters cards it failed to process out of /all. A known page avatar
   // missing there still needs an addressed, durable read.
@@ -126,9 +143,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   }
   const missing = [...candidates].filter(([, card]) => card.primary === undefined);
   const concurrency = 4;
-  if (missing.length > limit) {
-    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
-  }
+  if (missing.length > limit) oversized('character-read');
   const fallback = missing.slice(0, limit);
   const readFallback = ([avatar, card]: readonly [string, CardRow]) => readCharacter(avatar).pipe(
     Effect.flatMap((row) => Effect.try({
@@ -138,21 +153,33 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
         }
         card.primary = readCharacterPrimaryWorldbook(row);
         card.regexes = readCharacterRegexes(row);
-        if (card.primary === undefined) invalid();
+        if (card.primary === undefined) invalid('character-read');
         const name = cardNameSchema.safeParse(row.name);
         if (name.success) card.displayName = name.data;
       },
       catch: (error) => error,
     })),
-    Effect.catch((error) => Effect.sync(() => { diagnostic ??= describeFailure(error); })),
+    Effect.catch((error) => Effect.sync(() => { failed('character-read', error); })),
   );
-  // One batch at a time, as SillyTavern's own character loads go.
-  for (let i = 0; i < fallback.length; i += concurrency) {
-    yield* Effect.forEach(fallback.slice(i, i + concurrency), readFallback, { concurrency: 'unbounded', discard: true });
+  if (fallback.length > 0) {
+    // One deadline covers all batches. Interrupting the reads still leaves
+    // saved links and completed cards available to the projection below.
+    const fillMissing = Effect.gen(function* () {
+      for (let i = 0; i < fallback.length; i += concurrency) {
+        yield* Effect.forEach(fallback.slice(i, i + concurrency), readFallback, { concurrency: 'unbounded', discard: true });
+      }
+    });
+    const expired = () => Effect.sync(() => failed(
+      'character-read', new WorkshopTavernHostError('host-operation-timeout', 'Character link reads timed out'),
+    ));
+    if (fallbackMs === undefined) yield* fillMissing;
+    else if (fallbackMs > 0) yield* fillMissing.pipe(Effect.timeoutOrElse({ duration: fallbackMs, orElse: expired }));
+    // A zero-duration race could still dispatch the first batch.
+    else if (!diagnostic) yield* expired();
   }
   for (const [avatar, { displayName, primary }] of candidates) {
     const key = workshopTavernCharacterLinkKey(avatar);
-    if (loaded.has(key)) invalid();
+    if (loaded.has(key)) invalid('character-key-repeated');
     else loaded.set(key, { characterId: avatar, displayName });
     if (typeof primary === 'string') link(key, primary);
   }
@@ -163,19 +190,21 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
     worldbookNames: [...new Set(worldbookNames)],
   });
   const linked = [...linkedNames].map(([characterKey, worldbookNames]) => card(characterKey, worldbookNames));
-  const listedLinks = linked.slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards);
+  const listedLinks = linked.slice(0, limit);
   const listed = new Set(listedLinks.map(({ characterKey }) => characterKey));
   const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
     .filter((key) => !listed.has(key))
     .map((key) => card(key, linkedNames.get(key) ?? []));
-  if (linked.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards) {
-    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
+  if (linked.length > limit) oversized('linked-cards');
+  const failures = tally.rows();
+  if (failures.reduce((total, { count }) => total + count, 0) > 1) {
+    console.warn('[DaoYuan Workshop] Several reads of card links failed.', failures);
   }
   // Only an adapter that reads `coreVersion` asks for migration cards: those
   // released before it never send `migration`, and earlier bridges ignore it.
   const migrationCards = migration ? [...candidates].flatMap(([characterId, { displayName, primary, regexes }]) => {
     const source = displayName === null ? undefined : registeredCardByName(displayName);
-    if (!source || !primary || primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) return [];
+    if (!source || !primary || isWorkshopWorldbookName(primary)) return [];
     // Only the card's own built-in DLC Regexes, still under their reviewed names, carry switches to migrate.
     const builtin = new Map(cardBuiltinRegexes(source.coreVersion).values());
     const switches = regexes?.filter(({ id, scriptName }) => builtin.get(id) === scriptName) ?? [];
@@ -198,7 +227,7 @@ function readCharacterRegexes(character: unknown): readonly CharacterRegexSwitch
   const scripts = isRecord(extensions) ? extensions.regex_scripts : undefined;
   if (!Array.isArray(scripts)) return undefined;
   return scripts.flatMap(script => isRecord(script) && typeof script.id === 'string' && typeof script.scriptName === 'string'
-    ? [{ id: script.id, scriptName: script.scriptName, enabled: script.disabled !== true }] : []);
+    ? [{ id: script.id, scriptName: script.scriptName, enabled: workshopTavernRegexEnabledFromDisabled(script.disabled) }] : []);
 }
 
 /**

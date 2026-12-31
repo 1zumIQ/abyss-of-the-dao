@@ -10,28 +10,27 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import { workshopAssetUuid, workshopAssetId } from '@daoyuan/content/workshop-identity';
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  readNormalizedImageRow,
   sameNormalizedPrivateImageMetadata,
-  type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
 import {
   PUBLICATION_MAX_ASSET_OBJECTS,
-  publicationObjectUrl,
 } from '@daoyuan/publication/domain/shared';
 import {
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
 import {
+  decodeFrozenSubmissionAssetEntry,
   submissionContentCodec,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
-  validationAssetSourceSchemaV1,
   type ValidationAssetSourceV1,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -68,51 +67,6 @@ import {
   type ObjectRow,
   type PublicationStateRow,
 } from './shared';
-
-function metadataFromSource(source: ValidationAssetSourceV1) {
-  const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
-    normalizerVersion: source.normalizerVersion,
-    blobId: source.blobId,
-    sha256: source.sha256,
-    mimeType: source.mimeType,
-    width: source.width,
-    height: source.height,
-    byteLength: source.byteLength,
-    blurDataURL: source.blurDataURL,
-  });
-  return metadata.success ? metadata.data : null;
-}
-function sameMetadata(
-  expected: NormalizedPrivateImageMetadataV1,
-  actual: NormalizedPrivateImageMetadataV1,
-): boolean {
-  return sameNormalizedPrivateImageMetadata(expected, actual);
-}
-
-function currentMetadata(
-  actual: Readonly<{
-    normalizerVersion: string;
-    blobId: string;
-    sha256: string;
-    mimeType: string;
-    width: number | null;
-    height: number | null;
-    byteLength: number;
-    blurDataUrl: string | null;
-  }>,
-): NormalizedPrivateImageMetadataV1 | null {
-  const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
-    normalizerVersion: actual.normalizerVersion,
-    blobId: actual.blobId,
-    sha256: actual.sha256,
-    mimeType: actual.mimeType,
-    width: actual.width,
-    height: actual.height,
-    byteLength: actual.byteLength,
-    blurDataURL: actual.blurDataUrl,
-  });
-  return metadata.success ? metadata.data : null;
-}
 
 type FrozenSubmissionContent = Readonly<{
   data: StoredSubmissionContentData;
@@ -194,7 +148,7 @@ const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-so
     width: workshopPrivateImageObjects.width,
     height: workshopPrivateImageObjects.height,
     byteLength: workshopPrivateImageObjects.byteLength,
-    blurDataUrl: workshopPrivateImageObjects.blurDataUrl,
+    blurDataURL: workshopPrivateImageObjects.blurDataUrl,
   }).from(workshopPrivateImageObjects).where(and(
     inArray(workshopPrivateImageObjects.privateObjectId, privateObjectIds),
     eq(workshopPrivateImageObjects.packageRecordId, packageRecordId),
@@ -212,7 +166,7 @@ const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-so
     width: workshopPackageReleaseAssetLineage.width,
     height: workshopPackageReleaseAssetLineage.height,
     byteLength: workshopPackageReleaseAssetLineage.byteLength,
-    blurDataUrl: workshopPackageReleaseAssetLineage.blurDataUrl,
+    blurDataURL: workshopPackageReleaseAssetLineage.blurDataUrl,
     environment: workshopPackageReleases.environment,
   }).from(workshopPackageReleaseAssetLineage).innerJoin(
     workshopPackageReleases,
@@ -227,17 +181,15 @@ const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-so
     eq(workshopPackageReleaseAssetLineage.packageRecordId, packageRecordId),
     or(...inheritedSources.map(({ assetId, releaseId }) => and(
       eq(workshopPackageReleaseAssetLineage.releaseId, releaseId),
-      eq(workshopPackageReleaseAssetLineage.assetId, assetId.slice('asset_'.length)),
+      eq(workshopPackageReleaseAssetLineage.assetId, workshopAssetUuid(assetId)),
     ))),
   ))));
   const privateById = new Map(privateRows.map(row => [row.privateObjectId, row]));
   const inheritedById = new Map(inheritedRows.map(row => [
-    `${row.releaseId}:asset_${row.assetRecordId}`, row,
+    `${row.releaseId}:${workshopAssetId(row.assetRecordId)}`, row,
   ]));
   const resolved: PublicationResolvedAssetSource[] = [];
   for (const { assetId, source: frozen } of sources) {
-    const metadata = metadataFromSource(frozen);
-    if (metadata === null) return null;
     if (frozen.kind === 'draft_private') {
       const row = privateById.get(frozen.privateObjectId);
       if (
@@ -246,8 +198,8 @@ const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-so
         || row.etag === null
         || row.environment !== frozen.environment
       ) return null;
-      const current = currentMetadata(row);
-      if (current === null || !sameMetadata(metadata, current)) return null;
+      const current = readNormalizedImageRow(row);
+      if (!current.success || !sameNormalizedPrivateImageMetadata(frozen, current.data)) return null;
       resolved.push(Object.freeze({
         assetId,
         sourceKind: 'draft_private',
@@ -255,7 +207,7 @@ const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-so
         access: 'private',
         pathname: row.pathname as ServerOwnedBlobPathname,
         etag: row.etag,
-        metadata: current,
+        metadata: current.data,
       }));
       continue;
     }
@@ -264,28 +216,12 @@ const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-so
     if (
       !row
       || row.releaseId !== frozen.releaseId
-      || `asset_${row.assetRecordId}` !== frozen.assetId
+      || workshopAssetId(row.assetRecordId) !== frozen.assetId
       || row.environment !== frozen.environment
       || row.etag === null
-      || row.normalizerVersion === null
-      || row.blobId === null
-      || row.sha256 === null
-      || row.width === null
-      || row.height === null
-      || row.byteLength === null
-      || row.blurDataUrl === null
     ) return null;
-    const current = currentMetadata({
-      normalizerVersion: row.normalizerVersion,
-      blobId: row.blobId,
-      sha256: row.sha256,
-      mimeType: row.mimeType,
-      width: row.width,
-      height: row.height,
-      byteLength: row.byteLength,
-      blurDataUrl: row.blurDataUrl,
-    });
-    if (current === null || !sameMetadata(metadata, current)) return null;
+    const current = readNormalizedImageRow(row);
+    if (!current.success || !sameNormalizedPrivateImageMetadata(frozen, current.data)) return null;
     resolved.push(Object.freeze({
       assetId,
       sourceKind: 'inherited_release',
@@ -293,7 +229,7 @@ const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-so
       access: 'public',
       pathname: row.pathname as ServerOwnedBlobPathname,
       etag: row.etag,
-      metadata: current,
+      metadata: current.data,
     }));
   }
   return Object.freeze(resolved);
@@ -310,7 +246,7 @@ const readFrozenAssetSource = Effect.fn('publication.read-frozen-asset-source')(
   // unrelated README, styles and entries once per image repeats the whole build.
   const [row] = yield* awaitPort(transaction.select({
     schemaVersion: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} -> 'schemaVersion'`,
-    source: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} #> array['data', 'assets', ${assetId}, 'source']`,
+    entry: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} #> array['data', 'assets', ${assetId}]`,
   }).from(workshopSubmissionLineage).where(and(
     eq(workshopSubmissionLineage.submissionId, publication.submissionId),
     eq(workshopSubmissionLineage.packageRecordId, publication.packageRecordId),
@@ -324,10 +260,9 @@ const readFrozenAssetSource = Effect.fn('publication.read-frozen-asset-source')(
     eq(workshopSubmissionLineage.packageId, publication.packageId),
     eq(workshopSubmissionLineage.version, publication.version),
   )));
-  // Every submission version freezes the same V1 asset source shape.
-  if (!row || ![1, 2, 3, 4].includes(row.schemaVersion as number)) return null;
-  const source = validationAssetSourceSchemaV1.safeParse(row.source);
-  return source.success ? source.data : null;
+  if (!row) return null;
+  const entry = decodeFrozenSubmissionAssetEntry(row.schemaVersion, row.entry);
+  return entry.ok ? entry.asset.source : null;
 });
 
 export const readPlanning = Effect.fn('publication.read-planning')(function* (
@@ -411,7 +346,7 @@ export const listAssetTasks = Effect.fn('publication.list-asset-tasks')(function
       [{ assetId: ledger.object.assetId, source: frozen }],
     );
     const source = sources?.[0];
-    if (!source || !sameMetadata(source.metadata, ledger.object)) {
+    if (!source || !sameNormalizedPrivateImageMetadata(source.metadata, ledger.object)) {
       return failure('data_integrity');
     }
     tasks.push(Object.freeze({ ledger, source }) as PublicationAssetTask);
@@ -457,7 +392,9 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
 
   // Verified rows never change, and the package cannot be deleted while this
   // transaction holds one of its publications, so the candidates need no lock.
-  const stored = yield* awaitPort(transaction.select({
+  // Every earlier release keeps a row for the image it shares. One pathname
+  // holds one immutable object, so its earliest row stands for them all.
+  const stored = yield* awaitPort(transaction.selectDistinctOn([workshopReleasePublicationObjects.pathname], {
     objectId: workshopReleasePublicationObjects.objectId,
     publicOrigin: workshopReleasePublicationObjects.publicOrigin,
     pathname: workshopReleasePublicationObjects.pathname,
@@ -471,6 +408,7 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
   }).from(workshopReleasePublicationObjects).where(and(
     eq(workshopReleasePublicationObjects.environment, first.environment),
     eq(workshopReleasePublicationObjects.storeIdentity, first.storeIdentity),
+    eq(workshopReleasePublicationObjects.publicOrigin, first.publicOrigin),
     inArray(workshopReleasePublicationObjects.pathname, planned.map(({ pathname }) => pathname)),
     sharedImagePathname,
     eq(workshopReleasePublicationObjects.packageRecordId, publication.value.packageRecordId),
@@ -478,9 +416,11 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
     eq(workshopReleasePublicationObjects.kind, 'asset'),
     eq(workshopReleasePublicationObjects.status, 'verified'),
   )).orderBy(
+    asc(workshopReleasePublicationObjects.pathname),
     asc(workshopReleasePublicationObjects.verifiedAt),
     asc(workshopReleasePublicationObjects.objectId),
   ));
+  const storedByPathname = new Map(stored.map((candidate) => [candidate.pathname, candidate]));
 
   const reuses: Readonly<{ objectId: string; storedObjectId: string }>[] = [];
   for (const row of planned) {
@@ -490,28 +430,26 @@ export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-s
       || row.environment !== first.environment
       || row.storeIdentity !== first.storeIdentity
     ) return failure('object_conflict');
-    const match = stored.find((candidate) => {
-      if (
-        candidate.pathname !== row.pathname
-        || candidate.publicOrigin !== row.publicOrigin
-        || candidate.sha256 !== row.sha256
-        || candidate.byteLength !== row.byteLength
-        || candidate.mimeType !== row.mimeType
-        || candidate.url === null
-        || candidate.downloadUrl === null
-        || candidate.etag === null
-        || candidate.contentType !== row.mimeType
-      ) return false;
-      const destination = expectedDestinationMatches(row, {
-        store: 'public',
-        url: candidate.url,
-        downloadUrl: candidate.downloadUrl,
-        etag: candidate.etag,
-        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      });
-      return destination.ok && destination.value;
+    const candidate = storedByPathname.get(row.pathname);
+    if (
+      candidate === undefined
+      || candidate.publicOrigin !== row.publicOrigin
+      || candidate.sha256 !== row.sha256
+      || candidate.byteLength !== row.byteLength
+      || candidate.mimeType !== row.mimeType
+      || candidate.url === null
+      || candidate.downloadUrl === null
+      || candidate.etag === null
+      || candidate.contentType !== row.mimeType
+    ) continue;
+    const admission = admitDestination(row, {
+      store: 'public',
+      url: candidate.url,
+      downloadUrl: candidate.downloadUrl,
+      etag: candidate.etag,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
     });
-    if (match) reuses.push(Object.freeze({ objectId: row.objectId, storedObjectId: match.objectId }));
+    if (admission.ok) reuses.push(Object.freeze({ objectId: row.objectId, storedObjectId: candidate.objectId }));
   }
   if (reuses.length === 0) return success(Object.freeze({ reusedCount: 0 }));
 
@@ -635,12 +573,13 @@ function sameDestination(
     && row.contentType === destination.contentType;
 }
 
-function expectedDestinationMatches(
+/** Whether the ledger codec admits this destination for the row's own store and pathname. */
+function admitDestination(
   row: ObjectRow,
   destination: PublicationObjectPublicationRecord['destination'],
-): PublicationPersistenceResult<boolean> {
+): PublicationPersistenceResult<void> {
   try {
-    const ledger = mapObject({
+    mapObject({
       ...row,
       status: 'written',
       store: destination.store,
@@ -651,12 +590,7 @@ function expectedDestinationMatches(
       writtenAt: row.writtenAt ?? row.updatedAt,
       verifiedAt: null,
     });
-    return success(ledger.destination !== null
-      && ledger.destination.store === row.store
-      && (
-        row.store === 'private'
-        || ledger.destination.url === publicationObjectUrl(row.publicOrigin, row.pathname)
-      ));
+    return success(undefined);
   } catch (cause) {
     return failure('object_conflict', cause);
   }
@@ -674,9 +608,8 @@ export const recordPublishedObject = Effect.fn('publication.record-published-obj
     row.objectInventoryHash !== publication.value.objectPlanHash
     || row.buildPlanHash !== publication.value.inputHash
   ) return failure('object_conflict');
-  const destination = expectedDestinationMatches(row, record.destination);
+  const destination = admitDestination(row, record.destination);
   if (!destination.ok) return destination;
-  if (!destination.value) return failure('object_conflict');
   if (row.status !== 'planned' && !sameDestination(row, record.destination)) {
     return failure('object_conflict');
   }

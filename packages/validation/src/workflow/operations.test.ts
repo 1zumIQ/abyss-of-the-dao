@@ -46,7 +46,6 @@ const stepService = vi.hoisted(() => ({
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createValidationWorkflowOperations,
-  ValidationWorkflowRetryError,
   type ValidationWorkflowStepService,
 } from './operations';
 
@@ -86,24 +85,16 @@ describe('validation Workflow durable operations', () => {
   });
 
   it('hands a retryable execution failure to Workflow retries', async () => {
-    stepService.executeValidationAttempt.mockResolvedValue({ kind: 'retry' });
+    const cause = new Error('entry content unavailable');
+    stepService.executeValidationAttempt.mockResolvedValue({ kind: 'retry', cause });
 
     const report = vi.fn();
     installWorkshopFailureReporter(report);
 
     await expect(executeValidationRunOperation(validationRunId, executionId, 2, false))
-      .rejects.toBeInstanceOf(ValidationWorkflowRetryError);
-    expect(report).toHaveBeenCalledWith(
-      expect.any(ValidationWorkflowRetryError),
-      expect.objectContaining({
-        operation: 'retry_execute_validation',
-        executionId,
-        workItemId: validationRunId,
-        attempt: 2,
-        retryable: true,
-      }),
-      undefined,
-    );
+      .rejects.toMatchObject({ _tag: 'ValidationWorkflowRetryError', cause });
+    // The service recorded the attempt; its failure stays reachable from what the step throws.
+    expect(report).not.toHaveBeenCalled();
   });
 
   it('completes an obsolete execution without reporting a failure', async () => {

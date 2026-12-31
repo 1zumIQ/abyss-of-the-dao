@@ -1,7 +1,8 @@
 import { defineOperation } from '../../../kernel/operation';
 import { contentDigest } from '../artifact';
 import { creatorDraftGetContract } from '../contract';
-import { describeDraft, operatorClient } from '../../workshop/stages';
+import { operatorClient } from '../../auth/operator-client';
+import { describeDraft } from '../../workshop/stages';
 import { draftAdditions, readDraftEditor, readDraftEntries, readDraftEntry } from '../../workshop/client';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';

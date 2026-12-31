@@ -144,6 +144,31 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
     return releaseId;
   }
 
+  /** A published image of a release; its URL ends in the image's hash. */
+  async function insertReleaseImage(releaseId: string, path: string, sha256: string, assetId: string = randomUUID()): Promise<void> {
+    const objectId = randomUUID();
+    await query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash, object_inventory_hash,
+        package_record_id, version, kind, asset_id, environment, store_identity, public_origin,
+        pathname, blob_id, sha256, byte_length, normalizer_version, mime_type, width, height,
+        blur_data_url, status, url, download_url, etag, content_type, updated_by_attempt_id,
+        created_at, updated_at, written_at, verified_at
+      ) select
+        $1, release_publication_id, (select count(*) from workshop_release_publication_objects), 'hash', 'hash',
+        package_record_id, version, 'asset', $2, 'preview', 'workshop-preview-blob-public', 'https://blob.example',
+        'packages/' || package_record_id || '/assets/' || $3::text || '.webp', 'sha256:' || $3::text, $3, 1,
+        'static-lossless-webp-v3', 'image/webp', 600, 800, 'data:image/webp;base64,AAAA', 'verified',
+        'https://blob.example/' || $3::text, 'https://blob.example/' || $3::text, 'etag', 'image/webp', $4,
+        $5, $5, $5, $5
+      from workshop_package_releases where release_id = $6
+    `, [objectId, assetId, sha256, randomUUID(), '2026-02-01T00:00:00.000Z', releaseId]);
+    await query(`
+      insert into workshop_package_release_assets (release_id, package_record_id, asset_id, object_id, label, virtual_path)
+      select release_id, package_record_id, $2, $3, 'Image', $4 from workshop_package_releases where release_id = $1
+    `, [releaseId, assetId, objectId, path]);
+  }
+
   async function insertEntry(packageRecordId: string): Promise<string> {
     const entryId = randomUUID();
     await query(
@@ -177,7 +202,7 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
     return revisionId;
   }
 
-  return { query, insertProfile, insertPackage, insertRelease, insertEntry, selectRevision };
+  return { query, insertProfile, insertPackage, insertRelease, insertReleaseImage, insertEntry, selectRevision };
 }
 
 export type WikiSourceFixtures = ReturnType<typeof wikiSourceFixtures>;

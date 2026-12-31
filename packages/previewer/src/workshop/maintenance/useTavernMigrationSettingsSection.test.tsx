@@ -4,10 +4,10 @@ import { translate } from '@daoyuan/i18n/core';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { tavernMigrationMessages } from './messages';
+import { tavernMigrationSectionMessages } from './section-messages';
 import { useTavernMigrationSettingsSection } from './useTavernMigrationSettingsSection';
 
-const t = (key: keyof typeof tavernMigrationMessages.en) => translate(tavernMigrationMessages, 'en', key);
+const t = (key: keyof typeof tavernMigrationSectionMessages.en) => translate(tavernMigrationSectionMessages, 'en', key);
 
 const content = vi.hoisted(() => ({ loaded: vi.fn() }));
 

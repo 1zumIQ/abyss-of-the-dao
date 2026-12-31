@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  submitDraftOutcomeSchemaV1,
   WorkshopValidationError,
   type SubmitDraftCommandV1,
   type SubmitDraftOutcomeV1,
@@ -13,7 +12,6 @@ import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import * as Effect from 'effect/Effect';
@@ -38,9 +36,9 @@ export function createWorkshopValidationRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   validation: WorkshopValidationRequestOperations<Transaction>,
   startValidationRun: (validationRunId: string) => Promise<void>,
-  /** Publishes a committed cleanup outbox row without waiting for reconciliation. */
+  /** Publishes committed cleanup outbox rows, if any, without waiting for reconciliation. */
   deferCleanupOutbox: (
-    outboxId: string,
+    outboxIds: readonly string[],
     environment?: Readonly<Record<string, string | undefined>>,
   ) => void,
   /**
@@ -89,15 +87,13 @@ export function createWorkshopValidationRequestService<Transaction>(
     command: SubmitDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Effect.fn.Return<SubmitDraftOutcomeV1, unknown> {
-    const mutation = yield* awaitPort(runCommittedWorkshopMutation(
+    const mutation = yield* portStep(() => runCommittedWorkshopMutation(
       requestIdentity,
       request,
       (actor, transaction) => validation.promoteValidatedSubmission(actor, transaction, command),
       environment,
     ));
-    for (const outboxId of mutation.cleanupOutboxIds) {
-      deferCleanupOutbox(outboxId, environment ?? process.env);
-    }
+    deferCleanupOutbox(mutation.cleanupOutboxIds, environment ?? process.env);
     if (mutation.outcome.outcome === 'submitted') {
       afterSubmitted(mutation.outcome.submission, environment ?? process.env);
     }
@@ -118,7 +114,6 @@ export function createWorkshopValidationRequestService<Transaction>(
     ): Effect.fn.Return<SubmitDraftOutcomeV1, unknown> {
       // Exact awaiting_review replays return here without trying to validate a frozen Draft.
       const replayed = yield* submitOnce(request, command, environment).pipe(
-        Effect.catchDefect(Effect.fail),
         Effect.catchIf(
           (error) => error instanceof WorkshopValidationError
             && (error.code === 'VALIDATION_RUN_STALE' || error.code === 'VALIDATION_BLOCKED'),
@@ -134,28 +129,10 @@ export function createWorkshopValidationRequestService<Transaction>(
           'The Workshop validation run is no longer current',
         ));
       }
-      const outcome = runFailurePhaseSync('response_projection', () => {
-        if (run.status === 'failed') {
-          return submitDraftOutcomeSchemaV1.parse({
-            outcome: 'validation_failed',
-            report: run.report,
-          });
-        }
-        if (run.status === 'queued' || run.status === 'running') {
-          return submitDraftOutcomeSchemaV1.parse({
-            outcome: 'validation_pending',
-            run,
-          });
-        }
-        if (run.report.summary.gate === 'blocked') {
-          return submitDraftOutcomeSchemaV1.parse({
-            outcome: 'validation_blocked',
-            report: run.report,
-          });
-        }
-        return null;
-      });
-      return outcome ?? (yield* submitOnce(request, command, environment));
+      if (run.status === 'failed') return { outcome: 'validation_failed', report: run.report };
+      if (run.status !== 'completed') return { outcome: 'validation_pending', run };
+      if (run.report.summary.gate === 'blocked') return { outcome: 'validation_blocked', report: run.report };
+      return yield* submitOnce(request, command, environment);
     })),
   });
 }

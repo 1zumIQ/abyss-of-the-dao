@@ -2,12 +2,13 @@
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { decodeIframeToParentEmbedMessage } from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 
 import {
   createWorkshopModalTestDocument,
@@ -15,6 +16,7 @@ import {
 } from '@daoyuan/registry/testing/modal-asset-fixture';
 
 import { WorkshopModalContent } from './WorkshopModalContent';
+import { WorkshopEntryModalContent } from './WorkshopEntryModalContent';
 
 const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
 const modalT = (key: keyof typeof modalMessages.en, parameters?: MessageParameters) =>
@@ -22,11 +24,6 @@ const modalT = (key: keyof typeof modalMessages.en, parameters?: MessageParamete
 /** The accessible name of the numbered control for one image, e.g. "portrait 2". */
 const numbered = (kind: 'portrait' | 'image', index: number) =>
   modalT('numberedImage', { kind: modalT(kind), index });
-
-beforeAll(async () => {
-  // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/release-presentation/ui/SafeMarkdown');
-});
 
 function themedImage(theme: string, comment: string) {
   return {
@@ -95,7 +92,7 @@ describe('WorkshopModalContent', () => {
       render(<WorkshopModalContent asset={asset('character')} />);
 
       expect(screen.getByRole('dialog', { name: DISPLAY_NAME })).toBeInTheDocument();
-      expect(screen.getByText(t('character'))).toBeInTheDocument();
+      expect(screen.getByText(entryKindLabel('character', 'en'))).toBeInTheDocument();
       expect(await screen.findByRole('heading', { name: BODY_HEADING })).toBeInTheDocument();
       expect(screen.getByRole('img', { name: '云海立绘' })).toHaveAttribute('src', workshopModalTestIds.imageUrl);
     });
@@ -111,7 +108,7 @@ describe('WorkshopModalContent', () => {
     });
 
     it('opens the release page in a new window from the detail link', () => {
-      render(<WorkshopModalContent asset={asset('character')} detailHref={DETAIL_HREF} />);
+      render(<WorkshopModalContent asset={asset('character')} />);
 
       const detailLink = screen.getByRole('link', { name: t('view_this_version_in_workshop_opens_in_a_new_window') });
       expect(detailLink).toHaveAttribute('href', DETAIL_HREF);
@@ -121,7 +118,7 @@ describe('WorkshopModalContent', () => {
     });
 
     it('offers no Wiki actions', () => {
-      render(<WorkshopModalContent asset={asset('character')} detailHref={DETAIL_HREF} />);
+      render(<WorkshopModalContent asset={asset('character')} />);
 
       // Wiki action copy lives in other packages' catalogs, so the names are matched by keyword.
       expect(screen.queryByRole('button', { name: /Applause|Share|Favorite|Install/u })).not.toBeInTheDocument();
@@ -178,11 +175,16 @@ describe('WorkshopModalContent', () => {
   });
 
   describe('worldbook entry', () => {
-    it('labels the entry as a worldbook and offers no detail link without one', () => {
-      render(<WorkshopModalContent asset={asset('worldbook', themedImages)} />);
+    it('labels the worldbook in the release page without linking back to that page', () => {
+      const entry = asset('worldbook', themedImages);
+      render(<WorkshopEntryModalContent
+        asset={entry.data}
+        work={{ packageId: entry.data.packageId, version: entry.data.version, name: 'Cloud Guest', cover: null }}
+        onRequestClose={() => undefined}
+      />);
 
       expect(screen.getByRole('dialog', { name: DISPLAY_NAME })).toBeInTheDocument();
-      expect(screen.getByText(t('worldbook'))).toBeInTheDocument();
+      expect(screen.getByText(entryKindLabel('worldbook', 'en'))).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: t('view_this_version_in_workshop_opens_in_a_new_window') }))
         .not.toBeInTheDocument();
     });

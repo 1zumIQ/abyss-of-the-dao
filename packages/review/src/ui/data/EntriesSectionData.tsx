@@ -1,14 +1,11 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
+import { ENTRY_KIND_ORDER, entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
-import {
-  entryEnabledBadgeVariant,
-  entryRecursionBadgeVariant,
-} from '@daoyuan/release-presentation/ui/entry-badge-tones';
 
 import type { ReviewEntrySummaryTransport } from '@daoyuan/review/domain';
 import { Badge } from '@daoyuan/ui/badge';
@@ -19,7 +16,6 @@ import {
   ReviewSkeleton,
 } from '@daoyuan/review/ui/display/ReviewSection';
 
-import { REVIEW_ENTRY_GROUP_ORDER, reviewEntryKind } from '../kinds';
 import { useReviewSectionPage } from './use-review-section-page';
 
 function EntryRow({
@@ -55,12 +51,12 @@ function EntryRow({
         pending={false}
       >
         {entry.enabled ? null : (
-          <Badge variant={entryEnabledBadgeVariant(false)}>{translateCopy("entryrow.disable")}</Badge>
+          <Badge variant="outline">{translateCopy("entryrow.disable")}</Badge>
         )}
         {entry.recursionWarning ? (
-          <Badge variant={entryRecursionBadgeVariant(false)}>{translateCopy("entryrow.enableRecursiveActivation")}</Badge>
+          <Badge variant="default">{translateCopy("entryrow.enableRecursiveActivation")}</Badge>
         ) : entry.excludeRecursion === true ? (
-          <Badge variant={entryRecursionBadgeVariant(true)}>{translateCopy("entryrow.recursionDisabled")}</Badge>
+          <Badge variant="outline">{translateCopy("entryrow.recursionDisabled")}</Badge>
         ) : null}
         <code className="c-mono c-review-entry__id" title={entry.entryId}>
           {entry.entryId}
@@ -78,6 +74,7 @@ export function EntriesSectionData({
   onSelectSection(query: { kind: 'entry'; entryId: string }): void;
   submissionId: string;
 }>) {
+  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const section = useReviewSectionPage(submissionId, 'entries');
   const items = section.page?.items ?? [];
@@ -93,7 +90,7 @@ export function EntriesSectionData({
           <ReviewEmptyNote note={translateCopy("reviewentriessectiondata.thisSubmissionHasNoEntries")} />
         ) : (
           <div className="c-pub-entry-groups">
-            {REVIEW_ENTRY_GROUP_ORDER.map((type) => {
+            {ENTRY_KIND_ORDER.map((type) => {
               const groupItems = items.filter((entry) => entry.type === type);
               if (groupItems.length === 0) return null;
               return (
@@ -104,10 +101,10 @@ export function EntriesSectionData({
                 >
                   <div className="c-pub-entry-group__head">
                     <h3 id={`review-entries-${type}-title`}>
-                      {reviewEntryKind(type).label}
+                      {entryKindLabel(type, locale)}
                     </h3>
                     <span className="c-pub-entry-group__count">
-                      {groupItems.length} {translateCopy("reviewentriessectiondata.items")}</span>
+                      {groupItems.length} {translateCopy(groupItems.length === 1 ? "reviewentriessectiondata.itemsOne" : "reviewentriessectiondata.items")}</span>
                   </div>
                   <ol className="c-pub-entry-list">
                     {groupItems.map((entry) => (

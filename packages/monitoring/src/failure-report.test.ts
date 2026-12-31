@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
@@ -31,7 +31,7 @@ describe('canonical failure report', () => {
       rayId: '8f3a1b2c3d4e5f60-NRT',
       serverFailureId,
       httpStatus: 503,
-      outcome: 'unconfirmed',
+      outcome: 'unknown',
       code: 'WORKSHOP_UNAVAILABLE',
       reason: 'upstream_timeout',
       stage: 'response',
@@ -51,7 +51,7 @@ describe('canonical failure report', () => {
       'Stage: response',
       'Reason: upstream_timeout',
       'Code: WORKSHOP_UNAVAILABLE',
-      'Outcome: unconfirmed',
+      'Outcome: unknown',
       'HTTP status: 503',
       `Server diagnostic ID: ${serverFailureId}`,
       'Ray ID: 8f3a1b2c3d4e5f60-NRT',
@@ -142,6 +142,18 @@ describe('cause chain summary', () => {
   it('describes thrown values that are not errors by type only', () => {
     expect(summarizeFailureCauses('private text')).toEqual(['non-error (string)']);
     expect(summarizeFailureCauses(new Error('x', { cause: null }))).toEqual(['Error', 'non-error (null)']);
+  });
+
+  it('names a fetch deadline or abort as the log record does', () => {
+    const failed = new Error('request failed', { cause: new DOMException('private detail', 'TimeoutError') });
+    expect(summarizeFailureCauses(failed)).toEqual(['Error', 'TimeoutError']);
+    expect(summarizeFailureCauses(new DOMException('', 'free text name'))).toEqual(['Object']);
+  });
+
+  it('names a value it cannot inspect an object', () => {
+    const { proxy, revoke } = Proxy.revocable(new Error('x'), {});
+    revoke();
+    expect(summarizeFailureCauses(proxy)).toEqual(['Object']);
   });
 
   it('never runs a getter of the reported value', () => {

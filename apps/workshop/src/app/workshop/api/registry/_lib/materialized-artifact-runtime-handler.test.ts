@@ -17,6 +17,7 @@ import {
 import {
   createArtifactHttpHandlers,
 } from './materialized-artifact-runtime-handler';
+import { PrivateArtifactFactError } from '@daoyuan/registry/server/artifact-download-runtime';
 
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -155,23 +156,24 @@ function createFixture(overrides: Readonly<{
   const loadPrivateFact = vi.fn(async (input: Readonly<{
     packageId: string;
     version: string;
-  }>) => input.packageId === availablePackageId && input.version === '1.0.0'
-    ? {
-        packageRecordId: availableRecordId,
-        packageId: availablePackageId,
-        version: '1.0.0',
-        environment: 'preview' as const,
-        storeIdentity: 'workshop-preview-blob-private' as const,
-        pathname: artifactPathname,
-        etag: 'artifact-etag',
-        artifact: {
-          sha256: sha('b'),
-          byteLength: 2_048,
-          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-        },
-        signingKeyId: 'workshop-preview-v1',
-      }
-    : null);
+  }>) => {
+    if (input.packageId !== availablePackageId || input.version !== '1.0.0') throw new PrivateArtifactFactError('record_missing');
+    return {
+      packageRecordId: availableRecordId,
+      packageId: availablePackageId,
+      version: '1.0.0',
+      environment: 'preview' as const,
+      storeIdentity: 'workshop-preview-blob-private' as const,
+      pathname: artifactPathname,
+      etag: 'artifact-etag',
+      artifact: {
+        sha256: sha('b'),
+        byteLength: 2_048,
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+      },
+      signingKeyId: 'workshop-preview-v1',
+    };
+  });
   const authenticate = vi.fn(overrides.authenticate ?? (async () => ({
     kind: 'authenticated' as const,
     principal: {

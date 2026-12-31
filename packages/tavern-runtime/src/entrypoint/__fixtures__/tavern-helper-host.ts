@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /**
  * A SillyTavern page running Tavern Helper, reduced to the character-script
@@ -415,7 +416,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
         .filter((tree) => tree.enabled)
         .flatMap((tree) => tree.type === 'script' ? [tree] : tree.scripts.filter((script) => script.enabled))
         .map(({ id, content }) => ({ id, content }))
-        .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+        .sort((left, right) => compareUtf16CodeUnits(left.id, right.id));
     },
     /** A running script's own variable API: `replaceVariables(..., { type: 'script' })`. */
     replaceScriptData: (id: string, data: Record<string, unknown>) => {
@@ -441,6 +442,13 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       const script = findRunningScript(id);
       if (script === undefined) return;
       script.enabled = enabled;
+      scheduleHelperSave();
+    },
+    /** The user saving a script in Helper's editor. */
+    editScript: (id: string, changes: Readonly<Record<string, unknown>>) => {
+      const script = findRunningScript(id);
+      if (script === undefined) return;
+      Object.assign(script, clone(changes));
       scheduleHelperSave();
     },
     /**

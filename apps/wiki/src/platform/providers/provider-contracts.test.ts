@@ -24,10 +24,6 @@ import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
 import {
-  readProviderDeploymentOrigins as readCloudflareDeploymentOrigins,
-  resolveProviderRequestOrigin as resolveCloudflareRequestOrigin,
-} from './cloudflare/request-identity';
-import {
   handleWikiProviderZoneRequest as handleCloudflareZoneRequest,
 } from './cloudflare/zone-proxy';
 
@@ -205,10 +201,10 @@ describe('Wiki provider leaf contracts', () => {
     expect(shareRoute).toBeNull();
   });
 
-  it('canonicalizes public modal RSC without removing credentials or locale', () => {
+  it.each(['/modal/v53/characters/example', '/zh/modal/v53/characters/example'])('canonicalizes %s RSC without removing credentials or locale', (path) => {
     const cookie = 'daoyuan.locale=zh; session=private';
     const normalized = normalizeModalRscRequest(new Request(
-      'https://wiki.example/modal/v53/characters/example?_rsc=background',
+      `https://wiki.example${path}?_rsc=background`,
       { headers: {
         RSC: '1', Cookie: cookie, Authorization: 'Bearer private',
         'X-Vinext-Mounted-Slots': 'slot:modal:/[locale]/(route-modal)',
@@ -216,7 +212,9 @@ describe('Wiki provider leaf contracts', () => {
       } },
     ));
 
-    expect(new URL(normalized.url).searchParams.get('_rsc')).toBe('');
+    const url = new URL(normalized.url);
+    expect(url.pathname).toBe(path);
+    expect(url.searchParams.get('_rsc')).toBe('');
     expect(normalized.headers.get('Cookie')).toBe(cookie);
     expect(normalized.headers.get('Authorization')).toBe('Bearer private');
     expect(normalized.headers.get('X-Vinext-Mounted-Slots')).toBeNull();
@@ -359,6 +357,7 @@ describe('Wiki provider leaf contracts', () => {
   });
 
   it('answers 502 without caching when the scripts upstream fetch fails', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
     vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://localhost:3002');
     vi.stubGlobal('fetch', vi.fn(async () => {
@@ -371,18 +370,6 @@ describe('Wiki provider leaf contracts', () => {
 
     expect(response.status).toBe(502);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(warnings).toHaveBeenCalledOnce();
   });
-
-  it('does not adapt Vercel proxy hosts or deployment env on Cloudflare', () => {
-    const env = {
-      VERCEL_ENV: 'preview',
-      VERCEL_BRANCH_URL: 'feature.example.vercel.app',
-      VERCEL_URL: 'deploy-abc.vercel.app',
-      VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
-    };
-
-    expect(resolveCloudflareRequestOrigin('vercel.com', env)).toBeNull();
-    expect(readCloudflareDeploymentOrigins(env)).toEqual([]);
-  });
-
 });

@@ -16,9 +16,6 @@ import type {
 import type {
   LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
-import type {
-  LocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
 
 import type { WorkshopPreviewReplacementView, WorkshopPreviewReplacementSession } from './runtime-replacements';
 
@@ -30,6 +27,7 @@ import {
 
 type WorkshopPreviewProposalUndo = Readonly<{
   kind: 'proposal';
+  previousProposal: LocalPreviewProposalStateV1;
   previousCore: WorkshopPreviewReplacementSession['core'];
   previousEvidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   previousPackageContent: readonly (
@@ -55,16 +53,15 @@ type WorkshopPreviewReplacementRestoreUndo = Readonly<{
   previousRestores: ReadonlySet<string>;
 }>;
 
+/** The preview's only undo history: each frame holds what its action replaced. */
 export type WorkshopPreviewWorkerUndo =
   | WorkshopPreviewProposalUndo
-  | Readonly<{ kind: 'switch'; previous: readonly [string, LocalPreviewPackageContentStateV1] | null }>
+  | Readonly<{ kind: 'switch'; previousProposal: LocalPreviewProposalStateV1 }>
   | WorkshopPreviewDirectIntentUndo
   | WorkshopPreviewPackageContentUndo
   | WorkshopPreviewReplacementRestoreUndo;
 
 export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
-  sessionEpoch: number;
-  readOnly: boolean;
   snapshot: LocalSnapshotV1 | null;
   baseline: number;
   binding: LocalCardManifestBindingV1 | null;
@@ -79,7 +76,6 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   actualReleases: ReadonlyMap<string, string>;
   replacements: WorkshopPreviewReplacementSession;
   replacementView: WorkshopPreviewReplacementView | null;
-  lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
 type WorkshopPreviewWorkerCheckpointSource = Omit<WorkshopPreviewWorkerActionCheckpoint,

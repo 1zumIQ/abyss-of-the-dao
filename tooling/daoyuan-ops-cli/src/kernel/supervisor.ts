@@ -11,7 +11,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
-import { redactCliText } from '@daoyuan/cli/failure';
+import { redactCliText, safeFailureCode, SYSTEM_ERROR_CODE } from '@daoyuan/cli/failure';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import type { OperationReference, OperationResult, OperationStatus, StepRecord } from '@daoyuan/cli/operation';
@@ -283,15 +283,16 @@ const whileStopSignals = <A, E>(onSignal: () => void, effect: Effect.Effect<A, E
 
 /**
  * Starts the worker and settles once it has exited and its IPC channel has
- * drained, so a result sent just before `process.exit` is never lost.
+ * drained, so a result sent just before `process.exit` is never lost. `exit`
+ * says how the process ended.
  */
 const runWorker = (
   child: WorkerChild,
   start: () => WorkerStart | ProbeBatch,
   onMessage: (message: WorkerMessage) => void,
-) => Effect.callback<Readonly<{ exit: number | null; result?: ResultMessage }>>((resume) => {
+) => Effect.callback<Readonly<{ exit: string; result?: ResultMessage }>>((resume) => {
   let result: ResultMessage | undefined;
-  let exit: number | null | undefined;
+  let exit: string | undefined;
   let drained = false;
   const settle = () => {
     if (exit !== undefined && drained) resume(Effect.succeed({ exit, ...(result ? { result } : {}) }));
@@ -304,13 +305,13 @@ const runWorker = (
     drained = true;
     settle();
   };
-  const onError = () => {
-    exit ??= null;
+  const onError = (error: Error) => {
+    exit ??= `failed (${safeFailureCode(error, SYSTEM_ERROR_CODE, error.name)})`;
     drained = true;
     settle();
   };
-  const onExit = (code: number | null) => {
-    exit = code;
+  const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+    exit = signal === null ? `exited with code ${code}` : `was terminated by ${signal}`;
     if (!child.connected) drained = true;
     settle();
   };
@@ -326,6 +327,11 @@ const runWorker = (
     child.off('exit', onExit);
   });
 });
+
+/** The result of a worker that ended without sending one. */
+function unreported(exit: string): OperationResult {
+  return { status: 'failed', reason: `Operation worker ${exit} before reporting a result` };
+}
 
 /** Runs `effect` after `duration` in the enclosing scope; closing the scope cancels it. */
 const armTimer = (duration: number, effect: Effect.Effect<void>) => Effect.forkScoped(
@@ -370,13 +376,13 @@ export const probeOperations = Effect.fn('ops-cli.probe-operations')(function* (
       child.stdout!.resume();
       child.stderr!.resume();
       yield* armTimer(PROBE_TIMEOUT_MS, Effect.sync(() => { killProcessGroup(child); }));
-      yield* runWorker(child, () => ({ type: 'probe', operations }), (message) => {
+      const { exit } = yield* runWorker(child, () => ({ type: 'probe', operations }), (message) => {
         if (message.type === 'probe-result') results.set(message.operationId, message.result);
       });
+      for (const { operationId } of operations) {
+        if (!results.has(operationId)) results.set(operationId, unreported(exit));
+      }
     }));
-    for (const { operationId } of operations) {
-      if (!results.has(operationId)) results.set(operationId, { status: 'failed', reason: 'Worker exited before reporting' });
-    }
   }
   return results;
 });
@@ -439,8 +445,10 @@ const runTarget = Effect.fn('ops-cli.run-target')(function* (
       current = event.name;
       report();
     } else if (event.type === 'step') {
-      steps.set(event.record.name, event.record);
-      if (current === event.record.name) current = undefined;
+      const { name, status, durationMs, detail } = event.record;
+      steps.set(name, event.record);
+      if (status !== 'passed') run.log.write(`[${label}cli] step ${name} ${status} after ${durationMs} ms: ${redactCliText(detail ?? 'no detail')}\n`);
+      if (current === name) current = undefined;
       report();
       if (event.debug && !stepDebug && event.record.status !== 'passed' && event.record.status !== 'skipped') {
         stepDebug = event.debug;
@@ -486,7 +494,8 @@ const runTarget = Effect.fn('ops-cli.run-target')(function* (
       ? (message.result.status === 'passed' && message.exitCode
         ? { ...message.result, status: 'failed', reason: `Operation set exit code ${message.exitCode}` }
         : message.result)
-      : { status: 'failed', reason: `Operation worker exited with code ${exit ?? 'unknown'} before reporting a result` };
+      : unreported(exit);
+  if (result.status !== 'passed') run.log.write(`[${label}cli] operation ${result.status}: ${redactCliText(result.reason ?? 'no reason')}\n`);
   const debug = message?.debug ?? stepDebug;
   return {
     result,
@@ -527,7 +536,7 @@ const streamRun = Effect.fn('ops-cli.stream-run')(function* (
     (release) => Effect.sync(release),
   );
   {
-    const { result } = yield* runWorker(child, () => ({
+    const { exit, result } = yield* runWorker(child, () => ({
       type: 'start',
       implementation: implementationUrl(contract, options),
       operationId: contract.id,
@@ -540,6 +549,7 @@ const streamRun = Effect.fn('ops-cli.stream-run')(function* (
     }), (event) => {
       if (event.type === 'log') process.stderr.write(`[${event.level}] ${redactCliText(event.message)}\n`);
     });
+    if (!result && !stopSignal) process.stderr.write(`[error] ${unreported(exit).reason}\n`);
     const streamed: StreamedRun = {
       streamed: true,
       exitCode: result ? exitCodeFor(result.result.status) : 1,

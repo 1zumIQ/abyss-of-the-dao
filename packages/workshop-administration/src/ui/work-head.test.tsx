@@ -110,8 +110,8 @@ describe('A work on a phone', () => {
     renderWork();
     const menu = await openPhoneMenu();
 
-    // The item names its target: "Unlist… 青云宗扩展".
-    fireEvent.click(within(menu).getByRole('menuitem', { name: `${t('packagegovernance.unlist')} 青云宗扩展` }));
+    // The item names its target without an ellipsis: "Unlist 青云宗扩展".
+    fireEvent.click(within(menu).getByRole('menuitem', { name: `${t('packagemoderationaction.unlist')} 青云宗扩展` }));
 
     expect(await screen.findByRole('textbox', { name: t('packagemoderationaction.unlistingReason') })).toBeInTheDocument();
   });
@@ -143,6 +143,20 @@ describe('A work on a phone', () => {
     expect(banner.getByText(tShared('administrationlist.copied'))).toBeInTheDocument();
     await act(() => test.advance('1 millis'));
     expect(banner.queryByText(tShared('administrationlist.copied'))).not.toBeInTheDocument();
+  });
+
+  it('restarts the copy confirmation when the ID is copied again', async () => {
+    renderWork();
+    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: COPY_ID }));
+    const banner = within(screen.getByRole('banner'));
+    await banner.findByText(tShared('administrationlist.copied'));
+    await act(() => test.advance('1 second'));
+    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: COPY_ID }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+
+    await act(() => test.advance('1 second'));
+
+    expect(banner.getByText(tShared('administrationlist.copied'))).toBeInTheDocument();
   });
 
   it('offers restoring an unlisted work, which has no public page', async () => {

@@ -3,6 +3,13 @@ import { presentTestPreviewMessage } from './registry-presentation';
 
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { localPreviewProjectionSchemaV1 } from '@daoyuan/previewer/view-model/projection-schema';
+import { workshopPreviewWorkerViewStateHeaderSchema } from '@daoyuan/previewer/worker/protocol';
+
+/** A whole view state as the Worker validates it, so a fixture cannot hold a projection the Worker would refuse. */
+export const previewViewStateSchema = workshopPreviewWorkerViewStateHeaderSchema.extend({
+  projection: localPreviewProjectionSchemaV1,
+});
 
 /** UI fixtures own only presentation state; Worker and Provider suites use their real boundaries. */
 export function createPreviewContextFixture(
@@ -29,11 +36,14 @@ export function createPreviewContextFixture(
     },
     localDetails: {
       loadNode: vi.fn(async () => { throw new Error('No node detail supplied by this UI fixture'); }),
+      reportFailure: () => null,
       loadEntryContent: vi.fn(async () => { throw new Error('No entry detail supplied by this UI fixture'); }),
+      loadReplacementBody: vi.fn(async () => { throw new Error('No entry detail supplied by this UI fixture'); }),
+      loadRestoreChanges: vi.fn(async () => { throw new Error('No entry detail supplied by this UI fixture'); }),
     },
     actionError: null,
     revision: 1,
-    registry: { status: 'available', source: 'current', error: null },
+    registry: { status: 'available', error: null },
     tavern: {
       bridge: { status: 'unavailable' },
       operation: { status: 'idle' },

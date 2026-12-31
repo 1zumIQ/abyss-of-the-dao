@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopDataMismatch } from '@daoyuan/workshop-client/data';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -196,7 +197,7 @@ describe('PublisherAccountMenu', () => {
     const sent = stubServer();
     render(
       <PublisherAccountMenu
-        onReadModelChanged={vi.fn(async () => { throw new Error('refresh unavailable'); })}
+        onReadModelChanged={vi.fn(async () => { throw workshopDataMismatch('refresh unavailable', { subsystem: 'administration', operation: 'list_packages' }); })}
         publisher={publisher}
       />,
     );

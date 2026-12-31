@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { resolveWorkshopDeploymentEnvironment, type WorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 import {
   WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT,
   workshopAdministrationNavigationAccess,
@@ -10,7 +10,7 @@ import {
   type WorkshopAdministrationNavigationViewV1,
 } from '@daoyuan/workshop-administration/domain';
 import {
-  hasWorkshopReviewCapability,
+  reviewableWorkshopPackageTypes,
   WorkshopIdentityError,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
@@ -21,7 +21,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   countStalledCleanupIssues,
-  type WorkshopScriptReviewReportCleanupCollaborators,
+  type WorkshopStalledCleanupReaders,
 } from './cleanup/drizzle-persistence';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -36,7 +36,7 @@ export type WorkshopAdministrationNavigationReaders<Transaction> = Readonly<{
   ) => Promise<number>;
   countStalledCleanup: (
     transaction: Transaction,
-    environment: 'preview' | 'production',
+    environment: WorkshopDeploymentEnvironment,
     now: Date,
     limit: number,
   ) => Promise<number>;
@@ -67,11 +67,10 @@ export function createWorkshopAdministrationNavigationRead<Transaction>(options:
         request,
         (actor, transaction) => runPromise(Effect.gen(function* () {
           const { access, destinations } = workshopAdministrationNavigationAccess(actor);
-          const reviewedTypes = WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
-            hasWorkshopReviewCapability(actor, packageType)
-          ));
           const pendingReviews = destinations.includes('review')
-            ? (yield* awaitPort(options.readers.countPendingReviews(transaction, reviewedTypes, limit)))
+            ? (yield* awaitPort(options.readers.countPendingReviews(
+                transaction, reviewableWorkshopPackageTypes(actor), limit,
+              )))
             : null;
           const stalledCleanup = destinations.includes('cleanup')
             ? (yield* awaitPort(options.readers.countStalledCleanup(transaction, target, observedAt, limit)))
@@ -104,22 +103,19 @@ export function createWorkshopAdministrationNavigationRead<Transaction>(options:
 }
 
 /**
- * The Drizzle counts; Review supplies its waiting submissions' count, Script Review its report
- * cleanup ledger's read and Wiki authoring its generation runs' read.
+ * The Drizzle counts; Review supplies its waiting submissions' count, Script Review and Assets
+ * their cleanup reads and Wiki authoring its generation runs' read.
  */
 export function createDrizzleWorkshopAdministrationNavigationReaders(
   reviewReaders: Pick<WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction>, 'countPendingReviews'>,
-  scriptReviewReaders: Pick<
-    WorkshopScriptReviewReportCleanupCollaborators,
-    'listOverdueScriptReviewReportCleanupPackages'
-  >,
+  cleanupReaders: WorkshopStalledCleanupReaders,
   wikiReaders: Pick<WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction>, 'countFailedWikiRuns'>,
 ): WorkshopAdministrationNavigationReaders<WorkshopDatabaseTransaction> {
   return Object.freeze({
     countPendingReviews: reviewReaders.countPendingReviews,
     countFailedWikiRuns: wikiReaders.countFailedWikiRuns,
     countStalledCleanup: (transaction, environment, now, limit) => countStalledCleanupIssues(
-      scriptReviewReaders,
+      cleanupReaders,
       transaction,
       environment,
       now,

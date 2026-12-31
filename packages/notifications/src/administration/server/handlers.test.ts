@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, pauseSenderCommandCodec, notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, pauseSenderCommandCodec, notificationRecipientDirectoryCodec, notificationRecipientSearchCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -19,7 +19,7 @@ const ALICE = '100000000000000001';
 const OTHER = '0b3f6f4a-6d5c-4f5d-9a51-6a0f3f5b7c10';
 const sender = { key: 'administrator:pub_v1_baize', kind: 'administrator' as const, name: '白泽', username: 'baize' };
 const qingfeng = { discordId: ALICE, publisherId: 'pub_v1_qingfeng', displayName: '清风', username: 'qingfeng' };
-const command = createNotificationCommandCodec.encode({ notificationId: id, title: notice.title, body: notice.body, polls: [], closesAt: null, audience: { type: 'global' } });
+const command = sendNotificationCommandCodec.encode({ batchId: id, title: notice.title, body: notice.body, polls: [], closesAt: null, audience: { type: 'global' } });
 
 function setup(overrides: Partial<Parameters<typeof createNotificationAdministrationHandlers>[0]> = {}) {
   const page = adminAnnouncementPageCodec.encode({ items: [], total: 0, next: null, now: 1, tabs: { announcements: 0, personal: 0, senders: 0, pausedSenders: 0 } });
@@ -38,16 +38,16 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
     senders: vi.fn(async (): Promise<unknown> => null),
     pauseSender: vi.fn(async (_command: unknown): Promise<unknown> => notificationErrorCodec.encode({ code: 'NOT_FOUND' })),
     get: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
-  const requireAccess = vi.fn(async () => undefined);
+  const requireAccess = vi.fn(async () => 'pub_v1_baize');
   const reports: NotificationAdministrationFailureReport[] = [];
   const handlers = createNotificationAdministrationHandlers({
     environment: { DELIVERY_ENABLED: 'true' },
     isEnabled: (environment) => environment.DELIVERY_ENABLED === 'true',
     requireAccess,
     classifyAccessFailure: (error) => error instanceof AccessRejection ? error.code : null,
-    evaluateMutation: () => ({ ok: true }),
+    rejectMutation: () => null,
     parseJson: async (request, schema) => ({ ok: true, value: schema.parse(await request.json() as unknown) }),
-    json: (schema, value, init) => Response.json(schema.parse(value), init),
+    validatedJson: (value, init) => Response.json(value, init),
     securityHeaders: { 'X-Content-Type-Options': 'nosniff' },
     readFailureMetadata: (error) => error instanceof Error && 'retryable' in error ? { classification: 'provider_transient', retryable: true } : {},
     reportFailure: (_request, report) => {
@@ -65,7 +65,7 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
   });
   return { handlers, backend, requireAccess, reports };
 }
-const createRequest = () => new Request('https://example.com/workshop/api/admin/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) });
+const globalSend = () => new Request('https://example.com/workshop/api/admin/notifications/sends', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) });
 const deleteRequest = () => new Request(`https://example.com/workshop/api/admin/notifications/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: deleteNotificationCommandCodec.encodeJson({ expectedContentRevision: 1 }) });
 
 const listRequest = (query: string) => new Request(`https://example.com/workshop/api/admin/notifications${query}`);
@@ -89,38 +89,32 @@ describe('notification administration HTTP boundary', () => {
   });
   it('fails closed when the delivery is disabled', async () => {
     const { handlers, backend, requireAccess } = setup({ environment: {} });
-    expect((await handlers.create(createRequest())).status).toBe(404);
+    expect((await handlers.send(globalSend())).status).toBe(404);
     expect(backend.send).not.toHaveBeenCalled();
     expect(requireAccess).not.toHaveBeenCalled();
   });
   it('checks mutation Origin before authentication or command parsing', async () => {
-    const { handlers, backend, requireAccess } = setup({ evaluateMutation: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }) });
-    expect((await handlers.create(createRequest())).status).toBe(404);
+    const { handlers, backend, requireAccess } = setup({ rejectMutation: (_request, _environment, _operation, errorResponse) => errorResponse('NOT_FOUND') });
+    expect((await handlers.send(globalSend())).status).toBe(404);
     expect(backend.send).not.toHaveBeenCalled();
     expect(requireAccess).not.toHaveBeenCalled();
   });
   it('rejects a forbidden administrator before invoking storage', async () => {
     const { handlers, backend } = setup({ requireAccess: async () => { throw new AccessRejection('FORBIDDEN'); } });
-    expect((await handlers.create(createRequest())).status).toBe(403);
+    expect((await handlers.send(globalSend())).status).toBe(403);
     expect(backend.send).not.toHaveBeenCalled();
   });
   it('decodes commands and emits protected no-store responses', async () => {
     const { handlers, backend } = setup();
-    const response = await handlers.create(createRequest());
+    const response = await handlers.send(globalSend());
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(adminNotificationCodec.decode(await response.json()).data.title).toBe(notice.title);
-    // The shipped publish becomes a one-notice send under its own ID, from the signed-in administrator.
+    expect(notificationSendResultCodec.decode(await response.json()).data.first.title).toBe(notice.title);
+    // The sender is the signed-in administrator, never a value the browser names.
     expect(backend.send).toHaveBeenCalledWith(notificationSendRequestCodec.encode({
       title: notice.title, body: notice.body, polls: [], closesAt: null, batchId: id, sender, audience: { type: 'global' },
     }));
-  });
-  it('sends a shipped personal publish to the one recipient it names', async () => {
-    const { handlers, backend } = setup();
-    const personal = createNotificationCommandCodec.encode({ notificationId: id, title: 'Hi', body: '', polls: [], closesAt: null, audience: { type: 'personal', recipientDiscordId: ALICE } });
-    await handlers.create(new Request('https://example.com/workshop/api/admin/notifications', { method: 'POST', body: JSON.stringify(personal) }));
-    expect(notificationSendRequestCodec.decode(backend.send.mock.lastCall?.[0]).data.audience).toEqual({ type: 'people', recipientDiscordIds: [ALICE] });
   });
   it('resolves a personal search to recipients and names each recipient by profile where one is known', async () => {
     const { handlers, backend } = setup();
@@ -152,14 +146,26 @@ describe('notification administration HTTP boundary', () => {
     expect((await lookup(query + 'a')).status).toBe(400);
   });
 
-  it('answers the recipient directory with matches, role sizes and the sender', async () => {
+  it('answers the empty recipient query with role sizes and the sender', async () => {
     const { handlers } = setup();
-    const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
-    expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ people: [qingfeng], roles: { moderator: 0, admin: 1 }, sender });
+    const response = await handlers.recipients(listRequest('/people'));
+    expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ roles: { moderator: 0, admin: 1 }, sender });
     expect((await handlers.recipients(listRequest('/people?role=admin'))).status).toBe(400);
   });
+  it('searches recipients without reading role memberships or the sender again', async () => {
+    const readSender = vi.fn(async () => sender);
+    const roleMembers = vi.fn(async () => [qingfeng]);
+    const { handlers } = setup({
+      readSender,
+      people: { byDiscordIds: async () => [], search: async () => [qingfeng], roleMembers },
+    });
+    const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
+    expect(await response.json()).toEqual(notificationRecipientSearchCodec.encode({ people: [qingfeng] }));
+    expect(readSender).not.toHaveBeenCalled();
+    expect(roleMembers).not.toHaveBeenCalled();
+  });
   it('pauses a sender only through a checked mutation, and answers a paused send as a conflict', async () => {
-    const { handlers, backend } = setup({ evaluateMutation: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }) });
+    const { handlers, backend } = setup({ rejectMutation: (_request, _environment, _operation, errorResponse) => errorResponse('NOT_FOUND') });
     const pause = () => new Request('https://example.com/workshop/api/admin/notifications/senders', {
       method: 'PUT', body: JSON.stringify(pauseSenderCommandCodec.encode({ key: sender.key, paused: true })),
     });
@@ -169,7 +175,7 @@ describe('notification administration HTTP boundary', () => {
     expect((await allowed.handlers.pauseSender(pause())).status).toBe(404);
     expect(allowed.backend.pauseSender).toHaveBeenCalledWith(pauseSenderCommandCodec.encode({ key: sender.key, paused: true }));
     allowed.backend.send.mockResolvedValueOnce(notificationErrorCodec.encode({ code: 'SENDER_PAUSED' }));
-    expect((await allowed.handlers.create(createRequest())).status).toBe(409);
+    expect((await allowed.handlers.send(globalSend())).status).toBe(409);
   });
   it('retracts a filter with the same recipients the list matched', async () => {
     const { handlers, backend } = setup();
@@ -183,9 +189,9 @@ describe('notification administration HTTP boundary', () => {
   it('returns safe conflict codes and never exposes raw errors or recipient IDs', async () => {
     const { handlers, backend } = setup();
     backend.send.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }) as never);
-    expect((await handlers.create(createRequest())).status).toBe(409);
+    expect((await handlers.send(globalSend())).status).toBe(409);
     backend.send.mockRejectedValueOnce(new Error('Recipient 123456789012345678 unavailable'));
-    const response = await handlers.create(createRequest());
+    const response = await handlers.send(globalSend());
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('123456789012345678');
   });
@@ -209,17 +215,17 @@ describe('notification administration HTTP boundary', () => {
   it('reports storage failures with the original RPC exception while expected rejections stay silent', async () => {
     const { handlers, backend, reports } = setup();
     backend.send.mockImplementationOnce(async () => notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }) as never);
-    expect((await handlers.create(createRequest())).status).toBe(409);
+    expect((await handlers.send(globalSend())).status).toBe(409);
     expect(reports).toEqual([]);
 
     const rpcFailure = Object.assign(new Error('Recipient 123456789012345678 unavailable'), { retryable: true });
     backend.send.mockRejectedValueOnce(rpcFailure);
-    const failed = await handlers.create(createRequest());
+    const failed = await handlers.send(globalSend());
     expect(failed.status).toBe(503);
 
     expect(reports).toEqual([
       expect.objectContaining({
-        operation: 'notifications_create', code: 'UNAVAILABLE',
+        operation: 'notifications_send', code: 'UNAVAILABLE',
         // The RPC was sent: a lost or failed answer does not prove that nothing was written.
         notificationId: id, outcome: 'unknown',
         errorProjection: {
@@ -236,10 +242,10 @@ describe('notification administration HTTP boundary', () => {
     const { handlers, backend, reports } = setup({
       requireAccess: vi.fn()
         .mockRejectedValueOnce(accessFailure)
-        .mockResolvedValue(undefined),
+        .mockResolvedValue('pub_v1_baize'),
     });
 
-    expect((await handlers.create(createRequest())).status).toBe(503);
+    expect((await handlers.send(globalSend())).status).toBe(503);
     expect(backend.send).not.toHaveBeenCalled();
     // A newer or older peer answered with a shape this build cannot decode.
     backend.remove.mockResolvedValueOnce({ schemaVersion: 99, data: {} });
@@ -249,7 +255,7 @@ describe('notification administration HTTP boundary', () => {
 
     expect(reports).toEqual([
       expect.objectContaining({
-        operation: 'notifications_create', outcome: 'not_submitted',
+        operation: 'notifications_send', outcome: 'not_submitted',
         errorProjection: expect.objectContaining({ phase: 'notification_access' }),
       }),
       expect.objectContaining({

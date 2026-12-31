@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { geolocation, ipAddress } from '@vercel/functions';
 import ipaddr from 'ipaddr.js';
 import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 
@@ -23,11 +22,11 @@ function normalizeIp(value: string | null | undefined): string | undefined {
   const candidate = value?.trim();
   if (!candidate) return undefined;
 
-  // `parse` throws exactly when `isValid` is false, after the same validation.
   let address: ipaddr.IPv4 | ipaddr.IPv6;
   try {
     address = ipaddr.parse(candidate);
   } catch {
+    // `parse` throws exactly when `isValid` is false: the header holds no address.
     return undefined;
   }
   if (address instanceof ipaddr.IPv6) {
@@ -64,16 +63,12 @@ function normalizeCountryCode(value: string | null | undefined): string | undefi
 }
 
 function countryNameFor(code: string | undefined, locale: Locale): string | undefined {
-  if (!code) return undefined;
-
-  try {
-    return countryNames[locale].of(code);
-  } catch {
-    return undefined;
-  }
+  return code === undefined ? undefined : countryNames[locale].of(code);
 }
 
 const cloudflareIpHeaders = ['cf-connecting-ipv6', 'cf-connecting-ip'] as const;
+/** The client address Vercel sets, read when Cloudflare gives none. */
+const platformIpHeader = 'x-real-ip';
 
 function cloudflareClientIp(headers: Headers): string | undefined {
   if (!headers.has('cf-ray')) return undefined;
@@ -100,8 +95,8 @@ function sourceState(value: string | null): ClientIpSourceState {
 export function describeClientNetworkFailure(request: Request): ClientNetworkFailure {
   const cloudflare = request.headers.has('cf-ray');
   const names = cloudflare
-    ? [...cloudflareIpHeaders, 'x-real-ip']
-    : ['x-real-ip'];
+    ? [...cloudflareIpHeaders, platformIpHeader]
+    : [platformIpHeader];
   return {
     provider: cloudflare ? 'cloudflare' : 'other',
     sources: Object.fromEntries(names.map((name) => [name, sourceState(request.headers.get(name))])),
@@ -110,13 +105,11 @@ export function describeClientNetworkFailure(request: Request): ClientNetworkFai
 
 export function resolveClientNetwork(request: Request, locale: Locale = DEFAULT_LOCALE): ClientNetwork | undefined {
   const cloudflareIp = cloudflareClientIp(request.headers);
-  const ip = cloudflareIp ?? normalizeIp(ipAddress(request));
+  const ip = cloudflareIp ?? normalizeIp(request.headers.get(platformIpHeader));
   if (!ip) return undefined;
 
   const countryCode = normalizeCountryCode(
-    cloudflareIp
-      ? request.headers.get('cf-ipcountry')
-      : geolocation(request).country,
+    request.headers.get(cloudflareIp ? 'cf-ipcountry' : 'x-vercel-ip-country'),
   );
 
   return {

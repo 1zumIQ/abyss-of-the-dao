@@ -85,6 +85,7 @@ function createBridge() {
         coreRestoreAvailable: true,
       },
     })),
+    prepareGlobalReset: vi.fn<WorkshopTavernBridgeClient['prepareGlobalReset']>(),
     applyMaintenance: vi.fn<WorkshopTavernBridgeClient['applyMaintenance']>(async (previewId, _planHash, onState) => {
       onState?.({ state: 'mutating' });
       // The bridge notifies terminals before the apply's own continuation runs.
@@ -93,7 +94,7 @@ function createBridge() {
     }),
   };
   return {
-    bridge: bridge as unknown as WorkshopTavernBridgeClient,
+    bridge,
     fake: bridge,
     cancel() {
       for (const listener of cancellations) listener();
@@ -239,7 +240,8 @@ describe('Workshop Tavern maintenance store', () => {
         code: 'partial-apply',
         failureId: expect.stringMatching(FAILURE_ID),
         operation: 'tavern_apply_maintenance',
-        outcome: 'possibly-partial',
+        outcome: 'unknown',
+        tavernChange: 'possibly-partial',
       },
     });
     cancel();
@@ -272,7 +274,6 @@ describe('Workshop Tavern maintenance store', () => {
     expect(report).toContain('Code: stale');
     expect(report).toContain('Reason: conflict-target-changed');
     expect(report).toContain('Tavern write 1: worldbook-deletion conflict-not-applied (2 ms)');
-    expect(report).toContain('Tavern Scripts release: release-1');
   });
 
   async function failedRepair(error: Error) {

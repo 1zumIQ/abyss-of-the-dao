@@ -1,6 +1,6 @@
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
-import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 
 import {
   type RegistryTrustDomain,
@@ -14,14 +14,22 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { REGISTRY_DISCOVERY_PATH_V1, REGISTRY_INDEX_MAX_CANONICAL_BYTES, REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/authority';
+import {
+  REGISTRY_DISCOVERY_PATH_V1,
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registryContentUrl,
+} from '@daoyuan/domain/registry/authority';
 
 import {
+  asWorkshopRegistryCacheError,
   getBrowserWorkshopRegistryCacheStorage,
   readWorkshopRegistryLkgBytes,
   writeWorkshopRegistryLkgBytes,
+  type WorkshopRegistryCacheError,
   type WorkshopRegistryCacheStorage,
   type WorkshopRegistryLkgPointer,
+  type WorkshopRegistryLkgStoredBytes,
 } from './lkg-cache';
 import {
   getWorkshopRegistryBuildTrustRoot,
@@ -30,12 +38,14 @@ import {
 import {
   cancelResponseBodyBestEffort,
   readRegistryResponseBytesWithinLimit,
+  RegistryResponseReadError,
   settleRegistryOperationBeforeAbort,
 } from './bounded-response';
 import {
   asWorkshopRegistrySnapshotUnavailableError,
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
+  type WorkshopRegistrySnapshotStage,
 } from '@daoyuan/domain/registry/consumer-failure';
 
 type WorkshopRegistrySnapshotIdentity = Readonly<{
@@ -57,8 +67,14 @@ export type WorkshopRegistrySnapshotHandle = Readonly<{
 
 export type WorkshopRegistrySnapshotAcceptance = Readonly<{
   handle: WorkshopRegistrySnapshotHandle;
-  source: 'current' | 'last-known-good';
-}>;
+}> & (
+  | Readonly<{ source: 'current' }>
+  /** The verified cached copy, served because checking the current one failed. */
+  | Readonly<{
+    source: 'last-known-good';
+    refreshFailure: WorkshopRegistrySnapshotUnavailableError;
+  }>
+);
 
 export type WorkshopRegistrySnapshotClient = Readonly<{
   /** One-shot per tab session. A second call returns the same fixed handle. */
@@ -75,6 +91,8 @@ export type WorkshopRegistrySnapshotClientOptions = Readonly<{
   currentUrl: string;
   fetch?: WorkshopRegistryFetch;
   cacheStorage?: WorkshopRegistryCacheStorage | null;
+  /** Receives a cached copy that could not be read, verified or written. It never changes what `load` answers. */
+  onCacheFailure?: (failure: WorkshopRegistryCacheError) => void;
   now?: () => number;
   /**
    * Runs the network deadline. This client stays Effect-free because the
@@ -97,12 +115,9 @@ type VerifiedSnapshotBytes = Readonly<{
   indexBytes: Uint8Array;
 }>;
 
-type VerifiedCachedSnapshot = Readonly<{
-  snapshot: VerifiedSnapshotBytes;
-  pointer: WorkshopRegistryLkgPointer;
-}>;
-
 export const NETWORK_DEADLINE_MS = 30_000;
+/** How long a failed load may still wait for the cached copy. */
+const RECOVERY_GRACE_MS = 10_000;
 
 function validateCurrentUrl(value: string): string {
   let url: URL;
@@ -147,7 +162,6 @@ function classifySnapshotFailure(
   return asWorkshopRegistrySnapshotUnavailableError(error, fallback);
 }
 
-
 function createSnapshotHandle(
   descriptor: RegistrySnapshotDescriptor,
   index: RegistryIndex,
@@ -160,16 +174,14 @@ function createSnapshotHandle(
     indexSha256: descriptor.indexSha256,
   });
   const expiresAtEpochMilliseconds = Date.parse(descriptor.expiresAt);
-  const stableDescriptorBytes = Uint8Array.from(descriptorBytes);
-  const stableIndexBytes = Uint8Array.from(indexBytes);
 
   return Object.freeze({
     identity,
     descriptor,
     index,
     expiresAtEpochMilliseconds,
-    copyDescriptorBytes: () => Uint8Array.from(stableDescriptorBytes),
-    copyIndexBytes: () => Uint8Array.from(stableIndexBytes),
+    copyDescriptorBytes: () => Uint8Array.from(descriptorBytes),
+    copyIndexBytes: () => Uint8Array.from(indexBytes),
     isFreshAt(observedAtEpochMilliseconds: number): boolean {
       try {
         assertRegistrySnapshotDescriptorFreshAtV1(
@@ -177,8 +189,9 @@ function createSnapshotHandle(
           observedAtEpochMilliseconds,
         );
         return true;
-      } catch {
-        return false;
+      } catch (error) {
+        if (error instanceof RegistrySnapshotFreshnessError) return false;
+        throw error;
       }
     },
     assertFreshAt(observedAtEpochMilliseconds: number): void {
@@ -234,7 +247,33 @@ async function verifyDescriptorBytes(
   );
   return Object.freeze({
     descriptor,
+    descriptorBytes: verified.identity.bytes,
     descriptorSha256: verified.identity.sha256,
+  });
+}
+
+type VerifiedDescriptor = Awaited<ReturnType<typeof verifyDescriptorBytes>>;
+
+/** Checks Index bytes against a descriptor `verifyDescriptorBytes` accepted. */
+async function verifyIndexForDescriptor(
+  verified: VerifiedDescriptor,
+  indexBytes: Uint8Array,
+): Promise<VerifiedSnapshotBytes> {
+  const { descriptor, descriptorBytes, descriptorSha256 } = verified;
+  let index: VerifiedRegistryIndex;
+  try {
+    index = await verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes);
+  } catch (error) {
+    throw asWorkshopRegistrySnapshotUnavailableError(error, 'INDEX_INTEGRITY_INVALID');
+  }
+  // One private copy of the authenticated bytes, shared by the handle and the cache write.
+  const authenticatedIndexBytes = index.identity.bytes;
+  return Object.freeze({
+    handle: createSnapshotHandle(descriptor, index.current, descriptorBytes, authenticatedIndexBytes),
+    index,
+    descriptorBytes,
+    descriptorSha256,
+    indexBytes: authenticatedIndexBytes,
   });
 }
 
@@ -260,87 +299,18 @@ async function verifyCompleteSnapshotBytes(
       'INDEX_RESPONSE_INVALID',
     );
   }
-  const verifiedDescriptor = await verifyDescriptorBytes(
-    descriptorBytes,
-    observedAt,
-    trustRoot,
+  return verifyIndexForDescriptor(
+    await verifyDescriptorBytes(descriptorBytes, observedAt, trustRoot),
+    indexBytes,
   );
-  let verifiedIndex;
-  try {
-    verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
-      verifiedDescriptor.descriptor,
-      indexBytes,
-    );
-  } catch (error) {
-    throw asWorkshopRegistrySnapshotUnavailableError(error, 'INDEX_INTEGRITY_INVALID');
-  }
-  const index = verifiedIndex.current;
-  return Object.freeze({
-    handle: createSnapshotHandle(
-      verifiedDescriptor.descriptor,
-      index,
-      descriptorBytes,
-      indexBytes,
-    ),
-    index: verifiedIndex,
-    descriptorBytes: Uint8Array.from(descriptorBytes),
-    descriptorSha256: verifiedDescriptor.descriptorSha256,
-    indexBytes: Uint8Array.from(indexBytes),
-  });
-}
-
-declare const verifiedSnapshotCapabilityBrand: unique symbol;
-
-/**
- * Opaque proof that transferred bytes passed the build-root signature,
- * freshness, descriptor linkage, and canonical Index checks in this realm.
- */
-export type WorkshopRegistryVerifiedSnapshotCapability = object & Readonly<{
-  [verifiedSnapshotCapabilityBrand]: never;
-}>;
-
-export type WorkshopRegistryVerifiedSnapshotCapabilityValue = Readonly<{
-  descriptor: RegistrySnapshotDescriptor;
-  handle: WorkshopRegistrySnapshotHandle;
-  index: VerifiedRegistryIndex;
-}>;
-
-const verifiedSnapshotCapabilities = new WeakMap<
-  object,
-  WorkshopRegistryVerifiedSnapshotCapabilityValue
->();
-
-function issueVerifiedSnapshotCapability(
-  snapshot: VerifiedSnapshotBytes,
-): WorkshopRegistryVerifiedSnapshotCapability {
-  const capability = Object.freeze({});
-  verifiedSnapshotCapabilities.set(capability, Object.freeze({
-    descriptor: snapshot.handle.descriptor,
-    handle: snapshot.handle,
-    index: snapshot.index,
-  }));
-  return capability as WorkshopRegistryVerifiedSnapshotCapability;
-}
-
-/** Performs only an O(1) identity lookup; it never re-parses public bytes. */
-export function readWorkshopRegistryVerifiedSnapshotCapability(
-  input: unknown,
-): WorkshopRegistryVerifiedSnapshotCapabilityValue {
-  if (typeof input !== 'object' || input === null) {
-    throw new WorkshopRegistrySnapshotUnavailableError('UNKNOWN');
-  }
-  const value = verifiedSnapshotCapabilities.get(input);
-  if (!value) throw new WorkshopRegistrySnapshotUnavailableError('UNKNOWN');
-  return value;
 }
 
 function resolveAuthenticatedIndexUrl(
   descriptor: RegistrySnapshotDescriptor,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
 ): string {
-  const resolved = new URL(descriptor.indexPath, descriptor.contentBaseUrl).toString();
-  const expected = `${trustRoot.contentBaseUrl}${descriptor.indexPath}`;
-  if (resolved !== expected) {
+  const resolved = registryContentUrl(descriptor.contentBaseUrl, descriptor.indexPath);
+  if (resolved === null || descriptor.contentBaseUrl !== trustRoot.contentBaseUrl) {
     throw new WorkshopRegistrySnapshotUnavailableError(
       'DESCRIPTOR_TRUST_MISMATCH',
     );
@@ -348,45 +318,54 @@ function resolveAuthenticatedIndexUrl(
   return resolved;
 }
 
-async function tryReadVerifiedLkg(
+/**
+ * Reads the cached copy without verifying it. It answers null when nothing can
+ * be used, once `signal` aborts at the latest, and never rejects.
+ */
+async function readStoredLkg(
   storage: WorkshopRegistryCacheStorage | null,
-  observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   signal: AbortSignal,
-): Promise<VerifiedCachedSnapshot | null> {
-  if (signal.aborted) {
-    throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
-  }
+  onCacheFailure: (error: unknown) => void,
+  /** Receives the read itself, which holds the cache lock until it settles. */
+  onRead: (read: Promise<unknown>) => void,
+  current?: RegistrySnapshotDescriptor,
+): ReturnType<typeof readWorkshopRegistryLkgBytes> {
   if (!storage) return null;
   try {
-    const stored = await readWorkshopRegistryLkgBytes(
-      storage,
-      trustRoot.trustDomain,
-    );
-    if (signal.aborted) {
-      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
-    }
-    if (!stored) return null;
+    const read = readWorkshopRegistryLkgBytes(storage, trustRoot.trustDomain, signal, current);
+    onRead(read);
+    return await settleRegistryOperationBeforeAbort(read, signal);
+  } catch (error) {
+    onCacheFailure(error);
+    return null;
+  }
+}
+
+/** Accepts the cached copy on its own full signed chain, for when the current one could not be checked. */
+async function verifyStoredLkg(
+  stored: WorkshopRegistryLkgStoredBytes,
+  observedAt: number,
+  trustRoot: StableWorkshopRegistryBuildTrustRoot,
+  onCacheFailure: (error: unknown) => void,
+): Promise<VerifiedSnapshotBytes | null> {
+  try {
     const snapshot = await verifyCompleteSnapshotBytes(
       stored.descriptorBytes,
       stored.indexBytes,
       observedAt,
       trustRoot,
     );
-    if (signal.aborted) {
-      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
-    }
     if (
       stored.pointer.descriptorSha256 !== snapshot.descriptorSha256
       || stored.pointer.indexSha256 !== snapshot.handle.identity.indexSha256
     ) {
-      return null;
+      throw new TypeError('Registry cache pointer names other content');
     }
-    return Object.freeze({ snapshot, pointer: stored.pointer });
+    return snapshot;
   } catch (error) {
-    if (signal.aborted) {
-      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
-    }
+    // A copy whose signed validity ended is ordinary.
+    if (!(error instanceof RegistrySnapshotFreshnessError)) onCacheFailure(error);
     return null;
   }
 }
@@ -394,35 +373,38 @@ async function tryReadVerifiedLkg(
 async function fetchCurrentSnapshot(
   currentUrl: string,
   fetchRegistry: WorkshopRegistryFetch,
-  cached: VerifiedCachedSnapshot | null,
+  /** Checks the cached Index against the current descriptor; null when it is another one or unusable. */
+  verifyStoredIndex: (descriptor: VerifiedDescriptor) => Promise<VerifiedSnapshotBytes | null>,
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   lifetimeSignal: AbortSignal,
-  timers: TimerPort,
-): Promise<Readonly<{
-  snapshot: VerifiedSnapshotBytes;
-  /** The current descriptor is byte-identical to the verified LKG pointer. */
-  reusedFromLkg: boolean;
-}>> {
-  const abortController = new AbortController();
-  // One deadline covers both fetches and both bodies.
-  const deadline = timers.setTimeout(() => abortController.abort(), NETWORK_DEADLINE_MS);
-  const abortForLifetime = () => abortController.abort(lifetimeSignal.reason);
-  if (lifetimeSignal.aborted) abortForLifetime();
-  else {
-    lifetimeSignal.addEventListener('abort', abortForLifetime, { once: true });
-  }
-  const signal = abortController.signal;
-  const diagnostic: NonNullable<WorkshopRegistrySnapshotUnavailableError['diagnostic']> = {
-    phase: 'descriptor-fetch',
+  /** Aborts with the lifetime or at the deadline. */
+  signal: AbortSignal,
+): Promise<VerifiedSnapshotBytes> {
+  let stage: WorkshopRegistrySnapshotStage = 'descriptor-fetch';
+  const diagnostic: NonNullable<WorkshopRegistrySnapshotUnavailableError['diagnostic']> = {};
+  /** A body that stopped, or that the deadline stopped, says nothing about the content it would have had. */
+  const bodyFailure = (
+    error: unknown,
+    interrupted: WorkshopRegistrySnapshotFailureReason,
+    invalid: WorkshopRegistrySnapshotFailureReason,
+  ): WorkshopRegistrySnapshotUnavailableError => {
+    if (lifetimeSignal.aborted) return classifySnapshotFailure(error, 'SNAPSHOT_ABORTED');
+    const read = error instanceof RegistryResponseReadError ? error : undefined;
+    if (read?.bytesRead !== undefined) diagnostic.bytesRead = read.bytesRead;
+    if (read?.declaredBytes !== undefined) diagnostic.declaredBytes = read.declaredBytes;
+    return classifySnapshotFailure(
+      error,
+      signal.aborted || read?.reason === 'response-interrupted' ? interrupted : invalid,
+    );
   };
   try {
     let response: Response;
     try {
       // Never send a caller conditional header: a 304 would need the browser
       // HTTP cache to materialize its body, which engines handle differently.
-      // The signed bytes are content-addressed, so the LKG comparison below
-      // reuses the verified snapshot without any HTTP validator.
+      // The signed bytes are content-addressed, so the cached Index below is
+      // reused without any HTTP validator.
       response = await settleRegistryOperationBeforeAbort(
         fetchRegistry(currentUrl, {
           method: 'GET',
@@ -446,14 +428,14 @@ async function fetchCurrentSnapshot(
     if (response.status !== 200) {
       const failure = new WorkshopRegistrySnapshotUnavailableError(
         'DESCRIPTOR_SOURCE_UNAVAILABLE',
-        { failureId: readWorkshopFailureId(response.headers) },
+        { failureId: readFailureIdHeader(response.headers) },
       );
       cancelResponseBodyBestEffort(response, failure);
       throw failure;
     }
 
     let descriptorBytes: Uint8Array;
-    diagnostic.phase = 'descriptor-read';
+    stage = 'descriptor-read';
     try {
       descriptorBytes = await readRegistryResponseBytesWithinLimit(
         response,
@@ -461,38 +443,27 @@ async function fetchCurrentSnapshot(
         signal,
       );
     } catch (error) {
-      throw classifySnapshotFailure(
-        error,
-        lifetimeSignal.aborted
-          ? 'SNAPSHOT_ABORTED'
-          : 'DESCRIPTOR_RESPONSE_INVALID',
-      );
+      throw bodyFailure(error, 'DESCRIPTOR_TRANSFER_INTERRUPTED', 'DESCRIPTOR_RESPONSE_INVALID');
     }
     diagnostic.descriptorBytes = descriptorBytes.byteLength;
-    diagnostic.phase = 'descriptor-verify';
+    stage = 'descriptor-verify';
     const verifiedDescriptor = await verifyDescriptorBytes(
       descriptorBytes,
       observedAt,
       trustRoot,
     );
-    // The current descriptor is byte-identical to the verified LKG pointer, so
-    // its paired Index is still the authentic current Index: reuse the already
-    // verified snapshot instead of fetching it again.
-    if (
-      cached
-      && cached.pointer.descriptorSha256 === verifiedDescriptor.descriptorSha256
-    ) {
-      return Object.freeze({ snapshot: cached.snapshot, reusedFromLkg: true });
-    }
+    const storedSnapshot = await verifyStoredIndex(verifiedDescriptor);
+    if (storedSnapshot) return storedSnapshot;
     const indexUrl = resolveAuthenticatedIndexUrl(
       verifiedDescriptor.descriptor,
       trustRoot,
     );
     diagnostic.expectedIndexBytes = verifiedDescriptor.descriptor.indexByteLength;
-    diagnostic.phase = 'index-fetch';
+    stage = 'index-fetch';
     delete diagnostic.httpStatus;
     let indexResponse: Response;
     try {
+      signal.throwIfAborted();
       indexResponse = await settleRegistryOperationBeforeAbort(
         fetchRegistry(indexUrl, {
           method: 'GET',
@@ -521,41 +492,29 @@ async function fetchCurrentSnapshot(
       throw failure;
     }
     let indexBytes: Uint8Array;
-    diagnostic.phase = 'index-read';
+    stage = 'index-read';
     try {
       indexBytes = await readRegistryResponseBytesWithinLimit(
         indexResponse,
         REGISTRY_INDEX_MAX_CANONICAL_BYTES,
         signal,
+        verifiedDescriptor.descriptor.indexByteLength,
       );
     } catch (error) {
-      throw classifySnapshotFailure(
-        error,
-        lifetimeSignal.aborted
-          ? 'SNAPSHOT_ABORTED'
-          : 'INDEX_RESPONSE_INVALID',
-      );
+      throw bodyFailure(error, 'INDEX_TRANSFER_INTERRUPTED', 'INDEX_RESPONSE_INVALID');
     }
     diagnostic.indexBytes = indexBytes.byteLength;
-    diagnostic.phase = 'index-verify';
-    const snapshot = await verifyCompleteSnapshotBytes(
-      descriptorBytes,
-      indexBytes,
-      observedAt,
-      trustRoot,
-    );
-    return Object.freeze({ snapshot, reusedFromLkg: false });
+    stage = 'index-verify';
+    return await verifyIndexForDescriptor(verifiedDescriptor, indexBytes);
   } catch (error) {
     const failure = classifySnapshotFailure(error);
+    failure.stage = stage;
     failure.diagnostic = {
       ...diagnostic,
       ...(signal.aborted && !lifetimeSignal.aborted
         ? { deadlineMs: NETWORK_DEADLINE_MS } : {}),
     };
     throw failure;
-  } finally {
-    timers.clearTimeout(deadline);
-    lifetimeSignal.removeEventListener('abort', abortForLifetime);
   }
 }
 
@@ -572,6 +531,8 @@ function pointerForAcceptedSnapshot(
 async function persistVerifiedSnapshotBestEffort(
   storage: WorkshopRegistryCacheStorage | null,
   snapshot: VerifiedSnapshotBytes,
+  reuseVerifiedIndex: boolean,
+  onCacheFailure: (failure: WorkshopRegistryCacheError) => void,
 ): Promise<void> {
   try {
     if (!storage) return;
@@ -583,10 +544,13 @@ async function persistVerifiedSnapshotBestEffort(
         pointer,
         descriptorBytes: snapshot.descriptorBytes,
         indexBytes: snapshot.indexBytes,
+        reuseVerifiedIndex,
       },
     );
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- LKG persistence is a best-effort cache and never changes the already accepted in-memory snapshot
-  } catch {}
+  } catch (error) {
+    // The accepted in-memory snapshot stands without its cached copy.
+    onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-write-failed'));
+  }
 }
 
 function resolveFetch(fetchOption: WorkshopRegistryFetch | undefined): WorkshopRegistryFetch {
@@ -602,37 +566,25 @@ function resolveFetch(fetchOption: WorkshopRegistryFetch | undefined): WorkshopR
  * No caller-selected trust root is accepted, so postMessage and runtime key
  * registries cannot expand the build allowlist.
  */
-export async function acceptWorkshopRegistrySnapshotBytes(
+export async function acceptWorkshopRegistrySnapshotBytesValue(
   input: WorkshopRegistrySnapshotBytesAcceptanceInput,
-): Promise<WorkshopRegistrySnapshotHandle> {
-  return readWorkshopRegistryVerifiedSnapshotCapability(
-    await acceptWorkshopRegistrySnapshotBytesCapability(input),
-  ).handle;
-}
-
-export async function acceptWorkshopRegistrySnapshotBytesCapability(
-  input: WorkshopRegistrySnapshotBytesAcceptanceInput,
-): Promise<WorkshopRegistryVerifiedSnapshotCapability> {
+): Promise<Readonly<{
+  descriptor: RegistrySnapshotDescriptor;
+  handle: WorkshopRegistrySnapshotHandle;
+  index: VerifiedRegistryIndex;
+}>> {
   try {
-    const trustRoot = getWorkshopRegistryBuildTrustRoot();
-    return issueVerifiedSnapshotCapability(await verifyCompleteSnapshotBytes(
+    const { handle, index } = await verifyCompleteSnapshotBytes(
       input.descriptorBytes,
       input.indexBytes,
       input.observedAtEpochMilliseconds,
-      trustRoot,
-    ));
+      getWorkshopRegistryBuildTrustRoot(),
+    );
+    return Object.freeze({ descriptor: handle.descriptor, handle, index });
   } catch (error) {
     if (error instanceof RegistrySnapshotFreshnessError) throw error;
     throw classifySnapshotFailure(error);
   }
-}
-
-export async function acceptWorkshopRegistrySnapshotBytesValue(
-  input: WorkshopRegistrySnapshotBytesAcceptanceInput,
-): Promise<WorkshopRegistryVerifiedSnapshotCapabilityValue> {
-  return readWorkshopRegistryVerifiedSnapshotCapability(
-    await acceptWorkshopRegistrySnapshotBytesCapability(input),
-  );
 }
 
 export function createWorkshopRegistrySnapshotClient(
@@ -651,6 +603,7 @@ export function createWorkshopRegistrySnapshotClient(
   const storage = options.cacheStorage === undefined
     ? getBrowserWorkshopRegistryCacheStorage()
     : options.cacheStorage;
+  const onCacheFailure = options.onCacheFailure ?? (() => undefined);
   const lifetimeController = new AbortController();
   const lifetimeSignal = lifetimeController.signal;
 
@@ -660,45 +613,108 @@ export function createWorkshopRegistrySnapshotClient(
       throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
     }
     const observedAt = requireObservedAt(now);
-    const cached = await tryReadVerifiedLkg(
-      storage,
-      observedAt,
-      trustRoot,
-      lifetimeSignal,
+    const loadController = new AbortController();
+    const { signal } = loadController;
+    // The cached copy outlives the network deadline: timers overdue after a
+    // suspended page would otherwise abort the copy a failed load recovers with.
+    const cacheController = new AbortController();
+    const cacheSignal = cacheController.signal;
+    let endRecoveryGrace: (() => void) | undefined;
+    // One deadline covers both fetches and both bodies.
+    const deadline = timers.setTimeout(() => loadController.abort(), NETWORK_DEADLINE_MS);
+    const abortForLifetime = () => {
+      loadController.abort(lifetimeSignal.reason);
+      cacheController.abort(lifetimeSignal.reason);
+    };
+    lifetimeSignal.addEventListener('abort', abortForLifetime, { once: true });
+    const reportCacheFailure = (error: unknown) => {
+      if (!cacheSignal.aborted) onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-unverified'));
+    };
+    // The network attempt stops waiting for a stalled cache at its own deadline.
+    const deadlinePassed = new Promise<null>((resolve) => {
+      signal.addEventListener('abort', () => resolve(null), { once: true });
+    });
+    let stored: ReturnType<typeof readStoredLkg> | undefined;
+    let verifiedStoredDescriptor: string | undefined;
+    const cacheReads: Promise<unknown>[] = [];
+    const readCache = (current?: RegistrySnapshotDescriptor) => readStoredLkg(
+      storage, trustRoot, cacheSignal, reportCacheFailure, (read) => { cacheReads.push(read); }, current,
     );
+    const fallback = async () => {
+      const pending = stored ??= readCache();
+      if (await pending === 'other-index' && stored === pending) stored = readCache();
+      const copy = await stored;
+      return copy === 'other-index' ? null : copy;
+    };
+    // A slow or stalled current request still needs a recovery copy ready
+    // before the one network deadline. A fast generation change reads only
+    // the small old pointer, leaving the old Index in Cache Storage.
+    const recovery = timers.setTimeout(() => { void fallback(); }, NETWORK_DEADLINE_MS / 2);
+    const verifyStoredIndex = async (descriptor: VerifiedDescriptor) => {
+      const reading = stored ??= readCache(descriptor.descriptor);
+      const copy = await Promise.race([reading, deadlinePassed]);
+      if (copy === 'other-index') return null;
+      if (copy?.pointer.indexSha256 !== descriptor.descriptor.indexSha256) return null;
+      try {
+        const verified = await verifyIndexForDescriptor(descriptor, copy.indexBytes);
+        verifiedStoredDescriptor = copy.pointer.descriptorSha256;
+        return verified;
+      } catch (error) {
+        reportCacheFailure(error);
+        // Neither serve this copy nor keep it: the fetched Index replaces it.
+        stored = Promise.resolve(null);
+        return null;
+      }
+    };
     try {
       const current = await fetchCurrentSnapshot(
         currentUrl,
         fetchRegistry,
-        cached,
+        verifyStoredIndex,
         observedAt,
         trustRoot,
         lifetimeSignal,
-        timers,
+        signal,
       );
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
       }
-      current.snapshot.handle.assertFreshAt(requireObservedAt(now));
-      if (!current.reusedFromLkg) {
-        void persistVerifiedSnapshotBestEffort(storage, current.snapshot);
+      current.handle.assertFreshAt(requireObservedAt(now));
+      // A speculative fallback must not block acceptance of the current Index.
+      // It still holds the cache lock, so the write follows once it lets go.
+      cacheController.abort();
+      if (verifiedStoredDescriptor !== current.descriptorSha256) {
+        void Promise.allSettled(cacheReads).then(() => (
+          persistVerifiedSnapshotBestEffort(storage, current, verifiedStoredDescriptor !== undefined, onCacheFailure)
+        ));
       }
-      return Object.freeze({ handle: current.snapshot.handle, source: 'current' });
+      return Object.freeze({ handle: current.handle, source: 'current' });
     } catch (error) {
+      if (!lifetimeSignal.aborted) {
+        const grace = timers.setTimeout(() => cacheController.abort(), RECOVERY_GRACE_MS);
+        endRecoveryGrace = () => timers.clearTimeout(grace);
+      }
+      const copy = lifetimeSignal.aborted ? null : await fallback();
+      const lastKnownGood = copy && await verifyStoredLkg(copy, observedAt, trustRoot, reportCacheFailure);
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
       }
-      if (cached) {
-        try {
-          cached.snapshot.handle.assertFreshAt(requireObservedAt(now));
-          return Object.freeze({
-            handle: cached.snapshot.handle,
-            source: 'last-known-good',
-          });
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an expired LKG is not served; the network failure below is thrown instead
-        } catch {}
+      const refreshFailure = classifySnapshotFailure(error);
+      if (lastKnownGood?.handle.isFreshAt(requireObservedAt(now))) {
+        return Object.freeze({
+          handle: lastKnownGood.handle,
+          source: 'last-known-good',
+          refreshFailure,
+        });
       }
-      throw classifySnapshotFailure(error);
+      throw refreshFailure;
+    } finally {
+      timers.clearTimeout(recovery);
+      endRecoveryGrace?.();
+      cacheController.abort();
+      loadController.abort();
+      timers.clearTimeout(deadline);
+      lifetimeSignal.removeEventListener('abort', abortForLifetime);
     }
   };
 

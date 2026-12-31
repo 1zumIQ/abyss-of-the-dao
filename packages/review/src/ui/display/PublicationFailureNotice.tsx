@@ -5,6 +5,7 @@ import { messages } from './messages';
 import type {
   PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { presentPublicationFailure } from '@daoyuan/publication/domain/failure-presentation';
 
 const statusPresentations = {
@@ -47,12 +48,11 @@ export function PublicationFailureNotice({
     <div className="c-workshop-notice c-review-failure" data-tone="error" role="alert">
       <strong>{presentPublicationFailure(failure, locale)}</strong>
       <span className="c-review-failure__meta">
-        <code className="c-mono">{failure.code}</code>
-        {' · '}
         {failureClassificationLabels[failure.classification]}
         {' · '}
         {failure.retryable ? translateCopy("publicationfailurenotice.retryable") : translateCopy("publicationfailurenotice.notRetryable")}
       </span>
+      <FailureDetails line operation="publication" code={failure.code} stage={failure.classification} />
     </div>
   );
 }

@@ -44,23 +44,6 @@ vi.mock('@daoyuan/ui/window-virtualizer', () => ({
   }),
 }));
 
-// SWR's mutate resolves even when a revalidation fetch fails, so a failed list
-// refresh after a committed deletion cannot be produced through the network.
-// This lets one test reach that branch; every other test uses SWR unchanged.
-const projection = vi.hoisted(() => ({ refreshFails: false }));
-vi.mock('swr', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('swr')>();
-  return {
-    ...actual,
-    useSWRConfig: () => {
-      const config = actual.useSWRConfig();
-      return projection.refreshFails
-        ? { ...config, mutate: () => Promise.reject(new Error('offline')) }
-        : config;
-    },
-  };
-});
-
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 const authoring = (key: keyof typeof authoringMessages.en) =>
@@ -266,7 +249,6 @@ let server: ReturnType<typeof createPackageServer>;
 beforeEach(() => {
   navigation.push.mockReset();
   navigation.refresh.mockReset();
-  projection.refreshFails = false;
   server = createPackageServer();
   vi.stubGlobal('fetch', server.fetch);
 });
@@ -636,6 +618,28 @@ describe('AuthoringDashboard package actions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: t('deleteWork2') })).not.toBeInTheDocument());
   });
 
+  it.each([
+    ['a rejected', rejectedPackage, true],
+    ['an awaiting-review', dashboardPackage({ stage: 'awaiting_review', isReadOnly: true, actions: [{ kind: 'review', draftId, submissionId }] }), true],
+    ['a published', publishedPackage, false],
+    ['an edited, already published', dashboardPackage({ latestRelease }), false],
+    // Only DLC managers may change a DLC.
+    ['another manager\'s', officialDlc, false],
+  ] as const)('offers deletion of %s work as the server allows it', async (_name, item, offered) => {
+    render(<DashboardHarness dashboard={dashboardOf(item)} />);
+    await openMenu(moreActions(item.displayName));
+    expect(screen.queryAllByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') })).toHaveLength(offered ? 1 : 0);
+  });
+
+  it('offers no deletion of another author\'s work', async () => {
+    render(<DashboardHarness
+      dashboard={{ ...dashboardOf(dashboardPackage({})), permissions: { canCreateMod: true, canCreateDlc: true } }}
+      query={{ ...DEFAULT_AUTHORING_DASHBOARD_QUERY, ownership: 'others' }}
+    />);
+    await openMenu(moreActions('雪景增强'));
+    expect(screen.queryByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') })).not.toBeInTheDocument();
+  });
+
   describe('an unconfirmed deletion', () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
 
@@ -660,22 +664,21 @@ describe('AuthoringDashboard package actions', () => {
 
       const report = within(dialog).getByText(new RegExp(failureId, 'u'));
       expect(report).toHaveTextContent('delete_unpublished_package');
-      expect(report).toHaveTextContent('unconfirmed');
+      expect(report).toHaveTextContent('Outcome: unknown');
       expect(report).toHaveTextContent(packageId);
       expect(report).toHaveTextContent('503');
       expect(report).not.toHaveTextContent('private detail');
     });
   });
 
-  it('reports a committed deletion whose list refresh failed as committed', async () => {
-    projection.refreshFails = true;
+  it('says a row the list still has after its deletion is gone', async () => {
     render(<DashboardHarness dashboard={dashboardOf(dashboardPackage({}))} />);
     const dialog = await openDeleteDialog();
 
     fireEvent.click(within(dialog).getByRole('button', { name: t('dashboardpackageactions.confirmDeletion') }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(t('dashboardpackageactions.theDraftWasDeletedButTheWorkListCould'));
+    expect(alert).toHaveTextContent(t('dashboardpackageactions.theWorkWasDeletedButTheWorkListCould'));
     const report = screen.getByText(/delete_unpublished_package/u);
     expect(report).toHaveTextContent('committed');
     expect(report).toHaveTextContent(packageId);

@@ -1,6 +1,10 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { withoutApplicationVariables, workersBuildEnvironment, wranglerPublishEnvironment } from './environment';
+import { localEnvironmentVariableNames, withoutApplicationVariables, workersBuildEnvironment, wranglerPublishEnvironment } from './environment';
 
 describe('Workers Builds environment', () => {
   it('removes application variables and restores only the build input', () => {
@@ -25,5 +29,17 @@ describe('Workers Builds environment', () => {
         WRANGLER_LOG: 'error',
         WRANGLER_OUTPUT_FILE_PATH: '/tmp/out.json',
       });
+  });
+
+  it('names every variable a local env file could leak into a Production build', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'local-environment-'));
+    try {
+      await writeFile(join(root, '.env.local'), 'KV_REST_API_URL="http://127.0.0.1"\nSHARED=1\n');
+      await writeFile(join(root, '.env'), 'export SHARED=2\nEMPTY=\n');
+      await writeFile(join(root, '.env.development'), 'DEVELOPMENT_ONLY=1\n');
+      expect([...await localEnvironmentVariableNames(root)].sort()).toEqual(['EMPTY', 'KV_REST_API_URL', 'SHARED']);
+    } finally {
+      await rm(root, { recursive: true });
+    }
   });
 });

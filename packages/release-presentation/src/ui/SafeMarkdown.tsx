@@ -1,5 +1,7 @@
 'use client';
 
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
+import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
@@ -9,6 +11,7 @@ import type { MarkdownComponents } from '@daoyuan/ui/markdown';
 import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
 import type { PluggableList } from 'unified';
 
+import { remarkReuseParsedMarkdown } from '@daoyuan/domain/readme-preview/render';
 import { MAX_SAFE_MARKDOWN_AST_NODES } from '@daoyuan/domain/readme-preview/limits';
 
 function isExternalLink(href: string | undefined): boolean {
@@ -34,46 +37,31 @@ function SafeLink({ node: _node, href, children, ...props }: SafeLinkProps) {
 
 function OmittedImage({
   alt,
-  fallback,
-}: ComponentProps<'img'> & { fallback: string }) {
+}: ComponentProps<'img'>) {
   const t = useTranslations(releasePresentationMessages);
   return (
     <span className="c-pub-markdown-image-note" role="note">
-      {alt ? t("image_value", { value1: alt }) : fallback}
+      {alt ? t("image_value", { value1: alt }) : t("image_hidden")}
     </span>
   );
 }
 
-function isCanonicalHttpsObjectUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.toString() === value;
-  } catch {
-    return false;
-  }
-}
+type ImageDimensions = Partial<Pick<NormalizedPrivateImageMetadataV1, 'width' | 'height'>>;
+type ImageIndex = Pick<ReadonlyMap<string, ImageDimensions>, 'has' | 'get'>;
 
 export function isAllowedReadmeImageUrl(
   source: unknown,
-  allowedImageUrls: ReadonlySet<string>,
+  allowedImageUrls: Pick<ReadonlySet<string>, 'has'>,
 ): source is string {
   // The set lookup is cheap and rejects most sources before any URL is parsed.
   return typeof source === 'string'
     && allowedImageUrls.has(source)
-    && isCanonicalHttpsObjectUrl(source);
+    && canonicalHttpsUrl(source)?.search === '';
 }
 
 type SafeImageProps = ComponentProps<'img'> & { node?: unknown };
 
-function createSafeImage(
-  allowedImageUrls: ReadonlySet<string>,
-  hiddenImageLabel: string,
-) {
+function createSafeImage(allowedImageUrls: ReadonlySet<string> | ImageIndex) {
   return function SafeImage({
     node: _node,
     src,
@@ -81,14 +69,17 @@ function createSafeImage(
     title,
   }: SafeImageProps) {
     if (!isAllowedReadmeImageUrl(src, allowedImageUrls)) {
-      return <OmittedImage alt={alt} fallback={hiddenImageLabel} />;
+      return <OmittedImage alt={alt} />;
     }
 
+    const dimensions = 'get' in allowedImageUrls ? allowedImageUrls.get(src) : undefined;
     return (
       // The immutable WebP is already published; preserving its exact URL is
       // part of the authenticated ReleaseDocument image allowlist.
       <img
         src={src}
+        width={dimensions?.width}
+        height={dimensions?.height}
         alt={alt ?? ''}
         title={title}
         loading="lazy"
@@ -112,7 +103,7 @@ type MutableMarkdownNode = {
 };
 
 function readMarkdownHeadingText(node: MutableMarkdownNode): string {
-  if (node.type === 'text' || node.type === 'inlineCode') {
+  if (node.type === 'text' || node.type === 'inlineCode' || node.type === 'templateInlineTag') {
     return node.value ?? '';
   }
   if (node.type === 'image') return node.alt ?? '';
@@ -230,41 +221,35 @@ function remarkLimitMarkdownNodes() {
 
 interface SafeMarkdownProps {
   source: string;
-  allowedImageUrls: readonly string[];
+  allowedImageUrls: readonly string[] | ImageIndex;
   /** Optional contextual layout class; shared Markdown owns element typography. */
   className?: string;
   /** Generate prefixed heading anchors and rewrite local fragments when specified. */
   fragmentIdPrefix?: string;
-  /** Placeholder for a hidden image without alt text. */
-  hiddenImageLabel?: string;
+  /** The caller bounds the source by its length, so all of it shows; otherwise a node cap cuts it. */
+  bounded?: boolean;
 }
 
 /**
  * Render untrusted Markdown with GFM, downgraded headings, external links in new windows, an immutable HTTPS
- * image allowlist, and an AST node cap. Skip raw HTML.
+ * image allowlist, and an AST node cap unless the caller bounds the source. Skip raw HTML.
  */
 export const SafeMarkdown = memo(function SafeMarkdown({
   allowedImageUrls,
+  bounded = false,
   className,
   fragmentIdPrefix,
-  hiddenImageLabel: suppliedHiddenImageLabel,
   source,
 }: SafeMarkdownProps) {
-  const t = useTranslations(releasePresentationMessages);
-  const hiddenImageLabel = suppliedHiddenImageLabel ?? t("image_hidden");
-  const components = useMemo<MarkdownComponents>(() => {
-    const allowedImageUrlSet = new Set(
-      allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
-    );
-    return {
-      a: SafeLink,
-      img: createSafeImage(allowedImageUrlSet, hiddenImageLabel),
-    };
-  }, [allowedImageUrls, hiddenImageLabel]);
+  const components = useMemo<MarkdownComponents>(() => ({
+    a: SafeLink,
+    img: createSafeImage('has' in allowedImageUrls ? allowedImageUrls : new Set(allowedImageUrls)),
+  }), [allowedImageUrls]);
   const remarkPlugins = useMemo<PluggableList>(() => [
+    ...(typeof window === 'undefined' ? [remarkReuseParsedMarkdown] : []),
     ...(fragmentIdPrefix === undefined ? [] : [createRemarkFragmentIds(fragmentIdPrefix)]),
-    remarkLimitMarkdownNodes,
-  ], [fragmentIdPrefix]);
+    ...(bounded ? [] : [remarkLimitMarkdownNodes]),
+  ], [bounded, fragmentIdPrefix]);
 
   return (
     <TemplateMarkdown

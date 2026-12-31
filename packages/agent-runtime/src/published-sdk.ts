@@ -10,6 +10,7 @@ import {
   type AgentSdkManifest,
 } from '@daoyuan/agent-runtime/sdk';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -39,6 +40,14 @@ export function agentSdkObjectKey(sdk: Pick<PublishedAgentSdk, 'prefix'>, revisi
   return `${sdk.prefix(revision)}${path}`;
 }
 
+/** A published SDK commit an Agent cannot start from. */
+export class AgentSdkUnavailableError extends Data.TaggedError('AgentSdkUnavailableError')<{
+  /** `manifest_unusable`: not JSON, another commit's, or of a contract this version does not serve. */
+  readonly reason: 'not_published' | 'manifest_unusable' | 'file_missing' | 'instructions_too_large';
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
 /**
  * The manifest of a complete publication of an SDK commit, or `null` when none
  * was published, it is unreadable, or it needs another contract than this
@@ -48,21 +57,28 @@ export function readAgentSdkManifest<
   Descriptor extends AgentSdkDescriptor,
   Manifest extends Descriptor & AgentSdkManifest,
 >(bucket: AgentSdkBucket, sdk: PublishedAgentSdk<Descriptor, Manifest>, revision: string): Promise<Manifest | null> {
-  return runPromise(readManifest(bucket, sdk, revision));
+  return runPromise(readManifest(bucket, sdk, revision).pipe(
+    // The caller only asks whether this version can serve the commit; a failed read still fails.
+    Effect.catchIf((error) => error instanceof AgentSdkUnavailableError, () => Effect.succeed(null)),
+  ));
 }
 
 function readManifest<
   Descriptor extends AgentSdkDescriptor,
   Manifest extends Descriptor & AgentSdkManifest,
->(bucket: AgentSdkBucket, sdk: PublishedAgentSdk<Descriptor, Manifest>, revision: string): Effect.Effect<Manifest | null, unknown> {
+>(bucket: AgentSdkBucket, sdk: PublishedAgentSdk<Descriptor, Manifest>, revision: string): Effect.Effect<Manifest, unknown> {
   return Effect.gen(function* () {
     const object = yield* portStep(() => bucket.get(agentSdkObjectKey(sdk, revision, AGENT_SDK_MANIFEST)));
-    if (object === null) return null;
-    // Malformed JSON is an unreadable manifest; a failed read of the body throws, as a failed get() does.
+    const message = `The ${sdk.name} commit ${revision} is not available`;
+    if (object === null) return yield* new AgentSdkUnavailableError({ reason: 'not_published', message });
+    // Malformed JSON is an unusable manifest; a failed read of the body throws, as a failed get() does.
     const value = yield* portStep(() => object.json()).pipe(
-      Effect.catchIf((error) => error instanceof SyntaxError, () => Effect.succeed(null)),
+      Effect.mapError((cause) => (
+        cause instanceof SyntaxError ? new AgentSdkUnavailableError({ reason: 'manifest_unusable', message, cause }) : cause
+      )),
     );
-    return compatibleAgentSdkManifest(sdk.definition, value, revision);
+    return compatibleAgentSdkManifest(sdk.definition, value, revision)
+      ?? (yield* new AgentSdkUnavailableError({ reason: 'manifest_unusable', message }));
   });
 }
 
@@ -80,13 +96,14 @@ export function readAgentSdkTrustedFiles<
 }>> {
   return runPromise(Effect.gen(function* () {
     const manifest = yield* readManifest(bucket, sdk, revision);
-    if (manifest === null) return yield* Effect.fail(new Error(`The ${sdk.name} commit ${revision} is not available`));
     const files = yield* Effect.forEach(manifest.trusted, (path) => Effect.gen(function* () {
       const object = yield* portStep(() => bucket.get(agentSdkObjectKey(sdk, revision, agentWorkspaceRelativePath(path))));
-      if (object === null) return yield* Effect.fail(new Error(`The ${sdk.name} file ${path} is missing`));
+      if (object === null) return yield* new AgentSdkUnavailableError({ reason: 'file_missing', message: `The ${sdk.name} file ${path} is missing` });
       const content = yield* portStep(() => object.text());
       if (path === AGENT_SDK_INSTRUCTIONS && agentSdkInstructionsTooLarge(content)) {
-        return yield* Effect.fail(new Error(`The ${sdk.name} instructions of ${revision} are too large`));
+        return yield* new AgentSdkUnavailableError({
+          reason: 'instructions_too_large', message: `The ${sdk.name} instructions of ${revision} are too large`,
+        });
       }
       return { path, content };
     }), { concurrency: 'unbounded' });

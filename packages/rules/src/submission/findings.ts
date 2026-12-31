@@ -1,30 +1,36 @@
 import 'server-only';
 
-import type { ResourceReferenceTextRange } from '@daoyuan/domain/resource-references/contracts';
-import {
-  validationRuleFindingSchemaV1,
-  type ValidationRuleFindingV1,
-} from '@daoyuan/rules/findings';
-import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
+import type { WorkshopResourceReferenceTextRange } from '@daoyuan/domain/dymod/resource-inspector';
+import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
+import type { ValidationLocatorV1, ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
 
+function atTextRange(locator: ValidationLocatorV1, textRange: WorkshopResourceReferenceTextRange): ValidationLocatorV1 {
+  switch (locator.area) {
+    case 'entries':
+    case 'styles':
+    case 'readme':
+      return { ...locator, textRange };
+    default:
+      throw new TypeError(`A ${locator.area} locator has no text range`);
+  }
+}
+
+/** The ruleset runner validates what every rule returns. */
 export function ruleFinding(
   code: string,
   message: string,
   locator: ValidationLocatorV1,
   options: Readonly<{
     relatedLocators?: readonly ValidationLocatorV1[];
-    textRange?: ResourceReferenceTextRange;
+    textRange?: WorkshopResourceReferenceTextRange;
   }> = {},
 ): ValidationRuleFindingV1 {
-  const located = options.textRange === undefined
-    ? locator
-    : { ...locator, textRange: options.textRange };
-  return validationRuleFindingSchemaV1.parse({
+  return {
     code,
     message,
-    locator: located,
-    relatedLocators: options.relatedLocators ?? [],
-  });
+    locator: options.textRange === undefined ? locator : atTextRange(locator, options.textRange),
+    relatedLocators: [...options.relatedLocators ?? []],
+  };
 }
 
 export function packageLocator(pointer = ''): ValidationLocatorV1 {
@@ -44,7 +50,7 @@ export function versionLocator(): ValidationLocatorV1 {
 }
 
 export function relationLocator(
-  relation: 'dependency' | 'conflict',
+  relation: WorkshopRelationKind,
   targetId: string,
 ): ValidationLocatorV1 {
   return {

@@ -33,6 +33,10 @@ by the owning build and consumed by same-checkout Data, Wiki and Scripts code. T
 v1-v4 schemas and migrations are removed, including the shared Character v4 portrait migration
 once it has no current consumer.
 
+This holds only for the copies a build compiles in. The same named resources published to KV as
+Wiki Datasets have an independent lifecycle under [S2.1]: a new version is released
+[reader first](../../operations/wiki-datasets.md#publication).
+
 Unified Catalog Search documents likewise accept only the existing current Envelope v2. Its
 current `.legacy.json` substring-search artifact, manifest reference, fallback behavior and
 same-revision checks remain intact: `legacy` names a current search implementation, not a schema

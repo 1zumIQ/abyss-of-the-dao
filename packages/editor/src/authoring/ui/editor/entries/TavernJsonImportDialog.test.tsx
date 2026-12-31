@@ -8,6 +8,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
+import { entryTypeLabel } from './kinds/presentation';
 import { messages } from './messages';
 import { TavernJsonImportDialog, type TavernJsonImportDialogProps } from './TavernJsonImportDialog';
 
@@ -31,7 +32,7 @@ const pasteJson = () => screen.getByRole('textbox', { name: t('tavernjsonimports
 const fileInput = () => screen.getByLabelText(t('tavernimport.sourceFile'), { selector: 'input' });
 const previewButton = () => screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') });
 const appendButton = (count: number) => screen.getByRole('button', {
-  name: t('tavernimport.confirmAppend', { value1: count }),
+  name: t(count === 1 ? 'tavernimport.confirmAppendOne' : 'tavernimport.confirmAppend', { value1: count }),
 });
 const sourceHint = () => document.getElementById('tavern-json-import-source-hint');
 
@@ -73,6 +74,8 @@ const existingEntries = [
     type: 'regex' as const,
     localId: '123e4567-e89b-42d3-a456-426614174000',
   },
+  // A replacement: an import that replaces removes it too.
+  { type: 'character' as const, localId: null },
 ];
 
 function renderDialog(overrides: Partial<{
@@ -100,7 +103,7 @@ describe('TavernJsonImportDialog', () => {
       code: 'script_dynamic_import_unsupported',
       textRange: { start: { line: 1, column: 1 } },
     }, locale);
-    const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
+    const { unmount } = render(<LocaleProvider><TavernJsonImportDialog
       existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
     pasteSource();
@@ -116,7 +119,7 @@ describe('TavernJsonImportDialog', () => {
     expect(screen.getByText(located('zh'))).toBeInTheDocument();
     expect(screen.queryByText(located('en'))).not.toBeInTheDocument();
     expect(screen.getByRole('button', {
-      name: translate(messages, 'zh', 'tavernimport.confirmAppend', { value1: 1 }),
+      name: translate(messages, 'zh', 'tavernimport.confirmAppendOne'),
     })).toBeEnabled();
     unmount();
     setClientLocale('en');
@@ -185,7 +188,7 @@ describe('TavernJsonImportDialog', () => {
       expect(screen.getByText('north.json')).toBeInTheDocument();
       expect(screen.getByText(new RegExp(t('tavernimport.formatWorldbook'), 'u'))).toBeInTheDocument();
       const north = screen.getByText('North').closest('li')!;
-      expect(north).toHaveTextContent(`${t('tavernimport.typeWorldbook')} · 北冥、雪原`);
+      expect(north).toHaveTextContent(`${entryTypeLabel('worldbook', 'en')} · 北冥、雪原`);
       expect(within(north).getByText(t('tavernimport.statusConverted'))).toBeInTheDocument();
       const pavilion = screen.getByText('Pavilion').closest('li')!;
       expect(within(pavilion).getByText(t('tavernimport.statusReady'))).toBeInTheDocument();
@@ -230,6 +233,24 @@ describe('TavernJsonImportDialog', () => {
 
       expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
     });
+  });
+
+  it('names a Regex 正则 in the Chinese review, as its file format does', async () => {
+    const { unmount } = render(<LocaleProvider><TavernJsonImportDialog
+      existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
+    /></LocaleProvider>);
+    pasteSource();
+    fireEvent.change(pasteJson(), { target: { value: JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174001', scriptName: '北冥', findRegex: 'snow', placement: [2],
+    }) } });
+    fireEvent.click(previewButton());
+    const row = (await screen.findByText('北冥')).closest('li');
+    expect(row).toHaveTextContent('Regex');
+    act(() => { setClientLocale('zh'); });
+    expect(row).toHaveTextContent('正则');
+    expect(row).not.toHaveTextContent('Regex');
+    unmount();
+    setClientLocale('en');
   });
 
   it('keeps newer pasted content when an earlier file read finishes late', async () => {
@@ -312,7 +333,7 @@ describe('TavernJsonImportDialog', () => {
         code: 'json-syntax',
         textRange: { start: { line: 2, column: 15 } },
       }, 'en'));
-      expect(within(row).getByText(t('tavernimport.statusNotImported'))).toBeInTheDocument();
+      expect(within(row).getByText(t('tavernimport.statusBlocked'))).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(t('tavernimport.blockedText'));
       expect(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 0 }) })).toBeDisabled();
     });
@@ -388,7 +409,7 @@ describe('TavernJsonImportDialog', () => {
       const { onImport } = renderDialog();
       await reviewReplacement(user);
 
-      await user.click(screen.getByRole('button', { name: t('tavernimport.confirmReplace', { value1: 1 }) }));
+      await user.click(screen.getByRole('button', { name: t('tavernimport.confirmReplaceOne') }));
 
       await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
         mode: 'replace',
@@ -429,7 +450,7 @@ describe('TavernJsonImportDialog', () => {
         markdownOnly: false, promptOnly: false,
       },
     };
-    const notImported = t('tavernjsonimportsession.entriesNotImported', { value1: 1 });
+    const notImported = t('tavernjsonimportsession.entriesNotImportedOne');
 
     async function importWithOneFailure(user: ReturnType<typeof userEvent.setup>) {
       const onImport = vi.fn<TavernJsonImportDialogProps['onImport']>()
@@ -458,8 +479,8 @@ describe('TavernJsonImportDialog', () => {
       await importWithOneFailure(user);
 
       expect(await screen.findByRole('alert', { name: notImported })).toHaveTextContent('Second');
-      expect(screen.getByText(t('tavernimport.doneTitle', { value1: 1 }))).toBeInTheDocument();
-      expect(screen.getByText(t('tavernimport.doneNotImported', { value1: 1 }))).toBeInTheDocument();
+      expect(screen.getByText(t('tavernimport.doneTitleOne'))).toBeInTheDocument();
+      expect(screen.getByText(t('tavernimport.doneNotImportedOne'))).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: t('tavernjsonimportsession.returnToEdit') })).not.toBeInTheDocument();
     });
 
@@ -467,7 +488,7 @@ describe('TavernJsonImportDialog', () => {
       const user = userEvent.setup();
       const { onOpenChange } = await importWithOneFailure(user);
 
-      await user.click(await screen.findByRole('button', { name: t('tavernimport.showEntries') }));
+      await user.click(await screen.findByRole('button', { name: t('tavernimport.closeDone') }));
 
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });

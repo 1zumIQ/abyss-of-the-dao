@@ -1,22 +1,10 @@
 import {
   parseAuthOriginRuntimeConfigSchema,
-  type AuthEnvironment,
   type AuthOriginRuntimeConfig,
   type AuthOriginRuntimeEnvVariable,
+  type AuthSessionRuntimeConfig,
+  type ConfigSchemaResult,
 } from '@daoyuan/auth/session/config';
-
-export type DiscordOAuthRuntimeConfig = {
-  environment: AuthEnvironment;
-  sessionSecret: Uint8Array;
-  primaryCookieName: string;
-  embedCookieName: string;
-  oauthCookiePrefix: string;
-  secureCookies: boolean;
-  authOrigin: string;
-  clientId: string;
-  clientSecret: string;
-  callbackUrl: string;
-};
 
 type DiscordOAuthProviderConfig = AuthOriginRuntimeConfig & Readonly<{
   clientId: string;
@@ -24,15 +12,17 @@ type DiscordOAuthProviderConfig = AuthOriginRuntimeConfig & Readonly<{
   callbackUrl: string;
 }>;
 
+export type DiscordOAuthRuntimeConfig = AuthSessionRuntimeConfig & DiscordOAuthProviderConfig;
+
 export type DiscordOAuthRuntimeEnvVariable =
   | AuthOriginRuntimeEnvVariable
   | 'DAOYUAN_DISCORD_CLIENT_ID'
   | 'DAOYUAN_DISCORD_CLIENT_SECRET';
 
-export type DiscordOAuthProviderConfigSchemaResult = Readonly<{
-  config: DiscordOAuthProviderConfig | null;
-  invalidVariables: readonly DiscordOAuthRuntimeEnvVariable[];
-}>;
+export type DiscordOAuthProviderConfigSchemaResult = ConfigSchemaResult<
+  DiscordOAuthProviderConfig,
+  DiscordOAuthRuntimeEnvVariable
+>;
 
 const DISCORD_CALLBACK_PATH = '/api/auth/discord/callback';
 

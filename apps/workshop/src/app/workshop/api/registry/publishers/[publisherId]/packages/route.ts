@@ -1,5 +1,5 @@
 import { workshopRegistryHttpHandlers } from '../../../_lib/runtime-handlers';
-import { createWorkshopRegistryHeadHandler } from '../../../_lib/head';
+import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 
 export const runtime = 'nodejs';
 export const dynamic = 'auto';
@@ -18,4 +18,4 @@ export function GET(
   );
 }
 
-export const HEAD = createWorkshopRegistryHeadHandler(GET);
+export const HEAD = createWorkshopHeadHandler(GET);

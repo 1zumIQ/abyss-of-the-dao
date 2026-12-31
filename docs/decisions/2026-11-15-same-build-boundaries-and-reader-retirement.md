@@ -6,6 +6,12 @@
 >
 > Amends: [schema evolution](../architecture/schema-evolution.md#11-same-build-boundaries)
 > and the [versioned-envelope decision](./2026-07-16-versioned-schema-envelopes.md).
+>
+> Amended 2026-12-25: a large body is validated whole in one realm of the build.
+> The other realm decodes the message's own fields from `unknown` and takes the
+> body as an object, because repeating the check found nothing and cost each
+> preview action several passes over one graph. Current rule:
+> [same-build boundaries](../architecture/schema-evolution.md#11-same-build-boundaries).
 
 ## Context
 

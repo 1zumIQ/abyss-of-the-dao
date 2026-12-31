@@ -1,7 +1,7 @@
 import 'server-only';
 
-import type { ApplausePeriods } from '@daoyuan/applause/domain';
-import type { ApplauseEnvironment, ApplauseRankingPeriod } from '@daoyuan/applause/application';
+import type { ApplausePeriodKey, ApplausePeriods, ApplauseRankingDimension } from '@daoyuan/applause/domain';
+import type { ApplauseEnvironment } from '@daoyuan/applause/application';
 
 export type ApplauseStorageKeyspace = {
   counts: string;
@@ -21,23 +21,20 @@ export function createApplauseStorageKeyspace(
   });
 }
 
-function getApplauseTotalField(characterId: number): string {
-  return `t:${characterId}`;
-}
-
-export function getApplausePeriodField(characterId: number, period: ApplauseRankingPeriod, id: string): string {
+export function getApplausePeriodField(characterId: number, period: ApplausePeriodKey, id: string): string {
   return `${period[0]}:${id}:${characterId}`;
 }
 
+/** The counts-hash field of each dimension, in the order the write script stores them. */
 export function getApplauseCountFields(
   characterId: number,
   periods: ApplausePeriods,
-): [string, string, string, string, string] {
-  return [
-    `d:${periods.day}:${characterId}`,
-    getApplausePeriodField(characterId, 'week', periods.week),
-    getApplausePeriodField(characterId, 'month', periods.month),
-    getApplausePeriodField(characterId, 'year', periods.year),
-    getApplauseTotalField(characterId),
-  ];
+): Readonly<Record<ApplauseRankingDimension, string>> {
+  return {
+    day: getApplausePeriodField(characterId, 'day', periods.day),
+    week: getApplausePeriodField(characterId, 'week', periods.week),
+    month: getApplausePeriodField(characterId, 'month', periods.month),
+    year: getApplausePeriodField(characterId, 'year', periods.year),
+    total: `t:${characterId}`,
+  };
 }

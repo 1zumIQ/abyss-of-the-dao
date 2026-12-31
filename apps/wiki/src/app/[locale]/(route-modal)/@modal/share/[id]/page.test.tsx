@@ -5,6 +5,7 @@ import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInter
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
+import { TEMPLATE_PACKAGE_ID, workshopLore } from '@/shared/testing/workshop-datasets';
 import ShareIdModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing/landing';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
@@ -31,23 +32,35 @@ vi.mock('@/platform/sharing/landing', async () => {
 
 const readyResult = {
   kind: 'ready',
-  source: 'short',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 的角色设定片段 - 《道渊》WIKI',
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?share=frag123xyz',
-  version: 'v49',
-  shareId: 'frag123xyz',
-  character: { name: '林若悠' },
   shareLanding: {
+    kind: 'character',
     name: '林若悠',
     version: 'v49',
     rev: 2,
     message: '这段很关键',
     fragment: '功法/能力：空明幻体',
   },
-} as ReadyShareLanding;
+} satisfies ReadyShareLanding;
+
+const skySect = workshopLore({ index: 2, title: 'Sky Sect', category: 'Factions', summary: 'A sect above the clouds.', body: 'The sect floats.' });
+const entryResult = {
+  kind: 'entry',
+  backgroundVersion: 'v51',
+  modalClosePath: '/v51',
+  ogImagePath: '/api/og?share=entry12345',
+  shareLanding: { kind: 'wiki-entry', entryKind: 'lore', entryId: skySect.id, message: 'Look here' },
+  entry: {
+    workshopPackage: { packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' },
+    document: skySect,
+    packageEntries: [],
+    citedEntries: [],
+    releases: ['1.2.0'],
+  },
+} as unknown as ShareLandingResult;
 
 function renderShareModal(node: React.ReactNode) {
   return renderWithProviders(node, {
@@ -91,6 +104,15 @@ describe('/(route-modal)/@modal/share/[id] page', () => {
     expect(window.location.href).not.toContain('message=');
   });
 
+  it('opens a shared Workshop entry with its sharer\'s message', async () => {
+    mockResolveCachedShortShareLanding.mockResolvedValueOnce(entryResult);
+
+    renderShareModal(await ShareIdModalPage({ params: Promise.resolve({ id: 'entry12345' }) }));
+    await waitForPreferenceHydration();
+
+    expect(await screen.findByRole('dialog', { name: 'Sky Sect' })).toHaveTextContent('Look here');
+  });
+
   it('renders the short-share modal without runtime image probing', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
@@ -113,9 +135,6 @@ describe('/(route-modal)/@modal/share/[id] page', () => {
       kind: 'expired',
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
-      toastMessage: 'This share link has expired',
-      title: '分享已过期 - 《道渊》WIKI',
-      description: 'This share link has expired. Visit the Daoyuan WIKI home page.',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 

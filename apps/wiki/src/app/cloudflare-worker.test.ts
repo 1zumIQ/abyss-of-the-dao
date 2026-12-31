@@ -13,7 +13,8 @@ vi.mock('cloudflare:workers', async (importOriginal) => ({
     constructor(readonly ctx: unknown, readonly env: unknown) {}
   },
 }));
-vi.mock('vinext/server/fetch-handler', () => ({ default: { fetch: vi.fn() } }));
+const frameworkFetch = vi.hoisted(() => vi.fn());
+vi.mock('vinext/server/fetch-handler', () => ({ default: { fetch: frameworkFetch } }));
 
 const workerModule = await import('./cloudflare-worker');
 
@@ -30,6 +31,25 @@ it('exports every entry through the wrapper of its kind, which applies Sentry', 
     WikiCatalogPointer: 'durable_object',
     WikiImageBinding: 'entrypoint',
     WikiCatalogPointerBinding: 'entrypoint',
+    WikiSubjectBinding: 'entrypoint',
     WikiPageRefresh: 'entrypoint',
   });
+});
+
+it.each([
+  '/api/internal/catalog-refresh',
+  '/api/%69nternal/catalog-refresh',
+  '/api//internal/catalog-refresh',
+  '/api%2Finternal/catalog-refresh',
+  '/%ff',
+])('answers 404 for %s before the framework sees it', async (path) => {
+  const context = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
+
+  const response = await workerModule.default.fetch(
+    new Request(`https://wiki.example${path}`) as Parameters<typeof workerModule.default.fetch>[0], {} as CloudflareEnv, context,
+  );
+
+  expect(response.status).toBe(404);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(frameworkFetch).not.toHaveBeenCalled();
 });

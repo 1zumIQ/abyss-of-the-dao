@@ -2,7 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
+import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry-event';
 
 afterEach(() => vi.restoreAllMocks());
 

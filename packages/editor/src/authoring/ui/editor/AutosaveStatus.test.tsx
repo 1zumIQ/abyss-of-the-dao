@@ -1,11 +1,13 @@
 /** @vitest-environment jsdom */
 
+import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
+import { DraftMutationRequestError } from '../failures';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setClientLocale } from '@daoyuan/i18n/browser';
@@ -67,7 +69,7 @@ function EditableSections({ saveBasic, saveReadme }: Readonly<{
 function StructuralSection({ failure }: Readonly<{ failure: 'reload' | 'cas' }>) {
   const section = useDraftSection('basic', { revision: 1, value: 'initial' }, {
     load: async () => {
-      throw new WorkshopDataError('http', 'private read detail', 503, 'SERVICE_UNAVAILABLE');
+      throw new WorkshopDataError('http-status', 'private read detail', 503, 'SERVICE_UNAVAILABLE');
     },
     save: async (_value, revision) => ({ revision, changed: false }),
   });
@@ -202,8 +204,7 @@ describe('AutosaveStatus reload-required failures', () => {
 });
 
 describe('AutosaveStatus failure send', () => {
-  /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
-  const diagnostics = 'Diagnostics';
+  const diagnostics = diagnosticsMessages.en.diagnostics;
 
   afterEach(() => {
     // Unmount first: the switch follows the stored preference.
@@ -223,7 +224,7 @@ describe('AutosaveStatus failure send', () => {
     render(<DiagnosticsUploadAvailability available>
       <DraftEditorProvider draftId="draft-1" revision={1}>
         <EditableSections saveBasic={async () => {
-          await requestData('/workshop/api/drafts/draft-1/basic', z.unknown(), { method: 'PATCH' });
+          await requestData('/workshop/api/drafts/draft-1/basic', z.unknown(), { subsystem: 'authoring', operation: 'updateBasic' }, { method: 'PATCH' });
           throw new Error('expected the save to fail');
         }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
         <AutosaveStatus />
@@ -235,11 +236,11 @@ describe('AutosaveStatus failure send', () => {
     const details = await screen.findByRole('dialog', { name: t('autosavestatus.saveDidNotComplete') });
     fireEvent.click(within(details).getByText(diagnostics, { selector: 'summary' }));
 
-    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: diagnostics })); });
+    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically })); });
 
     expect(details).toHaveTextContent(failureId);
     await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId, subsystem: 'authoring', operation: 'authoring_request', endpoint: '/workshop/api/drafts/draft-1/basic',
+      failureId, subsystem: 'authoring', operation: 'updateBasic', endpoint: '/workshop/api/drafts/draft-1/basic',
     }));
   });
 });
@@ -285,13 +286,13 @@ describe('AutosaveStatus pending changes', () => {
         <EditableSections
           saveBasic={async (value, revision) => {
             basicAttempts += 1;
-            if (basicAttempts === 1) throw new Error('basic save failed');
+            if (basicAttempts === 1) throw new DraftMutationRequestError('basic save failed');
             savedBasic = value;
             return { revision: revision + 1, changed: true };
           }}
           saveReadme={async (value, revision) => {
             readmeAttempts += 1;
-            if (readmeAttempts === 1) throw new Error('readme save failed');
+            if (readmeAttempts === 1) throw new DraftMutationRequestError('readme save failed');
             savedReadme = value;
             return { revision: revision + 1, changed: true };
           }}

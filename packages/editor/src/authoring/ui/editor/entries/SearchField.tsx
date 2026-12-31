@@ -10,6 +10,12 @@ import {
 import { ListFilter, Search } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 
+/** Whether a search for entry names and IDs matches one of an entry's `values`. */
+export function matchesEntrySearch(query: string, ...values: readonly string[]): boolean {
+  const needle = query.trim().toLowerCase();
+  return needle === '' || values.some((value) => value.toLowerCase().includes(needle));
+}
+
 /**
  * A search field with its filter inside, at its end (styled in entries.css):
  * the toolbar around it keeps one row at every width.

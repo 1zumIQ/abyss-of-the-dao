@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as z from 'zod';
+
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
@@ -7,16 +9,18 @@ import {
   wikiPackagePublicationEnvelopeSchemaV1,
   wikiPackagePublicationApiPath,
   type WikiPackagePublication,
-} from '@/app/workshop/_lib/wiki-package-publication';
+} from '@daoyuan/domain/wiki-package-publication';
 import {
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from '@/app/workshop/api/registry/_lib/http';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
+import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 /**
  * How long a shared copy of this answer may trail a publication. The Wiki
@@ -25,7 +29,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
  */
 const WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS = 60;
 
-type DynamicParameters = Readonly<Record<string, string>>;
+const packageParametersSchema = z.object({ packageId: packageIdSchemaV1 });
 
 type PublishedEntry = Omit<WikiPackagePublication['entries'][number], 'contentVersions'>
   & Readonly<{ releaseId: string }>;
@@ -44,28 +48,24 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
 }>) {
   return function getWikiPackagePublication(
     request: Request,
-    params: Promise<DynamicParameters>,
+    params: Promise<unknown>,
   ): Promise<Response> {
     return runPromise(Effect.gen(function* () {
-      if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      if (!isWorkshopZoneEnabled(options.environment)) {
         return workshopRegistryHttpError('NOT_FOUND');
       }
-      const rawParams = yield* portStep(() => params).pipe(
-        // Unreadable route parameters answer like unknown ones: the package is not found.
-        Effect.orElseSucceed(() => null),
-      );
-      if (rawParams === null) return workshopRegistryHttpError('NOT_FOUND');
-      const packageId = packageIdSchemaV1.safeParse(rawParams.packageId);
-      if (!packageId.success) return workshopRegistryHttpError('NOT_FOUND');
-      const url = new URL(request.url);
-      if (
-        request.method !== 'GET'
-        || url.pathname !== wikiPackagePublicationApiPath(packageId.data)
-        || url.search !== ''
-        || url.hash !== ''
-      ) return workshopRegistryHttpError('INVALID_REQUEST');
       return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
-        const published = yield* portStep(() => options.readPublished(packageId.data));
+        const parameters = yield* readWorkshopRouteParameters(params, packageParametersSchema);
+        if (parameters === null) return workshopRegistryHttpError('NOT_FOUND');
+        const { packageId } = parameters;
+        const url = new URL(request.url);
+        if (
+          request.method !== 'GET'
+          || url.pathname !== wikiPackagePublicationApiPath(packageId)
+          || url.search !== ''
+          || url.hash !== ''
+        ) return workshopRegistryHttpError('INVALID_REQUEST');
+        const published = yield* portStep(() => options.readPublished(packageId));
         const entries = published?.entries ?? [];
         const contentVersions = yield* portStep(() => options.readContentVersions(entries));
         return workshopBrowserJsonResponse(
@@ -73,7 +73,7 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
           {
             schemaVersion: 1,
             data: {
-              packageId: packageId.data,
+              packageId,
               published: published !== null,
               entries: entries.map(({ entryId, kind, version }) => ({
                 entryId,
@@ -86,6 +86,8 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
           {
             status: 200,
             headers: {
+              // The Terms Widget reads this public projection from the Tavern origin.
+              'Access-Control-Allow-Origin': '*',
               'Cache-Control': 'public, max-age=0, must-revalidate',
               ...createWorkshopProviderCacheHeaders(
                 `public, s-maxage=${WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS}`,

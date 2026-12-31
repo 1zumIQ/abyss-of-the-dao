@@ -14,7 +14,8 @@ import {
   wikiWorkshopLoreIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
+import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import { WORKSHOP_SEARCH_DOCUMENT_BYTES } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
@@ -24,7 +25,7 @@ import {
   readPublishedWorkshopEntryRevision,
   readPublishedWorkshopPackage,
   WikiCatalogPointerConflictError,
-  wikiEntryDocumentRevision,
+  readWikiEntryRevisionDocument,
   WikiPublicationSourceError,
   type WikiPublicationSelections,
   type WikiSelectedEntry,
@@ -606,11 +607,11 @@ describe('publishWikiCatalog', () => {
     await publishWikiCatalog({ store, pointer: store.pointer, ...selections([entry]) });
 
     const published = await readPublishedWorkshopEntryRevision({ store, pointer: store.pointer }, identity);
-    expect(published).toBe(wikiEntryDocumentRevision(entry.document));
+    expect(published).toBe(readWikiEntryRevisionDocument(entry.document)?.revision);
     expect(store.values.has(wikiDatasetKeys.entry(published!))).toBe(true);
     expect(await readPublishedWorkshopEntryRevision({ store, pointer: store.pointer }, { ...identity, entryId: selectedEntry(2).entryId }))
       .toBeNull();
-    expect(wikiEntryDocumentRevision({ schemaVersion: 1, data: {} })).toBeNull();
+    expect(readWikiEntryRevisionDocument({ schemaVersion: 1, data: {} })).toBeNull();
   });
 
   it('projects the latest selections when an interrupted run is retried', async () => {
@@ -741,7 +742,7 @@ describe('publishWikiCatalog', () => {
       editions: [{ source: { version: '1.5.0' } }, { source: { version: '1.0.0' } }],
     });
     expect(first!.editions!.map(({ document }) => document))
-      .toEqual(editions.map(({ document }) => wikiEntryDocumentRevision(document)));
+      .toEqual(editions.map(({ document }) => readWikiEntryRevisionDocument(document)?.revision));
     for (const { document } of first!.editions!) expect(store.values.has(wikiDatasetKeys.entry(document))).toBe(true);
     expect(second).not.toHaveProperty('editions');
     // Lists and search show the selected document alone.
@@ -759,7 +760,7 @@ describe('publishWikiCatalog', () => {
     });
     expect(next.status).toBe('published');
     expect(kinds(store.writes).filter((kind) => kind === 'entry')).toHaveLength(1);
-    expect(store.writes).toContain(wikiDatasetKeys.entry(wikiEntryDocumentRevision(added.document)!));
+    expect(store.writes).toContain(wikiDatasetKeys.entry(readWikiEntryRevisionDocument(added.document)!.revision));
   });
 
   it('publishes the citation index beside the Workshop indexes and reuses it when unchanged', async () => {
@@ -965,6 +966,23 @@ describe('publishWikiCatalog', () => {
     const lore = wikiWorkshopLoreIndexCodec.decodeJson((await store.get(wikiDatasetKeys.resource(catalog.workshopLore!)))!);
     expect(characters.data.packages).toEqual([{ packageId: 'dlc:daoyuan.pack', title: 'Renamed' }]);
     expect(lore.data.packages).toContainEqual({ packageId: 'dlc:daoyuan.pack', title: 'Renamed' });
+  });
+
+  it('writes a new package cover into the manifest alone and keeps the served indexes', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([...unchanged, changing]) });
+    const served = (await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer })))!.catalog;
+    const packageCover = { url: 'https://images.example/cover.webp', blurDataURL: 'data:image/webp;base64,AAAA' };
+
+    await expect(publishWikiCatalog({
+      store, pointer: store.pointer, ...selections([...unchanged.map((entry) => ({ ...entry, packageCover })), changing]),
+    })).resolves.toMatchObject({ status: 'published', projectedDatasets: 1 });
+
+    const { catalog } = (await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer })))!;
+    const { manifest } = await listed(store, 'workshop:dlc:daoyuan.pack');
+    expect(wikiDatasetManifestCodec.decodeJson((await store.get(wikiDatasetKeys.dataset(manifest)))!).data.presentation)
+      .toMatchObject({ cover: packageCover });
+    expect(catalog).toMatchObject({ workshopCharacters: served.workshopCharacters, workshopLore: served.workshopLore });
   });
 
   it('stores a Dataset\'s projection and manifest in the shape of the current projection format', async () => {

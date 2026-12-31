@@ -4,8 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import postcss from 'postcss';
-import tailwindcss from '@tailwindcss/postcss';
+import { compileFixtureStyles } from '@daoyuan/config/testing/browser-fixture';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -120,11 +119,8 @@ export async function startWorkshopViewportServer(
     for (const output of client.outputFiles) assets.set(`/${output.path.split('/').at(-1)}`, output.text);
     // Sheet portals depend on the app's real utility classes and theme layers.
     // Use its existing CSS pipeline instead of approximating their positioning.
-    const globalsPath = `${root}apps/workshop/src/app/globals.css`;
-    const globals = await postcss([tailwindcss()]).process(
-      await readFile(globalsPath, 'utf8'), { from: globalsPath },
-    );
-    assets.set('/client.css', `${globals.css}
+    const globals = await compileFixtureStyles(new URL('../../apps/workshop/src/app/globals.css', import.meta.url));
+    assets.set('/client.css', `${globals}
   ${await readFile(
       `${root}apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/configurations/local-preview-workspace.module.css`, 'utf8',
     )}`);

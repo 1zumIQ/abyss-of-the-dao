@@ -53,7 +53,8 @@ describe('term and applause widget coexistence', () => {
     expect(customElements.get('dao-term-widget')).toBeDefined();
     expect(customElements.get(DAOYUAN_APPLAUSE_TAG)).toBeDefined();
     expect(customElements.get('daoyuan-applause-count')).toBeUndefined();
-    expect(rules.shouldSkipClosestAncestor(visual, document.body)).toBe(true);
+    const applause = visual.closest(DAOYUAN_APPLAUSE_TAG)!;
+    expect(rules.skip.some((rule) => rule.mode === 'closest-ancestor' && rule.matches(applause))).toBe(true);
 
     // Activating the slotted visual reaches Applause. jsdom lacks its required top layer.
     visual.dispatchEvent(new PointerEvent('pointerdown', {

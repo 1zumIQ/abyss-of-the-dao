@@ -55,6 +55,12 @@ export function jsonMutationRequest(
   });
 }
 
+/** The same mutation sent from another site. */
+export function fromForeignOrigin(request: Request): Request {
+  request.headers.set('Origin', 'https://foreign.example');
+  return request;
+}
+
 /** Browser mutation headers the CSRF boundary must refuse with 403. */
 export const crossSiteMutationHeaders = [
   ['a missing Origin', { Origin: null, 'Sec-Fetch-Site': null }],

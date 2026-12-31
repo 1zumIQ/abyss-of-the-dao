@@ -21,10 +21,11 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V4,
   type DymodContentCompilerProfileV1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   submissionContentDataSchemaV1,
   submissionContentDataSchema,
+  type SubmissionContentData,
   type SubmissionContentDataV1,
 } from '@daoyuan/domain/submission/content';
 
@@ -35,7 +36,7 @@ import {
 } from './content-compiler';
 import {
   DymodSignedOutputClosureError,
-  requireSignedCompiledDymodContent,
+  compileDymodReplaySource,
 } from './signed-output';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -201,12 +202,30 @@ function createContent(): SubmissionContentDataV1 {
   });
 }
 
+/** The V1 fixture as current content, whose entries state that they are additions. */
+function currentContent(
+  content: SubmissionContentDataV1 | SubmissionContentData,
+  scripts: Readonly<Record<string, unknown>> = {},
+): SubmissionContentData {
+  if ('contentVersion' in content) return content;
+  return {
+    ...content,
+    contentVersion: dymodTestContentVersion,
+    openingPresets: {},
+    entries: {
+      ...Object.fromEntries(Object.entries(content.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
+      ...Object.fromEntries(Object.entries(scripts).map(([id, script]) => [id, { type: 'script', operation: 'add', content: script }])),
+    } as SubmissionContentData['entries'],
+    ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: Object.keys(scripts) },
+  };
+}
+
 function createInput(
-  content: CompileDymodContentInput['submissionContent'] = createContent(),
+  content: SubmissionContentDataV1 | SubmissionContentData = createContent(),
   layout: ImageLayout = 'package',
 ): CompileDymodContentInput {
   return {
-    submissionContent: content,
+    submissionContent: currentContent(content),
     verifiedPublicBlobs: [publicBlob(nightHash, 2, layout), publicBlob(snowHash, 1, layout)],
   };
 }
@@ -236,18 +255,8 @@ function createImagelessContent(): SubmissionContentDataV1 {
   });
 }
 
-/** The V1 fixture as current content, whose entries state that they are additions. */
 function asEntryContentV2(content: SubmissionContentDataV1, scripts: Readonly<Record<string, unknown>> = {}) {
-  return submissionContentDataSchema.parse({
-    ...content,
-    contentVersion: dymodTestContentVersion,
-    openingPresets: {},
-    entries: {
-      ...Object.fromEntries(Object.entries(content.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
-      ...Object.fromEntries(Object.entries(scripts).map(([id, script]) => [id, { type: 'script', operation: 'add', content: script }])),
-    },
-    ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: Object.keys(scripts) },
-  });
+  return submissionContentDataSchema.parse(currentContent(content, scripts));
 }
 
 const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
@@ -262,7 +271,7 @@ const script = {
 };
 
 function compiledDigest(compiled: ReturnType<typeof compileDymodContent>): string {
-  return createHash('sha256').update(requireCanonicalJson({
+  return createHash('sha256').update(canonicalizeJson({
     manifestVersion: compiled.manifestVersion,
     manifestPayloadSource: compiled.manifestPayloadSource,
     files: compiled.files.map((file) => ({
@@ -464,7 +473,7 @@ describe('dymod content compiler', () => {
     expect(second.files[0]?.bytes[0]).toBe(firstByte);
   });
 
-  it('returns only a compiled projection closed by every signed file identity', () => {
+  it('requires the sealed profile and signed source metadata for replay', () => {
     const input = createInput();
     const compiled = compileDymodContent(input);
     const manifest = {
@@ -482,31 +491,29 @@ describe('dymod content compiler', () => {
         keyId: 'workshop-preview-v1',
         value: 'A'.repeat(86),
       },
-    } as Parameters<typeof requireSignedCompiledDymodContent>[2];
+    } as Parameters<typeof compileDymodReplaySource>[2];
 
     expect(compiled.manifestVersion).toBe(4);
-    expect(requireSignedCompiledDymodContent(
+    expect(compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V4,
       manifest,
     )).toEqual(compiled);
     // A release with images has only its v4 meaning; relabelling it v3 cannot close.
-    expect(() => requireSignedCompiledDymodContent(
+    expect(() => compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V4,
-      { ...manifest, schemaVersion: 3 } as Parameters<typeof requireSignedCompiledDymodContent>[2],
+      { ...manifest, schemaVersion: 3 } as Parameters<typeof compileDymodReplaySource>[2],
     )).toThrow(DymodSignedOutputClosureError);
-    expect(() => requireSignedCompiledDymodContent(
+    expect(() => compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V3,
       manifest,
     )).toThrow(DymodSignedOutputClosureError);
 
     const tampered = structuredClone(manifest);
-    const readme = tampered.payload.files.find(({ path }) => path === 'README.md');
-    if (readme === undefined) throw new Error('Expected README fixture');
-    readme.byteLength += 1;
-    expect(() => requireSignedCompiledDymodContent(
+    tampered.payload.package.displayName = 'Different package';
+    expect(() => compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V4,
       tampered,
@@ -637,6 +644,18 @@ describe('dymod content compiler', () => {
       code: 'RESOURCE_REFERENCE_INVALID',
       mutate(content: SubmissionContentDataV1) {
         return { ...content, readme: '[Snow](javascript:alert(1))' };
+      },
+    },
+    {
+      name: 'malformed CSS source maps during publication',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return {
+          ...content,
+          styles: {
+            'assets/theme.css': '.hero { background: url(./snow.webp); }\n/*# sourceMappingURL=data:application/json;base32,x */',
+          },
+        };
       },
     },
     {
@@ -775,7 +794,7 @@ describe('dymod content compiler', () => {
     const content = createContent();
     const source = frozenSource(unusedHash, 3);
     expect(() => compileDymodContent({
-      submissionContent: {
+      submissionContent: currentContent({
         ...content,
         assets: {
           ...content.assets,
@@ -786,7 +805,7 @@ describe('dymod content compiler', () => {
             source,
           },
         },
-      },
+      }),
       verifiedPublicBlobs: [
         publicBlob(nightHash, 2),
         publicBlob(snowHash, 1),
@@ -799,7 +818,7 @@ describe('dymod content compiler', () => {
     const content = createContent();
     const source = frozenSource(unusedHash, 3);
     const result = compileDymodContent({
-      submissionContent: {
+      submissionContent: currentContent({
         ...content,
         assets: {
           ...content.assets,
@@ -810,7 +829,7 @@ describe('dymod content compiler', () => {
             source,
           },
         },
-      },
+      }),
       verifiedPublicBlobs: [
         publicBlob(nightHash, 2),
         publicBlob(snowHash, 1),
@@ -944,7 +963,7 @@ describe('dymod content compiler', () => {
   });
 
   it.each([
-    ['entry-content 1', () => createImagelessContent(), 2],
+    ['entry-content 1', () => currentContent(createImagelessContent()), 2],
     ['entry-content 2 with a script entry', () => asEntryContentV2(createImagelessContent(), { [scriptEntryId]: script }), 3],
   ] as const)('profile v4 down-levels an imageless %s release to the Manifest profile v3 emits', (_name, content, expected) => {
     const input: CompileDymodContentInput = { submissionContent: content(), verifiedPublicBlobs: [] };
@@ -967,6 +986,22 @@ describe('dymod content compiler', () => {
       expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 2 }))
         .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
     }
+  });
+
+  it.each([
+    ['worldbook', worldbookEntryId, 'update'],
+    ['character', characterEntryId, 'plot'],
+  ] as const)('publishes the %s MVU scope separately from the name and Worldbook body', (kind, id, mvuScope) => {
+    const content = asEntryContentV2(createImagelessContent());
+    const entry = content.entries[id];
+    if (entry?.type !== kind || entry.operation !== 'add') throw new Error('Expected an entity');
+    const expected = { ...entry.content, mvuScope };
+    entry.content.mvuScope = mvuScope;
+    const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
+    expect(compiled.manifestPayloadSource).toMatchObject({ contentVersion: 5 });
+    const body: unknown = JSON.parse(fileSource(compiled, `${kind}s/${id}.json`));
+    expect(dymodEntryDocumentSchema(kind, 5).parse(body)).toEqual(expected);
+    expect(dymodEntryDocumentSchema(kind, 4).safeParse(body).success).toBe(false);
   });
 
   it('publishes each character opt-out verbatim and requires a reader of EC 3', () => {
@@ -1102,7 +1137,7 @@ describe('dymod content compiler replacements', () => {
     const compiled = compileDymodContent(withReplacement([appendOutfit, describeOutfit]));
     const published = [{ op: 'add', path: '/images/-', value: { url: publicBlob(outfitHash, 4).url, ...outfit } }, describeOutfit];
 
-    expect(fileSource(compiled, `characters/${replacementId}.json`)).toBe(requireCanonicalJson({ target, patch: published }));
+    expect(fileSource(compiled, `characters/${replacementId}.json`)).toBe(canonicalizeJson({ target, patch: published }));
     expect(compiled.entries[replacementId]).toEqual({ type: 'character', operation: 'replace', target, patch: published });
   });
 

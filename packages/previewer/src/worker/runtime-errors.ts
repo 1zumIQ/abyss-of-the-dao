@@ -2,6 +2,7 @@ import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import {
   isLocalSnapshotDecodeError,
   workshopPreviewFailureStageCodes,
+  type PackageSelectionFailureReason,
   type WorkshopPreviewImportStage,
 } from '@daoyuan/previewer/domain/errors';
 import { LocalPreviewPackageContentInvariantError } from '@daoyuan/previewer/domain/package-release-content';
@@ -27,8 +28,20 @@ export class RegistryAcceptanceError extends Error {
 }
 export class SnapshotReadOnlyError extends Error {}
 export class CardAnalysisError extends Error {}
-export class PackageSelectionError extends Error {}
-export class PresetOnlyPackageSelectionError extends PackageSelectionError {}
+/** A selection, restore or document reply this session cannot take. */
+export class PackageSelectionError extends Error {
+  /** The record of the failed read that caused the refusal, when there was one. */
+  readonly failureId: string | undefined;
+
+  constructor(
+    readonly reason: PackageSelectionFailureReason,
+    options?: ErrorOptions & Readonly<{ failureId?: string }>,
+  ) {
+    super(`Workshop preview selection was refused: ${reason}`, options);
+    this.name = 'PackageSelectionError';
+    this.failureId = options?.failureId;
+  }
+}
 export class UndoUnavailableError extends Error {}
 export class StaleActionCommitError extends Error {}
 
@@ -75,10 +88,14 @@ export function workshopPreviewWorkerActionFailure(
       },
     };
   }
-  if (failure.category === 'internal' || failure.category === 'resolver' || failure.category === 'input') {
+  // Neither the player nor the session's state explains these, so both realms record them under one ID.
+  if (
+    failure.category === 'internal' || failure.category === 'resolver' || failure.category === 'input'
+    || failure.code === 'REGISTRY_INVALID' || failure.code === 'RELEASE_DOCUMENT_CLOSURE_INVALID'
+  ) {
     const failureId = context.reportFailure(error, {
-      subsystem: 'local-preview',
-      operation: 'worker action',
+      subsystem: 'session',
+      operation: 'preview_worker_action',
     });
     failure = {
       ...failure,
@@ -88,8 +105,6 @@ export function workshopPreviewWorkerActionFailure(
         crypto: { reason: error.reason, algorithm: error.algorithm, operation: error.operation },
       } : {}),
     };
-  } else if (failure.code === 'REGISTRY_INVALID' && error instanceof Error) {
-    failure = { ...failure, exception: projectWorkshopWorkerException(error) };
   }
   return failure;
 }
@@ -129,29 +144,23 @@ function classifyWorkshopPreviewWorkerError(
       stage: null,
     };
   }
-  if (error instanceof PresetOnlyPackageSelectionError) {
-    return {
-      category: 'action',
-      code: 'PACKAGE_SELECTION_INVALID',
-      stage: null,
-      reason: 'preset-only-package',
-    };
-  }
   if (error instanceof PackageSelectionError) {
     return {
       category: 'action',
       code: 'PACKAGE_SELECTION_INVALID',
       stage: null,
+      reason: error.reason,
+      ...(error.failureId === undefined ? {} : { failureId: error.failureId }),
     };
   }
   if (error instanceof LocalPreviewProposalInvariantError) {
     return error.code === 'RESOLUTION_RESULT_INVALID'
-      || error.code === 'ACTION_ID_REUSED'
       ? { category: 'internal', code: 'INTERNAL', stage: null }
       : {
           category: 'action',
           code: 'PACKAGE_SELECTION_INVALID',
           stage: null,
+          reason: error.code,
         };
   }
   if (error instanceof LocalPreviewPackageContentInvariantError) {
@@ -160,6 +169,7 @@ function classifyWorkshopPreviewWorkerError(
           category: 'action',
           code: 'PACKAGE_SELECTION_INVALID',
           stage: null,
+          reason: error.code,
         }
       : { category: 'internal', code: 'INTERNAL', stage: null };
   }
@@ -174,6 +184,7 @@ function classifyWorkshopPreviewWorkerError(
       category: 'action',
       code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
       stage: null,
+      reason: error.reason,
     };
   }
   return { category: 'internal', code: 'INTERNAL', stage: null };

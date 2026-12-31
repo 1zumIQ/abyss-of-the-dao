@@ -1,9 +1,9 @@
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
-
-import type {
-  LocalPreviewInteractionEntryV1,
+import {
+  configurationEntryTitleFromId,
+  type LocalPreviewInteractionEntryV1,
 } from '@daoyuan/previewer/view-model';
 
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
@@ -39,24 +39,35 @@ function contentStatusLabel(
   return t("content_cannot_be_verified");
 }
 
-/**
- * Prefer the original PackageRelease entry's Workshop label (workshopEntryLabel). Otherwise
- * derive a title from the suffix after .<kind>. in entryId, then fall back to the full ID.
- */
+/** Prefers the original PackageRelease entry's Workshop label (workshopEntryLabel) to the title its ID carries. */
 export function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
-  if (entry.title !== null) return entry.title;
-  const kindSeparator = `.${entry.kind}.`;
-  const kindIndex = entry.entryId.indexOf(kindSeparator);
-  if (kindIndex < 0) return entry.entryId;
-  const title = entry.entryId.slice(kindIndex + kindSeparator.length);
-  return title.length > 0 ? title : entry.entryId;
+  return entry.title ?? configurationEntryTitleFromId(entry.entryId, entry.kind);
 }
 
 type EntryFact = Readonly<{
   label: string;
   value: string;
   summary?: true;
+  localEdit?: boolean;
 }>;
+
+function differsFromDefault({ installed, next, default: original }: LocalPreviewInteractionEntryV1['enabled']) {
+  return original !== null && original !== next && (installed === next || original !== installed);
+}
+
+function contentChange({ content, replacement, replacesLocalContent }: LocalPreviewInteractionEntryV1) {
+  if (replacesLocalContent) return 'replace';
+  if (content.installedStatus !== content.nextStatus) return 'transition';
+  if (content.nextStatus !== 'exact') return 'status';
+  if (content.changedFromInstalled && (!replacement || replacement.change === 'preserved')) return 'restore';
+  return null;
+}
+
+/** Filter the whole list without formatting facts for entries outside the visible page. */
+export function entryAdjusted(entry: LocalPreviewInteractionEntryV1): boolean {
+  return entry.enabled.installed !== entry.enabled.next || differsFromDefault(entry.enabled)
+    || entry.notRunning || contentChange(entry) !== null;
+}
 
 /** Show entry facts only for differences from default or original; collapse unchanged axes to one summary. */
 export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTranslator = englishTranslation): readonly EntryFact[] {
@@ -71,40 +82,33 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTran
       value: `${enabledLabel(installed, t)} → ${enabledLabel(next, t)}`,
     });
   }
-  if (
-    originalDefault !== null
-    && originalDefault !== next
-    && (installed === next || originalDefault !== installed)
-  ) {
+  if (differsFromDefault(entry.enabled)) {
     facts.push({
-      label: t("original_default"),
-      value: enabledLabel(originalDefault, t),
+      label: t("toggle"),
+      value: t(originalDefault ? "default_on" : "default_off"),
     });
   }
-  if (entry.replacesLocalContent) {
+  const change = contentChange(entry);
+  if (change === 'replace') {
     facts.push({
       label: t("content"),
       value: t("local_changes_are_replaced_by_the_selected_version"),
     });
-  } else if (entry.content.installedStatus === 'missing' && entry.content.nextStatus === 'exact') {
+  } else if (change === 'transition') {
+    const { installedStatus, nextStatus } = entry.content;
     facts.push({
       label: t("content"),
-      value: t("local_entry_missing_save_to_restore"),
+      value: installedStatus === 'missing' && nextStatus === 'exact'
+        ? t("local_entry_missing_save_to_restore")
+        : `${contentStatusLabel(installedStatus, t)} → ${contentStatusLabel(nextStatus, t)}`,
     });
-  } else if (entry.content.installedStatus !== entry.content.nextStatus) {
-    facts.push({
-      label: t("content"),
-      value: `${contentStatusLabel(entry.content.installedStatus, t)} → ${
-        contentStatusLabel(entry.content.nextStatus, t)
-      }`,
-    });
-  } else if (entry.content.changedFromInstalled && entry.content.nextStatus === 'exact'
-    && (!entry.replacement || entry.replacement.change === 'preserved')) {
+  } else if (change === 'restore') {
     facts.push({ label: t("content"), value: t("content_restored") });
-  } else if (entry.content.nextStatus !== 'exact') {
+  } else if (change === 'status') {
     facts.push({
       label: t("content"),
       value: contentStatusLabel(entry.content.nextStatus, t),
+      localEdit: entry.content.nextStatus === 'modified',
     });
   }
 

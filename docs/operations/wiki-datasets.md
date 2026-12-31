@@ -119,6 +119,25 @@ new selection. Until that run, a Wiki that already requires the new shape
 answers 503 on the two Workshop lists. Start a run with the deployment
 (`wiki publish --target <t> --apply`) rather than wait for the schedule.
 
+**A builtin resource format change.** The deployed Wiki and the published bytes
+switch at different times. For a builtin entry document or named resource
+(`dataset-index`, `gallery`, `lore-index`, `fortune-index`, `changelog` or
+`term-summaries`), release a new `schemaVersion` in this order for each target.
+
+1. Deploy a Wiki whose codec reads both versions.
+2. Publish the new bytes with `wiki publish --target <t> --apply` and check
+   `wiki status`.
+3. Remove the old reader in a later release, once no target's current or
+   retained catalogs name the old bytes.
+
+The compact builtin entries (v2) and Lore indexes (v3) can ship together once
+Wiki reads entry v1/v2 and Lore index v2/v3. Workshop entries, including
+permanent editorial history, keep their own v1 reader and writer.
+
+On 2026-12-21 the Production Wiki that reads only fortune index v3 was live for
+eight minutes before v3 was published, and `/v56/fortunes` could not render
+([#1408](https://github.com/1zumIQ/abyss-of-the-dao/issues/1408)).
+
 ## Signals
 
 All three are in the existing destinations: Workers Logs and Issues for
@@ -136,8 +155,9 @@ records, Sentry for error-level failures. Warnings stay in Workers Logs.
 | | Wiki `wiki_catalog_pointer_alarm_restored` (warning): `stage` (`refresh` or `settle`), `scope` (`transitions` or `all`) | An advance that did not move the pointer (a run with nothing new, a retry whose answer was lost, or a stale advance answered `conflict`) found a stored refresh with no alarm and set it. An earlier alarm write failed, so the pages it covers kept their old copies until then. Occasional ones are harmless; a steady rate means the object's alarm writes keep failing. Restores at object start are not reported |
 | | Wiki `wiki_catalog_pointer_alarm_restore_failure` (error) | The pointer object started with a stored refresh and no alarm and could not set one. It keeps serving the pointer; the next publish run's advance tries again, and until then the changed pages keep their old copies |
 | | Wiki `wiki_catalog_pointer_state_unreadable` (error) | The pointer object could not decode its stored state, took the pointer from the `wiki:current` copy and refreshed every page. A publication since the copy's last write is repaired by the next run |
+| | Wiki `wiki_catalog_pointer_load_failure` (error): `reason`, `state`, `suppressedRecords` | The pointer object cannot start, so catalog reads answer 503 and no run can publish. `copy-missing`: its stored state is unreadable and `wiki:current` does not exist. `copy-unreadable`: `wiki:current` holds bytes this version cannot decode. Nothing was overwritten: deploy a Worker version that reads them, or write `wiki:current` again with the catalog that was served, and the next request starts the object. `storage-failed`: the object's storage or the namespace failed, and the next request retries |
 | | Wiki `wiki_page_refresh_fallback` (warning) | A refresh could not read one of its catalogs and purged every stored page instead. Harmless; repeated ones after a namespace was emptied are expected |
-| 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId`, `elapsedMs` | Count them against the Worker's requests. `resource = "pointer"`: the pointer names no catalog yet, cannot be read, or its binding or the namespace is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. `elapsedMs` is how long the visitor waited for the 503. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId` |
+| 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId`, `elapsedMs` | Count them against the Worker's requests. `resource = "pointer"`: the pointer names no catalog yet, cannot be read, or its binding or the namespace is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. `elapsedMs` is how long the visitor waited for the 503. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId`; its `fault` names the reason (`missing`, `not-listed`, `undecodable`, …) and the resource kind, and the Sentry issue groups by them across pages |
 
 Useful Workers Logs filters:
 
@@ -337,11 +357,12 @@ the target has all of:
 2. `providers` rows and one `agent` row in the `WorkshopWikiAgentSettings`
    object (Cloudflare's Durable Object data studio), the `agent` row naming
    the provider, the model and the published commit as `sdk_revision`.
-3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
+3. The provider's `WIKI_AGENT_KEY_*` entry in the
+   [`WIKI_AGENT_KEYS` dictionary](../architecture/workshop-cloudflare-runtime.md), or the environment's Wiki
    AI Gateway. Set the environment's Worker variable `WIKI_AI_GATEWAY_ID` to the
    gateway to use. Configure the active third-party provider's credential on that
    gateway. Native Anthropic uses `ai-gateway-anthropic` and an official model ID,
-   such as `claude-opus-5-5`. `ai-gateway` accepts catalog and Workers AI models.
+   such as `claude-opus-5-6`. `ai-gateway` accepts catalog and Workers AI models.
 
 Preview evaluations use the Wiki generation entry point and the same routing as
 ordinary generation. Each third-party gateway request sets `cf-aig-no-wholesale: true`.
@@ -388,6 +409,19 @@ withdrawal and their restorations start the same runs automatically.
 Selecting another SDK commit or model changes later runs only and needs no
 deployment; publications are never replaced, so moving back means naming the
 earlier commit.
+
+For a failed run, expand **Generation runs** to see the configured model and
+each entry's reason. A completed Workflow can still have failed entries.
+Search Workers Logs by run ID for `wiki.generation_lane` and the corresponding
+`workshop.failure` records. The lane's `failedByReason` counts appear in the
+`observe_wiki_generation_lane` warning under `error.cause.counters`. For an
+unclassified failure, open the Workflow with that execution ID and check the
+group's `write:wait` event. Provider messages can contain private input.
+For `tool_choice_unsupported`, verify the native Anthropic request sends
+`tool_choice.type = auto` for Opus 5.6 before retrying. An
+`image_refresh_timeout` occurs before the model call. Check the lane's
+numbered refresh steps for the affected batch. Earlier runs retain their
+original reasons, including `turn_failed` and `interrupted`.
 
 For a fresh summary of an existing page, select the entry in the Wiki
 administration queue and choose **Regenerate**. The run can generate a

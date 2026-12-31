@@ -1,10 +1,8 @@
 import 'server-only';
 
-import { timingSafeEqual } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { sql, type SQL } from 'drizzle-orm';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
@@ -15,6 +13,7 @@ import {
 import { decodePinnedValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
+  composedValidationSnapshotDataSchema,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
   type StoredValidationSnapshotData,
@@ -23,7 +22,7 @@ import {
   validationExecutionReportCodec,
   completedValidationExecutionReportSchemaV1,
   failedValidationExecutionReportSchemaV1,
-  validationSnapshotMatchesRowLineage,
+  validationGateOf,
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotRelationalLineage,
 } from '@daoyuan/validation/domain';
@@ -32,7 +31,12 @@ import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
+import type { FrozenWorkshopValidationCatalog } from './catalog';
+import type { ActiveValidationRun } from './persistence';
+
 export class ValidationCanonicalError extends Error {
+  readonly _tag = 'ValidationCanonicalError';
+
   constructor(readonly code:
     | 'CATALOG_HASH_MISMATCH'
     | 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'
@@ -52,14 +56,6 @@ export class ValidationCanonicalError extends Error {
   }
 }
 
-function equalHash(actual: string, expected: string): boolean {
-  // Hex decoding would silently discard a trailing nibble or non-hex suffix.
-  const actualBytes = Buffer.from(actual);
-  const expectedBytes = Buffer.from(expected);
-  return actualBytes.byteLength === expectedBytes.byteLength
-    && timingSafeEqual(actualBytes, expectedBytes);
-}
-
 type EncodedValidationSnapshot = Readonly<{
   envelope: z.output<typeof validationSnapshotCodec.currentSchema>;
   canonicalJson: string;
@@ -67,21 +63,35 @@ type EncodedValidationSnapshot = Readonly<{
   payloadBytes: number;
 }>;
 
+type DecodedValidationSnapshot = EncodedValidationSnapshot & Pick<ActiveValidationRun, 'legacySnapshot'>;
+
 function assertValidationSnapshotCatalogIdentity(
   envelope: EncodedValidationSnapshot['envelope'],
 ): void {
   const catalogHash = canonicalJsonSha256(envelope.data.trustedCatalog);
-  if (!equalHash(catalogHash, envelope.data.catalogHash)) {
+  if (catalogHash !== envelope.data.catalogHash) {
     throw new ValidationCanonicalError('CATALOG_HASH_MISMATCH');
   }
 }
 
+/**
+ * The stored snapshot of a materialized Draft and the frozen current catalog.
+ * Both were parsed by their owners, so neither is parsed, nor the catalog
+ * serialized or hashed, again.
+ */
 export function encodeValidationSnapshot(
-  snapshot: StoredValidationSnapshotData,
+  facts: Omit<StoredValidationSnapshotData, 'catalogHash' | 'trustedCatalog'>,
+  catalog: FrozenWorkshopValidationCatalog,
 ): EncodedValidationSnapshot {
-  const envelope = validationSnapshotCodec.encode(snapshot);
-  assertValidationSnapshotCatalogIdentity(envelope);
-  const encoded = canonicalJsonIdentity(envelope);
+  const envelope = {
+    schemaVersion: validationSnapshotCodec.schemaVersion,
+    data: composedValidationSnapshotDataSchema.parse({
+      ...facts,
+      catalogHash: catalog.catalogHash,
+      trustedCatalog: catalog.envelope,
+    }),
+  };
+  const encoded = canonicalJsonIdentity(envelope, catalog.texts);
   return {
     envelope,
     canonicalJson: encoded.canonicalJson,
@@ -94,7 +104,7 @@ export function decodeValidationSnapshot(
   persisted: unknown,
   expected: Pick<EncodedValidationSnapshot, 'snapshotHash' | 'payloadBytes'>,
   pinForRuleExecution = false,
-): EncodedValidationSnapshot {
+): DecodedValidationSnapshot {
   // The database hash identifies the historical wire envelope, not the
   // codec's normalized current-version projection. Check it before parsing,
   // field stripping, or a future migration can change the verified bytes.
@@ -103,7 +113,7 @@ export function decodeValidationSnapshot(
   // its resource references.
   const persistedIdentity = canonicalJsonIdentity(persisted);
   const marked = hasLegacyEntryContentMarkers(persisted);
-  if (!marked && !equalHash(persistedIdentity.sha256, expected.snapshotHash)) {
+  if (!marked && persistedIdentity.sha256 !== expected.snapshotHash) {
     throw new ValidationCanonicalError('SNAPSHOT_HASH_MISMATCH');
   }
   const payloadBytes = marked ? expected.payloadBytes : persistedIdentity.payloadBytes;
@@ -111,14 +121,17 @@ export function decodeValidationSnapshot(
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
   const envelope = pinForRuleExecution ? decodePinnedValidationSnapshot(persisted) : validationSnapshotCodec.decode(persisted);
-  // Matching bytes are the ones the encoder wrote after checking the catalog
-  // hash. Only a marked snapshot, whose bytes are unverified, checks it here.
+  // Matching bytes are the ones the encoder wrote with the catalog's own hash.
+  // Only a marked snapshot, whose bytes are unverified, checks it here.
   if (marked) assertValidationSnapshotCatalogIdentity(envelope);
   return {
     envelope,
     canonicalJson: persistedIdentity.canonicalJson,
     snapshotHash: marked ? expected.snapshotHash : persistedIdentity.sha256,
     payloadBytes,
+    ...(pinForRuleExecution && marked
+      ? { legacySnapshot: { envelope: persisted, sha256: expected.snapshotHash, payloadBytes } }
+      : {}),
   };
 }
 
@@ -126,7 +139,7 @@ export function decodeValidationSnapshotWithLineage(
   persisted: unknown,
   expected: ValidationSnapshotRelationalLineage & Pick<EncodedValidationSnapshot, 'snapshotHash' | 'payloadBytes'>,
   pinForRuleExecution = false,
-): EncodedValidationSnapshot {
+): DecodedValidationSnapshot {
   const decoded = decodeValidationSnapshot(persisted, expected, pinForRuleExecution);
   assertValidationSnapshotIdentityMatchesRow(decoded.envelope.data, expected);
   return decoded;
@@ -136,10 +149,9 @@ export function decodeValidationSnapshotWithLineage(
  * The snapshot identities that validation, review and authoring compare against
  * relational lineage, read without transferring the full snapshot envelope.
  *
- * These fields sit at the top level of `data` in both envelope versions, so the
- * key is the JSON path leaf for every persisted row. The projection is derived
- * from the envelope body schema, so the schema, the SQL paths and the decoder
- * cannot drift apart.
+ * These fields sit at the top level of `data` in every envelope version. The
+ * projection is derived from the envelope body schema, so the schema, the SQL
+ * and the decoder cannot drift apart.
  */
 const validationSnapshotIdentitySchema = validationSnapshotDataSchemaV1Base.pick({
   packageRecordId: true,
@@ -156,79 +168,64 @@ const validationSnapshotIdentitySchema = validationSnapshotDataSchemaV1Base.pick
 export type ValidationSnapshotIdentity = z.infer<typeof validationSnapshotIdentitySchema>;
 
 /**
- * Selected keys are prefixed so one query can project the identity alongside the
- * snapshot row's own relational columns without a name collision: `envelope*`
- * names the copy inside the envelope, `snapshot*` names the row column.
+ * The named fields of one jsonb object, absent ones as null. They come from one
+ * expression, because PostgreSQL detoasts the whole stored value again for each
+ * separate path into it.
  */
-type ValidationSnapshotIdentityRowKey =
-  `envelope${Capitalize<keyof ValidationSnapshotIdentity & string>}`;
-
-type ValidationSnapshotIdentityField = Readonly<{
-  key: keyof ValidationSnapshotIdentity;
-  rowKey: ValidationSnapshotIdentityRowKey;
-}>;
-
-const validationSnapshotIdentityFields: readonly ValidationSnapshotIdentityField[] = (
-  Object.keys(validationSnapshotIdentitySchema.shape) as Array<
-    keyof ValidationSnapshotIdentity
-  >
-).map((key) => ({
-  key,
-  rowKey: identityRowKey(key),
-}));
-
-function identityRowKey(
-  key: keyof ValidationSnapshotIdentity,
-): ValidationSnapshotIdentityRowKey {
-  const capitalized = `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-  return `envelope${capitalized}` as ValidationSnapshotIdentityRowKey;
+function jsonbFieldsProjection(object: SQL, keys: readonly string[]): SQL<unknown> {
+  const columns = sql.join(keys.map((key) => sql`${sql.identifier(key)} jsonb`), sql`, `);
+  return sql<unknown>`(select to_jsonb(fields) from jsonb_to_record(${object}) as fields(${columns}))`;
 }
 
-type ValidationSnapshotIdentitySelection = Readonly<
-  Record<ValidationSnapshotIdentityRowKey, SQL<unknown>>
->;
-
-/** A query result that projected the identity alongside whatever else it needed. */
-export type ValidationSnapshotIdentityRow = Readonly<
-  Record<ValidationSnapshotIdentityRowKey, unknown>
->;
-
-export const validationSnapshotIdentitySelection: ValidationSnapshotIdentitySelection = (
-  Object.freeze(Object.fromEntries(
-    validationSnapshotIdentityFields.map(({ key, rowKey }) => [
-      rowKey,
-      // `#>` keeps JSON types: `revision` arrives as a number, which `#>>` would
-      // stringify and the schema would then reject.
-      sql<unknown>`${workshopValidationSnapshots.contentEnvelope} #> ${sql.raw(
-        `'{data,${key}}'`,
-      )}`,
-    ]),
-  )) as ValidationSnapshotIdentitySelection
+/**
+ * The identity copy inside a snapshot row's envelope, for `decodeValidationSnapshotIdentity`.
+ * A body that is not an object projects to nulls instead of failing the query, so a scan
+ * over several rows rejects only the malformed one. `offset 0` keeps the body one value.
+ */
+export const validationSnapshotEnvelopeIdentity = jsonbFieldsProjection(
+  sql`(select case when jsonb_typeof(envelope.body) = 'object' then envelope.body end
+    from (select ${workshopValidationSnapshots.contentEnvelope} -> 'data' as body offset 0) as envelope)`,
+  Object.keys(validationSnapshotIdentitySchema.shape),
 );
 
+/** The snapshot row's own identity columns, which its envelope must repeat. */
+export const validationSnapshotLineageSelection = Object.freeze({
+  snapshotHash: workshopValidationSnapshots.snapshotHash,
+  packageRecordId: workshopValidationSnapshots.packageRecordId,
+  workItemId: workshopValidationSnapshots.workItemId,
+  draftId: workshopValidationSnapshots.draftId,
+  revision: workshopValidationSnapshots.revision,
+  sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+});
+
+/**
+ * Decodes the projected identity and keeps the invariant
+ * `decodeValidationSnapshotWithLineage` enforces while it holds the whole
+ * envelope: the envelope's identity copies equal their own row.
+ */
 export function decodeValidationSnapshotIdentity(
-  row: ValidationSnapshotIdentityRow,
+  envelopeIdentity: unknown,
+  lineage: ValidationSnapshotRelationalLineage,
 ): ValidationSnapshotIdentity {
-  const parsed = validationSnapshotIdentitySchema.safeParse(Object.fromEntries(
-    validationSnapshotIdentityFields.map(({ key, rowKey }) => [key, row[rowKey]]),
-  ));
+  const parsed = validationSnapshotIdentitySchema.safeParse(envelopeIdentity);
   if (!parsed.success) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH', { cause: parsed.error });
   }
+  assertValidationSnapshotIdentityMatchesRow(parsed.data, lineage);
   return parsed.data;
 }
 
-
-/**
- * Keeps the invariant `decodeValidationSnapshotWithLineage` enforced while it
- * held the whole envelope: the envelope's identity copies equal their own row.
- * Callers that project the identity run this instead of relying on the body.
- */
-export function assertValidationSnapshotIdentityMatchesRow(
-  identity: ValidationSnapshotIdentity,
+function assertValidationSnapshotIdentityMatchesRow(
+  identity: ValidationSnapshotRelationalLineage,
   lineage: ValidationSnapshotRelationalLineage,
 ): void {
-  if (!validationSnapshotMatchesRowLineage(identity, lineage)) {
+  if (
+    identity.packageRecordId !== lineage.packageRecordId
+    || identity.workItemId !== lineage.workItemId
+    || identity.draftId !== lineage.draftId
+    || identity.revision !== lineage.revision
+    || identity.sourceDraftHash !== lineage.sourceDraftHash
+  ) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
   }
 }
@@ -236,7 +233,7 @@ export function assertValidationSnapshotIdentityMatchesRow(
 const completedValidationReportMetadataSchemaV1 = z.object(
   completedValidationExecutionReportSchemaV1.shape,
 ).omit({ findings: true }).superRefine(({ summary }, context) => {
-  if (summary.gate !== (summary.errorCount === 0 ? 'passed' : 'blocked')) {
+  if (summary.gate !== validationGateOf(summary.errorCount)) {
     context.addIssue({
       code: 'custom',
       path: ['summary', 'gate'],
@@ -264,13 +261,9 @@ const validationReportMetadataFields = [...new Set([
 
 /** UI status reads trust immutable terminal writers, without transferring findings. */
 export function validationExecutionReportMetadataProjection(envelope: SQL): SQL<unknown> {
-  const fields = sql.join(validationReportMetadataFields.map((key) => (
-    sql`${sql.identifier(key)} jsonb`
-  )), sql`, `);
   return sql<unknown>`case when ${envelope} is null then null else jsonb_build_object(
     'schemaVersion', ${envelope} -> 'schemaVersion',
-    'data', (select to_jsonb(report_metadata) from jsonb_to_record(${envelope} -> 'data')
-      as report_metadata(${fields}))
+    'data', ${jsonbFieldsProjection(sql`${envelope} -> 'data'`, validationReportMetadataFields)}
   ) end`;
 }
 
@@ -300,7 +293,7 @@ export function decodeValidationExecutionReport(
   expectedReportHash: string,
 ) {
   const { sha256: reportHash, payloadBytes } = canonicalJsonIdentity(persisted);
-  if (!equalHash(reportHash, expectedReportHash)) {
+  if (reportHash !== expectedReportHash) {
     throw new ValidationCanonicalError('REPORT_HASH_MISMATCH');
   }
   return Object.freeze({
@@ -330,7 +323,7 @@ export function encodeSubmissionReviewQueueSummary(
     version: content.package.version,
     displayName: content.package.displayName,
   }));
-  const canonicalJson = requireCanonicalJson(envelope);
+  const canonicalJson = canonicalizeJson(envelope);
   const payloadBytes = Buffer.byteLength(canonicalJson, 'utf8');
   if (payloadBytes > MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES) {
     throw new TypeError('Submission review queue summary exceeds its byte limit');

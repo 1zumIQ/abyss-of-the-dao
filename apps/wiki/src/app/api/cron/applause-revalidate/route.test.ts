@@ -7,7 +7,7 @@ vi.mock('next/cache', () => ({
 }));
 
 import { GET, HEAD, POST } from './route';
-import { APPLAUSE_CRON_TOKEN_HEADER } from '@/platform/applause';
+import { APPLAUSE_CRON_TOKEN_HEADER } from '@/platform/applause/cron-revalidate';
 
 const ROUTE_URL = 'https://daoyuan.mayuworld.com/api/cron/applause-revalidate';
 

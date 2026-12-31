@@ -3,6 +3,7 @@ import 'server-only';
 import type {
   WikiGenerationEntryOutcome,
   WikiGenerationLaneInterruption,
+  WikiGenerationLaneResult,
   WikiGenerationUsage,
 } from '@daoyuan/wiki-authoring/agent/generation';
 
@@ -14,7 +15,7 @@ import type {
  */
 
 /** A lane's entries by outcome, and its failed entries by reason. */
-export function countWikiGenerationEntries(entries: readonly WikiGenerationEntryOutcome[]) {
+function countWikiGenerationEntries(entries: readonly WikiGenerationEntryOutcome[]) {
   const counts: Record<string, number> = {};
   const failedByReason: Record<string, number> = {};
   for (const entry of entries) {
@@ -24,22 +25,40 @@ export function countWikiGenerationEntries(entries: readonly WikiGenerationEntry
   return { counts, failedByReason };
 }
 
+function laneIdentity({ runId, lane, packageId, version }: WikiGenerationLaneResult | WikiGenerationLaneInterruption, executionId: string) {
+  return { event: 'wiki.generation_lane', executionId, runId, lane, packageId, version };
+}
+
+/** What a lane whose Agent ran wrote, spent and took. */
+function laneMeasurements({ entries, usage, startedAt, finishedAt }: Pick<
+  WikiGenerationLaneInterruption,
+  'entries' | 'usage' | 'startedAt' | 'finishedAt'
+>) {
+  return {
+    entries: entries.length,
+    ...countWikiGenerationEntries(entries),
+    usage,
+    wallMs: finishedAt - startedAt,
+  };
+}
+
+/** What a lane that ended wrote and spent, or why it did not run. */
+export function logWikiGenerationLaneResult(result: WikiGenerationLaneResult, executionId: string) {
+  const identity = laneIdentity(result, executionId);
+  const record = result.status === 'completed'
+    ? { ...identity, status: result.status, model: result.model, sdkRevision: result.sdkRevision, ...laneMeasurements(result) } as const
+    : { ...identity, status: result.status, reason: result.reason, refreshed: result.refreshed } as const;
+  console.info(JSON.stringify(record));
+  return record;
+}
+
 /** A lane that stopped on an error; the error itself is reported as the Workflow's failure. */
 export function logWikiGenerationLaneInterruption(interruption: WikiGenerationLaneInterruption, executionId: string): void {
-  const { counts, failedByReason } = countWikiGenerationEntries(interruption.entries);
   console.info(JSON.stringify({
-    event: 'wiki.generation_lane',
-    executionId,
-    runId: interruption.runId,
-    lane: interruption.lane,
-    packageId: interruption.packageId,
-    version: interruption.version,
+    ...laneIdentity(interruption, executionId),
     status: 'interrupted',
-    entries: interruption.entries.length,
-    counts,
-    failedByReason,
-    usage: interruption.usage,
-    wallMs: interruption.finishedAt - interruption.startedAt,
+    reason: interruption.reason,
+    ...laneMeasurements(interruption),
   }));
 }
 

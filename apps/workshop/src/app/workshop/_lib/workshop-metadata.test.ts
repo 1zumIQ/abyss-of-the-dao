@@ -7,7 +7,6 @@ import {
   createWorkshopPageMetadata,
   createWorkshopRootMetadata,
   isWorkshopIndexable,
-  resolveWorkshopPublicOrigin,
 } from './workshop-metadata';
 
 describe('Workshop public metadata policy', () => {
@@ -29,12 +28,9 @@ describe('Workshop public metadata policy', () => {
   });
 
   it('rejects non-canonical and unsafe metadata origins', () => {
-    expect(resolveWorkshopPublicOrigin('http://daoyuan.example')).toBeUndefined();
-    expect(resolveWorkshopPublicOrigin('https://daoyuan.example/')).toBeUndefined();
-    expect(resolveWorkshopPublicOrigin(' https://daoyuan.example')).toBeUndefined();
-    expect(resolveWorkshopPublicOrigin('https://daoyuan.example/workshop')).toBeUndefined();
-    expect(resolveWorkshopPublicOrigin('https://user@daoyuan.example')).toBeUndefined();
-    expect(resolveWorkshopPublicOrigin('not a URL')).toBeUndefined();
+    expect(isWorkshopIndexable({ publicSiteOrigin: 'http://daoyuan.example', runtimeEnvironment: 'production' })).toBe(false);
+    expect(createWorkshopRootMetadata({ publicSiteOrigin: 'https://daoyuan.example/', runtimeEnvironment: 'production' }))
+      .not.toHaveProperty('metadataBase');
   });
 
   it('keeps Preview metadata noindex even when it has a canonical user origin', () => {
@@ -49,7 +45,7 @@ describe('Workshop public metadata policy', () => {
     ['zh', 'https://daoyuan.example/workshop/zh/packages/mod%3Ax'],
   ] as const)('renders the %s package canonical and its distinct language links', async (locale, canonical) => {
     const metadata = createWorkshopPageMetadata(
-      { publicSiteOrigin: 'https://daoyuan.example', runtimeEnvironment: 'production' },
+      'https://daoyuan.example',
       '/workshop/packages/mod%3Ax',
       locale,
       { title: 'Package', description: 'Summary' },
@@ -68,11 +64,31 @@ describe('Workshop public metadata policy', () => {
     expect(page.querySelector('meta[property="og:url"]')?.getAttribute('content')).toBe(canonical);
   });
 
+  it('shows an absolute image in the language of the page, the site card unless the page names another', () => {
+    const imageOf = (imagePath?: string) => {
+      const metadata = createWorkshopPageMetadata('https://daoyuan.example', '/workshop', 'zh', { title: 'Page' }, imagePath);
+      return {
+        openGraph: (metadata.openGraph?.images as { url: string }[]).map(({ url }) => url),
+        twitter: metadata.twitter?.images,
+      };
+    };
+
+    const siteCard = 'https://daoyuan.example/api/og/workshop?lang=zh';
+    expect(imageOf()).toEqual({ openGraph: [siteCard], twitter: [siteCard] });
+    const shareCard = 'https://daoyuan.example/api/og?share=abc123&lang=zh';
+    expect(imageOf('/api/og?share=abc123')).toEqual({ openGraph: [shareCard], twitter: [shareCard] });
+  });
+
   it('names no page address without a canonical public origin', () => {
-    const metadata = createWorkshopPageMetadata({ runtimeEnvironment: 'preview' }, '/workshop', 'zh', { title: 'Directory' });
+    const metadata = createWorkshopPageMetadata(undefined, '/workshop', 'zh', { title: 'Directory' });
 
     expect(metadata.alternates).toBeUndefined();
     expect(metadata.openGraph).not.toHaveProperty('url');
+    expect(metadata.openGraph).not.toHaveProperty('images');
+    expect(metadata).not.toHaveProperty('twitter');
+    // A loopback origin passes the access gates but never becomes a public address.
+    expect(createWorkshopPageMetadata('http://localhost:3000', '/workshop', 'zh', { title: 'Directory' }).alternates)
+      .toBeUndefined();
   });
 
   it.each([

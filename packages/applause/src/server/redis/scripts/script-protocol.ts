@@ -1,46 +1,17 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_MAX_BATCH_CHARACTERS,
-  APPLAUSE_MAX_BATCH_DELTA,
+  type ApplauseIncrement,
+  type ApplausePeriods,
 } from '@daoyuan/applause/domain';
-import { APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION } from './contracts';
+import { APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION, APPLAUSE_SCRIPT_FAILURE_REASONS } from './contracts';
 
 const safePositiveIntegerSchema = z.number().int().safe().positive();
 const safeNonNegativeIntegerSchema = z.number().int().safe().nonnegative();
-const periodSchema = z.object({
-  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
-  week: z.string().regex(/^\d{4}-W\d{2}$/u),
-  month: z.string().regex(/^\d{4}-\d{2}$/u),
-  year: z.string().regex(/^\d{4}$/u),
-});
-
-const incrementSchema = z.object({
-  characterId: safePositiveIntegerSchema,
-  delta: z.number().int().min(1).max(APPLAUSE_MAX_BATCH_DELTA),
-});
-
-const writeCommandDataSchema = z.object({
-  periods: periodSchema,
-  increments: z.array(incrementSchema).min(1).max(APPLAUSE_MAX_BATCH_CHARACTERS),
-}).superRefine(({ increments }, context) => {
-  const seen = new Set<number>();
-  let total = 0;
-  for (const increment of increments) {
-    if (seen.has(increment.characterId)) {
-      context.addIssue({ code: 'custom', message: 'characterId must be unique', path: ['increments'] });
-    }
-    seen.add(increment.characterId);
-    total += increment.delta;
-  }
-  if (total > APPLAUSE_MAX_BATCH_DELTA) {
-    context.addIssue({ code: 'custom', message: 'batch delta exceeds the maximum', path: ['increments'] });
-  }
-});
-
 const quotaCommandDataSchema = z.object({ characterId: safePositiveIntegerSchema.optional() });
 const countsSchema = z.object({
   day: safeNonNegativeIntegerSchema,
@@ -67,8 +38,12 @@ const applauseScriptQuotaSchema = z.object({
   }
 });
 
+const failureResultSchema = z.object({
+  kind: z.literal('failure'),
+  reason: z.enum(APPLAUSE_SCRIPT_FAILURE_REASONS),
+});
 const writeResultDataSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('failure') }),
+  failureResultSchema,
   z.object({ kind: z.literal('global-rate-limited'), retryAfterMs: safePositiveIntegerSchema }),
   z.object({ kind: z.literal('quota-rate-limited'), quota: applauseScriptQuotaSchema }),
   z.object({
@@ -80,14 +55,10 @@ const writeResultDataSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 const quotaResultDataSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('failure') }),
+  failureResultSchema,
   z.object({ kind: z.literal('ok'), quota: applauseScriptQuotaSchema }),
 ]);
 
-export const applauseWriteCommandSchema = createEnvelopeSchema(
-  APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
-  writeCommandDataSchema,
-);
 const applauseQuotaCommandSchema = createEnvelopeSchema(
   APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
   quotaCommandDataSchema,
@@ -101,7 +72,11 @@ export const applauseQuotaResultSchema = createEnvelopeSchema(
   quotaResultDataSchema,
 );
 
-export type ApplauseWriteCommandData = z.infer<typeof writeCommandDataSchema>;
+/** A batch the request parser accepted; the write script checks its limits again before it admits it. */
+export type ApplauseWriteCommandData = Readonly<{
+  periods: ApplausePeriods;
+  increments: readonly ApplauseIncrement[];
+}>;
 export type ApplauseWriteResultData = z.infer<typeof writeResultDataSchema>;
 export type ApplauseQuotaResultData = z.infer<typeof quotaResultDataSchema>;
 
@@ -110,6 +85,7 @@ function parseJsonResult(value: unknown): unknown {
   try {
     return JSON.parse(value) as unknown;
   } catch {
+    // The result schema refuses text that is not JSON.
     return value;
   }
 }
@@ -157,10 +133,7 @@ export function decodeApplauseWriteResult(
 }
 
 export function encodeApplauseWriteCommand(data: ApplauseWriteCommandData): string {
-  return JSON.stringify(applauseWriteCommandSchema.parse({
-    schemaVersion: APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
-    data,
-  }));
+  return JSON.stringify({ schemaVersion: APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION, data });
 }
 
 export function encodeApplauseQuotaCommand(characterId?: number): string {

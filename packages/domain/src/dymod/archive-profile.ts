@@ -2,6 +2,7 @@ import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
+import { compareBinaryText } from '@daoyuan/schema/text';
 export { isDymodArchiveEntryDocumentPath } from '@daoyuan/domain/dymod/build-profile';
 
 type DymodArchiveErrorCode =
@@ -108,17 +109,6 @@ function ensureRange(
 function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.byteLength === right.byteLength
     && left.every((value, index) => value === right[index]);
-}
-
-export function compareDymodUtf8Paths(left: string, right: string): number {
-  const leftBytes = utf8Encoder.encode(left);
-  const rightBytes = utf8Encoder.encode(right);
-  const sharedLength = Math.min(leftBytes.byteLength, rightBytes.byteLength);
-  for (let index = 0; index < sharedLength; index += 1) {
-    const difference = leftBytes[index] - rightBytes[index];
-    if (difference !== 0) return difference;
-  }
-  return leftBytes.byteLength - rightBytes.byteLength;
 }
 
 function decodeCanonicalPath(rawPath: Uint8Array): string {
@@ -299,7 +289,7 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       throw pathError(`Unsupported archive path: ${path}`);
     }
     // Strict order also rules out duplicates, including non-adjacent ones.
-    if (index > 1 && compareDymodUtf8Paths(entries[index - 1].path, path) >= 0) {
+    if (index > 1 && compareBinaryText(entries[index - 1].path, path) >= 0) {
       throw pathError('Payload entries must use strict UTF-8 lexicographic order');
     }
 

@@ -36,7 +36,7 @@ describe('internal page refresh route', () => {
   it('purges each locale of the planned pages and the planned routes in one awaited call', async () => {
     mocks.plan.mockResolvedValue({
       kind: 'scoped',
-      pages: ['/lore/workshop'],
+      pages: ['/vws/lore'],
       routes: ['/sitemap.xml'],
     });
 
@@ -46,7 +46,7 @@ describe('internal page refresh route', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(mocks.plan).toHaveBeenCalledWith({}, { kind: 'transitions', transitions: [transition] }, expect.any(Function));
     expect(mocks.revalidateTag).toHaveBeenCalledTimes(1);
-    expect(mocks.revalidateTag.mock.calls[0]![0].sort()).toEqual(['/en/lore/workshop', '/sitemap.xml', '/zh/lore/workshop']);
+    expect(mocks.revalidateTag.mock.calls[0]![0].sort()).toEqual(['/en/vws/lore', '/sitemap.xml', '/zh/vws/lore']);
     expect(mocks.revalidateTag.mock.calls[0]![1]).toEqual({ expire: 0 });
   });
 
@@ -72,8 +72,10 @@ describe('internal page refresh route', () => {
   });
 
   it('rejects a malformed target without purging', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect((await post('not json')).status).toBe(400);
     expect((await post({ kind: 'transitions', transitions: [] })).status).toBe(400);
+    expect(errors).toHaveBeenCalledTimes(2);
     expect(GET().status).toBe(405);
     expect(mocks.revalidateTag).not.toHaveBeenCalled();
   });

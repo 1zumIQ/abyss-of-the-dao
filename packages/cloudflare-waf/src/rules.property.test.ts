@@ -56,6 +56,16 @@ const ruleKindArb = fc.oneof(
       headers: fc.dictionary(fc.stringMatching(/^[A-Za-z0-9-]{1,12}$/u), headerOperationArb, { minKeys: 1, maxKeys: 4 }),
     }),
   }),
+  fc.record({
+    ...base,
+    action: fc.constant('set_cache_settings' as const),
+    phase: fc.constant(CLOUDFLARE_WAF_PHASES.cacheSettings),
+    action_parameters: fc.record({
+      cache: fc.boolean(),
+      edge_ttl: fc.record({ mode: fc.constantFrom('respect_origin', 'bypass_by_default') }),
+      browser_ttl: fc.record({ mode: fc.constantFrom('respect_origin', 'bypass_by_default') }),
+    }),
+  }),
 );
 
 const rulesArb = fc.array(ruleKindArb, { maxLength: 8 }).map((rules) => rules.map((rule, index) => ({

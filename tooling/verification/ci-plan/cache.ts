@@ -25,10 +25,9 @@ import type { PlanDryRunTask } from './plan.ts';
  * - `invalid-signature`: the bytes do not match the signature key.
  * - `budget`: the batch's time budget ran out before the check finished.
  */
-export type Verdict = 'pr' | 'recorded' | 'promoted' | 'signed' | 'local' | 'absent' | 'forced' | 'unverifiable'
-  | 'expired' | 'download-error' | 'invalid-signature' | 'budget';
-const verdicts: readonly Verdict[] = ['pr', 'recorded', 'promoted', 'signed', 'local', 'absent', 'forced',
-  'unverifiable', 'expired', 'download-error', 'invalid-signature', 'budget'];
+const verdicts = ['pr', 'recorded', 'promoted', 'signed', 'local', 'absent', 'forced',
+  'unverifiable', 'expired', 'download-error', 'invalid-signature', 'budget'] as const;
+export type Verdict = typeof verdicts[number];
 
 export type TurboTask = PlanDryRunTask & {
   hash: string;
@@ -121,6 +120,7 @@ export function previousResults(env: NodeJS.ProcessEnv): PreviousResults[] {
     try {
       return resultsKey(pr).test(key) ? [{ key, tags: readFileSync(file, 'utf8') }] : [];
     } catch {
+      // Results only save work, so a run without them checks everything itself.
       return [];
     }
   };
@@ -132,6 +132,7 @@ export function previousResults(env: NodeJS.ProcessEnv): PreviousResults[] {
   try {
     return readdirSync(directory).sort().flatMap((key) => read(key, path.join(directory, key, 'pr-checks')));
   } catch {
+    // No artifact was downloaded: the run checks everything itself.
     return [];
   }
 }

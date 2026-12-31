@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  MODAL_ASSET_SCHEMA_VERSION,
-  wikiModalAssetCodecV4,
-} from '@daoyuan/content/modal/asset';
-import {
-  modalAssetCodecV4,
-  workshopModalAssetCodecV4,
-} from './index';
+import { workshopModalAssetCodecV4 } from './index';
 
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
@@ -73,32 +66,9 @@ function workshopDocument() {
   };
 }
 
-function wikiData() {
-  return {
-    type: 'wiki' as const,
-    sourceVersion: 'v53' as const,
-    versionsWithCharacter: ['v52' as const, 'v53' as const],
-    character: {
-      id: 2,
-      name: '林若悠',
-      aliases: ['玉灵宫圣女'],
-      enabled: true,
-      sourceComment: '人物设定',
-      affiliation: '玉灵宫',
-      gender: '女' as const,
-      world: '仙界' as const,
-      realm: '玄仙初期',
-      realmTier: '玄仙境' as const,
-      rawText: '人物正文',
-      images: [],
-    },
-  };
-}
-
 describe('ModalAsset v4', () => {
-  it('encodes both discriminated surface branches under one current envelope', () => {
-    const wiki = modalAssetCodecV4.encode(wikiData());
-    const workshop = modalAssetCodecV4.encode({
+  it('encodes an entry under its shipped envelope version', () => {
+    const workshop = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
       version: '1.2.0',
@@ -107,16 +77,13 @@ describe('ModalAsset v4', () => {
       document: workshopDocument(),
     });
 
-    expect(wiki.schemaVersion).toBe(MODAL_ASSET_SCHEMA_VERSION);
-    expect(modalAssetCodecV4.decode(wiki).data.type).toBe('wiki');
-    expect(modalAssetCodecV4.decode(workshop).data.type).toBe('workshop');
+    expect(workshop.schemaVersion).toBe(4);
     expect(workshopModalAssetCodecV4.decode(workshop).data.document.displayName)
       .toBe('云海访客');
   });
 
-  it('keeps branch readers and schema lineage fail closed', () => {
-    const wiki = modalAssetCodecV4.encode(wikiData());
-    const workshop = modalAssetCodecV4.encode({
+  it('keeps its reader and schema lineage fail closed', () => {
+    const workshop = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
       version: '1.2.0',
@@ -125,27 +92,26 @@ describe('ModalAsset v4', () => {
       document: workshopDocument(),
     });
 
-    expect(() => workshopModalAssetCodecV4.decode(wiki)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
-    expect(() => wikiModalAssetCodecV4.decode(workshop)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
-    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 3 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
-    expect(() => modalAssetCodecV4.decode({ ...wiki, schemaVersion: 5 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
-    expect(() => modalAssetCodecV4.decode({
+    expect(() => workshopModalAssetCodecV4.decode({ ...workshop, data: { ...workshop.data, type: 'wiki' } })).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
+    expect(() => workshopModalAssetCodecV4.decode({ ...workshop, schemaVersion: 3 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
+    expect(() => workshopModalAssetCodecV4.decode({ ...workshop, schemaVersion: 5 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
+    expect(() => workshopModalAssetCodecV4.decode({
       ...workshop,
       data: { ...workshop.data, entryType: 'regex' },
     })).toThrow(zodIssue(['data', 'entryType'], 'invalid_value'));
-    expect(modalAssetCodecV4.decode({
+    expect(workshopModalAssetCodecV4.decode({
       ...workshop,
       data: { ...workshop.data, unexpected: true },
     }).data).not.toHaveProperty('unexpected');
   });
 
-  it('carries optional paired image dimensions on the workshop branch only', () => {
+  it('carries optional paired image dimensions', () => {
     const document = workshopDocument();
     const withDimensions = {
       ...document,
       images: [{ ...document.images[0]!, width: 800, height: 1200 }],
     };
-    const encoded = modalAssetCodecV4.encode({
+    const encoded = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
       version: '1.2.0',
@@ -167,7 +133,7 @@ describe('ModalAsset v4', () => {
         },
       },
     };
-    expect(() => modalAssetCodecV4.decode(halfPair)).toThrow(zodIssue(['data', 'document', 'images', 0], 'custom'));
+    expect(() => workshopModalAssetCodecV4.decode(halfPair)).toThrow(zodIssue(['data', 'document', 'images', 0], 'custom'));
 
     const outOfRange = {
       ...encoded,
@@ -179,6 +145,6 @@ describe('ModalAsset v4', () => {
         },
       },
     };
-    expect(() => modalAssetCodecV4.decode(outOfRange)).toThrow(zodIssue(['data', 'document', 'images', 0, 'width'], 'too_small'));
+    expect(() => workshopModalAssetCodecV4.decode(outOfRange)).toThrow(zodIssue(['data', 'document', 'images', 0, 'width'], 'too_small'));
   });
 });

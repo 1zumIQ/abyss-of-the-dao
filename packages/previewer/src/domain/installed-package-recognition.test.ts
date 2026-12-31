@@ -1,4 +1,4 @@
-import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { createLocalSnapshotFromWorkshopTavern, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   normalizeWorkshopTavernSnapshot,
@@ -25,7 +25,6 @@ import {
 } from './installed-package-recognition';
 import { PREVIEWER_ENTRY_SOURCES } from './kinds';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
-import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 const encoder = new TextEncoder();
 
@@ -314,13 +313,11 @@ describe('installed PackageRelease recognition', () => {
     const recognition = recognizeInstalledPackageReleases(snapshot, registryIndex);
 
     expect(recognition).toMatchObject({
-      markerCount: 2,
       releases: [{
         packageId: AVAILABLE_PACKAGE_ID,
         version: '2.0.0',
         artifactSha256: AVAILABLE_SHA,
         status: 'available',
-        entryVerification: 'release-document-required',
         entries: [{ entryId: ENTRY_A }, { entryId: ENTRY_B }],
         diagnostics: [],
       }],
@@ -367,7 +364,7 @@ describe('installed PackageRelease recognition', () => {
 
     for (const snapshot of [tavern, raw]) {
       expect(recognizeInstalledPackageReleases(snapshot, registryIndex))
-        .toEqual({ markerCount: 0, releases: [] });
+        .toEqual({ releases: [] });
     }
     expect(isWorkshopTavernLedgerPackageInventoryExactV1(
       tavern,
@@ -494,15 +491,12 @@ describe('installed PackageRelease recognition', () => {
     }), registryIndex);
 
     expect(result).toEqual({
-      markerCount: 2,
       releases: [{
         packageId: AVAILABLE_PACKAGE_ID,
         version: '2.0.0',
         artifactSha256Prefix: AVAILABLE_SHA.slice(0, 16),
         status: 'available',
         artifactSha256: AVAILABLE_SHA,
-        analysisMode: 'full',
-        entryVerification: 'release-document-required',
         entries: [{
           entryId: ENTRY_A,
           sources: [{ kind: 'regex', sourceIndex: 0 }],
@@ -529,7 +523,6 @@ describe('installed PackageRelease recognition', () => {
       }],
     }), registryIndex);
 
-    expect(result.markerCount).toBe(2);
     expect(result.releases[0]).toMatchObject({
       status: 'available',
       entries: [{ entryId: ENTRY_A }, { entryId: ENTRY_B }],
@@ -556,14 +549,10 @@ describe('installed PackageRelease recognition', () => {
       packageId: AVAILABLE_PACKAGE_ID,
       status: 'yanked',
       artifactSha256: YANKED_SHA,
-      analysisMode: 'history-diagnostic-only',
-      entryVerification: 'release-document-required',
     }, {
       packageId: WITHDRAWN_PACKAGE_ID,
       status: 'withdrawn',
       artifactSha256: WITHDRAWN_SHA,
-      analysisMode: 'history-diagnostic-only',
-      entryVerification: 'unverified-withdrawn',
     }]);
   });
 
@@ -583,8 +572,6 @@ describe('installed PackageRelease recognition', () => {
       artifactSha256Prefix: 'f'.repeat(16),
       status: 'not-in-snapshot',
       artifactSha256: null,
-      analysisMode: 'unavailable',
-      entryVerification: 'unavailable',
       entries: [{
         entryId: ENTRY_A,
         sources: [{ kind: 'worldbook', sourceIndex: 0 }],
@@ -620,7 +607,6 @@ describe('installed PackageRelease recognition', () => {
     expect(result.releases[0]).toMatchObject({
       status: 'artifact-mismatch',
       artifactSha256: null,
-      analysisMode: 'unavailable',
       diagnostics: [{
         code: 'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
         effect: 'blocking',
@@ -753,7 +739,7 @@ describe('installed PackageRelease recognition', () => {
       ],
     }), registryIndex);
 
-    expect(result).toEqual({ markerCount: 0, releases: [] });
+    expect(result).toEqual({ releases: [] });
   });
 
   it('keeps private marker text out of code-only diagnostics', () => {
@@ -899,7 +885,6 @@ describe('installed Tavern Helper script recognition', () => {
     })));
     expect(card.projection.scripts).toHaveLength(1);
     expect(recognizeInstalledPackageReleases(card, registryIndex)).toEqual({
-      markerCount: 0,
       releases: [],
     });
   });

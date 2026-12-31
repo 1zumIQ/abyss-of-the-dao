@@ -1,0 +1,325 @@
+/*
+ * Fullscreen image lightbox (@daoyuan/ui/image-lightbox). Transparent fullscreen content centers bounded media and
+ * floating glass controls, preserving complete images on short screens. The backdrop and light controls remain
+ * dark-glass themed. Stylesheet load order varies between dev and builds, so appearance overrides use compound
+ * selectors instead of depending on order. A surface sets its own values through the variables below.
+ */
+.c-dialog__content.c-image-lightbox {
+  inset: 0;
+  display: grid;
+  width: auto;
+  height: auto;
+  max-height: none;
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+
+  --lightbox-text: #f2ead8;
+  --lightbox-text-muted: rgba(242, 234, 216, 0.74);
+  --lightbox-glass: rgba(16, 19, 12, 0.6);
+  --lightbox-glass-hover: rgba(28, 32, 21, 0.82);
+  --lightbox-line: rgba(242, 234, 216, 0.14);
+  --lightbox-hover-line: var(--line-gold);
+  --lightbox-hover-fill: var(--gold-soft);
+  --lightbox-image-radius: var(--radius-lg);
+  --lightbox-chrome-gap: var(--space-3);
+  --lightbox-label-lines: 2;
+  --lightbox-enter: 240ms var(--ease-standard);
+  --lightbox-enter-scale: 1;
+  --lightbox-leave: 240ms var(--ease-standard);
+  --lightbox-leave-scale: 1;
+  color: var(--lightbox-text);
+}
+
+.c-image-lightbox:focus-visible {
+  outline: none;
+}
+
+.c-dialog__overlay.c-image-lightbox__overlay {
+  background: rgba(5, 6, 4, 0.86);
+  backdrop-filter: blur(0.75rem) saturate(0.9);
+  -webkit-backdrop-filter: blur(0.75rem) saturate(0.9);
+  animation: c-image-lightbox-fade 220ms ease-out;
+}
+
+[data-theme='light'] .c-dialog__overlay.c-image-lightbox__overlay {
+  background: rgba(28, 27, 23, 0.62);
+}
+
+.c-image-lightbox .c-dialog__close {
+  top: calc(var(--space-4) + env(safe-area-inset-top, 0rem));
+  right: calc(var(--space-4) + env(safe-area-inset-right, 0rem));
+  z-index: 2;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-color: var(--lightbox-line);
+  border-radius: var(--radius-full);
+  background: var(--lightbox-glass);
+  backdrop-filter: blur(0.75rem);
+  -webkit-backdrop-filter: blur(0.75rem);
+  color: var(--lightbox-text-muted);
+  box-shadow: 0 0.5rem 1.75rem rgba(0, 0, 0, 0.35);
+  animation: c-image-lightbox-fade 280ms 60ms ease-out both;
+}
+
+.c-image-lightbox .c-dialog__close:hover {
+  border-color: var(--lightbox-hover-line);
+  background: var(--lightbox-glass-hover);
+  color: var(--gold-bright);
+}
+
+.c-image-lightbox__stage {
+  display: grid;
+  /*
+ * Use one explicit minmax(0, 1fr) track. Content-sized implicit tracks would remove the reference height needed
+ * by image max-height percentages.
+ */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  padding: clamp(0.75rem, 3vmin, 2.5rem);
+  cursor: zoom-out;
+}
+
+.c-image-lightbox__image {
+  display: block;
+  grid-area: 1 / 1;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--lightbox-image-radius);
+  background: var(--panel-soft);
+  box-shadow:
+    0 0 0 0.0625rem rgba(242, 234, 216, 0.08),
+    0 1.75rem 4.5rem rgba(0, 0, 0, 0.6);
+  cursor: default;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.c-image-lightbox__image--pending {
+  opacity: 0;
+}
+
+.c-image-lightbox__image--in {
+  animation: c-image-lightbox-image-in var(--lightbox-enter) both;
+}
+
+.c-image-lightbox__image--leaving {
+  animation: c-image-lightbox-image-out var(--lightbox-leave) both;
+}
+
+.c-image-lightbox__chrome {
+  display: grid;
+  justify-items: center;
+  gap: var(--lightbox-chrome-gap);
+  padding: var(--space-2) var(--space-4)
+    calc(var(--space-4) + env(safe-area-inset-bottom, 0rem));
+  animation: c-image-lightbox-chrome-in 320ms 60ms var(--ease-standard) both;
+}
+
+.c-image-lightbox__caption {
+  display: grid;
+  min-width: 0;
+  max-width: min(38rem, 84vw);
+  justify-items: center;
+  gap: var(--space-1);
+  text-align: center;
+  text-shadow: 0 0.125rem 0.75rem rgba(0, 0, 0, 0.65);
+}
+
+.c-image-lightbox .c-image-lightbox__label {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lightbox-label-lines);
+}
+
+.c-image-lightbox__description {
+  margin: 0;
+  color: var(--lightbox-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-image-lightbox__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 0.0625rem solid var(--lightbox-line);
+  border-radius: var(--radius-full);
+  background: var(--lightbox-glass);
+  backdrop-filter: blur(1rem) saturate(1.15);
+  -webkit-backdrop-filter: blur(1rem) saturate(1.15);
+  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.4);
+}
+
+.c-image-lightbox__nav {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  place-items: center;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-full);
+  color: var(--lightbox-text-muted);
+  cursor: pointer;
+  background: transparent;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease,
+    transform 120ms ease;
+}
+
+.c-image-lightbox__nav:hover:not(:disabled) {
+  border-color: var(--lightbox-hover-line);
+  background: var(--lightbox-hover-fill);
+  color: var(--gold-bright);
+}
+
+.c-image-lightbox__nav:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.c-image-lightbox__nav:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.c-image-lightbox__nav svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-image-lightbox__counter {
+  min-width: 3.5rem;
+  color: var(--lightbox-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@keyframes c-image-lightbox-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes c-image-lightbox-image-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--lightbox-direction, 0) * 1.5rem)) scale(var(--lightbox-enter-scale));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes c-image-lightbox-image-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--lightbox-direction, 0) * -1.5rem)) scale(var(--lightbox-leave-scale));
+  }
+}
+
+@keyframes c-image-lightbox-chrome-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Reduce chrome space on short screens to preserve media height. */
+@media (max-height: 30rem) {
+  .c-image-lightbox__stage {
+    padding: var(--space-2);
+  }
+
+  .c-image-lightbox__chrome {
+    gap: var(--space-2);
+    padding-top: 0;
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0rem));
+  }
+}
+
+/* Transparent pseudo-elements extend mobile touch targets without changing control geometry. */
+@media (max-width: 40rem) {
+  .c-image-lightbox__nav {
+    position: relative;
+  }
+
+  .c-image-lightbox__nav::before,
+  .c-image-lightbox .c-dialog__close::before {
+    position: absolute;
+    content: "";
+  }
+
+  .c-image-lightbox__nav::before {
+    inset: -0.25rem;
+  }
+
+  .c-image-lightbox .c-dialog__close::before {
+    inset: -0.125rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .c-image-lightbox__nav {
+    border-color: CanvasText;
+  }
+
+  .c-image-lightbox__controls,
+  .c-image-lightbox .c-dialog__close {
+    border-color: CanvasText;
+    background: Canvas;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-image-lightbox__image--in,
+  .c-image-lightbox__image--leaving {
+    /* Keep animationend cleanup while completing loaded image swaps immediately. */
+    animation-duration: 0.01ms;
+  }
+
+  .c-dialog__overlay.c-image-lightbox__overlay,
+  .c-image-lightbox .c-dialog__close,
+  .c-image-lightbox__chrome {
+    animation: none;
+  }
+
+  .c-image-lightbox__nav {
+    transition: none;
+  }
+}

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 const safeErrorCodeSchema = z.string().regex(/^[A-Z0-9_]{2,96}$/u);
 

@@ -2,10 +2,17 @@
 
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { translate } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
+import { entryFieldLabel } from '@daoyuan/release-presentation/domain/entry-fields';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
+import { formatBytes } from '@daoyuan/ui/format-bytes';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { reviewDisplayMessages } from '@daoyuan/review/testing/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
+import * as Effect from 'effect/Effect';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -18,9 +25,15 @@ import {
 } from './ReviewSubmissionModal';
 import { messages } from './messages';
 
+// Shiki colours the code some time after it shows, which plain code does not wait for.
+vi.mock('@daoyuan/ui/code-block-highlighter', () => ({ highlightCodeTokens: () => Effect.never }));
+
 const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 const display = (key: keyof typeof reviewDisplayMessages.en) => translate(reviewDisplayMessages, 'en', key);
-const registry = (key: keyof typeof releasePresentationMessages.en) => translate(releasePresentationMessages, 'en', key);
+const preview = (key: keyof typeof releasePresentationMessages.en) => translate(releasePresentationMessages, 'en', key);
+const field = (pointer: string) => entryFieldLabel(pointer, 'en');
+/** The code a viewer shows; its tokens split it into runs. */
+const codeOf = (name: string) => within(screen.getByRole('group', { name })).getByRole('code').textContent;
 
 const worldbook = createDymodTestWorldbook();
 const worldbookRaw: ReviewSubmissionEntryRawTransport = {
@@ -115,59 +128,103 @@ const patchedWorldbook = {
 };
 
 function entryDetail(raw: ReviewSubmissionEntryRawTransport): ReviewSubmissionModalDetail {
-  return { kind: 'entry', entryId: raw.entryId, raw };
+  return { kind: 'entry', raw };
 }
 
 /** The modal loading an entry, unless the test gives its detail. */
 function modal(props: Partial<ComponentProps<typeof ReviewSubmissionModal>>) {
   return (
     <ReviewSubmissionModal assetPreviewById={new Map()} detail={null} failed={false} onClose={() => {}}
-      onRetry={() => {}} submissionId="01890d57-02d8-7cc1-98a1-123456789a01" title="entry_worldbook_1" {...props} />
+      onRetry={() => {}} submissionId="01890d57-02d8-7cc1-98a1-123456789a01" title="entry_worldbook_1"
+      work={{ packageId: 'dlc:daoyuan.snow', name: '雪原', version: '1.0.0', cover: null }} {...props} />
   );
 }
 
 describe('ReviewSubmissionModal', () => {
-  it('renders a worldbook entry as the shared media modal with recursion badges', () => {
+  it('states the text and injection settings of a worldbook entry and links its raw source', () => {
     render(modal({ detail: entryDetail(worldbookRaw), title: '雪原世界书' }));
 
     const dialog = screen.getByRole('dialog', { name: '雪原世界书' });
-    expect(within(dialog).getByText(t('entrysummarybadges.recursionDisabled'))).toBeVisible();
-    expect(within(dialog).getByText('正文内容')).toBeVisible();
+    expect(within(dialog).getByText(preview('injection_settings')).closest('summary')).toHaveTextContent(preview('injection_not_recursive'));
+    expect(within(dialog).getAllByText('正文内容')[0]).toBeVisible();
     expect(within(dialog).getByRole('link', { name: t('entrymodalbody.openCompleteEntryJson') })).toHaveAttribute(
       'href',
       expect.stringContaining('/entries/entry_worldbook_1'),
     );
   });
 
-  it('renders a regex entry as a structured source modal', () => {
+  it.each([
+    ['worldbook', 'update'],
+    ['character', 'plot'],
+  ] as const)('shows the %s MVU scope separately from the submitted name', (type, mvuScope) => {
+    const detail = entryDetail({
+      ...worldbookRaw, type, contentVersion: 5, content: { ...worldbookOriginal, mvuScope },
+    });
+    render(modal({ detail }));
+    const dialog = within(screen.getByRole('dialog', { name: worldbookOriginal.displayName }));
+    fireEvent.click(dialog.getByText(preview('injection_settings')));
+    expect(dialog.getByText(display(`fields.mvuScope.${mvuScope}`))).toBeVisible();
+  });
+
+  it('shows the whole pattern of a regex entry', () => {
     render(modal({ detail: entryDetail(regexRaw), title: '修饰脚本' }));
 
-    const dialog = screen.getByRole('dialog', { name: '修饰脚本' });
-    expect(within(dialog).getByRole('heading', { name: t('regexmodalcontent.findRegex') })).toBeVisible();
-    expect(within(dialog).getByText('/a/g')).toBeVisible();
+    expect(screen.getByRole('dialog', { name: '修饰脚本' })).toBeVisible();
+    expect(codeOf(field('/findRegex'))).toBe('/a/g');
   });
 
   it('renders a script entry as an inert structured modal', () => {
     render(modal({ detail: entryDetail(scriptRaw), title: 'entry_script_1' }));
 
     const dialog = screen.getByRole('dialog', { name: '回合计数' });
-    expect(within(dialog).getByText(t('reviewsubmissionmodal.tavernHelperScript'))).toBeVisible();
-    expect(within(dialog).getByText(t('entrysummarybadges.disable'))).toBeVisible();
-    expect(within(dialog).getByText(registry('script_shown_as_text'))).toBeVisible();
-    expect(within(dialog).getAllByRole('code')).toContainEqual(expect.objectContaining({
-      textContent: 'export const rounds = 0;',
-    }));
+    expect(within(dialog).getByText(entryKindLabel('script', 'en'))).toBeVisible();
+    expect(within(dialog).getByText(preview('disabled_by_default'))).toBeVisible();
+    expect(codeOf(field('/content'))).toBe('export const rounds = 0;');
     expect(within(dialog).getByText('重置')).toBeVisible();
     expect(within(dialog).getByRole('link', { name: t('entrymodalbody.openCompleteEntryJson') }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_script_1'));
+  });
+
+  it('states the real size of a style it shows only the beginning of', () => {
+    const section = { kind: 'style', path: 'styles/large.css', preview: 'a{}', sourceByteLength: 200 * 1024, truncated: true } as const;
+    render(modal({ detail: { kind: 'style', section } as ReviewSubmissionModalDetail }));
+
+    const viewer = screen.getByRole('group', { name: 'styles/large.css' });
+    expect(viewer).toHaveTextContent(formatBytes(200 * 1024, 'en'));
+    expect(within(viewer).queryByRole('button', { name: translate(uiMessages, 'en', 'copy') })).not.toBeInTheDocument();
+  });
+
+  it.each(['worldbook', 'character'] as const)('offers the exact text of a %s beside its Markdown reading', (type) => {
+    const content = { ...worldbookOriginal, worldbook: { ...worldbookOriginal.worldbook, content: '<!-- secret -->[safe](https://evil.example)' } };
+    render(modal({ detail: entryDetail({ ...worldbookRaw, type, operation: 'add', content }) }));
+
+    fireEvent.click(screen.getByText(display('exacttext.content')));
+    expect(codeOf('Markdown')).toBe('<!-- secret -->[safe](https://evil.example)');
+  });
+
+  it('offers no exact text beside a text long enough to show as its source', () => {
+    const content = { ...worldbookOriginal, worldbook: { ...worldbookOriginal.worldbook, content: '界'.repeat(40_000) } };
+    render(modal({ detail: entryDetail({ ...worldbookRaw, operation: 'add', content }) }));
+
+    expect(codeOf(field('/worldbook/content'))).toHaveLength(40_000);
+    expect(screen.queryByText(display('exacttext.content'))).not.toBeInTheDocument();
   });
 
   it('falls back to the read-only entry view when the content does not match the schema', () => {
     render(modal({ detail: entryDetail(invalidRaw), title: 'entry_invalid_1' }));
 
     expect(screen.getByText(/"unexpected": "shape"/u)).toBeVisible();
-    expect(screen.getByRole('link', { name: display('reviewentryview.openCompleteEntryJson') }))
+    expect(screen.getByRole('link', { name: t('entrymodalbody.openCompleteEntryJson') }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
+  });
+
+  it.each([
+    ['a scope before EC 5', { ...worldbookOriginal, mvuScope: 'plot' }],
+    ['published images reserved for a patched result', patchedWorldbook],
+  ] as const)('shows raw JSON for an EC 4 addition with %s', (_reason, content) => {
+    render(modal({ detail: entryDetail({ ...worldbookRaw, contentVersion: 4, content }) }));
+    expect(screen.getByText(display('reviewentryview.theEntryDoesNotMatchTheCurrentStructureShowing'))).toBeVisible();
+    expect(screen.getByText(/"displayName": "雪原世界书"/u)).toBeVisible();
   });
 
   it('shows an in-place replacement by its target, effective changes and patched entry', () => {
@@ -181,25 +238,45 @@ describe('ReviewSubmissionModal', () => {
       title: 'entry_replacement_1',
     }));
 
-    const dialog = screen.getByRole('dialog', { name: 'daoyuan.worldbook.snow_field' });
-    expect(within(dialog).getAllByText(t('reviewsubmissionmodal.inPlaceReplacement')).length).toBeGreaterThan(0);
+    const dialog = screen.getByRole('dialog', { name: worldbookOriginal.displayName });
+    expect(within(dialog).getByText(preview('changes_an_existing_entry'))).toBeVisible();
+    expect(within(dialog).getByText('daoyuan.worldbook.snow_field')).toBeVisible();
     expect(within(dialog).getByText('daoyuan.core')).toBeVisible();
     expect(within(dialog).getByText('5.2.0')).toBeVisible();
     // The one effective change, from the original to the patched body as a line diff.
     expect(within(dialog).getByText('/worldbook/content')).toBeVisible();
     expect(within(dialog).getByText(display('replacemententry.fieldCountOne'))).toBeVisible();
-    expect(dialog.querySelector('.c-line-diff__row[data-kind="del"]')).toHaveTextContent('正文内容');
-    expect(dialog.querySelector('.c-line-diff__row[data-kind="ins"]')).toHaveTextContent('新的正文');
-    // The patched entry in the Worldbook presentation; its published image is named, not fetched.
+    const lines = within(dialog).getByRole('group', { name: translate(uiMessages, 'en', 'lineChanges') });
+    expect(lines).toHaveTextContent('−正文内容');
+    expect(lines).toHaveTextContent('+新的正文');
     expect(within(dialog).getByRole('heading', { name: display('replacemententry.patchedEntry') })).toBeVisible();
-    expect(within(dialog).getByText('https://assets.example.test/snow.webp')).toBeVisible();
-    expect(dialog.querySelector('img[src^="https://"]')).toBeNull();
+    expect(within(dialog).getByRole('link', { name: t('entrymodalbody.openCompleteEntryJson') }))
+      .toHaveAttribute('href', expect.stringContaining('/entries/entry_replacement_1'));
+  });
+
+  it('names the kind of a replacement and the mode of a preset in the language of the page', () => {
+    const { rerender } = render(
+      <LocaleProvider initialLocale="zh">
+        {modal({ detail: entryDetail(replacementRaw({ status: 'original-unavailable' })) })}
+      </LocaleProvider>,
+    );
+    expect(within(screen.getByRole('dialog')).getByText(entryKindLabel('worldbook', 'zh'))).toBeVisible();
+
+    const preset = { displayName: '雪原开局', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青' } } } as const;
+    rerender(
+      <LocaleProvider initialLocale="zh">
+        {modal({ detail: { kind: 'opening-preset', entryId: 'entry_preset_1', preset } })}
+      </LocaleProvider>,
+    );
+    expect(within(screen.getByRole('dialog')).getByText(translate(releasePresentationMessages, 'zh', 'full_opening_value_mode', {
+      value1: openingModeLabel(preset.values.mode, 'zh'),
+    }))).toBeVisible();
   });
 
   it('states an unavailable original and lists only the patch, never as the result', () => {
     render(modal({ detail: entryDetail(replacementRaw({ status: 'original-unavailable' })) }));
 
-    const dialog = screen.getByRole('dialog', { name: 'daoyuan.worldbook.snow_field' });
+    const dialog = screen.getByRole('dialog', { name: preview('changes_an_existing_entry') });
     expect(within(dialog).getByText(display('replacemententry.originalUnavailable'))).toBeVisible();
     expect(within(dialog).getByText(display('replacemententry.unavailable'))).toBeVisible();
     expect(within(dialog).queryByText(display('replacemententry.effectiveChanges'))).not.toBeInTheDocument();

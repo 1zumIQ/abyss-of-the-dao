@@ -6,7 +6,7 @@ import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import {
   createPublicMetadataDiscoveryHeaderRules,
 } from '#publishing/public-discovery-cache';
-import { z } from 'zod';
+import * as z from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -38,6 +38,15 @@ const architectureBaselineDistDir = (() => {
   }
   return normalized;
 })();
+/** An HTTP development server on this machine; `[::1]` is not one of the accepted hosts. */
+function isLoopbackDevelopment(url) {
+  return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
+}
+
+function isBareOrigin(url) {
+  return url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password;
+}
+
 function readAssetRemotePatterns(value, variable) {
   const rawOrigin = value?.trim();
   if (!rawOrigin) return [];
@@ -47,12 +56,10 @@ function readAssetRemotePatterns(value, variable) {
   } catch {
     throw new Error(`${variable} must be a valid URL origin.`);
   }
-  const isLoopbackDevelopment = origin.protocol === 'http:'
-    && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
-  if (origin.protocol !== 'https:' && !isLoopbackDevelopment) {
+  if (origin.protocol !== 'https:' && !isLoopbackDevelopment(origin)) {
     throw new Error(`${variable} must use HTTPS outside loopback development.`);
   }
-  if (origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
+  if (!isBareOrigin(origin)) {
     throw new Error(`${variable} must be a bare origin.`);
   }
   return [{
@@ -71,13 +78,7 @@ function parseLoopbackZoneOrigin(value) {
   } catch {
     return undefined;
   }
-  const isLoopbackDevelopment = origin.protocol === 'http:'
-    && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
-  if (!isLoopbackDevelopment) return undefined;
-  if (origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
-    return undefined;
-  }
-  return origin.origin;
+  return isLoopbackDevelopment(origin) && isBareOrigin(origin) ? origin.origin : undefined;
 }
 
 const assetRemotePatterns = readAssetRemotePatterns(
@@ -98,6 +99,8 @@ const workshopOrigin = readCloudflareZoneOrigin({
   originVariable: 'WORKSHOP_ZONE_ORIGIN',
 });
 
+const ogOrigin = parseLoopbackZoneOrigin(process.env.OG_ZONE_ORIGIN?.trim());
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   ...(architectureBaselineDistDir ? { distDir: architectureBaselineDistDir } : {}),
@@ -117,7 +120,7 @@ const nextConfig = {
   outputFileTracingRoot: monorepoRoot,
   compiler: {
     // Only the entrance styles precede the cacheable application stylesheet.
-    defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
+    defineServer: { 'process.env.NEXT_PUBLIC_DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
     define: {
       'process.env.NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT': process.env.DAOYUAN_ENVIRONMENT ?? 'unknown',
     },
@@ -146,6 +149,11 @@ const nextConfig = {
             destination: `${workshopOrigin}/workshop-static/:path+`,
           },
         ] : []),
+        // The OG Worker's path, which its own route claims on the edge.
+        ...(ogOrigin ? [
+          { source: '/api/og', destination: `${ogOrigin}/api/og` },
+          { source: '/api/og/:path+', destination: `${ogOrigin}/api/og/:path+` },
+        ] : []),
       ],
     };
   },
@@ -156,23 +164,6 @@ const nextConfig = {
         headers: [{ key: 'X-Daoyuan-Zone', value: 'wiki' }],
       },
       ...createPublicMetadataDiscoveryHeaderRules(),
-      {
-        source: '/applause-character-registry.json',
-        headers: [
-          {
-            key: 'Access-Control-Allow-Origin',
-            value: '*',
-          },
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
-          },
-          {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
-          },
-        ],
-      },
       {
         source: '/embed/applause',
         headers: [

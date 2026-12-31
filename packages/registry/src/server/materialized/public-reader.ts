@@ -1,5 +1,4 @@
 import { projectBoundedReleaseRelations, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
-import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
 import {
@@ -8,6 +7,7 @@ import {
 import {
   publicExactReleaseDetailSchema,
   publicPackageDetailSchema,
+  publicReleaseArtifactUrl,
   publicReleaseAssetsProjectionSchemaV1,
   publicReleaseEntriesProjectionSchema,
   publicReleaseReadmeSchemaV1,
@@ -31,28 +31,37 @@ import {
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
-import { registryEntryCountKey } from '@daoyuan/domain/registry/release-document';
+import { publicThumbnail, releaseEntryCounts } from '@daoyuan/registry/domain/public-index-query';
 import {
   projectOrderedReleaseAssets,
   projectPublicReleaseEntries,
+  projectPublicReleaseReadme,
+  projectReleaseBrowse,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { createReadmePreview } from '@daoyuan/domain/readme-preview';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
+import type { ConsumerReleaseContentViewV1 } from '@daoyuan/registry/domain/release-browse';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
 import * as Effect from 'effect/Effect';
 
-import { runServerEffect } from '@daoyuan/monitoring/effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from './query';
 import {
   readVerifiedMaterializedReleaseDocument,
-  type MaterializedReleaseDocumentByteFetcher,
+  readFreshMaterializedReleaseDocument,
+  type MaterializedReleaseReader,
+  type MaterializedReleaseDocumentFailure,
   type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
-import type { MaterializedRegistryReader, MaterializedRegistrySnapshot } from './registry-reader';
+import {
+  declareSnapshotReadFailure,
+  type MaterializedRegistryReadError,
+  type MaterializedRegistrySnapshot,
+} from './registry-reader';
 
 type PackageInput = Readonly<{ packageId: string }>;
-type ReleaseInput = Readonly<{ packageId: string; version: string }>;
+type ReleaseInput = Readonly<Pick<PublicExactReleaseDetail, 'packageId' | 'version'>>;
 type PublisherInput = Readonly<{ publisherId: string }>;
 
 export type MaterializedRegistryPublicReader = Readonly<{
@@ -64,6 +73,7 @@ export type MaterializedRegistryPublicReader = Readonly<{
   getReleaseReadmeSource: (
     input: ReleaseInput,
   ) => Promise<PublicReleaseReadmeSourceV1>;
+  getReleaseBrowse: (input: ReleaseInput, view: ConsumerReleaseContentViewV1) => Promise<ReturnType<typeof projectReleaseBrowse>>;
   getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
   getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelations>;
@@ -77,13 +87,14 @@ export type MaterializedRegistryPublicReader = Readonly<{
   ) => Promise<RegistryTargetsResponseData>;
 }>;
 
-type MaterializedRegistryPublicReaderOptions = Readonly<{
-  loadSnapshot: MaterializedRegistryReader;
-  fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
+type VerifiedRelease = Readonly<{
+  snapshot: MaterializedRegistrySnapshot;
+  verified: VerifiedMaterializedReleaseDocumentV1;
 }>;
 
 function projectOverview(
   verified: VerifiedMaterializedReleaseDocumentV1,
+  contentBaseUrl: string,
 ): PublicExactReleaseDetail {
   const { workshopPackage, release, document } = verified;
   return publicExactReleaseDetailSchema.parse({
@@ -94,10 +105,10 @@ function projectOverview(
     displayName: release.displayName,
     summary: release.summary,
     tags: release.tags,
+    thumbnail: publicThumbnail(release.thumbnail, contentBaseUrl),
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     contentCounts: {
-      ...Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-        .map((kind) => [kind, release.counts[registryEntryCountKey(kind)]])),
+      ...releaseEntryCounts(release),
       assets: release.counts.assets,
       openingPresets: release.counts.openingPresets,
     },
@@ -112,12 +123,7 @@ function projectOverview(
       sha256: release.artifact.sha256,
       byteLength: release.artifact.byteLength,
       contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      downloadUrl: release.availability === 'available'
-        ? registryArtifactDownloadApiPath(
-            workshopPackage.packageId,
-            release.version,
-          )
-        : null,
+      downloadUrl: publicReleaseArtifactUrl({ packageId: workshopPackage.packageId, ...release }),
     },
     publishedAt: release.publishedAt,
   });
@@ -131,13 +137,11 @@ function projectReadme(
   return publicReleaseReadmeSchemaV1.parse({
     packageId: workshopPackage.packageId,
     version: release.version,
-    ...createReadmePreview(document.readme),
+    ...projectPublicReleaseReadme(contentBaseUrl, document),
     rawUrl: registryReleaseReadmeRawApiPath(
       workshopPackage.packageId,
       release.version,
     ),
-    allowedImageUrls: projectOrderedReleaseAssets(contentBaseUrl, document)
-      .map(({ url }) => url),
   });
 }
 
@@ -189,9 +193,7 @@ function projectRelations(
     conflicts: relations.conflicts,
     ineligibleComponentIds: relations.ineligibleComponentIds,
     truncated: relations.truncated,
-    completeArtifactUrl: verified.release.availability === 'available'
-      ? registryArtifactDownloadApiPath(packageId, version)
-      : null,
+    completeArtifactUrl: publicReleaseArtifactUrl({ packageId, ...verified.release }),
   });
 }
 
@@ -201,76 +203,85 @@ function projectRelations(
  * deliberately no persistence or fallback port in this dependency surface.
  */
 export function createMaterializedRegistryPublicReader(
-  options: MaterializedRegistryPublicReaderOptions,
+  options: MaterializedReleaseReader,
 ): MaterializedRegistryPublicReader {
-  const currentSnapshot = Effect.tryPromise({ try: () => options.loadSnapshot(), catch: (cause) => cause });
+  const currentSnapshot = portStep(() => options.loadSnapshot(), declareSnapshotReadFailure);
   const currentQuery = Effect.map(currentSnapshot, createMaterializedRegistryQuery);
-  const releaseDocument = (snapshot: MaterializedRegistrySnapshot, packageId: string, version: string) => (
-    readVerifiedMaterializedReleaseDocument(snapshot, packageId, version, options.fetchReleaseDocumentBytes)
+  const releaseDocument = (
+    snapshot: MaterializedRegistrySnapshot, packageId: string, version: string,
+  ) => (
+    readVerifiedMaterializedReleaseDocument(
+      snapshot, packageId, version, options.fetchReleaseDocumentBytes, 'listed', options.releaseDocuments,
+    )
   );
 
-  const verifiedRelease = Effect.fn('registry.materialized.public-release')(function* (input: ReleaseInput) {
+  const verifiedRelease = Effect.fn('registry.materialized.public-release')(function* (
+    input: ReleaseInput,
+  ): Effect.fn.Return<VerifiedRelease, MaterializedRegistryReadError | MaterializedReleaseDocumentFailure> {
     const snapshot = yield* currentSnapshot;
     const verified = yield* releaseDocument(snapshot, input.packageId, input.version);
     return Object.freeze({ snapshot, verified });
   });
 
-  const latestPackage = Effect.fn('registry.materialized.public-latest-package')(function* (input: PackageInput) {
-    const snapshot = yield* currentSnapshot;
-    const detail = createMaterializedRegistryQuery(snapshot).getPackage(input.packageId);
-    if (detail.latestRelease === null) {
-      return publicPackageDetailSchema.parse({
-        packageId: detail.packageId,
-        type: detail.type,
-        publisher: detail.publisher,
-        latestRelease: null,
-      });
-    }
-    const verified = yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version);
-    return publicPackageDetailSchema.parse({
-      packageId: detail.packageId,
-      type: detail.type,
-      publisher: detail.publisher,
-      latestRelease: projectOverview(verified),
+  // The Index-only shell can serve an expired signed generation for indexing.
+  // A new interactive projection requires freshness on both sides of the document read.
+  const browse = Effect.fn('registry.materialized.browse')(function* (input: ReleaseInput, view: ConsumerReleaseContentViewV1) {
+    const verified = yield* readFreshMaterializedReleaseDocument(
+      options, input, view.kind === 'search' ? 'available' : 'listed',
+    );
+    if (!verified) return null;
+    return yield* Effect.try({
+      try: () => projectReleaseBrowse(verified, view),
+      catch: (cause) => cause,
     });
   });
 
-  // A projection or query that throws rejects the read, as its async body once did.
-  const run = <A>(read: Effect.Effect<A, unknown>): Promise<A> => (
-    runServerEffect(read.pipe(Effect.catchDefect(Effect.fail)))
-  );
-  // The Index query's directory reads are Promise ports shared with the Workshop app.
-  const fromQueryPort = <A>(read: (current: MaterializedRegistryQuery) => Promise<A>): Promise<A> => run(
-    Effect.flatMap(currentQuery, (current) => Effect.tryPromise({ try: () => read(current), catch: (cause) => cause })),
+  const latestPackage = Effect.fn('registry.materialized.public-latest-package')(function* (input: PackageInput) {
+    const snapshot = yield* currentSnapshot;
+    const detail = yield* Effect.try({
+      try: () => createMaterializedRegistryQuery(snapshot).getPackage(input.packageId),
+      catch: (cause) => cause,
+    });
+    const latestRelease = detail.latestRelease === null
+      ? null
+      : projectOverview(
+          yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version),
+          snapshot.descriptor.contentBaseUrl,
+        );
+    return publicPackageDetailSchema.parse({ ...detail, latestRelease });
+  });
+
+  // A query throws its refusals and may answer with a Promise.
+  const fromIndex = <A>(read: (index: MaterializedRegistryQuery) => A | Promise<A>): Promise<A> => runPromise(
+    Effect.flatMap(currentQuery, (index) => portStep(() => read(index))),
   );
   const fromRelease = <A>(
     input: ReleaseInput,
-    project: (release: Effect.Success<ReturnType<typeof verifiedRelease>>) => A,
-  ): Promise<A> => run(Effect.map(verifiedRelease(input), project));
+    project: (release: VerifiedRelease) => A,
+  ): Promise<A> => runPromise(Effect.map(verifiedRelease(input), project));
 
   return Object.freeze({
-    listPackages: (query) => fromQueryPort((current) => current.listPackages(query)),
-    getLatestPackage: (input) => run(latestPackage(input)),
-    getReleaseHistory: (input) => run(Effect.map(
-      currentQuery,
-      (current) => current.getReleaseHistory(input.packageId),
-    )),
-    getExactRelease: (input) => fromRelease(input, ({ verified }) => projectOverview(verified)),
+    listPackages: (query) => fromIndex((index) => index.listPackages(query)),
+    getLatestPackage: (input) => runPromise(latestPackage(input)),
+    getReleaseHistory: (input) => fromIndex((index) => index.getReleaseHistory(input.packageId)),
+    getExactRelease: (input) => fromRelease(
+      input,
+      ({ snapshot, verified }) => projectOverview(verified, snapshot.descriptor.contentBaseUrl),
+    ),
     getReleaseReadme: (input) => fromRelease(
       input,
       ({ snapshot, verified }) => projectReadme(verified, snapshot.descriptor.contentBaseUrl),
     ),
     getReleaseReadmeSource: (input) => fromRelease(input, ({ verified }) => projectReadmeSource(verified)),
+    getReleaseBrowse: (input, view) => runPromise(browse(input, view)),
     getReleaseEntries: (input) => fromRelease(input, ({ verified }) => projectEntries(verified)),
     getReleaseAssets: (input) => fromRelease(
       input,
       ({ snapshot, verified }) => projectAssets(verified, snapshot.descriptor.contentBaseUrl),
     ),
     getReleaseRelations: (input) => fromRelease(input, ({ verified }) => projectRelations(verified)),
-    getPublisher: (input) => run(Effect.map(currentQuery, (current) => current.getPublisher(input.publisherId))),
-    listPublisherPackages: (publisherId, query) => fromQueryPort(
-      (current) => current.listPublisherPackages(publisherId, query),
-    ),
-    listTargets: (query) => fromQueryPort((current) => current.listTargets(query)),
+    getPublisher: (input) => fromIndex((index) => index.getPublisher(input.publisherId)),
+    listPublisherPackages: (publisherId, query) => fromIndex((index) => index.listPublisherPackages(publisherId, query)),
+    listTargets: (query) => fromIndex((index) => index.listTargets(query)),
   });
 }

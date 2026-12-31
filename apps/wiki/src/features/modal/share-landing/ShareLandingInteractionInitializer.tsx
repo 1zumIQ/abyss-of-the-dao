@@ -15,7 +15,7 @@ import {
 import { resolveModalRoute } from '@/features/modal/navigation/route-path';
 import { type ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
+import type { WikiShare } from '@daoyuan/sharing/domain';
 import {
   isShareEntryPath,
   writeShareModalPendingTarget,
@@ -23,9 +23,9 @@ import {
 
 export type ShareLandingInteractionState = {
   closeToPath: import('next').Route;
-  characterSequenceVersion: VersionKey;
+  characterSequenceVersion?: VersionKey;
   characterSequenceEntries: readonly ModalCharacterSequenceEntry[];
-  shareLanding: ShareLandingPayload;
+  shareLanding: WikiShare;
 };
 
 const selectSuppressDisplayPathSync = (state: ModalInteractionState) => state.suppressDisplayPathSync;

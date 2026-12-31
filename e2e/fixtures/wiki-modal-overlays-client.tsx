@@ -1,9 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
+import { MarkdownBody } from '@daoyuan/term-popover/body';
 import { MarkdownSection } from '@daoyuan/term-popover/markdown';
-import { Button } from '@daoyuan/ui/button';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 // Real Share surface; share creation is local and makes no network request.
 import { SharingClientProvider } from '@daoyuan/sharing/client';
@@ -40,7 +41,8 @@ const body = isAliasCategory(aliasCategory)
       characterLinks: [],
       loreLinks: sharedAliasEntries(aliasCategory).map(({ link }) => link),
     }
-  : { value: '蓬莱仙岛远在东极青木域之外。', characterLinks: [characterLink], loreLinks: [loreLink] };
+  : { sourceKind: 'builtin' as const, value: '蓬莱仙岛远在东极青木域之外。', characterLinks: [characterLink], loreLinks: [loreLink] };
+const renderedBody = { content: <MarkdownBody source={body} /> };
 
 function Fixture() {
   const [open, setOpen] = useState(true);
@@ -53,14 +55,17 @@ function Fixture() {
       ariaLabel="蓬莱仙岛"
       onRequestClose={() => { setOpen(false); setStatus('Detail closed'); }}
       controls={<>
-        <ShareButton characterName={shareCharacterName} version="v54" portrait="female" />
+        <ShareButton
+          target={{ kind: 'character', name: shareCharacterName, version: 'v54', portrait: 'female' }}
+          title={shareCharacterName}
+          path={`/v54/characters/${encodeURIComponent(shareCharacterName)}`}
+        />
         <button type="button">Favorite</button>
       </>}
     >
       <MarkdownSection
-        {...body}
-        characterNames={[]}
-        excludeNames={[]}
+        source={body}
+        body={renderedBody}
         onNavigateCharacterLink={(link) => setStatus(`Opened ${link.href}`)}
         onNavigateLoreLink={(link) => setStatus(`Opened ${link.href}`)}
       />
@@ -85,10 +90,11 @@ function PopularityFixture() {
 function SharingFixture() {
   const { showToast } = useToast();
   return <SharingClientProvider dependencies={{
-    ButtonComponent: Button,
-    createShare: async () => ({ id: 'fixture', url: 'https://wiki.example/share/fixture', expiresInSeconds: 60 }),
+    createShare: async () => ({ url: 'https://wiki.example/share/fixture' }),
     formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
+    reportFailure: reportDefect,
     showToast,
+    workshopShareEligible: true,
   }}>
     <Fixture />
   </SharingClientProvider>;

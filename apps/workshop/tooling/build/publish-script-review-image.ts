@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
+import { cloudflareAccountIdSchema } from '@daoyuan/cli/target';
 
 import {
   publishedScriptReviewImageSchema,
@@ -62,7 +63,7 @@ async function captureCommand(
  */
 async function publishScriptReviewImage(): Promise<void> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (!accountId || !/^[0-9a-f]{32}$/u.test(accountId)) {
+  if (!cloudflareAccountIdSchema.safeParse(accountId).success) {
     throw new Error('CLOUDFLARE_ACCOUNT_ID must name the account that owns the image registry');
   }
   const sourceSha256 = scriptReviewImageSourceSha256(projectRoot);

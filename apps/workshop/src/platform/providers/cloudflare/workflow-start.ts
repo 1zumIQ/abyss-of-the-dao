@@ -58,12 +58,33 @@ const readWorkflowStatus = Effect.fn('workshop.workflow.read-status')(function* 
   return (yield* portStep(() => instance.status())).status;
 });
 
+type WorkflowStatus = Effect.Success<ReturnType<typeof readWorkflowStatus>>;
+
 export function readWorkshopWorkflowStatus(
   kind: WorkshopWorkflowExecution['kind'],
   id: string,
   bindings: WorkshopWorkflowBindings,
-): Promise<Effect.Success<ReturnType<typeof readWorkflowStatus>>> {
+): Promise<WorkflowStatus> {
   return runPromise(readWorkflowStatus(kind, id, bindings));
+}
+
+/** Which statuses end a run. A status Cloudflare adds does not compile until it is decided here. */
+const TERMINAL_WORKFLOW_STATUSES: Readonly<Record<WorkflowStatus, boolean>> = {
+  queued: false,
+  running: false,
+  paused: false,
+  waiting: false,
+  waitingForPause: false,
+  rollingBack: false,
+  // The provider cannot say; only the owner decides what a missing run permits.
+  unknown: false,
+  complete: true,
+  errored: true,
+  terminated: true,
+};
+
+export function isTerminalWorkflowStatus(status: WorkflowStatus): boolean {
+  return TERMINAL_WORKFLOW_STATUSES[status];
 }
 
 /** The caller has read a current, pending business execution. */

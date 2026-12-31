@@ -6,6 +6,7 @@ import type {
 
 import {
   enabledWorkshopEnvironment,
+  fromForeignOrigin,
   inexactZoneFlagEnvironment,
   jsonMutationRequest,
   unobservedParams,
@@ -67,7 +68,6 @@ function handlers(
     handlers: createWorkshopCleanupAdministrationHttpHandlers({
       administration: routeService,
       requirePrimarySession: async () => undefined,
-      evaluateMutationRequest: () => ({ ok: true }),
       environment,
       ...overrides,
     }),
@@ -105,11 +105,9 @@ const handlerCases: readonly (readonly [
 ];
 
 describe.each(handlerCases)('Workshop cleanup administration %s zone gate', (_name, buildRequest, call) => {
-  it('fails closed before the browser guard, session, params, body, or service', async () => {
-    const evaluateMutationRequest = vi.fn(() => ({ ok: true as const }));
+  it('fails closed before the session, params, body, or service', async () => {
     const requirePrimarySession = vi.fn(async () => undefined);
     const { handlers: http, routeService } = handlers(service(), {
-      evaluateMutationRequest,
       requirePrimarySession,
       environment: { ...environment, ...inexactZoneFlagEnvironment },
     });
@@ -121,7 +119,6 @@ describe.each(handlerCases)('Workshop cleanup administration %s zone gate', (_na
     expect(response.status).toBe(404);
     expect(value.bodyUsed).toBe(false);
     expect(params.then).not.toHaveBeenCalled();
-    expect(evaluateMutationRequest).not.toHaveBeenCalled();
     expect(requirePrimarySession).not.toHaveBeenCalled();
     expect(Object.values(routeService).every((operation) => (
       vi.mocked(operation).mock.calls.length === 0
@@ -130,7 +127,7 @@ describe.each(handlerCases)('Workshop cleanup administration %s zone gate', (_na
 });
 
 describe('Workshop cleanup administration HTTP handlers', () => {
-  function orderedHandlers(order: string[], evaluation: { ok: true } | { ok: false; reason: 'ORIGIN_FORBIDDEN' }) {
+  function orderedHandlers(order: string[]) {
     const routeService = service();
     const reprocess = routeService.reprocessUploadCleanup;
     return createWorkshopCleanupAdministrationHttpHandlers({
@@ -143,10 +140,6 @@ describe('Workshop cleanup administration HTTP handlers', () => {
           },
         ),
       },
-      evaluateMutationRequest: () => {
-        order.push('browser');
-        return evaluation;
-      },
       requirePrimarySession: async () => {
         order.push('primary');
       },
@@ -154,28 +147,27 @@ describe('Workshop cleanup administration HTTP handlers', () => {
     });
   }
 
-  it('runs the browser guard before primary-session and service calls', async () => {
+  it('requires the primary session before the service call', async () => {
     const order: string[] = [];
 
-    const response = await orderedHandlers(order, { ok: true }).reprocessUploadCleanup(
+    const response = await orderedHandlers(order).reprocessUploadCleanup(
       mutationRequest(uploadReprocessPath),
       Promise.resolve({ uploadIntentId }),
     );
 
     expect(response.status).toBe(201);
-    expect(order).toEqual(['browser', 'primary', 'service']);
+    expect(order).toEqual(['primary', 'service']);
   });
 
   it('stops a refused browser mutation before the session, params, or service', async () => {
     const order: string[] = [];
     const params = unobservedParams();
-    const value = mutationRequest(uploadReprocessPath);
+    const value = fromForeignOrigin(mutationRequest(uploadReprocessPath));
 
-    const deniedResponse = await orderedHandlers(order, { ok: false, reason: 'ORIGIN_FORBIDDEN' })
-      .reprocessUploadCleanup(value, params);
+    const deniedResponse = await orderedHandlers(order).reprocessUploadCleanup(value, params);
 
     expect(deniedResponse.status).toBe(404);
-    expect(order).toEqual(['browser']);
+    expect(order).toEqual([]);
     expect(value.bodyUsed).toBe(false);
     expect(params.then).not.toHaveBeenCalled();
   });

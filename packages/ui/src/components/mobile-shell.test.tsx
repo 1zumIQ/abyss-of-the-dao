@@ -201,6 +201,27 @@ describe('MobileShell page registrations', () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  it('takes its bars out of reach while the page covers them', async () => {
+    const shell = (inert: boolean) => (
+      <MobileShell tabs={[]} title="Public directory" linkComponent={TestLink} scrollToTop>
+        <MobileShellChrome inert={inert} />
+        <MobileShellDock><MobileShellDockAction>Save</MobileShellDockAction></MobileShellDock>
+      </MobileShell>
+    );
+    const { rerender } = render(shell(true));
+    await settle();
+    const bars = [
+      screen.getByRole('banner'),
+      screen.getByRole('navigation', { name: t('tabNavigation') }),
+      await screen.findByRole('toolbar', { name: t('pageActions') }),
+    ];
+    for (const bar of bars) expect(bar.closest('[inert]')).not.toBeNull();
+
+    rerender(shell(false));
+    await settle();
+    for (const bar of bars) expect(bar.closest('[inert]')).toBeNull();
+  });
+
   it('names the menu trigger from its badge, falling back to the shell’s name', async () => {
     const triggerLabel = (count: number | undefined) => (count ? `More, ${count} unread notifications` : undefined);
     const { rerender } = renderShell(<MobileShellChrome menu={{ label: 'Page menu', items: [closeItem], triggerLabel }} />);
@@ -232,6 +253,17 @@ describe('MobileShell page registrations', () => {
     const line = within(screen.getByRole('banner')).getByRole('status');
     expect(line).toHaveTextContent(/2 to resolve.*Expired/);
     expect(line).not.toHaveTextContent('Connection expired');
+  });
+
+  it('shortens the page status beside a session status', async () => {
+    renderShell(<>
+      <MobileShellStatus label="Saved a minute ago" shortLabel="Saved" />
+      <MobileShellSession control={closeControl} menuItem={closeItem} status={{ label: 'Tavern' }} />
+    </>);
+    await settle();
+    const line = within(screen.getByRole('banner')).getByRole('status');
+    expect(line).toHaveTextContent(/Saved.*Tavern/);
+    expect(line).not.toHaveTextContent('Saved a minute ago');
   });
 });
 

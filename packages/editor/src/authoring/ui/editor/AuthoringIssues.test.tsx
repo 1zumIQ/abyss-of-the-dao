@@ -7,6 +7,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
@@ -31,6 +32,7 @@ import type {
   WorkshopAuthorValidationRunTransportV1,
 } from '@daoyuan/validation/domain';
 
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import {
   AuthoringIssuesProvider,
@@ -62,6 +64,7 @@ const secondRunId = '01890d57-02d8-7cc1-98a1-123456789a02';
 
 function validation(
   validationRunId: string,
+  warningCount = 0,
 ): WorkshopAuthorValidationRunTransportV1 {
   return {
     purpose: 'draft_gate',
@@ -74,7 +77,7 @@ function validation(
     status: 'completed',
     summary: {
       errorCount: 0,
-      warningCount: 0,
+      warningCount,
       infoCount: 0,
       gate: 'passed',
     },
@@ -121,7 +124,7 @@ function editor(
   return {
     draft: { draftId },
     validation: validationOverride === undefined
-      ? validation(firstRunId)
+      ? validation(firstRunId, 2)
       : validationOverride,
     rejection: null,
   } as WorkshopAuthoringEditorReadModelV1;
@@ -230,7 +233,7 @@ describe('Authoring validation findings', () => {
     await screen.findByText('second page');
 
     server.runId = secondRunId;
-    view.rerender(findingsView(editor(validation(secondRunId))));
+    view.rerender(findingsView(editor(validation(secondRunId, 1))));
 
     expect(await screen.findByText('new run')).toBeInTheDocument();
     await waitFor(() => {
@@ -267,6 +270,35 @@ describe('Unavailable validation evidence', () => {
     expect(screen.queryByText(t('authoringissuesdrawer.noValidationIssues'))).toBeNull();
     expect(api.getValidationFindings).not.toHaveBeenCalled();
   });
+
+  it('keeps the list reachable when the findings read fails, and reads them again on request', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    api.getValidationFindings.mockRejectedValueOnce(
+      new WorkshopDataError('http-status', 'unavailable', 422, 'FINDINGS_UNAVAILABLE', null, failureId),
+    );
+    render(
+      <clock.Provider>
+        <WorkshopDataProvider>
+          <DraftEditorProvider draftId={draftId} revision={7}>
+            <AuthoringIssuesProvider editor={editor()}>
+              <TooltipProvider><AuthoringIssuesDrawer draftId={draftId} /></TooltipProvider>
+            </AuthoringIssuesProvider>
+          </DraftEditorProvider>
+        </WorkshopDataProvider>
+      </clock.Provider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: t('compactissuesindicator.checksUnavailable') }));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(failureId);
+    expect(screen.queryByText(t('authoringissuesdrawer.noValidationIssues'))).toBeNull();
+
+    serveFindings();
+    fireEvent.click(within(alert).getByRole('button', { name: t('commonrelationshortcut.retry') }));
+
+    expect(await screen.findByText(t('issuecounts.warningOne', { value1: '1' }))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('Authoring validation run polling', () => {
@@ -285,7 +317,7 @@ describe('Authoring validation run polling', () => {
   function serveRuns(states: Readonly<Record<string, Array<WorkshopAuthorValidationRunTransportV1 | Error>>>) {
     api.getValidationRun.mockImplementation(async (runId: string) => {
       const queue = states[runId];
-      if (!queue) throw new WorkshopDataError('http', 'unknown run', 404);
+      if (!queue) throw new WorkshopDataError('http-status', 'unknown run', 404);
       const next = queue.length > 1 ? queue.shift()! : queue[0]!;
       if (next instanceof Error) throw next;
       return next;
@@ -323,6 +355,7 @@ describe('Authoring validation run polling', () => {
     await advance(2_250);
     expect(result.current.validation.validation).toMatchObject({ status: 'completed', canSubmit: true });
     expect(result.current.validation.pollFailure).toBeNull();
+    expect(api.getValidationFindings).not.toHaveBeenCalled();
   });
 
   it('adopts and polls the run a release command reported to the editor', async () => {
@@ -440,7 +473,7 @@ describe('Authoring validation run polling', () => {
   });
 
   it('recovers polling when a retry timer fires while the tab is hidden', async () => {
-    serveRuns({ [firstRunId]: [new WorkshopDataError('network', 'offline'), validation(firstRunId)] });
+    serveRuns({ [firstRunId]: [new WorkshopDataError('request-failed', 'offline'), validation(firstRunId)] });
     const { result } = renderValidation();
     await advance(1_500);
     expect(result.current.validation.pollFailure).toBeNull();

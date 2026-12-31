@@ -4,8 +4,8 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort, developmentPortOffset } from '@daoyuan/config/development-ports';
 import { readLocalEnvironmentFile } from '@daoyuan/config/local-environment';
 import { setPreviewRouteHost } from '@daoyuan/workers-builds/wrangler-source';
-import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import { SENTRY_SOURCE_MAPS_ENV, vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
+import { assertCloudflarePlatform } from '@daoyuan/schema/platform-provider';
 import { defineConfig } from 'vite';
 import vinext from 'vinext';
 
@@ -14,6 +14,7 @@ import { wikiResponseStoreAdapter } from './tooling/build/response-store-adapter
 import { workshopDevelopmentProxy } from './tooling/build/platform/workshop-development-proxy';
 import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/build/platform/notification-development-proxy';
 import { wikiCloudflareBuildBoundaries } from './tooling/build/performance/cloudflare-build-boundaries';
+import { plainMapShaders } from './tooling/build/performance/map-shaders';
 
 const serverBuild = { sourcemap: true };
 
@@ -55,22 +56,22 @@ const localCloudflareVariables = developmentServer
   }
   : undefined;
 
-if (resolvePlatformProvider(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== 'cloudflare') {
-  throw new Error('Wiki Cloudflare provider selection is required');
-}
+assertCloudflarePlatform(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
 
 export default defineConfig({
   // Release builds emit hidden browser maps for the Sentry upload only.
-  build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
+  build: { sourcemap: process.env[SENTRY_SOURCE_MAPS_ENV] === 'true' ? 'hidden' : false },
   server: {
     strictPort: true,
     proxy: { ...notificationDevelopmentProxy(process.env), ...workshopDevelopmentProxy(process.env) },
   },
   environments: {
-    // Browser code resolves browser builds: a `workerd` export (such as the
-    // @sentry/nextjs edge SDK) belongs to the Worker environments only.
+    // Browser code resolves browser builds: a `workerd` export belongs to
+    // the Worker environments only.
     client: {
       resolve: { conditions: ['cloudflare', 'module', 'browser'] },
+      // Only the lazy map and its picture decoder load these. Found on the first click, they would reload the gallery.
+      optimizeDeps: { include: ['effect/Semaphore', 'zod/mini'] },
     },
     // The server-side dep optimizer externalizes these packages' transitive
     // deps into bare imports that pnpm's layout cannot resolve from the chunk
@@ -90,10 +91,14 @@ export default defineConfig({
   resolve: {
     alias: cloudflareProviderAliases,
   },
+  // The world map draws on a thread of its own, which loads the graphics API it needs by itself. Its pictures get the names that vinext
+  // gives those of the pages, so that the two builds write each file once.
+  worker: { format: 'es', plugins: () => [plainMapShaders()], rolldownOptions: { output: { assetFileNames: '_next/static/media/[name].[hash][extname]' } } },
   plugins: [
     notificationDevelopmentSockets(process.env),
     vinextBrowserSentryRelease(),
     wikiCloudflareBuildBoundaries(),
+    plainMapShaders(),
     vinext({
       react: { compiler: true },
       cache: wikiResponseStoreAdapter,

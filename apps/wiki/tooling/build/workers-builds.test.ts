@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { readSentryBuildMetadata } from '@daoyuan/cli/sentry';
 import { captureWranglerOutput } from '@daoyuan/workers-builds/wrangler-output';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,12 +13,10 @@ import {
   prepareWikiWorkersBuild,
   publishWikiWorkersBuild,
   recordDeployedWikiRelease,
-  resolveWikiWorkersBuildArtifactPath,
   wikiBrowserSentryEnabled,
   wikiServerSentryEnabled,
   wikiWorkersBuildCheckArguments,
   wikiWorkersBuildEnvironment,
-  wikiWorkersDeployArguments,
 } from './workers-builds';
 
 const BUILD_INPUT = Object.freeze({
@@ -85,11 +84,18 @@ describe('Wiki Workers Builds boundary', () => {
 
   it('accepts only the target-explicit public build input', () => {
     expect(parseWikiWorkersBuildInput(BUILD_INPUT)).toEqual(BUILD_INPUT);
-    // Operator-facing error with no code or field detail.
-    expect(() => parseWikiWorkersBuildInput({
-      ...BUILD_INPUT,
-      NEXT_PUBLIC_CANONICAL_ORIGIN: 'https://cross-wired.example',
-    })).toThrow('Invalid Wiki Workers Builds input');
+    const refusal = (change: Readonly<Record<string, string>>) => {
+      try {
+        return parseWikiWorkersBuildInput({ ...BUILD_INPUT, ...change });
+      } catch (error) {
+        return error;
+      }
+    };
+    // Operator-facing errors name the variables, never their values.
+    const crossWired = refusal({ NEXT_PUBLIC_CANONICAL_ORIGIN: 'https://cross-wired.example' });
+    expect(crossWired).toMatchObject({ variables: ['NEXT_PUBLIC_SITE_URL', 'NEXT_PUBLIC_CANONICAL_ORIGIN'] });
+    expect(refusal({ DAOYUAN_ASSET_ORIGIN: 'not an origin' })).toMatchObject({ variables: ['DAOYUAN_ASSET_ORIGIN'] });
+    expect(formatCliFailure(crossWired, 'failed')).not.toContain('cross-wired.example');
   });
 
   it('defaults explicitly disabled origin lists without loading dotenv', () => {
@@ -150,15 +156,6 @@ describe('Wiki Workers Builds boundary', () => {
     expect(wikiServerSentryEnabled({ ...input, DAOYUAN_WIKI_SENTRY_ENABLED: 'TRUE' })).toBe(false);
   });
 
-  it('preserves dashboard runtime bindings for deploys and preview uploads', () => {
-    for (const action of ['deploy', 'upload'] as const) {
-      const arguments_ = wikiWorkersDeployArguments(action);
-      expect(arguments_).toContain('--keep-vars');
-      expect(arguments_).not.toContain('--strict');
-      expect(arguments_).not.toContain('--secrets-file');
-    }
-  });
-
   it('keeps test-only toolchains outside the hosted build', () => {
     expect(wikiWorkersBuildCheckArguments()).toEqual([
       'run',
@@ -166,14 +163,6 @@ describe('Wiki Workers Builds boundary', () => {
       'lint',
       '--filter=@daoyuan/wiki...',
     ]);
-  });
-
-  it('accepts Vinext sibling assets without allowing dist traversal', () => {
-    expect(resolveWikiWorkersBuildArtifactPath('../client', 'dist'))
-      .toMatch(/\/apps\/wiki\/dist\/client$/);
-    // Operator-facing error with no code.
-    expect(() => resolveWikiWorkersBuildArtifactPath('../../outside', 'dist'))
-      .toThrow('artifact path is invalid');
   });
 });
 

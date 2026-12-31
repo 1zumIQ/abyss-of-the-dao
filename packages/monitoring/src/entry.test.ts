@@ -10,6 +10,7 @@ import {
   readObservedEntry,
   type EntryObservation,
 } from '@daoyuan/monitoring/entry';
+import { claimFailureRecord, isFailureRecorded, recordedFailureId } from '@daoyuan/monitoring/recorded-failures';
 import { INVOCATION_START_EVENT, readInvocationFacts, type InvocationMarker } from '@daoyuan/monitoring/invocation';
 
 afterEach(() => vi.restoreAllMocks());
@@ -186,6 +187,73 @@ describe('observeWorkflowClass', () => {
       invocation: { trigger: 'workflow', operation: 'run_wiki_generation_workflow', executionId: 'instance-1', workItemId: 'run-1' },
     }]);
     expect(observed.installs()).toBe(1);
+  });
+
+  it('reports each failed step attempt where it is thrown, and gives the step\'s rejection the same record', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    class Publishing {
+      async run(_event: { instanceId: string }, step: { do(name: string, policy: object, body: () => Promise<unknown>): Promise<unknown> }): Promise<unknown> {
+        return step.do('publish catalog', { retries: { limit: 1 } }, async () => { throw new Error('KV unavailable'); });
+      }
+    }
+    // The runtime calls the callback over RPC, so the run receives a copy of what its last attempt threw.
+    const step = {
+      async do(_name: string, _policy: object, body: (context: { attempt: number }) => Promise<unknown>): Promise<unknown> {
+        await body({ attempt: 1 }).catch(() => undefined);
+        return body({ attempt: 2 }).catch((error: Error) => { throw new Error(error.message); });
+      },
+    };
+    const observed = observation();
+    const attempts: unknown[] = [];
+    const Observed = observeWorkflowClass(Publishing, {
+      operation: 'run_publication',
+      observation: {
+        ...observed.value,
+        reportStepFailure: (error, { trigger, executionId, attempt }, reported) => {
+          attempts.push({ trigger, executionId, attempt, ...reported });
+          claimFailureRecord(error, `failure-${attempt}`);
+        },
+      },
+    });
+
+    const failure: unknown = await new Observed().run({ instanceId: 'instance-1' }, step).catch((error: unknown) => error);
+
+    const identity = { trigger: 'workflow_step', executionId: 'instance-1', step: 'publish catalog' };
+    expect(attempts).toEqual([{ ...identity, attempt: 1, terminal: false }, { ...identity, attempt: 2, terminal: true }]);
+    expect(recordedFailureId(failure)).toBe('failure-2');
+    // The app's reporter skips a recorded error, so the run adds nothing.
+    expect(observed.uncaught.map(({ error }) => error)).toEqual([failure]);
+  });
+
+  it('does not take the runtime ending the last attempt for the repeated failure before it', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    class Publishing {
+      async run(_event: { instanceId: string }, step: { do(name: string, body: () => Promise<unknown>): Promise<unknown> }): Promise<unknown> {
+        let calls = 0;
+        return step.do('publish', async () => {
+          calls += 1;
+          if (calls === 1) throw new Error('KV unavailable');
+          return new Promise(() => undefined);
+        });
+      }
+    }
+    const step = {
+      async do(_name: string, body: (context: { attempt: number }) => Promise<unknown>): Promise<unknown> {
+        await body({ attempt: 1 }).catch(() => undefined);
+        void body({ attempt: 2 });
+        throw new Error('WorkflowTimeoutError: Execution timed out');
+      },
+    };
+    const observed = observation();
+    const Observed = observeWorkflowClass(Publishing, {
+      operation: 'run_publication',
+      observation: { ...observed.value, reportStepFailure: (error) => { claimFailureRecord(error, 'attempt-1', 'warning'); } },
+    });
+
+    const failure: unknown = await new Observed().run({ instanceId: 'instance-1' }, step).catch((error: unknown) => error);
+
+    expect(isFailureRecorded(failure)).toBe(false);
+    expect(observed.uncaught.map(({ error }) => error)).toEqual([failure]);
   });
 });
 

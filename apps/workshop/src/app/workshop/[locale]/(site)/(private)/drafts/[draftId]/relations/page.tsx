@@ -35,15 +35,15 @@ export default function DraftRelationsPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ draftId: string }>;
+  params: Promise<{ draftId: string; locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return runPromise(Effect.gen(function* () {
-    const [{ draftId }, navigation] = yield* Effect.all([
+    const [route, navigation] = yield* Effect.all([
       portStep(() => params),
       Effect.map(portStep(() => searchParams), decodeEditorNavigationSearchParams),
     ], { concurrency: 'unbounded' });
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'relations'));
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'relations'));
     if (!bundle) notFound();
     const props = assertWorkshopBrowserJsonSize({
       initial: bundle.relations,

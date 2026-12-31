@@ -55,10 +55,18 @@ and [monitor API](https://betterstack.com/docs/uptime/api/create-a-new-monitor/)
 
 | Route type | Authentication | Success | Other statuses |
 | --- | --- | --- | --- |
-| `healthz` | None | Empty `204` | `404` if zone disabled or configuration fails |
+| `healthz` | None | Empty `204` | `404` if zone disabled |
+| Workshop `healthz/database` | None | `200` with the database's column names, for the [deployment gate](../../apps/workshop/README.md); not a monitor, because each request reads the database | `400` with a query; `403` while Production admission is closed; `404` if zone disabled; `429` over the artifact rate limit; `503` if the database or limiter is unavailable |
 | Production `readyz` | Bearer | Empty `204` | `404` for non-Production/invalid secret configuration/disabled zone; `401` unauthorized; `400` invalid request shape; `503` failed probe |
 
-Both return:
+A `404` never says why. When an enabled `readyz` cannot use its configuration,
+its Worker warns with the `reason` (`environment_invalid`, `secret_missing` or
+`secret_malformed`), at most once per 30 s in an isolate: Workshop
+[reports](./observability.md#diagnostic-ownership-at-error-boundaries) it under
+`authorize_readiness_request`, the Wiki as `wiki_readiness_misconfigured`. A
+disabled zone or a non-Production `readyz` is intended and logs nothing.
+
+`healthz` and `readyz` return:
 
 ```text
 Cache-Control: no-store
@@ -170,9 +178,9 @@ Directory count reads use `get_package_counts`; package-detail reads use
 Installation uses separate `admit_artifact_download` and `issue_private_artifact`
 operations. An installation `limiter` or `file-check` failure is not a count-write
 failure; the latter has `phase: counting`. Installation steps report
-`classification: timeout` when the cause chain carries a Redis, Registry object or
-Blob read deadline code; other Registry read failures, including non-success object
-responses, remain `operation-failed` with the original code on the exception cause.
+the shared classification with its `code`: `network_timeout` for a Redis, Registry
+object or Blob read deadline, `provider_response` for a non-success object response,
+`schema_validation` for undecodable data and `unknown` otherwise.
 
 The count-read path uses the existing safe phase metadata and HTTP reporter:
 
