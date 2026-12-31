@@ -315,9 +315,6 @@ test('a phone keeps the review desk tabs and type filter in the top bar menu', a
   await expect(page.getByRole('navigation', { name: desk, exact: true })).toBeHidden();
   await expect(page.getByRole('group', { name: review('reviewqueue.type'), exact: true })).toBeHidden();
   const bar = page.getByRole('banner');
-  // The bar says which list the page shows.
-  await expect(bar.getByText(review('desktabs.waiting'), { exact: true })).toBeVisible();
-
   await bar.getByRole('button', { name: 'Administration navigation and settings', exact: true }).click();
   const menu = page.getByRole('menu');
   for (const name of [

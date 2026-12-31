@@ -213,7 +213,7 @@ describe('Review desk tabs', () => {
     else expect(dlc).not.toBeInTheDocument();
   });
 
-  it('offers the tabs and the type filter in the phone menu and names the shown list', async () => {
+  it('offers the tabs and the type filter in the phone menu', async () => {
     serve({ [queuePath]: ok(queue(7, ['mod', 'dlc'])), [operationsPath]: ok({ items: [task(1, 'failed')], nextCursor: null }) });
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
@@ -224,8 +224,6 @@ describe('Review desk tabs', () => {
     );
     const failed = tu('desktabs.failedCount', { count: '1' });
     await deskTabs().findByRole('link', { name: tabName(tu('desktabs.publishing'), failed) });
-    expect(screen.getByText(`${tu('desktabs.waiting')} · ${tu('typelabels.communityMod')}`))
-      .toBeInTheDocument();
     // The menu is named by the administration frame's catalog, which its package keeps private.
     const openMenu = async () => {
       fireEvent.pointerDown(screen.getByRole('button', { name: 'Administration navigation and settings' }), { button: 0 });

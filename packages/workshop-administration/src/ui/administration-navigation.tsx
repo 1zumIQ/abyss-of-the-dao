@@ -232,36 +232,6 @@ function opensAdministrationInNewWindow(
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
 
-/** One choice in the phone menu, without an icon; the current one reads gold, with its check. */
-export function managementMenuChoice({
-  key,
-  label,
-  ariaLabel,
-  current,
-  trailing,
-  onSelect,
-}: Readonly<{
-  key: string;
-  label: string;
-  ariaLabel?: string;
-  current: boolean;
-  /** What the choice carries at its end, such as a count, before the check. */
-  trailing?: ReactNode;
-  onSelect: () => void;
-}>): MobileShellMenuItem {
-  return {
-    kind: 'action',
-    key,
-    label: current ? <span className="c-admin-nav__menu-current">{label}</span> : label,
-    ariaLabel,
-    trailing: trailing || current ? <>
-      {trailing}
-      {current ? <Check aria-hidden="true" /> : null}
-    </> : undefined,
-    onSelect,
-  };
-}
-
 /** Register the page's own rows, then the management destinations, in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
 function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
@@ -275,12 +245,18 @@ function useManagementNavigationMenu(
   const items = useMemo<readonly MobileShellMenuItem[]>(
     () => groups.flatMap((group): MobileShellMenuItem[] => [
       { kind: 'label', key: group.key, label: group.label },
-      ...group.destinations.map((destination) => managementMenuChoice({
+      ...group.destinations.map((destination): MobileShellMenuItem => ({
+        kind: 'action',
         key: destination.section,
-        label: destination.label,
-        current: section === destination.section,
+        // The phone menu names destinations without icons; the current one reads gold, with its check.
+        label: section === destination.section
+          ? <span className="c-admin-nav__menu-current">{destination.label}</span>
+          : destination.label,
         ariaLabel: destination.count ? `${destination.label} ${destination.count.label}` : undefined,
-        trailing: destination.count ? <NavigationCount count={destination.count} /> : undefined,
+        trailing: destination.count || section === destination.section ? <>
+          {destination.count ? <NavigationCount count={destination.count} /> : null}
+          {section === destination.section ? <Check aria-hidden="true" /> : null}
+        </> : undefined,
         onSelect: () => {
           if (opensAdministrationInNewWindow(destination.href, embedMode)) {
             window.open(destination.href, '_blank', 'noopener,noreferrer');

@@ -1,19 +1,17 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { Check } from 'lucide-react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { reviewDeskViewPath, type ReviewDeskView } from '@daoyuan/review/ui/routes';
-import { MobileShellStatus, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
+import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { usePageRouter } from '@daoyuan/ui/page-link';
 import { AdministrationDetailTabs } from '@daoyuan/workshop-administration/ui/administration-detail';
 import { AdministrationFilter } from '@daoyuan/workshop-administration/ui/administration-list';
-import {
-  managementMenuChoice,
-  useManagementNavigationAccess,
-} from '@daoyuan/workshop-administration/ui/administration-navigation';
+import { useManagementNavigationAccess } from '@daoyuan/workshop-administration/ui/administration-navigation';
 
 import { messages } from './messages';
 
@@ -22,7 +20,7 @@ type DeskType = 'all' | WorkshopPackageType;
 /**
  * The desk's frame around the shown tab. Its tabs are links, so each is a page of its own, and may
  * carry a count or a note; the type filter carries over between them and ends their row. Phones
- * move both into the top bar's menu and name the shown list under the title.
+ * move both into the top bar's menu.
  */
 export function DeskPage({
   title,
@@ -65,29 +63,25 @@ export function DeskPage({
     dlc: translateCopy('typelabels.officialDlc'),
     mod: translateCopy('typelabels.communityMod'),
   };
-  const viewLabels: Readonly<Record<ReviewDeskView, string>> = {
-    waiting: translateCopy('desktabs.waiting'),
-    publishing: translateCopy('desktabs.publishing'),
-    decided: translateCopy('desktabs.decided'),
-  };
   const tabs = [
     {
       view: 'waiting' as const,
+      label: translateCopy('desktabs.waiting'),
       ...(waiting === undefined ? {} : { count: String(waiting), attention: waiting > 0 }),
     },
     {
       view: 'publishing' as const,
+      label: translateCopy('desktabs.publishing'),
       ...(publishingFailures ? {
         count: translateCopy('desktabs.failedCount', { count: String(publishingFailures) }),
         attention: true,
       } : {}),
     },
-    { view: 'decided' as const, count: translateCopy('desktabs.lastThirtyDays') },
+    { view: 'decided' as const, label: translateCopy('desktabs.decided'), count: translateCopy('desktabs.lastThirtyDays') },
   ].map(({ view: tabView, ...tab }) => ({
     attention: false,
     count: undefined,
     ...tab,
-    label: viewLabels[tabView],
     href: reviewDeskViewPath(tabView, packageType),
     current: tabView === view,
   }));
@@ -101,24 +95,28 @@ export function DeskPage({
 
   const menuItems: readonly MobileShellMenuItem[] = [
     { kind: 'label', key: 'desk-views', label: translateCopy('desktabs.reviewDesk') },
-    ...tabs.map((tab) => managementMenuChoice({
+    ...tabs.map((tab): MobileShellMenuItem => ({
+      kind: 'action',
       key: `desk-view:${tab.href}`,
       label: tab.label,
       ariaLabel: tab.count === undefined ? undefined : `${tab.label} ${tab.count}`,
-      current: tab.current,
-      trailing: tab.count === undefined ? undefined : (
-        <span className="c-admin-detail-tabs__count" data-tone={tab.attention ? 'attention' : undefined}>
-          {tab.count}
-        </span>
-      ),
+      trailing: <>
+        {tab.count === undefined ? null : (
+          <span className="c-admin-detail-tabs__count" data-tone={tab.attention ? 'attention' : undefined}>
+            {tab.count}
+          </span>
+        )}
+        {tab.current ? <Check aria-hidden="true" /> : null}
+      </>,
       onSelect: () => router.push(tab.href),
     })),
     ...(typeOptions.length > 0 ? [
       { kind: 'label', key: 'desk-types', label: translateCopy('reviewqueue.type') } as const,
-      ...typeOptions.map((option) => managementMenuChoice({
+      ...typeOptions.map((option): MobileShellMenuItem => ({
+        kind: 'action',
         key: `desk-type:${option.value}`,
         label: option.label,
-        current: option.value === packageType,
+        trailing: option.value === packageType ? <Check aria-hidden="true" /> : undefined,
         onSelect: () => router.replace(option.href, { scroll: false }),
       })),
     ] : []),
@@ -131,9 +129,6 @@ export function DeskPage({
       menuItems={menuItems}
       title={title}
     >
-      <MobileShellStatus
-        label={packageType === 'all' ? viewLabels[view] : `${viewLabels[view]} · ${typeLabels[packageType]}`}
-      />
       <div className="c-review-desk__tabs">
         <AdministrationDetailTabs label={translateCopy('desktabs.reviewDesk')} tabs={tabs} />
         {typeOptions.length > 0 ? (
