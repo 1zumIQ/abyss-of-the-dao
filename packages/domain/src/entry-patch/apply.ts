@@ -1,15 +1,17 @@
-import { formatJsonPointer, parseJsonPointer, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
-import { sameParsedJson } from '@daoyuan/schema/canonical-json';
+import { formatJsonPointer, JSON_MISSING, jsonPointerSegments, parseJsonPointer, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
+import { canonicalJsonByteLength, sameParsedJson } from '@daoyuan/schema/canonical-json';
 // The default import is the one both the CommonJS and ESM builds provide to
 // Node's native loader; their named exports are not statically detectable.
 import jsonPatch from 'fast-json-patch';
 
-const { applyPatch, JsonPatchError } = jsonPatch;
+const { applyOperation, JsonPatchError } = jsonPatch;
 type JsonPatchError = InstanceType<typeof JsonPatchError>;
 import type { z } from 'zod';
 
 import {
+  WORKSHOP_ENTRY_PATCH_LIMITS,
   type WorkshopEntryPatchJson,
+  type WorkshopEntryPatchOperation,
   type WorkshopEntryEdits,
 } from './contracts';
 import { applyTextEdits, readTextEdits, TEXT_POINTER, workshopTextBody, matchesWorkshopTextBase, type TextEdit } from './text';
@@ -31,6 +33,13 @@ export function copyPatchJson(value: WorkshopEntryPatchJson): WorkshopEntryPatch
   return copy;
 }
 
+/** The bytes `applyOperation` clones from the document: what `copy` reads and what `move` displaces. */
+function clonedByteLength(document: WorkshopEntryPatchJson, operation: WorkshopEntryPatchOperation): number {
+  if (operation.op !== 'copy' && operation.op !== 'move') return 0;
+  const cloned = readJsonPath(document, jsonPointerSegments(operation.op === 'copy' ? operation.from : operation.path));
+  return cloned === JSON_MISSING ? 0 : canonicalJsonByteLength(cloned);
+}
+
 /** Whether two slots hold the same JSON value, or are both absent. */
 export function workshopEntryPatchSlotsEqual(
   left: JsonSlot,
@@ -49,8 +58,9 @@ export type WorkshopEntryPatchIssue = Readonly<{
 
 /**
  * Why one patch cannot be evaluated against its target. `operation-failed`
- * covers RFC 6902 errors. Text failures name the authoring version without
- * exposing the body. Identity and schema checks apply to every result.
+ * covers RFC 6902 errors and the copy budget. Text failures name the authoring
+ * version without exposing the body. Identity and schema checks apply to every
+ * result.
  */
 export type WorkshopEntryPatchFailure =
   | Readonly<{
@@ -156,30 +166,29 @@ export function evaluateWorkshopEntryPatch(
 ): InstalledEvaluation {
   const { patch = [], textPatch } = input;
   let content = input.original;
-  if (patch.length) {
+  if (patch.length) content = copyPatchJson(content);
+  let clonedBytes = 0;
+  for (const [operationIndex, operation] of patch.entries()) {
+    const failed = (message: string) => ({
+      ok: false,
+      failure: { reason: 'operation-failed', operationIndex, pointer: operation.path, message },
+    } as const);
+    clonedBytes += clonedByteLength(content, operation);
+    if (clonedBytes > WORKSHOP_ENTRY_PATCH_LIMITS.copiedBytes) {
+      return failed('The copy and move operations duplicate too much of the entry');
+    }
     try {
-      content = applyPatch(
-        copyPatchJson(input.original),
-        patch.map(operation => 'value' in operation
-          ? { ...operation, value: copyPatchJson(operation.value) }
-          : operation),
+      content = applyOperation(
+        content,
+        'value' in operation ? { ...operation, value: copyPatchJson(operation.value) } : operation,
         true,
         true,
         true,
+        operationIndex,
       ).newDocument;
     } catch (error) {
       if (!(error instanceof JsonPatchError)) throw error;
-      const operationIndex = error.index ?? 0;
-      const failed = patch[operationIndex];
-      return {
-        ok: false,
-        failure: {
-          reason: 'operation-failed',
-          operationIndex,
-          pointer: failed?.path ?? '',
-          message: operationFailureMessage(error),
-        },
-      };
+      return failed(operationFailureMessage(error));
     }
   }
   let textEdits: readonly TextEdit[] | null | undefined;

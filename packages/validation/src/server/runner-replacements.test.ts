@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   createStoredValidationSnapshot,
@@ -46,13 +46,17 @@ const originalRegex = {
   promptOnly: false,
 };
 
-function replacementRunInput(replacementOriginals?: ValidationReplacementOriginalReader, patchTarget = target) {
+function replacementRunInput(
+  replacementOriginals?: ValidationReplacementOriginalReader,
+  patchTarget = target,
+  patch: WorkshopEntryPatch = [{ op: 'replace', path: '/replaceString', value: 'patched' }],
+) {
   const draft = createValidValidationDraft();
   draft.entries[replacementId] = {
     type: 'regex',
     operation: 'replace',
     target: patchTarget,
-    patch: [{ op: 'replace', path: '/replaceString', value: 'patched' }],
+    patch,
   };
   const { snapshot, store } = createStoredValidationSnapshot(createValidValidationSnapshot({ draft }));
   return {
@@ -116,6 +120,20 @@ describe('validation runner replacement originals', () => {
     expect(report.status).toBe('completed');
     if (report.status !== 'completed') return;
     expect(replacementFindings(report.findings)).toEqual([]);
+  });
+
+  it('admits a long list of appends and blocks a short patch that keeps doubling the entry', async () => {
+    const read: ValidationReplacementOriginalReader = async () => ({ kind: 'regex', ownerVersion: '5.2.0', content: originalRegex });
+    const codes = async (patch: WorkshopEntryPatch) => {
+      const report = await runValidationRuleset(replacementRunInput(read, target, patch));
+      return report.status === 'completed' ? replacementFindings(report.findings) : report;
+    };
+    expect(await codes([
+      { op: 'replace', path: '/replaceString', value: 'patched' },
+      ...Array.from({ length: 600 }, (_, index) => ({ op: 'add' as const, path: '/trimStrings/-', value: `trim ${index}` })),
+    ])).toEqual([]);
+    expect(await codes(Array.from({ length: 32 }, (_, index) => ({ op: 'copy', from: '', path: `/copy${index}` }))))
+      .toEqual(['replacement_patch_operation_failed']);
   });
 
   it('reports a missing target without attempting to read its original', async () => {

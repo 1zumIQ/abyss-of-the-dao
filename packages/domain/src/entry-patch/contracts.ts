@@ -16,12 +16,17 @@ import * as z from 'zod';
 export { DAOYUAN_CORE_ID };
 
 /**
- * Bounds of one signed patch. A patch is authored as the difference between
- * one entry and its edited form, so it stays far below the entry document
- * byte limit that still bounds its signed bytes.
+ * Bounds of one signed patch, whose bytes the entry document limit bounds.
+ * `operations` covers an item-by-item edit of every full keyword list beside
+ * the other fields; the content limits decide how many items a result keeps.
+ * Only `copy` and `move` cost more than their own bytes, because evaluation
+ * clones values of the document for them: a few copies of the document into
+ * itself double it each time. `copiedBytes` bounds the clones of one patch by
+ * the largest entry document.
  */
 export const WORKSHOP_ENTRY_PATCH_LIMITS = Object.freeze({
-  operations: 512,
+  operations: 4_096,
+  copiedBytes: 8 * 1024 * 1024,
   pointerLength: 1_024,
   pointerDepth: 32,
 } as const);
