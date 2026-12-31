@@ -33,6 +33,8 @@ export function createDecoding(life: Lifetime): (picture: Picture) => Effect.Eff
     return worker;
   };
   let decoder: Worker | undefined = begin();
+  // A transferred bitmap can outlive the decoder that handed it over.
+  life.defer(() => { decoder = undefined; });
   const end = (id: number) => { decoder?.postMessage({ id } satisfies Asked); };
   return ({ url, width, tall }) => Effect.callback((resume) => {
     const id = last += 1;

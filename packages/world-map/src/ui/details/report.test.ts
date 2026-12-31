@@ -21,7 +21,11 @@ describe('terrain diagnostics', () => {
   it('detects a repeated tile without sending the sampled pixels to the page', () => {
     const results: Result[] = [];
     const sample = collectSamples((row) => { results.push(row); });
-    for (const tile of tiles) sample(tile)('sampled', [snow.slice()]);
+    const first = snow.slice();
+    sample(tiles[0])('sampled', [first]);
+    // Unmapping the first tile detaches its readback before the second arrives.
+    structuredClone(first, { transfer: [first.buffer] });
+    sample(tiles[1])('sampled', [snow]);
     expect(verdict(results)).toBe('repeated');
     for (const row of results) expect(row).not.toHaveProperty('pixels');
   });

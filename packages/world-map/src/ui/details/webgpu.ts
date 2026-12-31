@@ -2,23 +2,24 @@ import * as Effect from 'effect/Effect';
 import { atOnce } from '../render/device';
 import { BLOCK } from '../render/packing';
 import { WHOLE } from '../render/shaders/whole';
-import { createPacking } from '../render/webgpu/packing';
-import { createResizing } from '../render/webgpu/resizing';
+import { createPacking, type BlockLevels } from '../render/webgpu/packing';
+import { createResizing, FORMATS, LINEAR } from '../render/webgpu/resizing';
 import type { Tile } from './contract';
 import { side } from './inputs';
-import type { Check, Send } from './pixels';
+import { mips, type Check, type Send } from './pixels';
 
 const bytes = side * side * 4;
 const buffer = (gpu: GPUDevice, size: number) => gpu.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
 
-const read = (result: GPUBuffer) => Effect.tryPromise(() => result.mapAsync(GPUMapMode.READ)).pipe(
-  Effect.map(() => new Uint8Array(result.getMappedRange()).slice()),
-  Effect.ensuring(Effect.sync(() => { result.destroy(); })),
-);
+// Keep the view valid until this tile's measurements finish. Never clone the full readback into JS.
+const read = (result: GPUBuffer) => Effect.gen(function* () {
+  yield* Effect.addFinalizer(() => Effect.sync(() => { result.destroy(); }));
+  yield* Effect.tryPromise(() => result.mapAsync(GPUMapMode.READ));
+  return result.getMappedRange();
+});
 
 /** Compare every encoded color block with the texture bytes, skipping alignment padding. */
-type Inspect = NonNullable<Parameters<ReturnType<typeof createPacking>['pack']>[2]>;
-function capture(gpu: GPUDevice, tile: Tile, send: Send, blocks: GPUBuffer, texture: GPUTexture, levels: Parameters<Inspect>[2]) {
+function capture(gpu: GPUDevice, tile: Tile, send: Send, blocks: GPUBuffer, texture: GPUTexture, levels: BlockLevels) {
   const copy = buffer(gpu, blocks.size * 2);
   const encoder = gpu.createCommandEncoder();
   encoder.copyBufferToBuffer(blocks, 0, copy, 0, blocks.size);
@@ -27,7 +28,7 @@ function capture(gpu: GPUDevice, tile: Tile, send: Send, blocks: GPUBuffer, text
   }
   gpu.queue.submit([encoder.finish()]);
   return Effect.gen(function* () {
-    const data = new Uint32Array((yield* read(copy)).buffer);
+    const data = new Uint32Array(yield* read(copy));
     const half = data.length / 2;
     let total = 0, different = 0, empty = 0;
     for (const { offset, bytesPerRow, across, up } of levels) {
@@ -55,16 +56,16 @@ function reader(gpu: GPUDevice, sampler: GPUSampler) {
 }
 @fragment fn filtered(in: Between) -> @location(0) vec4f { return textureSample(picture, linear, in.at); }
 ` });
-  const pipeline = (entryPoint: string) => gpu.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, entryPoint, targets: [{ format: 'rgba8unorm' }] } });
+  const pipeline = (entryPoint: string) => gpu.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, entryPoint, targets: [{ format: FORMATS.colour }] } });
   const exact = pipeline('texel'), sample = pipeline('filtered');
-  const output = gpu.createTexture({ size: [side, side], format: 'rgba8unorm', usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
+  const output = gpu.createTexture({ size: [side, side], format: FORMATS.colour, usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
   return (texture: GPUTexture) => Effect.gen(function* () {
-    const result = buffer(gpu, 4 * bytes);
+    const result = buffer(gpu, (mips.length + 1) * bytes);
     const encoder = gpu.createCommandEncoder();
-    for (let i = 0; i < 4; i++) {
-      const filtered = i === 3;
+    for (let i = 0; i <= mips.length; i++) {
+      const filtered = i === mips.length;
       const program = filtered ? sample : exact;
-      const view = texture.createView(filtered ? {} : { baseMipLevel: i, mipLevelCount: 1 });
+      const view = texture.createView(filtered ? {} : { baseMipLevel: mips[i], mipLevelCount: 1 });
       const pass = encoder.beginRenderPass({ colorAttachments: [{ view: output.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
       pass.setPipeline(program);
       pass.setBindGroup(0, gpu.createBindGroup({ layout: program.getBindGroupLayout(0), entries: [
@@ -75,28 +76,28 @@ function reader(gpu: GPUDevice, sampler: GPUSampler) {
       encoder.copyTextureToBuffer({ texture: output }, { buffer: result, offset: i * bytes, bytesPerRow: side * 4 }, [side, side]);
     }
     gpu.queue.submit([encoder.finish()]);
-    const all = yield* read(result);
-    return { levels: [0, 1, 2].map((i) => all.subarray(i * bytes, (i + 1) * bytes)), filtered: [all.subarray(3 * bytes)] };
+    const all = new Uint8Array(yield* read(result));
+    return { levels: mips.map((_, i) => all.subarray(i * bytes, (i + 1) * bytes)), filtered: [all.subarray(mips.length * bytes)] };
   });
 }
 
 export const webgpu = Effect.fn('map.checkWebGPU')(function* (gpu: GPUDevice, send: Send) {
-  const sampler = gpu.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+  const sampler = gpu.createSampler(LINEAR);
   const resizing = createResizing(gpu, sampler);
-  const pending: Effect.Effect<void, unknown>[] = [];
-  const packing = createPacking(gpu, (_, promise, take) => { pending.push(Effect.tryPromise(() => promise).pipe(Effect.map(take))); });
+  let ready: Effect.Effect<void, Error> = Effect.void;
+  const packing = createPacking(gpu, (_, promise, take) => {
+    ready = Effect.tryPromise(() => promise).pipe(Effect.map(take));
+  }, 'packed');
   send({ kind: 'device', api: 'WebGPU', format: packing.format });
   const sample = reader(gpu, sampler);
-  yield* Effect.all(pending, { concurrency: 'unbounded' });
+  yield* ready;
   const check: Check = (bitmap, tile, show) => Effect.gen(function* () {
-    const plain = atOnce(resizing.upload(bitmap, 'rgba8unorm'));
-    const encoder = gpu.createCommandEncoder();
-    resizing.fillLevels(encoder, plain);
-    gpu.queue.submit([encoder.finish()]);
+    const plain = atOnce(resizing.upload(bitmap, 'packed'));
     const before = yield* sample(plain);
     show('uploaded', before.levels);
-    let compare: Effect.Effect<void, unknown> = Effect.void;
+    let compare: ReturnType<typeof capture> = Effect.void;
     const packed = atOnce(packing.pack(plain, 'packed', (blocks, texture, levels) => {
+      plain.destroy();
       compare = capture(gpu, tile, send, blocks, texture, levels);
     }));
     const after = yield* sample(packed);
@@ -104,7 +105,6 @@ export const webgpu = Effect.fn('map.checkWebGPU')(function* (gpu: GPUDevice, se
     show('compressed', after.levels, before.levels);
     show('sampled', after.filtered, before.filtered);
     packed.destroy();
-    plain.destroy();
   });
   return check;
 });

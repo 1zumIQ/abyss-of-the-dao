@@ -11,7 +11,7 @@ import { createLevels, type Squares } from './levels';
 import { createMist } from './mist';
 import { createPacking } from './packing';
 import { requestGpu } from './request';
-import { createResizing } from './resizing';
+import { createResizing, FORMATS, LINEAR } from './resizing';
 import { createScreens } from './screens';
 import { createMaking } from './when-made';
 
@@ -37,7 +37,6 @@ type Easel = Readonly<{
 type Branch = { group?: GPUBindGroup; readonly next: WeakMap<Texture, Branch> };
 
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
-const FORMATS = { colour: 'rgba8unorm', grey: 'r8unorm', fine: 'rgba16float' } as const satisfies Record<Plane['format'], GPUTextureFormat>;
 const OVER: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
 const BRIGHTEST: GPUBlendComponent = { operation: 'max', srcFactor: 'one', dstFactor: 'one' };
 const LIFTS: GPUBlendComponent = { srcFactor: 'dst', dstFactor: 'one' };
@@ -70,8 +69,7 @@ function layoutOf(row: RowName, first: number, stepMode: GPUVertexStepMode): GPU
 function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanvas, context: GPUCanvasContext, life: Lifetime): Device {
   const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device: gpu, format: canvasFormat, alphaMode: 'opaque' });
-  const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
-  const [clamped, tiled] = [gpu.createSampler(linear), gpu.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat' })];
+  const [clamped, tiled] = [gpu.createSampler(LINEAR), gpu.createSampler({ ...LINEAR, addressModeU: 'repeat', addressModeV: 'repeat' })];
   const [resizing, levels] = [createResizing(gpu, clamped), createLevels(gpu, clamped)];
 
   const visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE;
@@ -265,12 +263,8 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     missing: (...names) => refused('packing') || names.some((name) => refused(name) || (wonders.missing && !stages[name])),
     bytes: PACKED_BYTES,
     *texture(source, keeping = 'exact') {
-      const plain = yield* resizing.upload(source, keeping === 'pairs' ? 'rg8unorm' : FORMATS[keeping === 'grey' ? 'grey' : 'colour']);
-      if (keeping === 'pairs') return textureOf(plain);
-      const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
-      resizing.fillLevels(encoder, plain);
-      gpu.queue.submit([encoder.finish()]);
-      if (keeping === 'exact') return textureOf(plain);
+      const plain = yield* resizing.upload(source, keeping);
+      if (keeping === 'pairs' || keeping === 'exact') return textureOf(plain);
       yield;
       const packed = yield* packing.pack(plain, keeping);
       plain.destroy();

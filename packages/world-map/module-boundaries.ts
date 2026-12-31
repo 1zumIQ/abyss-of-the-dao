@@ -8,7 +8,7 @@ export default {
     grouping: 'directory',
   },
   allowedEdges: {
-    'world-map.ui': ['effect-kit.lifetime', 'effect-kit.react', 'effect-kit.run', 'schema.versioned-envelope', 'ui.diagnostics', 'ui.document-link', 'ui.lazy-with-fallback', 'ui.messages', 'ui.plain-primary-click', 'ui.reduced-motion', 'world-map.atlas'],
+    'world-map.ui': ['effect-kit.dom', 'effect-kit.lifetime', 'effect-kit.react', 'effect-kit.run', 'schema.versioned-envelope', 'ui.diagnostics', 'ui.document-link', 'ui.lazy-with-fallback', 'ui.messages', 'ui.plain-primary-click', 'ui.reduced-motion', 'world-map.atlas'],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['world-map.ui'],

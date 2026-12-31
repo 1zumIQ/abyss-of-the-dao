@@ -1,15 +1,18 @@
+import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { atOnce, levelsOf } from '../render/device';
-import { createPacking } from '../render/webgl/packing';
+import * as Schedule from 'effect/Schedule';
+import { atOnce } from '../render/device';
+import { openContext } from '../render/webgl/context';
 import { compiled } from '../render/webgl/program';
 import { createTextures } from '../render/webgl/textures';
 import { side } from './inputs';
-import type { Check, Send } from './pixels';
+import { mips, type Check, type Send } from './pixels';
 
 /** The check owns this canvas. Never change a binding on the running map. */
-export const webgl = Effect.fn('map.checkWebGL')(function* (gl: WebGL2RenderingContext, send: Send) {
-  const tools = createTextures(gl);
-  const packing = createPacking(gl, tools);
+export const webgl = Effect.fn('map.checkWebGL')(function* (life: Lifetime, send: Send) {
+  const { gl } = openContext(new OffscreenCanvas(side, side), life);
+  if (!gl) throw new Error('No WebGL context for the check');
+  const { texture, packing, hold, forget } = createTextures(gl, 'packed');
   send({ kind: 'device', api: 'WebGL 2', format: packing.format });
   let level: WebGLUniformLocation | null = null;
   const program = compiled(gl, 'texture check', {
@@ -29,11 +32,13 @@ void main() {
   color = level < 0 ? texture(picture, at) : texelFetch(picture, ivec2(at * vec2(textureSize(picture, level))), level);
 }`,
   }, (made) => { level = gl.getUniformLocation(made, 'level'); });
-  while (!packing.ready || !program.ready()) yield* Effect.sleep('10 millis');
-  function sample(texture: WebGLTexture) {
+  yield* Effect.sync(() => packing.ready && program.ready()).pipe(
+    Effect.repeat({ schedule: Schedule.spaced('10 millis'), until: (ready) => ready }),
+  );
+  const sample = (picture: WebGLTexture) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, side, side);
-    tools.hold(texture);
+    hold(picture);
     program.use();
     const read = (mip: number) => {
       gl.uniform1i(level, mip);
@@ -43,20 +48,18 @@ void main() {
       if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL texture check failed');
       return data;
     };
-    return { levels: [0, 1, 2].map(read), filtered: [read(-1)] };
-  }
+    return { levels: mips.map(read), filtered: [read(-1)] };
+  };
   const check: Check = (bitmap, _, show) => Effect.sync(() => {
-    const plain = atOnce(tools.upload(bitmap, 'packed'));
-    const before = sample(plain);
-    show('uploaded', before.levels);
-    if (packing.packs('packed')) {
-      const packed = atOnce(packing.pack(plain, bitmap, levelsOf(bitmap.width, bitmap.height), 'packed'));
-      const after = sample(packed);
-      show('compressed', after.levels, before.levels);
-      show('sampled', after.filtered, before.filtered);
-      tools.forget(packed);
-    } else show('sampled', before.filtered);
-    tools.forget(plain);
+    let before: ReturnType<typeof sample> | undefined;
+    const made = atOnce(texture(bitmap, 'packed', (plain) => {
+      before = sample(plain);
+      show('uploaded', before.levels);
+    }));
+    const after = sample(made);
+    forget(made);
+    show(before ? 'compressed' : 'uploaded', after.levels, before?.levels);
+    show('sampled', after.filtered, before?.filtered);
   });
   return check;
 });

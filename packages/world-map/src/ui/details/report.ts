@@ -17,11 +17,14 @@ export function environment() {
   };
 }
 
+export const blank = (sample: Extract<Result, { kind: 'sample' }>) =>
+  sample.levels.some(({ colors, nonblack }) => colors <= 1 || nonblack === 0);
+
 export function verdict(results: readonly Result[]) {
   const samples = results.filter((item) => item.kind === 'sample');
   if (results.some((item) => item.kind === 'failure' || (item.kind === 'blocks' && item.different > 0))) return 'failure';
   if (results.some((item) => item.kind === 'blocks' && item.empty === item.total)) return 'dark';
-  if (samples.some((sample) => sample.levels.some(({ colors, nonblack }) => colors <= 1 || nonblack === 0))) return 'dark';
+  if (samples.some(blank)) return 'dark';
   const final = samples.filter((sample) => sample.stage === 'sampled');
   if (!tiles.every((tile) => final.some((sample) => sample.tile === tile))) return 'failure';
   return final.some((sample) => sample.repeated) ? 'repeated' : 'passed';

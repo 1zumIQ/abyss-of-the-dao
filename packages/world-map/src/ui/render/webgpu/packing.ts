@@ -1,4 +1,4 @@
-import { BLOCK, blocksIn, FAMILIES, type Packed, type Packing, type Way } from '../packing';
+import { BLOCK, blocksIn, FAMILIES, packersFor, type Packed, type Packing, type Way } from '../packing';
 import { packingOf } from '../shaders/packing';
 import './globals';
 import type { WhenMade } from './when-made';
@@ -30,21 +30,23 @@ function layoutOf(plain: GPUTexture, packing: Packing) {
 }
 
 /** Only an explicit check in an isolated worker requests readable textures. */
-type Inspect = (buffer: GPUBuffer, texture: GPUTexture, levels: ReturnType<typeof layoutOf>['levels']) => void;
+export type BlockLevels = ReturnType<typeof layoutOf>['levels'];
+type Inspect = (buffer: GPUBuffer, texture: GPUTexture, levels: BlockLevels) => void;
 
 /** Packs pictures on the graphics card itself, into a quarter of their memory at most, from which it also reads them faster. */
-export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
+export function createPacking(gpu: GPUDevice, whenMade: WhenMade, only?: Packed) {
   // Every card that WebGPU runs on reads one of the families.
   const table = FAMILIES[gpu.features.has('texture-compression-bc') ? 'desktop' : 'mobile'];
   const pipelines = new Map<string, GPUComputePipeline>();
-  for (const [keeping, packed] of Object.entries(table)) {
+  const entries = packersFor<Packing>(table, only);
+  for (const [keeping, packed] of entries) {
     const module = gpu.createShaderModule({ label: 'packing', code: shaderOf(packed) });
     whenMade('packing', gpu.createComputePipelineAsync({ label: 'packing', layout: 'auto', compute: { module } }), (pipeline) => { pipelines.set(keeping, pipeline); });
   }
 
   return {
     format: FORMATS[table.packed.way],
-    get ready() { return pipelines.size === Object.keys(table).length; },
+    get ready() { return pipelines.size === entries.length; },
     /** Gives a packed copy of a picture with all its levels, made step by step. */
     *pack(plain: GPUTexture, keeping: Packed, inspect?: Inspect): Generator<undefined, GPUTexture, undefined> {
       const [{ width, height }, packing, pipeline] = [plain, table[keeping], pipelines.get(keeping)];

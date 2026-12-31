@@ -1,9 +1,9 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { createMistTurns, createPlanes, createTargets, levelsOf, sideOf, staticBuffers, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
+import { createMistTurns, createPlanes, createTargets, sideOf, staticBuffers, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
 import { createOnDemand } from '../on-demand';
 import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, REPEATING, ROWS, TARGETS, type OnDemand, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
+import { openContext } from './context';
 import { createTextures } from './textures';
-import { createPacking } from './packing';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS, type Shaders } from './shaders.generated';
 
@@ -38,7 +38,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
   });
   // Compiling starts at once, so that most of it is done when the first pictures have arrived.
   for (const name of AT_ONCE) programOf(name);
-  const { formats, bind, hold, forget, make, frameOf, upload } = createTextures(gl);
+  const { formats, bind, hold, forget, make, frameOf, texture, packing } = createTextures(gl);
   const [textures, meshes] = [new WeakMap<Texture, WebGLTexture>(), new WeakMap<Mesh, Made>()];
   const uniforms = gl.createBuffer();
   const bindNumbers = (block: number, from: number, { length }: Places) => { gl.bindBufferRange(gl.UNIFORM_BUFFER, block, uniforms, from * BYTES, length * BYTES); };
@@ -49,7 +49,6 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
     textures.set(texture, made);
     return texture;
   }
-  const packing = createPacking(gl, { hold, make, forget, frameOf });
   const tiled = gl.createSampler();
   gl.samplerParameteri(tiled, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   for (const repeats of REPEATING) gl.bindSampler(UNITS.get(repeats) ?? 0, tiled);
@@ -155,13 +154,8 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
     ready: (...names) => names.map((name) => programOf(name)?.ready()).every(Boolean) && packing.ready,
     missing: (...names) => packing.refused || names.some((name) => programs.get(name)?.refused ?? (wonders.missing && !shaders[name])),
     bytes: packing.bytes,
-    *texture(source, keeping = 'exact') {
-      const made = yield* upload(source, keeping);
-      if (keeping === 'pairs' || keeping === 'exact' || !packing.packs(keeping)) return handleOf(made);
-      yield;
-      const packed = yield* packing.pack(made, source, levelsOf(source.width, source.height), keeping);
-      forget(made);
-      return handleOf(packed);
+    *texture(source, keeping) {
+      return handleOf(yield* texture(source, keeping));
     },
     screen(width, height) {
       const made = make(0);
@@ -267,20 +261,16 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
 
 /** Opens WebGL 2 on a canvas. */
 export const openWebgl: Graphics = (canvas, life, begin) => {
-  const options: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
-  // The browser refuses this one where it has no graphics card to paint with.
-  const swift = canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true });
-  const gl = swift ?? canvas.getContext('webgl2', options);
+  const { gl, software } = openContext(canvas, life);
   if (!gl) {
     begin(undefined, life);
     return;
   }
-  life.defer(() => { gl.getExtension('WEBGL_lose_context')?.loseContext(); });
   let session: Lifetime | undefined;
   const start = () => {
     session?.close();
     session = life.child();
-    begin(createDevice(gl, !swift, session), session);
+    begin(createDevice(gl, software, session), session);
   };
   // A phone may take the graphics away while the page is in the background.
   life.listen(canvas, 'webglcontextlost', (event) => { event.preventDefault(); });

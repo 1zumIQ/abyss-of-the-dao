@@ -1,6 +1,10 @@
 import { levelsOf, STRIP, type Device } from '../device';
+import type { Plane } from '../pipelines';
 import { WHOLE } from '../shaders/whole';
 import './globals';
+
+export const FORMATS = { colour: 'rgba8unorm', grey: 'r8unorm', fine: 'rgba16float' } as const satisfies Record<Plane['format'], GPUTextureFormat>;
+export const LINEAR = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
 
 const SHADER = `${WHOLE}
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -34,10 +38,11 @@ export function createResizing(gpu: GPUDevice, clamped: GPUSampler) {
 
   return {
     resized,
-    *upload(source: Parameters<Device['texture']>[0], format: GPUTextureFormat) {
+    *upload(source: Parameters<Device['texture']>[0], keeping: Parameters<Device['texture']>[1]) {
+      const format = keeping === 'pairs' ? 'rg8unorm' : FORMATS[keeping === 'grey' ? 'grey' : 'colour'];
       const { width, height } = source;
       const plain = gpu.createTexture({
-        size: [width, height], format, mipLevelCount: format === 'rg8unorm' ? 1 : levelsOf(width, height),
+        size: [width, height], format, mipLevelCount: keeping === 'pairs' ? 1 : levelsOf(width, height),
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
       if ('data' in source) gpu.queue.writeTexture({ texture: plain }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
@@ -47,15 +52,15 @@ export function createResizing(gpu: GPUDevice, clamped: GPUSampler) {
           yield;
         }
       }
-      return plain;
-    },
-    /** Fills the coarser levels of a picture, each from the one before. */
-    fillLevels(encoder: GPUCommandEncoder, texture: GPUTexture) {
-      for (let level = 1; level < texture.mipLevelCount; level += 1) {
-        const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView({ baseMipLevel: level, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store' }] });
-        resized(texture, level - 1)(pass);
+      if (keeping === 'pairs') return plain;
+      const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
+      for (let level = 1; level < plain.mipLevelCount; level += 1) {
+        const pass = encoder.beginRenderPass({ colorAttachments: [{ view: plain.createView({ baseMipLevel: level, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store' }] });
+        resized(plain, level - 1)(pass);
         pass.end();
       }
+      gpu.queue.submit([encoder.finish()]);
+      return plain;
     },
   };
 }

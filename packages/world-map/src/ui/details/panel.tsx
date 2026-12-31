@@ -6,10 +6,10 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { diagnosticsMessages } from '@daoyuan/ui/messages';
 import type { Scene } from '../stage/scene';
-import { stages, type Result } from './contract';
-import { tiles } from './inputs';
+import type { Result } from './contract';
+import { stages, tiles } from './inputs';
 import { messages } from './messages';
-import { reportFor, verdict } from './report';
+import { blank, reportFor, verdict } from './report';
 import { useDetails } from './use-details';
 import './panel.css';
 
@@ -36,7 +36,7 @@ function Results({ results }: Readonly<{ results: readonly Result[] }>) {
                 <th>{t(stage)}</th>
                 {tiles.map((tile) => {
                   const sample = samples.find((item) => item.stage === stage && item.tile === tile);
-                  return <td key={tile} data-blank={sample?.levels.some((level) => level.colors <= 1)}>{sample?.levels[0].colors ?? '—'}</td>;
+                  return <td key={tile} data-blank={sample && blank(sample)}>{sample?.levels[0].colors ?? '—'}</td>;
                 })}
               </tr>
             ))}
