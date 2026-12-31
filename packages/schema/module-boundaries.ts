@@ -24,6 +24,7 @@ export default {
       'schema.deep-freeze',
       'schema.json-member',
       'schema.json-pointer',
+      'schema.markdown-nesting',
       'schema.origin',
       'schema.owned-bytes',
       'schema.platform-provider',

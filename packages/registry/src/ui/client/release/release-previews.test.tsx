@@ -9,8 +9,8 @@ import { builtinDlcs, cardBuiltinRegexes, BUNDLE_CORE_VERSION, DAOYUAN_CORE_ID }
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { translate } from '@daoyuan/i18n/core';
 import { modalMessages } from '@daoyuan/modal/messages';
-import { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
-import type { ConsumerReleaseEntryDetail } from '@daoyuan/registry/domain/release-document-presentation';
+import type { WorkshopAddedEntry } from '@daoyuan/domain/entry-content/facts';
+import type { ConsumerReleaseEntryDetail } from '@daoyuan/registry/domain/release-browse';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { createWorkshopModalTestDocument } from '@daoyuan/registry/testing/modal-asset-fixture';
 import {
@@ -36,16 +36,15 @@ const bodyImageUrl = 'https://workshop-content.example/body-only.webp';
 const document = createWorkshopModalTestDocument();
 const worldbook: ConsumerReleaseEntryDetail = {
   presentation: 'modal',
-  entryId,
-  imagesByUrl: new ReleaseImagesByUrl([{ url: bodyImageUrl, width: 150, height: 200 }]),
   asset: workshopModalAssetCodecV4.encode({
     type: 'workshop', packageId, version, entryId, entryType: 'worldbook',
+    textImages: [{ url: bodyImageUrl, width: 150, height: 200 }],
     document: { ...document, images: [], worldbook: { ...document.worldbook, content: `![Body image](${bodyImageUrl})` } },
-  }),
+  }).data,
 };
 
-const resource = (entry: Pick<Extract<ConsumerReleaseEntryDetail, { presentation: 'resource' }>['entry'], 'type' | 'content'>) => ({
-  presentation: 'resource', entryId, entry: { ...entry, operation: 'add', defaultEnabled: true },
+const resource = (entry: Pick<WorkshopAddedEntry<Extract<ConsumerReleaseEntryDetail, { presentation: 'entry' }>['entry']>, 'type' | 'content'>) => ({
+  presentation: 'entry', entryId, entry: { ...entry, operation: 'add', defaultEnabled: true },
 }) as ConsumerReleaseEntryDetail;
 
 const regex = resource({ type: 'regex', content: {
@@ -62,7 +61,7 @@ const preset: ConsumerReleaseEntryDetail = {
   preset: { displayName: 'Moonlit start', scope: 'partial', values: { opening: { kind: 'fixed', text: 'Dusk.' } } },
 };
 const change = (target: Readonly<{ packageId: string; entryId: string }>): ConsumerReleaseEntryDetail => ({
-  presentation: 'change', entryId, kind: 'regex', target, edits: { patch: [{ op: 'remove', path: '/trimStrings/0' }] },
+  presentation: 'entry', entryId, entry: { operation: 'replace', type: 'regex', target, patch: [{ op: 'remove', path: '/trimStrings/0' }] },
 });
 
 /** The signed Registry index: it lists one work, and a built-in one under a name of its own. */

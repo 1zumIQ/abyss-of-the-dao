@@ -7,10 +7,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import type { WorkshopConsumerReleaseContentClient } from '@daoyuan/registry/client';
-import type {
-  ConsumerReleaseContentV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+import { releaseBrowseCodec, type ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-browse';
 import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
@@ -88,9 +85,7 @@ const history: ConsumerPackagePageV1['history'] = {
 };
 
 const overview: ConsumerReleaseContentV1 = {
-  packageId,
-  version,
-  availability: 'available',
+  openingPresets: [],
   readme: {
     preview: '# Verified README',
     totalByteLength: 17,
@@ -107,42 +102,32 @@ const overview: ConsumerReleaseContentV1 = {
       label: '示例条目',
     }],
     totalCount: 1,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
   assets: {
     items: [{
       assetId: 'asset_018f0000-0000-7000-8000-000000000001',
       label: '封面',
-      path: 'assets/cover.webp',
-      blobId: `sha256:${'b'.repeat(64)}`,
-      sha256: 'b'.repeat(64),
-      mimeType: 'image/webp',
       width: 64,
       height: 96,
-      byteLength: 128,
       url: 'https://workshop-content.example/assets/cover.webp',
     }],
     totalCount: 1,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
   styles: {
     items: [{ path: 'assets/style-000.css', ordinal: 0, byteLength: 128 }],
     totalCount: 1,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
-  relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
 };
 
 const back = { fallbackHref: '/workshop' as Route, label: t('back_to_directory') };
 
-/** The release content service: opens with the given overview, or never when none; detail reads never settle. */
-function registrySession(document: ConsumerReleaseContentV1 | null) {
-  const releaseContent: WorkshopConsumerReleaseContentClient = {
-    matchesEntries: () => Promise.resolve(false),
-    open: () => (document ? Promise.resolve(document) : new Promise(() => undefined)),
-    query: () => new Promise(() => undefined),
-  };
-  const session = { releaseContent } as unknown as WorkshopConsumerRegistryContextValue;
+const identity = { packageId, version, availability: 'available' as const, documentSha256: 'a'.repeat(64) };
+
+function registrySession() {
+  const session = { status: 'loading' } as WorkshopConsumerRegistryContextValue;
   return function RegistrySession({ children }: Readonly<{ children: ReactNode }>) {
     return <WorkshopConsumerRegistryContext.Provider value={session}>{children}</WorkshopConsumerRegistryContext.Provider>;
   };
@@ -154,6 +139,10 @@ function renderReleaseView(
 ) {
   return render(
     <ReleaseView
+      initialContent={document && releaseBrowseCodec.encode({
+        ...identity, availability: overrides.availability ?? identity.availability,
+        view: { kind: 'overview', projection: document },
+      })}
       actions={<button type="button">安装 v1.0.0</button>}
       back={back}
       downloadCount={null}
@@ -161,7 +150,7 @@ function renderReleaseView(
       isLatest
       release={{ ...release, ...overrides }}
     />,
-    { wrapper: registrySession(document) },
+    { wrapper: registrySession() },
   );
 }
 
@@ -225,7 +214,7 @@ describe('ReleaseView releases that only change existing entries', () => {
           label: coreTarget.entryId,
         }],
         totalCount: 1,
-        truncated: false,
+        offset: 0, nextOffset: null,
       },
       openingPresets: [
         { entryId: 'entry_018f0000-0000-7000-8000-000000000011', displayName: '青丘来客', scope: 'complete' },

@@ -45,8 +45,7 @@ const registry: WorkshopConsumerRegistryContextValue = {
   status: 'loading',
   failureReason: null,
   registrySnapshotSource: null,
-  consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn() },
-  releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+  consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity: vi.fn() },
   retry: vi.fn(),
   copyPinnedBytesForPreview: vi.fn(),
 };

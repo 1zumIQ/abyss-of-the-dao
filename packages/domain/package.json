@@ -62,6 +62,7 @@
     "./opening/issues": "./src/opening/issues.ts",
     "./readme-preview": "./src/readme-preview/index.ts",
     "./readme-preview/limits": "./src/readme-preview/limits.ts",
+    "./readme-preview/render": "./src/readme-preview/render.ts",
     "./registry/artifact-download": "./src/registry/artifact-download-capability.ts",
     "./registry/card-manifest": "./src/registry/index-card-manifest.ts",
     "./registry/authority": "./src/registry/authority.ts",

@@ -242,7 +242,7 @@ export type ReleaseDocument = WorkshopReleaseDocument;
 export type ReleaseDocumentEntry = ReleaseDocument['entries'][string];
 export type ReleaseDocumentWireSchemaVersion = ReleaseDocumentPersistedWire['schemaVersion'];
 
-export function releaseDocumentAssetEntries(document: ReleaseDocument) {
+export function releaseDocumentAssetEntries(document: Pick<ReleaseDocument, 'assets'>) {
   return Object.entries(document.assets);
 }
 

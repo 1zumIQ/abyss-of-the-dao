@@ -1,11 +1,9 @@
 import type { Nodes, Root } from 'mdast';
-import { definitions } from 'mdast-util-definitions';
 import postcss from 'postcss';
 import valueParser, {
   type FunctionNode,
   type Node as CssValueNode,
 } from 'postcss-value-parser';
-import { visit } from 'unist-util-visit';
 
 import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
@@ -13,7 +11,7 @@ import type { DymodEntryDocumentV1, DymodReplacementDocument } from './manifest-
 import type { WorkshopDymodManifestWire } from './contracts';
 import { workshopDymodPackageReleaseRootAssetIds } from './release-root-policy';
 import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
-import { forEachMarkdownSegment, workshopMarkdownParser } from './markdown-segments';
+import { forEachMarkdownSegment, visitMarkdownResources, workshopMarkdownParser } from './markdown-segments';
 
 export type WorkshopResourceReferenceTextRange = Readonly<{
   start: Readonly<{ line: number; column: number }>;
@@ -66,32 +64,12 @@ export function inspectWorkshopMarkdownResources(
     source,
     (segment) => workshopMarkdownParser.parse(segment) as Root,
     ({ tree, lineOffset }) => {
-      const getDefinition = definitions(tree);
-      visit(tree, (node: Nodes) => {
-        if (node.type === 'link' || node.type === 'image') {
-          const textRange = markdownRange(node.position, lineOffset);
-          references.push({
-            kind: node.type,
-            destination: node.url,
-            ...(textRange === undefined ? {} : { textRange }),
-          });
-          return;
-        }
-        if (node.type === 'linkReference' || node.type === 'imageReference') {
-          const definition = getDefinition(node.identifier);
-          if (!definition) return;
-          const textRange = markdownRange(node.position, lineOffset);
-          references.push({
-            kind: node.type === 'linkReference' ? 'link' : 'image',
-            destination: definition.url,
-            ...(textRange === undefined ? {} : { textRange }),
-          });
-          return;
-        }
-        if (node.type === 'html') {
-          const textRange = markdownRange(node.position, lineOffset);
-          if (textRange) rawHtmlRanges.push(textRange);
-        }
+      visitMarkdownResources(tree, (node, kind, destination) => {
+        const textRange = markdownRange(node.position, lineOffset);
+        references.push({ kind, destination, ...(textRange ? { textRange } : {}) });
+      }, node => {
+        const textRange = markdownRange(node.position, lineOffset);
+        if (textRange) rawHtmlRanges.push(textRange);
       });
     },
   );

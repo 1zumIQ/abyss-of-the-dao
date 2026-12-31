@@ -14,15 +14,8 @@ import {
 import { createdAt, expiresAt, snapshotHandle } from '../../testing/snapshot-handle';
 
 import {
-  WorkshopConsumerReleaseContentError,
-  type WorkshopConsumerReleaseContentViewResultV1,
-} from './consumer-contracts';
-import {
   createWorkshopConsumerRegistrySession,
 } from './consumer-registry-session';
-import type {
-  WorkshopConsumerReleaseContentSessionPort,
-} from './consumer-release-content-session';
 import type {
   WorkshopRegistrySnapshotAcceptance,
 } from './snapshot-client';
@@ -131,10 +124,9 @@ describe('WorkshopConsumerRegistrySession', () => {
     let now = createdAt + 1;
     const fixed = acceptance();
     const load = vi.fn(async () => fixed);
-    const loadReleaseContentModule = vi.fn();
+    const fetch = vi.spyOn(globalThis, 'fetch');
     const session = createWorkshopConsumerRegistrySession({
       createSnapshotClient: () => ({ load }),
-      loadReleaseContentModule,
       now: () => now,
     });
 
@@ -156,7 +148,7 @@ describe('WorkshopConsumerRegistrySession', () => {
       kind: 'not-found',
       resource: 'package',
     });
-    expect(loadReleaseContentModule).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
 
     const first = await session.copyPinnedBytesForPreview();
     first.descriptorBytes[0] = 99;
@@ -282,113 +274,6 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(session.getSnapshot().status).toBe('ready');
   });
 
-  it('loads ReleaseDocument support only on open and retries a failed import', async () => {
-    const dispose = vi.fn();
-    const open = vi.fn(async () => ({ packageId: 'x' }) as never);
-    const query = vi.fn(async () => ({
-      kind: 'entries',
-      projection: {},
-    }) as WorkshopConsumerReleaseContentViewResultV1);
-    const releaseSession = {
-      open,
-      matchesEntries: vi.fn(async () => false),
-      query,
-      dispose,
-    } satisfies WorkshopConsumerReleaseContentSessionPort;
-    const unavailable = new Error('chunk unavailable');
-    const loadReleaseContentModule = vi.fn()
-      .mockRejectedValueOnce(unavailable)
-      .mockResolvedValueOnce({
-        createWorkshopConsumerReleaseContentSession: () => releaseSession,
-      });
-    const session = createWorkshopConsumerRegistrySession({
-      createSnapshotClient: () => ({ load: async () => acceptance() }),
-      loadReleaseContentModule,
-      now: () => createdAt + 1,
-    });
-
-    await expect(session.releaseContent.query(
-      'dlc:daoyuan.missing',
-      '1.0.0',
-      { kind: 'entries', offset: 0 },
-    )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
-    expect(loadReleaseContentModule).not.toHaveBeenCalled();
-
-    await expect(session.releaseContent.open(
-      'dlc:daoyuan.missing',
-      '1.0.0',
-    )).rejects.toMatchObject({ component: 'registry_release_content', reason: 'module-load-failed', cause: unavailable });
-    expect(console.error).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('registry.load_release_document'), expect.objectContaining({ cause: unavailable }),
-    );
-    await expect(session.releaseContent.open(
-      'dlc:daoyuan.missing',
-      '1.0.0',
-    )).resolves.toEqual({ packageId: 'x' });
-    expect(loadReleaseContentModule).toHaveBeenCalledTimes(2);
-    expect(open).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects an uncached open at exact expiry without importing its module', async () => {
-    const loadReleaseContentModule = vi.fn();
-    const session = createWorkshopConsumerRegistrySession({
-      createSnapshotClient: () => ({ load: async () => acceptance() }),
-      loadReleaseContentModule,
-      now: () => expiresAt,
-    });
-
-    await expect(session.releaseContent.open(
-      'dlc:daoyuan.missing',
-      '1.0.0',
-    )).rejects.toEqual(
-      new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED'),
-    );
-    expect(loadReleaseContentModule).not.toHaveBeenCalled();
-  });
-
-  it('delegates cached opens after expiry without importing a new session', async () => {
-    let now = expiresAt - 1;
-    const cachedKeys = new Set<string>();
-    const open = vi.fn(async (packageId: string, requestedVersion: string) => {
-      const key = `${packageId}@${requestedVersion}`;
-      if (cachedKeys.has(key)) return { packageId } as never;
-      if (now >= expiresAt) {
-        throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
-      }
-      cachedKeys.add(key);
-      return { packageId } as never;
-    });
-    const loadReleaseContentModule = vi.fn(async () => ({
-      createWorkshopConsumerReleaseContentSession: () => ({
-        open,
-        matchesEntries: vi.fn(async () => false),
-        query: vi.fn(),
-        dispose: vi.fn(),
-      }) satisfies WorkshopConsumerReleaseContentSessionPort,
-    }));
-    const session = createWorkshopConsumerRegistrySession({
-      createSnapshotClient: () => ({ load: async () => acceptance() }),
-      loadReleaseContentModule,
-      now: () => now,
-    });
-
-    await expect(session.releaseContent.open(
-      'dlc:daoyuan.cached',
-      '1.0.0',
-    )).resolves.toEqual({ packageId: 'dlc:daoyuan.cached' });
-    now = expiresAt;
-    await expect(session.releaseContent.open(
-      'dlc:daoyuan.cached',
-      '1.0.0',
-    )).resolves.toEqual({ packageId: 'dlc:daoyuan.cached' });
-    await expect(session.releaseContent.open(
-      'dlc:daoyuan.uncached',
-      '1.0.0',
-    )).rejects.toEqual(
-      new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED'),
-    );
-    expect(loadReleaseContentModule).toHaveBeenCalledTimes(1);
-  });
 });
 
 

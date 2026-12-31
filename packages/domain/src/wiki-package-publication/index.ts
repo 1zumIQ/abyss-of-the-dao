@@ -3,7 +3,7 @@ import * as z from 'zod';
 
 import { WORKSHOP_UUID_PATTERN, workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
-import { wikiEntryKindSchema, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { wikiEntryKindSchema, workshopWikiEntryId, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 /**
@@ -58,13 +58,17 @@ export function decodeWikiPackagePublication(packageId: string, envelope: unknow
   return decoded.success && decoded.data.data.packageId === packageId ? decoded.data.data : null;
 }
 
+// Bound the wait for a public Wiki match before an entry host chooses Workshop.
+export const WIKI_ENTRY_LOOKUP_TIMEOUT_MS = 1_500;
+
 /** Only the requested entry needs a link. Older v1 answers prove the source version alone. */
 export function wikiEntryEmbedForRelease(
   publication: WikiPackagePublication | null,
   version: string,
   entryId: string,
+  kind: WikiEntryKind,
 ): string | null {
   const entry = publication?.entries.find(candidate => workshopEntryId(candidate.entryId) === entryId);
-  if (!entry || !(entry.contentVersions ?? [entry.version]).includes(version)) return null;
+  if (!entry || entry.kind !== kind || !(entry.contentVersions ?? [entry.version]).includes(version)) return null;
   return workshopEntryEmbedPath(entry.kind, workshopWikiEntryId(entry.entryId));
 }

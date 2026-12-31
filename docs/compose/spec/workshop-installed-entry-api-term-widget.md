@@ -30,7 +30,7 @@ Only a frame warmup or open checks the selected package. It reads Wiki
 visibility and the public Workshop package publication in parallel from the
 admitted origin, without credentials, under one 1.5 second deadline. The
 [shared resolver](../../../packages/domain/src/wiki-package-publication/index.ts)
-uses the same entry ID and content versions as independent package pages.
+checks the same package, entry ID, kind and content versions as independent package pages.
 A match replaces only the path of the themed iframe URL. The installed release
 remains the warmup key and the fallback if discovery fails, the Wiki reports a
 missing page or error, or the frame never becomes ready. Replacing the iframe

@@ -15,6 +15,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   loadExactPublicPackageRelease,
   loadPublicPackageCover,
+  loadPublicReleaseContent,
 } from '@/app/workshop/_lib/public-registry';
 import { publicRegistryPageRead } from '@/app/workshop/_lib/public-registry-page-read';
 import { createWorkshopPageMetadata, workshopReleasePageText } from '@/app/workshop/_lib/workshop-metadata';
@@ -65,9 +66,12 @@ export default function ExactReleasePage({ params }: ExactReleasePageProps) {
       version,
     );
     const cover = yield* portStep(() => loadPublicPackageCover(packageId));
+    const release = projection.data.release;
+    const content = yield* loadPublicReleaseContent(release);
     return (
       <ConsumerExactReleasePage
         initialProjection={projection}
+        initialContent={content}
         initialCover={cover}
         packageId={packageId}
         version={version}

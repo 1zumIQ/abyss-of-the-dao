@@ -2,8 +2,7 @@ import { seedTestEntryContentObjects } from '@daoyuan/assets/testing/entry-conte
 import { createTestEntryContentStore } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { attachCreatedResourceEntry } from '@daoyuan/editor/domain/entry-resource-mutations';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
-import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
+import { isWorkshopEntityAddition, isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -671,7 +670,7 @@ async function createDraftWithSharedAsset() {
       const entries = { ...currentDraft.entries };
       for (const currentEntryId of [entryId, otherEntryId]) {
         const entry = entries[currentEntryId];
-        if (!entry || !isAddedEntityEntry(entry)) throw new Error('Expected an entity addition');
+        if (!entry || !isWorkshopEntityAddition(entry)) throw new Error('Expected an entity addition');
         entries[currentEntryId] = {
           ...entry,
           content: {

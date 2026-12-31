@@ -5,12 +5,14 @@ import type { ReactNode } from 'react';
 
 /** The same compact detail trigger for runtime entries and opening presets. */
 export function ConsumerReleaseEntryButton({
-  label, children, pending, onShow,
+  label, children, pending, onShow, onIntent,
 }: Readonly<{
   label: string;
   children?: ReactNode;
   pending: boolean;
   onShow(): void;
+  /** Mouse movement over a row, excluding scrolling and synthetic touch events. */
+  onIntent?(active: boolean): void;
 }>) {
   return (
     <button
@@ -18,6 +20,8 @@ export function ConsumerReleaseEntryButton({
       type="button"
       aria-haspopup="dialog"
       aria-disabled={pending || undefined}
+      onPointerMove={onIntent && ((event) => { if (!pending && event.pointerType === 'mouse') onIntent(true); })}
+      onPointerLeave={onIntent && (() => onIntent(false))}
       onClick={() => { if (!pending) onShow(); }}
     >
       <span className="c-pub-entry__label">{label}</span>

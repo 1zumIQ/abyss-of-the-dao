@@ -4,6 +4,16 @@ Target source ownership follows the [capability-package specification](./capabil
 
 Consumer preview is anonymous browser-owned capability. A selected file or trusted Scripts host supplies LocalSnapshot; card/body/actual binding/proposal remains only tab/Worker memory and never API/log/storage. One signed pinned Registry Index plus on-demand exact ReleaseDocuments/.dymod describes public facts for all users. SSR current generation is independent; no user lease/URL/Cookie/server solver binds it.
 
+The [public release views](./workshop-cache-invalidation.md#exact-release-browsing)
+share the consumer's pinned Index with the Preview dock. The views read only
+presentation data. They keep no full documents and supply no proof to the
+Worker. A Tavern capture may start on mount and require exact documents even
+before an install action. Count these reads against the actual-snapshot plan
+when measuring browsing. The proposal still solves with the pinned Index
+before fetching missing selected documents and any required historical bases.
+The authenticated byte reader, the Worker evidence closure and the installation
+proofs have their own lifetimes.
+
 ## Import and exact identity
 
 File JSON admission bounds: 16 MiB UTF-8, depth 32, 4,096 Worldbook+Regex records, 200,000 nodes, 4 MiB per string. Reject whole input without truncation. Tavern observation has its own larger typed capacity, not arbitrary-file node quota. Worker alone decodes/hashes/projects; UI receives bounded summaries/details, not full raw state in React context.
@@ -16,7 +26,7 @@ Actual/default/proposed state is separate. The card is one fixed core; Entry Gro
 
 Verify descriptor raw strict canonical bytes/signature/build trust-root/freshness, then raw Index hash/length/canonical identity and exact schema, then RD hash/closure and selected entry facts. Generation is publication order, hash is content identity, schema version is wire lineage. Pin one generation; valid last-known-good may support preview/apply only within freshness policy, never unverified/expired authority or highest-generation durable state.
 
-The Index writer emits compact v4, v5 or v6 as [schema lifecycle](./schema-evolution.md#24-entry-content-tag-and-down-level-emission) registers; v1/v2/v3 readers and frozen plans remain. Descriptor renewal reuses old bytes; storage/Neon/old page/independent Scripts means Index is not current-only. Public availability distinguishes package withdrawn and release yanked, retains tombstone diagnostics and exact immutable historical facts. Preset directory is separate immutable hash-bound object, not local inventory.
+The Index writer emits compact v4 through v7 as [schema lifecycle](./schema-evolution.md#24-entry-content-tag-and-down-level-emission) registers; v1/v2/v3 readers and frozen plans remain. Descriptor renewal reuses old bytes; storage/Neon/old page/independent Scripts means Index is not current-only. Public availability distinguishes package withdrawn and release yanked, retains tombstone diagnostics and exact immutable historical facts. Preset directory is separate immutable hash-bound object, not local inventory.
 
 Index, ReleaseDocument and preview-closure budgets are Domain constants (`@daoyuan/domain/registry/snapshot-limits` and the Registry snapshot budgets). Images load separately. Profile-limit returns CLIENT_PROFILE_LIMIT_EXCEEDED with dimension/actual/limit; 75% watermarks alert. v4 removed unused publication Brotli-budget computation; HTTP compression remains CDN representation, not identity.
 
@@ -28,7 +38,7 @@ installation. The Worker sends the necessary original bytes with the apply
 proof unless the same release already travels with a selected archive.
 
 Before the first ReleaseDocument fetch, authenticate every resource and reserve the complete
-plan's declared byte total against the existing aggregate budget. Up to six workers each read
+plan's declared byte total against the existing aggregate budget. Up to six readers (two on low-memory devices) each read
 a distinct plan index once. The exact-byte reader allocates one output buffer of that resource's
 authenticated length and rejects shorter or longer decoded bodies. The sum of in-flight and
 completed document output capacities therefore cannot exceed the already accepted plan total;

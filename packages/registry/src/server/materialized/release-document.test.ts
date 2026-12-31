@@ -18,12 +18,14 @@ import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry
 
 import {
   MaterializedReleaseDocumentReadError,
-  loadVerifiedMaterializedReleaseDocument,
   readVerifiedMaterializedReleaseDocument,
   type MaterializedReleaseDocumentFailure,
   type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
 import type { MaterializedRegistryByteFetcher, MaterializedRegistrySnapshot } from './registry-reader';
+
+const readDocument = (...args: Parameters<typeof readVerifiedMaterializedReleaseDocument>) =>
+  runPromise(readVerifiedMaterializedReleaseDocument(...args));
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.materialized`;
@@ -187,7 +189,7 @@ describe('verified materialized ReleaseDocument reads', () => {
       current.bytes
     ));
 
-    const verified = await loadVerifiedMaterializedReleaseDocument(
+    const verified = await readDocument(
       current.snapshot,
       packageId,
       version,
@@ -209,7 +211,7 @@ describe('verified materialized ReleaseDocument reads', () => {
   it('rejects a yanked release before fetching bytes for an available-only read', async () => {
     const current = await fixture({ releaseAvailability: 'yanked' });
     const fetchBytes = vi.fn(async () => current.bytes);
-    await expect(loadVerifiedMaterializedReleaseDocument(
+    await expect(readDocument(
       current.snapshot, packageId, version, fetchBytes, 'available',
     )).rejects.toMatchObject({ code: 'RELEASE_NOT_FOUND' });
     expect(fetchBytes).not.toHaveBeenCalled();
@@ -217,7 +219,7 @@ describe('verified materialized ReleaseDocument reads', () => {
 
   it('keeps the verified document readable for a yanked release', async () => {
     const current = await fixture({ releaseAvailability: 'yanked' });
-    const verified = await loadVerifiedMaterializedReleaseDocument(
+    const verified = await readDocument(
       current.snapshot,
       packageId,
       version,
@@ -236,7 +238,7 @@ describe('verified materialized ReleaseDocument reads', () => {
           package: { ...releaseDocument.package, version: '2.0.0' },
         }) });
 
-    await expect(loadVerifiedMaterializedReleaseDocument(
+    await expect(readDocument(
       current.snapshot,
       packageId,
       version,
@@ -249,7 +251,7 @@ describe('verified materialized ReleaseDocument reads', () => {
     const tampered = Uint8Array.from(current.bytes);
     tampered[tampered.byteLength - 1] ^= 1;
     for (const bytes of [new TextEncoder().encode('{"schemaVersion":1}'), tampered]) {
-      await expect(loadVerifiedMaterializedReleaseDocument(
+      await expect(readDocument(
         current.snapshot,
         packageId,
         version,
@@ -276,13 +278,13 @@ describe('verified materialized ReleaseDocument reads', () => {
     });
     const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>();
 
-    await expect(loadVerifiedMaterializedReleaseDocument(
+    await expect(readDocument(
       { ...current.snapshot, index: withdrawnIndex },
       packageId,
       version,
       fetchBytes,
     )).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
-    await expect(loadVerifiedMaterializedReleaseDocument(
+    await expect(readDocument(
       current.snapshot,
       `mod:${publisherId}.missing`,
       version,
@@ -319,7 +321,7 @@ describe('ReleaseDocument read failures', () => {
       () => Promise.reject(offline),
       (): Promise<Uint8Array> => { throw offline; },
     ]) {
-      const error: unknown = await loadVerifiedMaterializedReleaseDocument(snapshot, packageId, version, fetchBytes)
+      const error: unknown = await readDocument(snapshot, packageId, version, fetchBytes)
         .catch((raised: unknown) => raised);
 
       expect(error).toBeInstanceOf(MaterializedReleaseDocumentReadError);
@@ -332,7 +334,7 @@ describe('ReleaseDocument read failures', () => {
     const { snapshot, bytes } = await fixture();
     const bug = new TypeError('evidence is broken');
 
-    await expect(loadVerifiedMaterializedReleaseDocument(
+    await expect(readDocument(
       snapshot, packageId, version, async () => bytes, 'listed', { reuse: () => { throw bug; } },
     )).rejects.toBe(bug);
     expect(readFailureKind(bug)).toBe('defect');

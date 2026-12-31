@@ -54,9 +54,8 @@ function createRegistrySession() {
     consumerRegistry: {
       query: () => new Promise((resolve, reject) => { queries.push({ resolve, reject }); }),
       collection: vi.fn(),
-      packageCover: vi.fn(), packageName: vi.fn(),
+      packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity: vi.fn(),
     },
-    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: () => {
       session.retries += 1;
       return new Promise<boolean>((resolve) => { pendingRetry = resolve; });

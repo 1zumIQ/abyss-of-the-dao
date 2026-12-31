@@ -178,7 +178,7 @@ describe('WorkshopModalContent', () => {
     it('labels the worldbook in the release page without linking back to that page', () => {
       const entry = asset('worldbook', themedImages);
       render(<WorkshopEntryModalContent
-        asset={entry}
+        asset={entry.data}
         work={{ packageId: entry.data.packageId, version: entry.data.version, name: 'Cloud Guest', cover: null }}
         onRequestClose={() => undefined}
       />);

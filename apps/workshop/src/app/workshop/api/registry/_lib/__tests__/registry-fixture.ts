@@ -11,6 +11,7 @@ import type {
   PublicReleaseHistoryV1,
 } from '@daoyuan/registry/domain/contracts';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { releaseBrowseCodec } from '@daoyuan/registry/domain/release-browse';
 import type { WorkshopRegistryRouteService } from '../handlers';
 
 export const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
@@ -185,6 +186,10 @@ export function serviceWith(
       packageId,
       version,
       readme: '# Winter\n',
+    }),
+    getReleaseBrowse: async () => releaseBrowseCodec.encode({
+      packageId, version, availability: 'available', documentSha256: 'a'.repeat(64),
+      view: { kind: 'search', projection: { offset: 0, texts: ['winter'], nextOffset: null } },
     }),
     getReleaseEntries: async () => releaseEntries(),
     getReleaseAssets: async () => releaseAssets(),

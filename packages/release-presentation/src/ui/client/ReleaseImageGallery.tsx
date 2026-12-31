@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type CSSProperties,
@@ -25,6 +26,7 @@ type ReleaseGalleryImage = LightboxImage & Readonly<{
 interface ReleaseImageGalleryProps {
   /** Image slots in full inventory order; null renders an unloaded placeholder. */
   images: readonly (ReleaseGalleryImage | null)[];
+  onNeedImage?(index: number): void;
 }
 
 /** Enable horizontal virtualization above this count; render smaller inventories directly. */
@@ -41,7 +43,7 @@ type GalleryItemStyle = CSSProperties & {
  * Horizontal thumbnail strip with consistent height and responsive width. Arrow buttons advance by viewport;
  * clicking opens the fullscreen lightbox with full-inventory counts.
  */
-export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
+export function ReleaseImageGallery({ images, onNeedImage }: ReleaseImageGalleryProps) {
   const t = useTranslations(releasePresentationMessages);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -65,6 +67,17 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
     horizontal: true,
     gap: GALLERY_GAP_REM * getRootFontSize(),
   });
+
+  // The visible strip includes a short overscan. The lightbox can move
+  // independently, so it asks for its own missing neighbour first.
+  const windowItems = virtualizer.getVirtualItems();
+  const missing = onNeedImage && (selectedIndex === null
+    ? windowItems.find(({ index }) => images[index] === null)?.index
+    : [selectedIndex - 1, selectedIndex + 1].find((index) => images[index] === null));
+  const request = useEffectEvent((index: number) => onNeedImage?.(index));
+  useEffect(() => {
+    if (missing !== undefined) request(missing);
+  }, [missing]);
 
   const syncScrollState = useCallback(() => {
     const viewport = viewportRef.current;
@@ -160,7 +173,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
               className="c-pub-gallery__track"
               style={{ inlineSize: `${virtualizer.getTotalSize()}px` }}
             >
-              {virtualizer.getVirtualItems().map((virtualItem) => {
+              {windowItems.map((virtualItem) => {
                 const itemStyle: GalleryItemStyle = {
                   '--virtual-item-start': `${virtualItem.start}px`,
                 };

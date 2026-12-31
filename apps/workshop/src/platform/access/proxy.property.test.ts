@@ -42,6 +42,7 @@ const PUBLIC_READ_TEMPLATES = [
   'packages/:/releases/:/readme',
   'packages/:/releases/:/readme/raw',
   'packages/:/releases/:/entries',
+  'packages/:/releases/:/browse',
   'packages/:/releases/:/assets',
   'packages/:/releases/:/relations',
   'publishers/:',
@@ -61,7 +62,7 @@ const REGISTRY_ROOT = '/workshop/api/registry';
 const segmentArb = fc.oneof(
   { weight: 3, arbitrary: fc.constantFrom(
     'packages', 'releases', 'downloads', 'rankings', 'counts', 'wiki', 'readme', 'raw', 'entries',
-    'assets', 'relations', 'publishers', 'targets', 'artifact', 'preview', 'opening-directory', 'dymod-keys',
+    'assets', 'relations', 'browse', 'publishers', 'targets', 'artifact', 'preview', 'opening-directory', 'dymod-keys',
   ) },
   { weight: 2, arbitrary: fc.stringMatching(/^[a-z0-9.@%_-]{1,8}$/u) },
   { weight: 1, arbitrary: fc.constant('') },

@@ -23,10 +23,12 @@ import { usePackageDownloadCount } from './use-package-download-counts';
 
 export function ConsumerPackagePage({
   initialProjection,
+  initialContent,
   initialCover,
   packageId,
 }: Readonly<{
   initialProjection: unknown | null;
+  initialContent?: unknown;
   /** The package's cover as the server read it; absent when no server read the page. */
   initialCover?: PublicThumbnailV1 | null;
   packageId: string;
@@ -114,6 +116,7 @@ export function ConsumerPackagePage({
         />
       ) : (
         <ReleaseView
+          initialContent={initialContent}
           cover={cover}
           actions={actions}
           back={back}

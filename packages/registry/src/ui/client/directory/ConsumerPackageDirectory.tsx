@@ -43,6 +43,8 @@ interface ConsumerPackageDirectoryProps<
   titleId: string;
   hasActiveFilters?: boolean;
   emptyPending?: boolean;
+  /** Some works could not be searched, so an empty list is not an empty result. */
+  searchFailed?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
   /** Glyph in the empty state's icon circle; a search mark unless the page's scope has its own. */
@@ -80,6 +82,7 @@ export function ConsumerPackageDirectory<
   titleId,
   hasActiveFilters = false,
   emptyPending = false,
+  searchFailed = false,
   emptyTitle: suppliedEmptyTitle,
   emptyDescription: suppliedEmptyDescription,
   emptyIcon: EmptyIcon = Search,
@@ -132,8 +135,8 @@ export function ConsumerPackageDirectory<
   // The first screen is ready when the arranged grid or settled empty state can show. Visible count or
   // collection failures release a pending site preloader so their retry controls stay reachable.
   useAppEntranceReadiness({
-    ready: items.length === 0 ? !emptyPending : !provisional && !displayPending,
-    failed: collectionFailed || (rankingPending && countsFailed),
+    ready: items.length === 0 ? !emptyPending && !searchFailed : !provisional && !displayPending,
+    failed: collectionFailed || (rankingPending && countsFailed) || (items.length === 0 && !emptyPending && searchFailed),
   });
 
   const ranking = useDirectoryRanking({
@@ -169,7 +172,7 @@ export function ConsumerPackageDirectory<
   );
 
   const content = items.length === 0
-    ? emptyPending ? null : (
+    ? emptyPending || searchFailed ? null : (
       <section className="c-empty c-directory-empty">
         <span className="c-directory-empty__icon" aria-hidden="true"><EmptyIcon /></span>
         <p className="c-empty__title">

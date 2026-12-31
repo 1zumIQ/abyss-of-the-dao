@@ -8,7 +8,7 @@ import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/con
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
-import { WorkshopConsumerPreview } from './WorkshopConsumerPreview';
+import { InlineEntryPreview, WorkshopConsumerPreview } from './WorkshopConsumerPreview';
 
 const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
 
@@ -129,6 +129,35 @@ describe('consumer preview login and request lifecycle', () => {
     await act(async () => old.resolve(Response.json(asset())));
 
     expect(entryHeading()).not.toBeInTheDocument();
+  });
+
+  it('drops inline content on logout and waits for a new consumer grant before restoring it', async () => {
+    const documentSha256 = 'a'.repeat(64);
+    const work = { ...entry, name: DISPLAY_NAME, cover: null };
+    const inline = { work, documentSha256, onClose: vi.fn() };
+    const preview = () => <InlineEntryPreview entry={entry} privatePreview inline={inline} />;
+    const giveEntry = () => Response.json(workshopModalAssetCodecV4.encode({
+      ...asset().data, source: { name: work.name, cover: null, documentSha256 },
+    }));
+    const late = deferred<Response>();
+    reply(giveEntry(), late.promise, new Response(null, { status: 401 }), giveEntry());
+    const view = render(preview());
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
+
+    setSnapshot({ sessionRevision: 1 });
+    view.rerender(preview());
+    expect(entryHeading()).toBeNull();
+    await waitFor(() => expect(auth.state.requests).toHaveLength(2));
+    setSnapshot({ sessionRevision: 2 });
+    view.rerender(preview());
+    expect(await signIn()).toBeVisible();
+    await act(async () => late.resolve(giveEntry()));
+    expect(entryHeading()).toBeNull();
+
+    setSnapshot({ consumerAuthorizations: [{ ...GRANT, authorizationId: 'replacement' }] });
+    view.rerender(preview());
+    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
+    expect(auth.state.requests.every(({ init }) => init?.cache === 'no-store')).toBe(true);
   });
 
   it('does not render a valid envelope for a different requested identity', async () => {

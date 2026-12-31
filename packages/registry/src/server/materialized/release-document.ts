@@ -8,21 +8,24 @@ import { findVisiblePackage, findVisibleRelease } from '@daoyuan/registry/domain
 import type {
   ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import { assertRegistrySnapshotDescriptorFreshAtV1, RegistrySnapshotFreshnessError, verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
 import { registryContentBaseUrlSchema, registryContentUrl } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV6,
   RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { declareFailures, portStep } from '@daoyuan/effect-kit/ports';
 
-import type {
-  MaterializedRegistryByteFetcher,
-  MaterializedRegistrySnapshot,
-  MaterializedReleaseDocumentEvidence,
+import type { WorkshopMaterializedRegistryRuntime } from './read-runtime';
+import {
+  declareSnapshotReadFailure,
+  type MaterializedRegistryByteFetcher,
+  type MaterializedRegistrySnapshot,
+  type MaterializedReleaseDocumentEvidence,
+  type MaterializedReleaseDocumentEvidenceKey,
 } from './registry-reader';
 
 export type VerifiedMaterializedReleaseDocumentV1 = Readonly<{
@@ -75,7 +78,7 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   rawPackageId: string,
   rawVersion: string,
   fetchBytes: MaterializedRegistryByteFetcher,
-  admission: 'listed' | 'available' = 'listed',
+  admission: Parameters<typeof findVisibleRelease>[2] = 'listed',
   evidence?: MaterializedReleaseDocumentEvidence,
 ): Effect.fn.Return<VerifiedMaterializedReleaseDocumentV1, MaterializedReleaseDocumentFailure> {
   const workshopPackage = findVisiblePackage(snapshot.index, rawPackageId);
@@ -103,16 +106,40 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   return Object.freeze({ workshopPackage, release, document });
 });
 
-/** The Promise port of {@link readVerifiedMaterializedReleaseDocument} for hosts that inject it. */
-export function loadVerifiedMaterializedReleaseDocument(
-  snapshot: MaterializedRegistrySnapshot,
-  rawPackageId: string,
-  rawVersion: string,
-  fetchBytes: MaterializedRegistryByteFetcher,
-  admission: 'listed' | 'available' = 'listed',
-  evidence?: MaterializedReleaseDocumentEvidence,
-): Promise<VerifiedMaterializedReleaseDocumentV1> {
-  return runPromise(readVerifiedMaterializedReleaseDocument(
-    snapshot, rawPackageId, rawVersion, fetchBytes, admission, evidence,
-  ));
-}
+export type MaterializedReleaseReader = Pick<
+  WorkshopMaterializedRegistryRuntime, 'loadSnapshot' | 'fetchReleaseDocumentBytes' | 'releaseDocuments'
+>;
+
+/**
+ * Interactive reads must still be admitted after waiting for immutable bytes.
+ * An absent release is a normal miss. Expiry and integrity failures propagate.
+ */
+export const readFreshMaterializedReleaseDocument = Effect.fn(
+  'registry.materialized.read-fresh-release',
+)(function* (
+  reader: MaterializedReleaseReader,
+  identity: Pick<MaterializedReleaseDocumentEvidenceKey, 'packageId' | 'version'>,
+  admission: Parameters<typeof findVisibleRelease>[2],
+) {
+  const snapshot = yield* portStep(() => reader.loadSnapshot(), declareSnapshotReadFailure);
+  const fresh = Clock.currentTimeMillis.pipe(Effect.flatMap(now => declareFailures(
+    Effect.try({
+      try: () => assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now),
+      catch: (cause) => cause,
+    }),
+    (raised) => raised instanceof RegistrySnapshotFreshnessError ? raised : undefined,
+  )));
+  yield* fresh;
+  const verified = yield* readVerifiedMaterializedReleaseDocument(
+    snapshot, identity.packageId, identity.version, reader.fetchReleaseDocumentBytes, admission, reader.releaseDocuments,
+  ).pipe(
+    // A hidden or missing release is an expected miss for a pinned client.
+    Effect.catchTags({
+      RegistryPackageNotFound: () => Effect.succeed(null),
+      RegistryReleaseNotFound: () => Effect.succeed(null),
+    }),
+  );
+  if (!verified) return null;
+  yield* fresh;
+  return { ...verified, contentBaseUrl: snapshot.descriptor.contentBaseUrl };
+});

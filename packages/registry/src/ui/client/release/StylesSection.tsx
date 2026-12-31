@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { CONSUMER_RELEASE_STYLE_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
-import type { ConsumerReleaseStylePageV1 } from '@daoyuan/registry/domain/release-document-presentation';
+import type { ConsumerReleaseStylePageV1 } from '@daoyuan/registry/domain/release-browse';
 import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { formatBytes } from '@daoyuan/ui/format-bytes';
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';

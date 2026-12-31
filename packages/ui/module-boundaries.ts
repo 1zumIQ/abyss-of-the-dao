@@ -118,6 +118,7 @@ export default {
     'ui.tabs': ['ui.cn'],
     'ui.format-bytes': ['i18n.core'],
     'ui.template-elements': ['i18n.react', 'ui.code-viewer', 'ui.lazy-with-fallback', 'ui.messages', 'ui.template-markdown-styles'],
+    'ui.markdown': ['schema.markdown-nesting'],
     'ui.template-markdown': ['ui.markdown', 'ui.template-elements'],
     'ui.template-source': ['i18n.react', 'ui.lazy-with-fallback', 'ui.messages', 'ui.template-source-code', 'ui.template-source-styles'],
     'ui.template-source-code': ['i18n.react', 'ui.code-viewer', 'ui.messages'],

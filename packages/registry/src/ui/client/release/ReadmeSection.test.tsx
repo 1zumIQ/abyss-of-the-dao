@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   ConsumerReleaseContentV1,
   ConsumerReleaseReadmePageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+} from '@daoyuan/registry/domain/release-browse';
 
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
@@ -25,8 +25,7 @@ const readme: ConsumerReleaseContentV1['readme'] = {
 
 function continuationPage(source: string): ConsumerReleaseReadmePageV1 {
   return {
-    packageId: 'dlc:daoyuan.consumer_content',
-    version: '1.0.0',
+    allowedImageUrls: [],
     page: {
       offset: 128,
       source,
@@ -48,6 +47,7 @@ type SectionProps = Readonly<{
 function section({ page, pending = false, readme: shown = readme, visitedOffsetCount = 1, onContinue = vi.fn() }: SectionProps) {
   return (
     <ReadmeSection
+      canRead
       page={page}
       pending={pending}
       readme={shown}

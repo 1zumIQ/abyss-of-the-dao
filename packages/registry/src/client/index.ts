@@ -1,6 +1,4 @@
 export {
-  WorkshopConsumerReleaseContentCancelledError,
-  WorkshopConsumerReleaseContentError,
   type WorkshopConsumerRegistryClient,
   type WorkshopConsumerRegistryPinnedBytesV1,
   type WorkshopConsumerRegistryQueryResultV1,
@@ -9,7 +7,6 @@ export {
   type WorkshopConsumerRegistrySessionSnapshot,
   type WorkshopConsumerRegistrySessionStatus,
   type WorkshopConsumerRegistrySnapshotSourceV1,
-  type WorkshopConsumerReleaseContentClient,
 } from './consumer-contracts';
 export {
   acceptWorkshopRegistrySnapshotBytesValue,

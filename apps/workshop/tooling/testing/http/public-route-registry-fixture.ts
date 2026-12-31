@@ -1,9 +1,12 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 
+import { createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
+  decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -46,7 +49,56 @@ function base64Url(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64url');
 }
 
-function createFixturePackage(index: number, fixtureIdentity: string) {
+const worldbookId = 'entry_018f0000-0000-7000-8000-000000000001';
+const regexId = 'entry_018f0000-0000-7000-8000-000000000002';
+
+/** Derive the same public bytes in the signer and the local content origin, without a second fixture file. */
+function fixtureDocument(packageId: string, release: Readonly<{
+  displayName: string;
+  summary: string;
+  tags: readonly string[];
+}>) {
+  return {
+    schemaVersion: 1,
+    package: {
+      type: 'mod', id: packageId, name: packageId.slice('mod:'.length),
+      publisherId: PUBLIC_ROUTE_FIXTURE_PUBLISHER_ID, version: '1.0.0', displayName: release.displayName,
+    },
+    summary: release.summary,
+    tags: release.tags,
+    artifact: { sha256: 'a'.repeat(64), byteLength: 2_048, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    entries: {
+      [worldbookId]: {
+        type: 'worldbook', defaultEnabled: true,
+        content: {
+          displayName: 'Harbour records', images: [],
+          worldbook: { ...createDymodTestWorldbook(), keys: packageId === PUBLIC_ROUTE_FIXTURE_PACKAGE_ID ? ['lighthouse'] : [] },
+        },
+      },
+      [regexId]: { type: 'regex', defaultEnabled: false, content: createTestReplacementRegex().regexContent },
+    },
+    ordering: { worldbookOrder: [worldbookId], regexOrder: [regexId], styleOrder: [] },
+    readme: '## Harbour guide',
+    assets: {}, styles: {},
+  } as const;
+}
+
+export async function publicRouteFixtureDocuments(fixture: SignedPublicRouteRegistryFixture) {
+  const index = decodeRegistryIndexWire(JSON.parse(Buffer.from(fixture.indexBytes).toString('utf8')) as unknown);
+  const documents = new Map<string, Uint8Array>();
+  for (const pkg of index.packages) {
+    if (pkg.availability === 'withdrawn') continue;
+    for (const release of pkg.releases) {
+      const document = await identifyReleaseDocument(fixtureDocument(pkg.packageId, release));
+      documents.set(new URL(release.releaseDocument.pathname, fixture.contentBaseUrl).href, document.bytes);
+    }
+  }
+  return documents;
+}
+
+async function createFixturePackage(index: number, fixtureIdentity: string) {
   const isControlPackage = index === 0;
   const packageId = isControlPackage
     ? PUBLIC_ROUTE_FIXTURE_PACKAGE_ID
@@ -55,6 +107,12 @@ function createFixturePackage(index: number, fixtureIdentity: string) {
     ? PACKAGE_RECORD_ID
     : `018f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
 
+  const document = fixtureDocument(packageId, {
+    displayName: isControlPackage ? 'HTTP semantics fixture' : `Variable-height directory fixture ${index}`,
+    summary: `Local HTTP semantics fixture ${fixtureIdentity}`,
+    tags: isControlPackage ? [] : index % 2 === 0 ? ['story', 'character', 'gameplay', 'other'] : ['story'],
+  });
+  const { sha256, byteLength } = await identifyReleaseDocument(document);
   return {
     packageId,
     type: 'mod',
@@ -65,38 +123,28 @@ function createFixturePackage(index: number, fixtureIdentity: string) {
       currentAvatarUrl: null,
     },
     releases: [{
-      version: '1.0.0',
+      version: document.package.version,
       availability: 'available',
-      displayName: isControlPackage
-        ? 'HTTP semantics fixture'
-        : `Variable-height directory fixture ${index}`,
-      summary: `Local HTTP semantics fixture ${fixtureIdentity}`,
-      tags: isControlPackage
-        ? []
-        : index % 2 === 0
-          ? ['story', 'character', 'gameplay', 'other']
-          : ['story'],
+      displayName: document.package.displayName,
+      summary: document.summary,
+      tags: document.tags,
       publishedAt: '2026-07-27T00:00:00.000Z',
       counts: {
         dependencies: 1,
         conflicts: 0,
         worldbookEntries: 1,
         characterEntries: 0,
-        regexEntries: 0,
+        regexEntries: 1,
         styles: 0,
         assets: 0,
       },
-      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-      conflicts: {},
-      artifact: {
-        sha256: 'a'.repeat(64),
-        byteLength: 2_048,
-        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-      },
+      dependencies: document.dependencies,
+      conflicts: document.conflicts,
+      artifact: document.artifact,
       releaseDocument: {
         pathname: `packages/${recordId}/releases/1.0.0/release-document.json`,
-        sha256: 'b'.repeat(64),
-        byteLength: 1_024,
+        sha256,
+        byteLength,
         mediaType: 'application/json',
       },
       thumbnail: null,
@@ -126,10 +174,10 @@ Promise<SignedPublicRouteRegistryFixture> {
   const index = {
     schemaVersion: 1,
     cardManifests: [],
-    packages: Array.from(
+    packages: await Promise.all(Array.from(
       { length: directoryPackageCount },
       (_, index) => createFixturePackage(index, fixtureIdentity),
-    ),
+    )),
   } as const;
   const indexIdentity = await identifyRegistryIndex(index);
   const unsignedDescriptor = {

@@ -1,6 +1,6 @@
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
-import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
+import { isWorkshopEntityAddition } from '@daoyuan/domain/entry-content/facts';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { eq, sql } from 'drizzle-orm';
@@ -668,7 +668,7 @@ describe('Workshop authoring private read models', () => {
   it('reads Dashboard and section summaries without decoding unrelated large entry bodies', async () => {
     const draft = createValidationFixtureDraft();
     const entry = draft.entries[entryId]!;
-    if (!isAddedEntityEntry(entry)) throw new Error('Expected a worldbook addition fixture');
+    if (!isWorkshopEntityAddition(entry)) throw new Error('Expected a worldbook addition fixture');
     await replaceActiveDraftEnvelope({
       schemaVersion: 3,
       data: {

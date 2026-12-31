@@ -55,6 +55,7 @@ const cases: Array<[string, (request: Request) => Promise<Response>]> = [
   [releasePath, (req) => handlers.getExactRelease(req, releaseParams)],
   [`${releasePath}/readme`, (req) => handlers.getReleaseReadme(req, releaseParams)],
   [`${releasePath}/readme/raw`, (req) => handlers.getReleaseReadmeRaw(req, releaseParams)],
+  [`${releasePath}/browse?kind=search&offset=0`, (req) => handlers.getReleaseBrowse(req, releaseParams)],
   [`${releasePath}/entries`, (req) => handlers.getReleaseEntries(req, releaseParams)],
   [`${releasePath}/assets`, (req) => handlers.getReleaseAssets(req, releaseParams)],
   [`${releasePath}/relations`, (req) => handlers.getReleaseRelations(req, releaseParams)],

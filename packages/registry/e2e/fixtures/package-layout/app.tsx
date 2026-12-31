@@ -3,24 +3,19 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
-import { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
 import type { ConsumerExactReleaseV1 } from '@daoyuan/registry/domain/public-index-query';
-import type { ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-document-presentation';
+import { releaseBrowseCodec, type ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-browse';
 import { Button } from '@daoyuan/ui/button';
-import { createWorkshopModalTestDocument, workshopModalTestIds } from '../../../testing/modal-asset-fixture';
 
 import { ReleaseView } from '../../../src/ui/client/release/ReleaseView';
 import { WorkshopConsumerRegistryContext, type WorkshopConsumerRegistryContextValue } from '../../../src/ui/client/session/WorkshopConsumerRegistryContext';
-import { coreDependencies, coverUrl, fixtureInstallLabel, isCoreDependencyRange, summaries, textAfterImage } from './values';
+import { coreDependencies, coverUrl, fixtureInstallLabel, isCoreDependencyRange, summaries, packageId, entryId, displayName, galleryUrl, historyIdentity } from './values';
 
 const parameters = new URLSearchParams(window.location.search);
 const range = parameters.get('range');
 const dependencies = isCoreDependencyRange(range) ? [coreDependencies[range]] : [];
 const summary = parameters.get('summary') === 'link' ? summaries.link : summaries.short;
-const packageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.character_01a09038b611709b8f4e3e157aa49c2d';
-
 const release: ConsumerExactReleaseV1 = {
   packageId,
   type: 'mod',
@@ -32,19 +27,15 @@ const release: ConsumerExactReleaseV1 = {
     : summary,
   tags: [],
   publishedAt: '2026-10-22T12:00:00.000Z',
-  availability: 'available',
+  availability: parameters.has('historical') ? 'yanked' : 'available',
   contentCounts: { worldbook: 1, character: 1, regex: 0, script: 0, styles: 0, assets: 1, openingPresets: 0 },
   relationCounts: { dependencies: dependencies.length, conflicts: 0 },
   relations: { dependencies, conflicts: [], ineligibleComponentIds: [], totalCount: dependencies.length, truncated: false },
   artifact: { sha256: 'a'.repeat(64), byteLength: 3277, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
 };
 
-const entryId = 'entry_018f0000-0000-7000-8000-000000000002';
-const displayName = '铸魂之材 · 工匠遗留的一箱手制器具';
 const content: ConsumerReleaseContentV1 = {
-  packageId,
-  version: release.version,
-  availability: 'available',
+  openingPresets: [],
   readme: { preview: null, totalByteLength: 0, truncated: false, allowedImageUrls: [] },
   entries: {
     items: [
@@ -52,39 +43,25 @@ const content: ConsumerReleaseContentV1 = {
       { entryId, kind: 'worldbook', operation: 'add', ordinal: 1, defaultEnabled: true, label: displayName },
     ],
     totalCount: 2,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
   assets: {
-    items: [{ assetId: 'asset_018f0000-0000-7000-8000-000000000001', label: '封面', path: 'assets/cover.webp', blobId: `sha256:${'b'.repeat(64)}`, sha256: 'b'.repeat(64), mimeType: 'image/webp', width: 150, height: 200, byteLength: 830, url: coverUrl }],
+    items: [{ assetId: 'asset_018f0000-0000-7000-8000-000000000001', label: '封面', width: 150, height: 200, url: galleryUrl }],
     totalCount: 1,
-    truncated: false,
+    offset: 0, nextOffset: null,
   },
-  styles: { items: [], totalCount: 0, truncated: false },
-  relations: release.relations,
+  styles: { items: [], totalCount: 0, offset: 0, nextOffset: null },
 };
+const identity = { ...historyIdentity, version: release.version, availability: release.availability };
 
 const unavailable = async (): Promise<never> => { throw new Error('Unsupported Registry operation in the layout fixture.'); };
 const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
-  consumerRegistry: { query: unavailable, collection: () => [], packageCover: () => null, packageName: () => null },
-  releaseContent: {
-    open: async () => content,
-    matchesEntries: async () => true,
-    query: async (packageId, version, view) => {
-      if (view.kind !== 'entry-detail' || view.entryId !== entryId) return unavailable();
-      const document = createWorkshopModalTestDocument();
-      if (parameters.has('image')) {
-        document.worldbook.content += `\n\n![附图](${workshopModalTestIds.imageUrl})\n\n${textAfterImage}`;
-      }
-      const imagesByUrl = new ReleaseImagesByUrl([{ ...content.assets.items[0]!, url: workshopModalTestIds.imageUrl }]);
-      const asset = workshopModalAssetCodecV4.encode({
-        type: 'workshop', packageId, version, entryId, entryType: 'worldbook',
-        document: { ...document, displayName, images: [] },
-      });
-      return { kind: 'entry-detail', projection: { presentation: 'modal', packageId, version, entryId, asset, imagesByUrl } };
-    },
+  consumerRegistry: {
+    query: unavailable, collection: () => [], packageCover: () => null, packageName: () => null,
+    releaseIdentity: () => identity,
   },
   retry: async () => true,
   copyPinnedBytesForPreview: unavailable,
@@ -106,6 +83,7 @@ createRoot(document.getElementById('root')!).render(
     <AppRouterContext.Provider value={createFixtureAppRouter('package-layout-fixture')}>
       <WorkshopConsumerRegistryContext.Provider value={registry}>
         <ReleaseView
+          initialContent={releaseBrowseCodec.encode({ ...identity, view: { kind: 'overview', projection: content } })}
           actions={<FixtureActions />}
           back={{ fallbackHref: '/workshop', label: 'Workshop' }}
           cover={{ status: 'ready', thumbnail: { url: coverUrl, width: 600, height: 800, blurDataURL: coverUrl } }}

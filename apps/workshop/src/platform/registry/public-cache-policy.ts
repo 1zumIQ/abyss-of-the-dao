@@ -11,7 +11,7 @@ export function isConsumerPreviewPublic(environment: Readonly<Record<string, str
   return readWorkshopRuntimeEnvironment(environment) === 'production';
 }
 
-export function entryPreviewScopes({ packageId, version }: WorkshopPreviewEntryIdentity): RegistryPublicCacheScope[] {
+export function releaseAvailabilityScopes({ packageId, version }: Pick<WorkshopPreviewEntryIdentity, 'packageId' | 'version'>): RegistryPublicCacheScope[] {
   return [{ kind: 'package', packageId }, { kind: 'release-availability', packageId, version }];
 }
 
@@ -27,7 +27,7 @@ function publicRegistryReadTags(
 }
 
 export function tagEntryPreviewPage(entry: WorkshopPreviewEntryIdentity, available: boolean) {
-  const scopes = entryPreviewScopes(entry);
+  const scopes = releaseAvailabilityScopes(entry);
   // A previously absent release can appear on publication. Existing versions
   // have immutable content and stay warm when a different version is published.
   if (!available) scopes.push({ kind: 'package-history', packageId: entry.packageId });

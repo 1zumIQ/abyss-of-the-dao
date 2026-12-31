@@ -16,13 +16,12 @@ export const PACKAGE_COVER_UNAVAILABLE: PackageCoverState = Object.freeze({
 
 /**
  * The cover the directory card shows for one package. A server-rendered page passes the one it read, so the image
- * is in its HTML and stays; null says the package has none. Without it the cover comes from the signed Registry
- * index the session holds.
+ * is in its HTML. Once the signed Registry takes over, the same pinned Index supplies cover and release.
  */
 export function usePackageCover(packageId: string, initialCover?: PublicThumbnailV1 | null): PackageCoverState {
   const { consumerRegistry, status } = useWorkshopConsumerRegistry();
   return useMemo(() => {
-    if (initialCover !== undefined) return { status: 'ready', thumbnail: initialCover };
+    if (initialCover !== undefined && (status === 'loading' || status === 'failed')) return { status: 'ready', thumbnail: initialCover };
     if (status === 'loading') return { status: 'pending' };
     // A Registry that cannot become ready never answers.
     if (status === 'failed') return PACKAGE_COVER_UNAVAILABLE;

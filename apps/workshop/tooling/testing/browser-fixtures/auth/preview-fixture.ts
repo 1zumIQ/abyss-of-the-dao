@@ -1,5 +1,6 @@
 /** Isolated publication bytes; production readers and authentication own every admission decision. */
 import { generateKeyPairSync } from 'node:crypto';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import type { DpopConsumerReplayPort } from '@daoyuan/auth/server/dpop-consumer';
 import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
@@ -7,9 +8,8 @@ import { createArtifactConsumerAuthenticator } from '@daoyuan/registry/server/ar
 import { createArtifactConsumerDpopVerifier } from '@daoyuan/registry/server/artifact-consumer-dpop';
 import { createConsumerPreviewAuthorizer } from '@/platform/registry/consumer-preview-access';
 import { createWorkshopEntryPreviewHttpHandler } from '@/platform/registry/entry-preview-http';
-import { loadWorkshopModalEntryWithDependencies } from '@daoyuan/registry/server/modal-entry';
+import { readWorkshopModalEntry } from '@daoyuan/registry/server/modal-entry';
 import { createMaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';
-import { loadVerifiedMaterializedReleaseDocument } from '@daoyuan/registry/server/materialized/release-document';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
 import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
@@ -73,10 +73,10 @@ export async function createAuthenticatedPreviewFixture(environment: Readonly<Re
   });
   return createWorkshopEntryPreviewHttpHandler({
     environment, authorize,
-    loadEntry: params => loadWorkshopModalEntryWithDependencies(params, {
+    loadEntry: params => runPromise(readWorkshopModalEntry(params, {
       loadSnapshot,
-      getRuntime: () => ({ fetchReleaseDocumentBytes: fetchBytes, releaseDocuments: loadSnapshot.releaseDocuments }),
-      loadVerified: loadVerifiedMaterializedReleaseDocument,
-    }),
+      fetchReleaseDocumentBytes: fetchBytes,
+      releaseDocuments: loadSnapshot.releaseDocuments,
+    })),
   });
 }

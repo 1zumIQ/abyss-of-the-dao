@@ -11,7 +11,8 @@ import {
   EntityEntryModal,
   InjectionSettings,
 } from '@daoyuan/release-presentation/ui/client/entry-preview/EntityEntry';
-import { EntryText, readsAsMarkdown } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryText';
+import { readsAsMarkdown } from '@daoyuan/release-presentation/domain/entry-text';
+import { EntryText } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryText';
 import { Fact, KeywordPanel } from '@daoyuan/release-presentation/ui/client/entry-preview/entry-parts';
 import { reviewSubmissionAssetPreviewApiPath } from '@daoyuan/review/ui/routes';
 import { Badge } from '@daoyuan/ui/badge';
