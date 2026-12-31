@@ -318,9 +318,9 @@ test('a phone keeps the review desk tabs and type filter in the top bar menu', a
   await bar.getByRole('button', { name: 'Administration navigation and settings', exact: true }).click();
   const menu = page.getByRole('menu');
   for (const name of [
-    `${review('desktabs.waiting')} 0`,
-    `${review('desktabs.publishing')} ${review('desktabs.failedCount', { count: '1' })}`,
-    `${review('desktabs.decided')} ${review('desktabs.lastThirtyDays')}`,
+    review('desktabs.waiting'),
+    review('desktabs.publishing'),
+    review('desktabs.decided'),
     review('reviewqueue.all'),
     review('typelabels.communityMod'),
     review('typelabels.officialDlc'),

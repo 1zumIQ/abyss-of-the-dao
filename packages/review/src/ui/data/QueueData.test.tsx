@@ -230,7 +230,7 @@ describe('Review desk tabs', () => {
       return within(await screen.findByRole('menu'));
     };
 
-    fireEvent.click((await openMenu()).getByRole('menuitem', { name: `${tu('desktabs.publishing')} ${failed}` }));
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: tu('desktabs.publishing') }));
     expect(router.push).toHaveBeenCalledWith('/workshop/review?view=publishing&packageType=mod');
 
     fireEvent.click((await openMenu()).getByRole('menuitem', { name: tu('typelabels.officialDlc') }));

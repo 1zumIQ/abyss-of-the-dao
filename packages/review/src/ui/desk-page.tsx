@@ -1,12 +1,12 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { Check } from 'lucide-react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { reviewDeskViewPath, type ReviewDeskView } from '@daoyuan/review/ui/routes';
+import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { usePageRouter } from '@daoyuan/ui/page-link';
 import { AdministrationDetailTabs } from '@daoyuan/workshop-administration/ui/administration-detail';
@@ -16,6 +16,31 @@ import { useManagementNavigationAccess } from '@daoyuan/workshop-administration/
 import { messages } from './messages';
 
 type DeskType = 'all' | WorkshopPackageType;
+
+/** A segmented control in the phone menu; its options are menu items, so picking one closes the menu. */
+function menuSegment(
+  label: string,
+  options: readonly Readonly<{ label: string; current: boolean; onSelect: () => void }>[],
+): MobileShellMenuItem {
+  return {
+    kind: 'custom',
+    key: label,
+    content: (
+      <div aria-label={label} className="c-segmented c-segmented--fill" role="group">
+        {options.map((option) => (
+          <DropdownMenuItem
+            aria-current={option.current ? 'page' : undefined}
+            className="c-segmented__item"
+            key={option.label}
+            onSelect={option.onSelect}
+          >
+            {option.label}
+          </DropdownMenuItem>
+        ))}
+      </div>
+    ),
+  };
+}
 
 /**
  * The desk's frame around the shown tab. Its tabs are links, so each is a page of its own, and may
@@ -93,33 +118,17 @@ export function DeskPage({
     }))
     : [];
 
-  const menuItems: readonly MobileShellMenuItem[] = [
-    { kind: 'label', key: 'desk-views', label: translateCopy('desktabs.reviewDesk') },
-    ...tabs.map((tab): MobileShellMenuItem => ({
-      kind: 'action',
-      key: `desk-view:${tab.href}`,
+  const menuItems = [
+    menuSegment(translateCopy('desktabs.reviewDesk'), tabs.map((tab) => ({
       label: tab.label,
-      ariaLabel: tab.count === undefined ? undefined : `${tab.label} ${tab.count}`,
-      trailing: <>
-        {tab.count === undefined ? null : (
-          <span className="c-admin-detail-tabs__count" data-tone={tab.attention ? 'attention' : undefined}>
-            {tab.count}
-          </span>
-        )}
-        {tab.current ? <Check aria-hidden="true" /> : null}
-      </>,
+      current: tab.current,
       onSelect: () => router.push(tab.href),
-    })),
-    ...(typeOptions.length > 0 ? [
-      { kind: 'label', key: 'desk-types', label: translateCopy('reviewqueue.type') } as const,
-      ...typeOptions.map((option): MobileShellMenuItem => ({
-        kind: 'action',
-        key: `desk-type:${option.value}`,
-        label: option.label,
-        trailing: option.value === packageType ? <Check aria-hidden="true" /> : undefined,
-        onSelect: () => router.replace(option.href, { scroll: false }),
-      })),
-    ] : []),
+    }))),
+    ...(typeOptions.length > 0 ? [menuSegment(translateCopy('reviewqueue.type'), typeOptions.map((option) => ({
+      label: option.label,
+      current: option.value === packageType,
+      onSelect: () => router.replace(option.href, { scroll: false }),
+    })))] : []),
   ];
 
   return (

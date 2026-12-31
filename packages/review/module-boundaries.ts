@@ -86,6 +86,7 @@ export default {
       'ui.button',
       'ui.cn',
       'ui.code-viewer',
+      'ui.dropdown-menu',
       'ui.mobile-shell',
       'ui.notice',
       'ui.page-link',
