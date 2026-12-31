@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { WorkshopResourceReferenceTextRange } from '@daoyuan/domain/dymod/resource-inspector';
 import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
-import type { ValidationLocatorV1, ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
+import type { FindingMeasurement, ValidationLocatorV1, ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
 
 function atTextRange(locator: ValidationLocatorV1, textRange: WorkshopResourceReferenceTextRange): ValidationLocatorV1 {
   switch (locator.area) {
@@ -23,6 +23,7 @@ export function ruleFinding(
   options: Readonly<{
     relatedLocators?: readonly ValidationLocatorV1[];
     textRange?: WorkshopResourceReferenceTextRange;
+    measurement?: FindingMeasurement;
   }> = {},
 ): ValidationRuleFindingV1 {
   return {
@@ -30,6 +31,7 @@ export function ruleFinding(
     message,
     locator: options.textRange === undefined ? locator : atTextRange(locator, options.textRange),
     relatedLocators: [...options.relatedLocators ?? []],
+    ...(options.measurement === undefined ? {} : { measurement: options.measurement }),
   };
 }
 

@@ -3,16 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
-  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+  DYMOD_ARCHIVE_READER_PROFILE,
 } from '@daoyuan/domain/dymod/build-profile';
 
 import { buildDymodArchive, rebuildSignedDymodArchive } from './builder';
 import { readDymodArchive } from './reader';
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 
-const entryLimit = DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits.maxEntryDocumentBytes;
-const payloadLimit = DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits.maxPayloadFileBytes;
-const artifactLimit = DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits.maxArtifactBytes;
+const entryLimit = DYMOD_ARCHIVE_READER_PROFILE.limits.maxEntryDocumentBytes;
+const payloadLimit = DYMOD_ARCHIVE_READER_PROFILE.limits.maxPayloadFileBytes;
+const artifactLimit = DYMOD_ARCHIVE_READER_PROFILE.limits.maxArtifactBytes;
 const shipped = DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits;
 
 const script = {

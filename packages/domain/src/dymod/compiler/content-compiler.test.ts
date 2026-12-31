@@ -11,6 +11,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/normalized-image';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
+import { WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES, WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
@@ -30,8 +31,8 @@ import {
 } from '@daoyuan/domain/submission/content';
 
 import {
-  checkDymodContentWriterLimits,
   compileDymodContent,
+  measureDymodContentExcess,
   type CompileDymodContentInput,
 } from './content-compiler';
 import {
@@ -368,7 +369,34 @@ describe('dymod content compiler', () => {
     } else {
       content.styles['assets/theme.css'] = `.snow { background: ${'url("./snow.webp"),'.repeat(300)}url("./missing.webp"); }`;
     }
-    expect(checkDymodContentWriterLimits(asEntryContentV2(content))).toBe('exceeded');
+    const input = createInput(content);
+    expect(() => compileDymodContent({
+      ...input,
+      verifiedPublicBlobs: input.verifiedPublicBlobs.map(blob => ({
+        ...blob, url: `${blob.url}/`.padEnd(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES, 'x'),
+      })),
+    })).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+  });
+
+  it('measures image links at the longest release URL, past the file limit and up to the whole payload', () => {
+    const styled = (links: number) => {
+      const content = createContent();
+      content.styles['assets/theme.css'] = `.snow { background: ${Array.from({ length: links }, () => 'url("./night.webp")').join(',')}; }`;
+      return asEntryContentV2(content);
+    };
+    const longestUrl = WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES
+      + new URL(publicBlob(nightHash, 2).url).pathname.length;
+    const measured = styled(2_000);
+    expect(measureDymodContentExcess(measured)).toEqual([{
+      budget: 'file',
+      path: 'assets/theme.css',
+      used: measured.styles['assets/theme.css']!.length + 2_000 * (longestUrl - './night.webp'.length),
+      limit: WORKSHOP_DYMOD_LIMITS.cssBytes,
+    }]);
+
+    const { payloadBytes } = WORKSHOP_DYMOD_LIMITS;
+    expect(measureDymodContentExcess(styled(Math.ceil(payloadBytes / longestUrl) + 1)))
+      .toEqual([{ budget: 'payload', used: payloadBytes + 1, limit: payloadBytes }]);
   });
 
   it('projects immutable submission content into deterministic canonical files and payload data', () => {
@@ -852,7 +880,6 @@ describe('dymod content compiler', () => {
   });
 
   it('fills the payload of the archive writer profile and rejects one byte more', () => {
-    // Readers admit profile v2; new output stays inside the profile new plans freeze.
     const { maxEntryDocumentBytes, maxPayloadFileBytes } = DYMOD_ARCHIVE_WRITER_PROFILE.limits;
     const documentRoom = Math.min(maxEntryDocumentBytes, WORKSHOP_CONTENT_LIMITS.text) - 4_096;
     const ids = Array.from(
@@ -913,7 +940,7 @@ describe('dymod content compiler', () => {
     const input = createImageHeavyInput(1_024, 1024 * 1024);
     const compiled = compileDymodContent(input);
     expect(compiled.manifestPayloadSource.blobs).toHaveLength(1_024);
-    expect(checkDymodContentWriterLimits(input.submissionContent)).toBe('within');
+    expect(measureDymodContentExcess(input.submissionContent)).toEqual([]);
   });
 
   it.each([

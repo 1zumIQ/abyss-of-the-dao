@@ -14,6 +14,7 @@ import {
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V3,
   DYMOD_ARCHIVE_WRITER_PROFILE,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
@@ -1194,7 +1195,7 @@ describe('frozen archive profile limits in publication plans', () => {
     expect(DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits).toEqual(shippedLimits);
   });
 
-  it('freezes the archive writer profile in new plans and reads both archive profiles', () => {
+  it('freezes the archive writer profile in new plans and reads every archive profile', () => {
     const v4Plan = (archive: typeof PUBLICATION_BUILD_PROFILE_V4.archive) => publicationBuildPlanCodec.encode({
       ...currentPlan(),
       buildProfile: { ...PUBLICATION_BUILD_PROFILE_V4, archive },
@@ -1202,7 +1203,7 @@ describe('frozen archive profile limits in publication plans', () => {
     // New approvals record exactly the limits the content compiler enforced.
     expect(PUBLICATION_BUILD_PROFILE_V4.archive).toEqual(DYMOD_ARCHIVE_WRITER_PROFILE);
     expect(PUBLICATION_BUILD_PROFILE_V3.archive).toEqual(DYMOD_ARCHIVE_WRITER_PROFILE);
-    for (const archive of [DYMOD_ARCHIVE_BUILD_PROFILE_V1, DYMOD_ARCHIVE_BUILD_PROFILE_V2]) {
+    for (const archive of [DYMOD_ARCHIVE_BUILD_PROFILE_V1, DYMOD_ARCHIVE_BUILD_PROFILE_V2, DYMOD_ARCHIVE_BUILD_PROFILE_V3]) {
       const encoded = v4Plan(archive);
       expect(encoded.schemaVersion).toBe(5);
       expect(publicationBuildPlanCodec.decode(encoded).data.buildProfile.archive).toEqual(archive);
@@ -1219,9 +1220,11 @@ describe('frozen archive profile limits in publication plans', () => {
   });
 
   it.each([
+    ['archive profile v3', DYMOD_ARCHIVE_BUILD_PROFILE_V3, true],
     ['archive profile v2', DYMOD_ARCHIVE_BUILD_PROFILE_V2, true],
     ['archive profile v1', DYMOD_ARCHIVE_BUILD_PROFILE_V1, true],
     ['v1 limits labelled v2', { ...DYMOD_ARCHIVE_BUILD_PROFILE_V1, schemaVersion: 2 }, false],
+    ['v2 limits labelled v3', { ...DYMOD_ARCHIVE_BUILD_PROFILE_V2, schemaVersion: 3 }, false],
     ['v2 limits labelled v1', { ...DYMOD_ARCHIVE_BUILD_PROFILE_V2, schemaVersion: 1 }, false],
     ['v2 with altered limits', {
       ...DYMOD_ARCHIVE_BUILD_PROFILE_V2,

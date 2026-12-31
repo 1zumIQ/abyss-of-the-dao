@@ -85,6 +85,13 @@ export const validationLocatorSchemaV1 = z.discriminatedUnion('area', [
   }),
 ]);
 
+/** The measured size of what a finding asks to reduce, beside the limit it exceeds. */
+const findingMeasurementSchema = z.strictObject({
+  unit: z.enum(['bytes', 'files']),
+  used: z.number().int().nonnegative().safe(),
+  limit: z.number().int().positive().safe(),
+});
+
 export const validationFindingSchemaV1 = z.strictObject({
   source: z.literal('validation'),
   ruleId: workshopNormalizedLabelSchema,
@@ -94,6 +101,8 @@ export const validationFindingSchemaV1 = z.strictObject({
   message: workshopNormalizedLabelSchema,
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1),
+  /** Absent where a rule measures nothing, and in reports of rulesets before `2026-12-31.v1`. */
+  measurement: findingMeasurementSchema.optional(),
 });
 
 export const VALIDATION_FINDING_MESSAGE_MAX_LENGTH = 1_000;
@@ -104,10 +113,12 @@ export const validationRuleFindingSchemaV1 = validationFindingSchemaV1.pick({
   message: true,
   locator: true,
   relatedLocators: true,
+  measurement: true,
 }).extend({
   message: validationFindingSchemaV1.shape.message.max(VALIDATION_FINDING_MESSAGE_MAX_LENGTH),
 });
 
 export type ValidationLocatorV1 = z.infer<typeof validationLocatorSchemaV1>;
+export type FindingMeasurement = z.infer<typeof findingMeasurementSchema>;
 export type ValidationFindingV1 = z.infer<typeof validationFindingSchemaV1>;
 export type ValidationRuleFindingV1 = z.infer<typeof validationRuleFindingSchemaV1>;

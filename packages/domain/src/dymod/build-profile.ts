@@ -8,6 +8,7 @@ import * as z from 'zod';
 
 const DymodArchiveBuildProfileSchemaVersionV1 = 1 as const;
 const DymodArchiveBuildProfileSchemaVersionV2 = 2 as const;
+const DymodArchiveBuildProfileSchemaVersionV3 = 3 as const;
 
 export const DYMOD_MAX_ARTIFACT_BYTES = WORKSHOP_DYMOD_LIMITS.artifactBytes;
 export const DYMOD_MAX_ARCHIVE_ENTRIES = WORKSHOP_DYMOD_LIMITS.archiveEntries;
@@ -37,11 +38,7 @@ const DYMOD_ARCHIVE_LIMITS_V1 = Object.freeze({
   maxEntryPathBytes: 240,
 } as const);
 
-/**
- * The limits recorded by archive profile v2, frozen like v1 once a plan
- * records them. They equal the current reader bounds in `WORKSHOP_DYMOD_LIMITS`;
- * changing those requires a new profile version instead of editing these.
- */
+/** The limits recorded by shipped archive profile v2, frozen like v1. */
 const DYMOD_ARCHIVE_LIMITS_V2 = Object.freeze({
   maxArtifactBytes: 20 * 1024 * 1024,
   maxArchiveEntries: 512,
@@ -54,34 +51,30 @@ const DYMOD_ARCHIVE_LIMITS_V2 = Object.freeze({
   maxEntryPathBytes: 240,
 } as const);
 
+/**
+ * The limits recorded by archive profile v3, frozen like v1 once a plan
+ * records them. They equal the current reader bounds in `WORKSHOP_DYMOD_LIMITS`;
+ * changing those requires a new profile version instead of editing these.
+ * V3 changes only the record count and the manifest's share of the unchanged
+ * uncompressed total.
+ */
+const DYMOD_ARCHIVE_LIMITS_V3 = Object.freeze({
+  ...DYMOD_ARCHIVE_LIMITS_V2,
+  maxArchiveEntries: 4_608,
+  maxManifestBytes: 4 * 1024 * 1024,
+} as const);
+
 const DYMOD_ZIP_VERSION_NEEDED = 10;
 const DYMOD_ZIP_VERSION_MADE_BY = 0x0314;
 export const DYMOD_ZIP_UNIX_MODE = 0o100644;
 export const DYMOD_ZIP_EXTERNAL_FILE_ATTRIBUTES = DYMOD_ZIP_UNIX_MODE * 0x10000;
 
-const dymodArchiveLimitsSchemaV1 = z.strictObject({
-  maxArtifactBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxArtifactBytes),
-  maxArchiveEntries: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxArchiveEntries),
-  maxManifestBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxManifestBytes),
-  maxEntryDocumentBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxEntryDocumentBytes),
-  maxReadmeBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxReadmeBytes),
-  maxCssFileBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxCssFileBytes),
-  maxPayloadFileBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxPayloadFileBytes),
-  maxTotalUncompressedBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxTotalUncompressedBytes),
-  maxEntryPathBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V1.maxEntryPathBytes),
-});
-
-const dymodArchiveLimitsSchemaV2 = z.strictObject({
-  maxArtifactBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxArtifactBytes),
-  maxArchiveEntries: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxArchiveEntries),
-  maxManifestBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxManifestBytes),
-  maxEntryDocumentBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxEntryDocumentBytes),
-  maxReadmeBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxReadmeBytes),
-  maxCssFileBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxCssFileBytes),
-  maxPayloadFileBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxPayloadFileBytes),
-  maxTotalUncompressedBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxTotalUncompressedBytes),
-  maxEntryPathBytes: z.literal(DYMOD_ARCHIVE_LIMITS_V2.maxEntryPathBytes),
-});
+/** Admits exactly the limits one profile version froze. */
+function frozenArchiveLimitsSchema<const Limits extends Readonly<Record<keyof typeof DYMOD_ARCHIVE_LIMITS_V1, number>>>(limits: Limits) {
+  return z.strictObject(Object.fromEntries(
+    Object.entries(limits).map(([name, limit]) => [name, z.literal(limit)]),
+  ) as { [Name in keyof typeof DYMOD_ARCHIVE_LIMITS_V1]: z.ZodLiteral<Limits[Name]> });
+}
 
 export const dymodArchiveBuildProfileSchemaV1 = z.strictObject({
   schemaVersion: z.literal(DymodArchiveBuildProfileSchemaVersionV1),
@@ -115,7 +108,7 @@ export const dymodArchiveBuildProfileSchemaV1 = z.strictObject({
   entryComment: z.literal(''),
   prependedData: z.literal('forbidden'),
   appendedData: z.literal('forbidden'),
-  limits: dymodArchiveLimitsSchemaV1,
+  limits: frozenArchiveLimitsSchema(DYMOD_ARCHIVE_LIMITS_V1),
 });
 
 type DymodArchiveBuildProfileV1 = z.infer<
@@ -157,38 +150,47 @@ export const DYMOD_ARCHIVE_BUILD_PROFILE_V1: DymodArchiveBuildProfileV1 = Object
   limits: DYMOD_ARCHIVE_LIMITS_V1,
 });
 
-/** Profile v2 records the current limits; everything else is profile v1's. */
-export const dymodArchiveBuildProfileSchemaV2 = dymodArchiveBuildProfileSchemaV1.extend({
+/** Later profiles record their own limits; everything else is profile v1's. */
+const dymodArchiveBuildProfileSchemaV2 = dymodArchiveBuildProfileSchemaV1.extend({
   schemaVersion: z.literal(DymodArchiveBuildProfileSchemaVersionV2),
-  limits: dymodArchiveLimitsSchemaV2,
+  limits: frozenArchiveLimitsSchema(DYMOD_ARCHIVE_LIMITS_V2),
+});
+const dymodArchiveBuildProfileSchemaV3 = dymodArchiveBuildProfileSchemaV1.extend({
+  schemaVersion: z.literal(DymodArchiveBuildProfileSchemaVersionV3),
+  limits: frozenArchiveLimitsSchema(DYMOD_ARCHIVE_LIMITS_V3),
 });
 
 /** Shipped and current archive profiles a persisted Publication plan may freeze. */
 export const dymodArchiveBuildProfileSchema = z.discriminatedUnion('schemaVersion', [
   dymodArchiveBuildProfileSchemaV1,
   dymodArchiveBuildProfileSchemaV2,
+  dymodArchiveBuildProfileSchemaV3,
 ]);
 
-type DymodArchiveBuildProfileV2 = z.infer<typeof dymodArchiveBuildProfileSchemaV2>;
 type DymodArchiveBuildProfile = z.infer<typeof dymodArchiveBuildProfileSchema>;
 
-/**
- * The profile every archive reader enforces. Only the limits differ from v1;
- * the ZIP layout and bytes of an archive are unchanged.
- */
-export const DYMOD_ARCHIVE_BUILD_PROFILE_V2: DymodArchiveBuildProfileV2 = Object.freeze({
+/** Only the limits differ from v1; the ZIP layout and bytes of an archive are unchanged. */
+export const DYMOD_ARCHIVE_BUILD_PROFILE_V2: z.infer<typeof dymodArchiveBuildProfileSchemaV2> = Object.freeze({
   ...DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   schemaVersion: DymodArchiveBuildProfileSchemaVersionV2,
   limits: DYMOD_ARCHIVE_LIMITS_V2,
 });
+export const DYMOD_ARCHIVE_BUILD_PROFILE_V3: z.infer<typeof dymodArchiveBuildProfileSchemaV3> = Object.freeze({
+  ...DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  schemaVersion: DymodArchiveBuildProfileSchemaVersionV3,
+  limits: DYMOD_ARCHIVE_LIMITS_V3,
+});
+
+/** @alias The profile every archive reader and the archive builder's own checks enforce. */
+export const DYMOD_ARCHIVE_READER_PROFILE = DYMOD_ARCHIVE_BUILD_PROFILE_V3;
 
 /** @alias
  * The archive profile whose limits the content compiler enforces and new
- * Publication plans freeze. Readers already admit profile v2; writers move to
- * it only in the writer step of the script capacity rollout, after the Scripts
- * release that reads it (`docs/compose/spec/workshop-content-capacities.md`).
+ * Publication plans freeze. Release the Scripts readers of a profile before the
+ * Workshop build that writes it
+ * (`docs/compose/spec/workshop-content-capacities.md`).
  */
-export const DYMOD_ARCHIVE_WRITER_PROFILE: DymodArchiveBuildProfile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+export const DYMOD_ARCHIVE_WRITER_PROFILE: DymodArchiveBuildProfile = DYMOD_ARCHIVE_BUILD_PROFILE_V3;
 
 export function createDymodZipEpochLocalDate(): Date {
   return new Date(1980, 0, 1, 0, 0, 0, 0);
@@ -203,8 +205,8 @@ export function isDymodArchiveEntryDocumentPath(path: string): boolean {
 /** The byte limit of an archive path, or undefined for a path no archive holds. Readers use the default limits. */
 export function getDymodEntryByteLimit(
   path: string,
-  limits: Pick<typeof DYMOD_ARCHIVE_LIMITS_V2, 'maxManifestBytes' | 'maxReadmeBytes' | 'maxCssFileBytes' | 'maxEntryDocumentBytes'>
-  = DYMOD_ARCHIVE_LIMITS_V2,
+  limits: Pick<DymodArchiveBuildProfile['limits'], 'maxManifestBytes' | 'maxReadmeBytes' | 'maxCssFileBytes' | 'maxEntryDocumentBytes'>
+  = DYMOD_ARCHIVE_READER_PROFILE.limits,
 ): number | undefined {
   if (path === 'manifest.json') return limits.maxManifestBytes;
   if (path === 'README.md') return limits.maxReadmeBytes;

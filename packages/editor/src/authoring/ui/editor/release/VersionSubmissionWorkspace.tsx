@@ -27,6 +27,8 @@ import { useSWRConfig } from 'swr';
 import type {
   WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
+import { dymodArchiveFileCount } from '@daoyuan/domain/dymod/payload-limits';
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';
@@ -490,6 +492,10 @@ export function VersionSubmissionWorkspace({
     [translateCopy('releasestats.entries'), String(editor.contentSummary.entryCount)],
     [translateCopy('releasestats.images'), String(editor.contentSummary.assetCount)],
     [translateCopy('releasestats.styles'), String(editor.contentSummary.styleCount)],
+    [translateCopy('releasestats.files'), translateCopy('releasestats.filesOfLimit', {
+      value1: dymodArchiveFileCount(editor.contentSummary).toLocaleString(locale),
+      value2: WORKSHOP_DYMOD_LIMITS.archiveEntries.toLocaleString(locale),
+    })],
     [translateCopy('releasestats.version'), versionText],
   ];
   const submitTip = submitted
