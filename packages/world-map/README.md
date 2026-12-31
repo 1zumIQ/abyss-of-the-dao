@@ -98,7 +98,9 @@ Places that share one spot are drawn by height: 陨圣乱墟 above 蓬莱仙岛,
 水晶龙宫 and 琉璃净月宫 below the places they lie under. `src/ui/art/sites.ts` holds those offsets.
 
 Characters are placed by faction. Guardians are placed by the secret realm that names
-them, and a few others by a home their own entry states.
+them. Named characters can also match a region or place through family, teachers,
+travel, or past encounters. These links support gallery filtering and do not establish
+a current residence or change the character’s faction.
 
 ## How it was painted
 
