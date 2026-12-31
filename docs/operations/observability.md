@@ -129,8 +129,8 @@ Components in use:
 | `daoyuan.component` | Failure | Stages |
 | --- | --- | --- |
 | `registry_snapshot` | The browser's signed Registry descriptor or Index | `descriptor-fetch` … `index-verify` |
-| `registry_release_document` | A browser ReleaseDocument read | `fetch`, `response`, `body` and the checks after them |
-| `registry_release_content`, `registry_resource_reader`, `preview_session`, `preview_worker`, `tavern_bridge`, `tavern_apply_client`, `private_artifact_client` | The part's module did not load (`module-load-failed`); the chunk URL is only in the cause | — |
+| `registry_release_document` | A full document read for local Preview or installation evidence | `fetch`, `response`, `body` and the checks after them |
+| `registry_release_dialog`, `registry_resource_reader`, `preview_session`, `preview_worker`, `tavern_bridge`, `tavern_apply_client`, `private_artifact_client` | The part's module did not load (`module-load-failed`); the chunk URL is only in the cause | — |
 | `registry_persistence` | Registry publication storage; the reason is the driver's classification, the code its SQLSTATE. An error the driver does not classify groups by exception | — |
 | `database` | A connection to Postgres could not be opened (`connect-failed`) | — |
 | `wiki_dataset` | A published Wiki Dataset is missing, unlisted, unreadable or undecodable | The resource kind, such as `fortune-index` |

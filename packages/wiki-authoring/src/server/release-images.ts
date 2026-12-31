@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/assets/server/release-image-og';
 import { buildReleaseImageOgBlobPathname, type WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
 import type { ManagedImage } from '@daoyuan/content/images';
-import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityAddition, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   createReleaseImageProjector,
@@ -16,7 +16,6 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { isWikiSubjectEntry } from '../agent/source';
 
 /** Derivations after which a call starts no more; a caller repeats until nothing is pending. */
 export const WIKI_RELEASE_IMAGE_PREPARATION_BATCH = 24;
@@ -72,7 +71,7 @@ export function prepareWikiReleaseImages(input: Readonly<{
     const entries: WikiReleaseEntryImages[] = [];
     const projectImages = createReleaseImageProjector(input.contentBaseUrl, input.document);
     for (const [entryId, entry] of Object.entries(input.document.entries)) {
-      if (!isWikiSubjectEntry(entry) || input.entryIds?.has(entryId) === false) continue;
+      if (!isWorkshopEntityAddition(entry) || input.entryIds?.has(entryId) === false) continue;
       const projection = projectImages(entry.content.images);
       for (const asset of projection.assets) assets.set(asset.pathname, asset);
       entries.push({

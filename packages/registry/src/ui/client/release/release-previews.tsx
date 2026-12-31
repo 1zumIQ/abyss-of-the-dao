@@ -1,8 +1,7 @@
 'use client';
 
-import { isWorkshopScriptEntry } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopConsumerReleaseContentClient } from '@daoyuan/registry/client';
-import type { ConsumerReleaseEntryDetail } from '@daoyuan/registry/domain/release-document-presentation';
+import { isWorkshopReplacementEntry, isWorkshopScriptEntry } from '@daoyuan/domain/entry-content/facts';
+import type { ConsumerReleaseEntryDetail, ReleaseBrowseView } from '@daoyuan/registry/domain/release-browse';
 import type { PreviewWork } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryModalFrame';
 import * as Effect from 'effect/Effect';
 import type { ReactElement } from 'react';
@@ -13,7 +12,7 @@ import { releaseDialog } from '../release-dialog';
 export type ReleasePreview = (page: Readonly<{ work: PreviewWork; onClose(): void }>) => ReactElement;
 
 // Each preview loads apart: only an entity needs the media stage, and only a change the line diff.
-const operation = 'query_release_document';
+const operation = 'read_release_content';
 const entityPreview = releaseDialog(operation, () => import('../WorkshopEntryModalContent'));
 const changePreview = releaseDialog(operation, () => import('./ChangeModal'));
 const regexPreview = releaseDialog(operation, () => import('@daoyuan/release-presentation/ui/client/entry-preview/RegexEntry'));
@@ -22,20 +21,22 @@ const presetPreview = releaseDialog(operation, () => import('@daoyuan/release-pr
 const stylePreview = releaseDialog(operation, () => import('@daoyuan/release-presentation/ui/client/entry-preview/StyleFileModal'));
 
 function loadEntryPreview(detail: ConsumerReleaseEntryDetail) {
-  const { entryId } = detail;
   switch (detail.presentation) {
     case 'modal':
       return entityPreview.pipe(Effect.map(({ WorkshopEntryModalContent }): ReleasePreview => ({ onClose, work }) => (
-        <WorkshopEntryModalContent asset={detail.asset} imagesByUrl={detail.imagesByUrl} onRequestClose={onClose} work={work} />
+        <WorkshopEntryModalContent asset={detail.asset} onRequestClose={onClose} work={work} />
       )));
-    case 'change':
-      return changePreview.pipe(Effect.map(({ ChangeModal }): ReleasePreview => (page) => <ChangeModal {...page} detail={detail} />));
     case 'opening-preset':
       return presetPreview.pipe(Effect.map(({ OpeningPresetModal }): ReleasePreview => ({ onClose }) => (
-        <OpeningPresetModal resetKey={`opening-preset:${entryId}`} onClose={onClose} preset={detail.preset} />
+        <OpeningPresetModal resetKey={`opening-preset:${detail.entryId}`} onClose={onClose} preset={detail.preset} />
       )));
-    case 'resource': {
-      const { entry } = detail;
+    case 'entry': {
+      const { entryId, entry } = detail;
+      if (isWorkshopReplacementEntry(entry)) {
+        return changePreview.pipe(Effect.map(({ ChangeModal }): ReleasePreview => (page) => (
+          <ChangeModal {...page} entryId={entryId} entry={entry} />
+        )));
+      }
       return isWorkshopScriptEntry(entry)
         ? scriptPreview.pipe(Effect.map(({ ScriptEntryModal }): ReleasePreview => ({ onClose, work }) => (
           <ScriptEntryModal
@@ -55,7 +56,7 @@ function loadEntryPreview(detail: ConsumerReleaseEntryDetail) {
 
 /** The preview a read opens, once its code has loaded; null for a page of a list. */
 export function loadReleasePreview(
-  view: Awaited<ReturnType<WorkshopConsumerReleaseContentClient['query']>>,
+  view: ReleaseBrowseView,
 ): Effect.Effect<ReleasePreview | null, Effect.Error<typeof stylePreview>> {
   if (view.kind === 'entry-detail') return loadEntryPreview(view.projection);
   if (view.kind !== 'style-detail') return Effect.succeed(null);

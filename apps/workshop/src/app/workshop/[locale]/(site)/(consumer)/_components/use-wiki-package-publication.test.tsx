@@ -87,10 +87,11 @@ describe('PackageWikiLink', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('neither asks nor links inside the Tavern iframe', async () => {
+  it('neither asks nor links while hydrating the stored page inside Tavern', async () => {
     vi.stubGlobal('parent', {});
     const request = serveWiki(published());
-    await act(async () => { render(<PackageWikiLink packageId={packageId} />, { wrapper }); });
+    // The stored page starts with no link. Its layout assumes a top-level window until hydration.
+    await act(async () => { render(<PackageWikiLink packageId={packageId} />, { wrapper, hydrate: true }); });
     expect(request).not.toHaveBeenCalled();
     expect(screen.queryByRole('link')).toBeNull();
   });
@@ -160,8 +161,8 @@ describe('release entry previews', () => {
   ])('embeds entries with matching content on release %s', async (version, included, href, changed) => {
     serveWiki(published());
     const { result } = renderHook(() => useWikiEntryEmbed(packageId, version), { wrapper });
-    await waitFor(() => expect(result.current(`entry_${included}`)).toBe(href));
-    expect(result.current(`entry_${changed}`)).toBeNull();
+    await waitFor(() => expect(result.current(`entry_${included}`, included === character ? 'character' : 'lore')).toBe(href));
+    expect(result.current(`entry_${changed}`, changed === character ? 'character' : 'lore')).toBeNull();
   });
 
   it('reads an answer without content versions as naming its source release alone', async () => {
@@ -171,10 +172,11 @@ describe('release entry previews', () => {
     } }));
     const { result, rerender } = renderHook((version: string) => useWikiEntryEmbed(packageId, version),
       { wrapper, initialProps: '1.2.0' });
-    await waitFor(() => expect(result.current(`entry_${character}`)).toBe(`/embed/vws/characters/${character}`));
-    expect(result.current('entry_0198c0de-0000-7000-8000-000000000009')).toBeNull();
+    await waitFor(() => expect(result.current(`entry_${character}`, 'character')).toBe(`/embed/vws/characters/${character}`));
+    expect(result.current('entry_0198c0de-0000-7000-8000-000000000009', 'character')).toBeNull();
+    expect(result.current(`entry_${character}`, 'lore')).toBeNull();
     rerender('1.3.0');
-    expect(result.current(`entry_${character}`)).toBeNull();
+    expect(result.current(`entry_${character}`, 'character')).toBeNull();
   });
 
   it.each([
@@ -187,11 +189,11 @@ describe('release entry previews', () => {
       revalidate: useSWRConfig().mutate,
     }), { wrapper });
     const id = `entry_${character}`;
-    expect(result.current.resolve(id)).toBeNull();
-    await waitFor(() => expect(result.current.resolve(id)).toBe(`/embed/vws/characters/${character}`));
+    expect(result.current.resolve(id, 'character')).toBeUndefined();
+    await waitFor(() => expect(result.current.resolve(id, 'character')).toBe(`/embed/vws/characters/${character}`));
 
     makeUnavailable();
     await act(async () => { await result.current.revalidate(() => true); });
-    expect(result.current.resolve(id)).toBeNull();
+    expect(result.current.resolve(id, 'character')).toBeNull();
   });
 });

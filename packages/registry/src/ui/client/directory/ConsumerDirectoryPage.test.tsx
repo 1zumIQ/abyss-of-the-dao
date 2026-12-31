@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 
+import { releaseBrowseCodec, type ReleaseBrowseIdentity } from '@daoyuan/registry/domain/release-browse';
 import { packageDownloadCountsCodec, registryPackageDownloadCountsApiUrl } from '@daoyuan/registry/domain';
 import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import {
@@ -21,9 +22,6 @@ import {
   consumerPublisherPageCodec,
   type ConsumerDirectoryPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
-import type {
-  ConsumerReleaseContentV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
   WorkshopConsumerRegistryContext,
@@ -88,8 +86,21 @@ let registry: WorkshopConsumerRegistryContextValue;
 let downloadCounts: Map<string, number>;
 const downloadCountsPath = new URL(registryPackageDownloadCountsApiUrl(['dlc:daoyuan.any']), 'http://localhost').pathname;
 
+const matches = vi.fn<(id: string) => Promise<boolean>>();
+function releaseIdentity(packageId: string, version: string): ReleaseBrowseIdentity {
+  return { packageId, version, availability: 'available', documentSha256: packageId.endsWith('alpha') ? 'a'.repeat(64) : 'b'.repeat(64) };
+}
+
 async function serveDownloadCounts(input: Parameters<typeof globalThis.fetch>[0]): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
+  if (url.searchParams.get('kind') === 'search') {
+    const id = decodeURIComponent(url.pathname.split('/').at(-4)!);
+    const matched = await matches(id);
+    return Response.json(releaseBrowseCodec.encode({
+      ...releaseIdentity(id, '1.0.0'),
+      view: { kind: 'search', projection: { offset: 0, texts: matched ? ['needle'] : [], nextOffset: null } },
+    }));
+  }
   if (url.pathname !== downloadCountsPath) throw new TypeError(`Unexpected request: ${url.pathname}`);
   return Response.json(packageDownloadCountsCodec.encode({
     asOf: new Date().toISOString(),
@@ -215,40 +226,18 @@ const exactProjection = consumerExactReleasePageCodec.encode({
   release: exactRelease,
   history: releaseHistory,
 });
-// Release detail content reads the overview after mounting. Empty README and
-// zero content counts render no sections that would interfere with page assertions.
-const emptyReleaseContent: ConsumerReleaseContentV1 = {
-  packageId: detailPackageId,
-  version: '2.0.0',
-  availability: 'available',
-  readme: {
-    preview: null,
-    totalByteLength: 0,
-    truncated: false,
-    allowedImageUrls: [],
-  },
-  entries: { items: [], totalCount: 0, truncated: false },
-  assets: { items: [], totalCount: 0, truncated: false },
-  styles: { items: [], totalCount: 0, truncated: false },
-  relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
-};
-
 beforeEach(() => {
   installSynchronousAnimationFrame();
   mockedNavigation.pathname = '/workshop';
   registryQuery.mockReset();
+  matches.mockReset();
   registryCollection.mockReset();
   registryRetry.mockReset().mockResolvedValue(true);
   registry = {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    consumerRegistry: { query: registryQuery, collection: registryCollection, packageCover: () => null, packageName: () => null },
-    releaseContent: {
-      matchesEntries: vi.fn(),
-      open: vi.fn().mockResolvedValue(emptyReleaseContent),
-      query: vi.fn(),
-    },
+    consumerRegistry: { query: registryQuery, collection: registryCollection, packageCover: () => null, packageName: () => null, releaseIdentity: (id, version) => id === detailPackageId ? null : releaseIdentity(id, version) },
     retry: registryRetry,
     copyPinnedBytesForPreview: vi.fn(),
   };
@@ -483,8 +472,8 @@ describe('consumer directory Registry takeover', () => {
 describe('consumer directory filters', () => {
   it('searches no documents with empty favorites, then searches newly visible works under All', async () => {
     const page = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
-    registryQuery.mockReturnValue(new Promise(() => undefined));
-    const matches = vi.mocked(registry.releaseContent.matchesEntries).mockResolvedValue(true);
+    registryQuery.mockResolvedValue({ kind: 'directory', projection: page });
+    matches.mockResolvedValue(true);
     renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(page)} />, {
       searchParams: '?scope=favorited&query=needle&searchMode=detailed', hasMemory: true,
     });
@@ -507,11 +496,11 @@ describe('consumer directory filters', () => {
       nextCursor: null,
     };
     const actions = { ...noConsumerActions, installedPackageIds: new Set([alpha, beta]), isPackageUpdatable: () => true };
-    const matches = vi.mocked(registry.releaseContent.matchesEntries).mockImplementation(async (id) => {
+    matches.mockImplementation(async (id) => {
       if (id === beta) throw new Error('Unavailable');
       return true;
     });
-    registryQuery.mockReturnValue(new Promise(() => undefined));
+    registryQuery.mockResolvedValue({ kind: 'publisher', projection: { publisher, packages } });
     renderPage(<ConsumerRegistryActionsContext.Provider value={actions}>
       <ConsumerPublisherPage publisherId={publisherId} initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />
     </ConsumerRegistryActionsContext.Provider>, { searchParams: '?scope=favorited&query=needle&searchMode=detailed' });
@@ -521,6 +510,36 @@ describe('consumer directory filters', () => {
     expect(screen.getAllByRole('radio', { name: t('installed_with_updates_value', { value1: 1 }) })[0]).toBeInTheDocument();
     expect(screen.getByText(t('no_favorited_content_under_the_current_filters'))).toBeVisible();
     expect(screen.queryByRole('button', { name: t('retry_failed_items') })).not.toBeInTheDocument();
+  });
+
+  function renderUnpinnedEntrySearch() {
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
+    )} />, { searchParams: '?query=needle&searchMode=detailed' });
+  }
+
+  it('shows an entry search as running, not empty, until the page is pinned', async () => {
+    const page = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    let pin!: (result: unknown) => void;
+    registryQuery.mockReturnValue(new Promise((resolve) => { pin = resolve; }));
+    matches.mockResolvedValue(true);
+    renderUnpinnedEntrySearch();
+    await settle();
+
+    expect(screen.getByText(t('searching_entries'))).toBeVisible();
+    expect(screen.queryByText(t('no_matching_content'))).not.toBeInTheDocument();
+    expect(matches).not.toHaveBeenCalled();
+
+    await act(async () => { pin(directoryResult(page)); });
+    expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeVisible();
+  });
+
+  it('reports an entry search as incomplete when the page cannot be pinned', async () => {
+    registryQuery.mockRejectedValue(registryQueryFailure());
+    renderUnpinnedEntrySearch();
+
+    expect(await screen.findByText(t('some_entries_could_not_be_searched'))).toBeVisible();
+    expect(screen.queryByText(t('no_matching_content'))).not.toBeInTheDocument();
   });
 
   it('keeps directory filters available while registry data is loading', async () => {

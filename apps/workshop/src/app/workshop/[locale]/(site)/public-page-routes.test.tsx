@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate } from '@daoyuan/i18n/core';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -44,6 +45,7 @@ vi.mock('../../_lib/public-registry', () => ({
   loadExactPublicPackageRelease: routeState.loadExactRelease,
   loadLatestPublicPackage: routeState.loadPackage,
   loadPublicPackageCover: routeState.loadCover,
+  loadPublicReleaseContent: () => Effect.succeed(null),
   loadPublicPackageDirectory: routeState.loadDirectory,
   loadPublicPublisher: routeState.loadPublisher,
 }));

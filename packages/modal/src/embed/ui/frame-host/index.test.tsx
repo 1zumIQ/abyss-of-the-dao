@@ -113,6 +113,23 @@ describe('EmbedFrameHost', () => {
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
+  it('reveals the warmed document without stealing focus or starting a second frame', () => {
+    const close = vi.fn();
+    const host = (warming: boolean) => <EmbedFrameHost src={src} title="林雪" warming={warming}
+      loading="Loading" onClose={close} onUnavailable={vi.fn()} />;
+    const view = render(host(true), { wrapper: clock.Provider });
+    const frame = screen.getByTitle<HTMLIFrameElement>('林雪');
+    post(createEmbedReadyMessage(), frame.contentWindow);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(frame).not.toBeVisible();
+    expect(frame).not.toHaveFocus();
+    expect(close).not.toHaveBeenCalled();
+
+    view.rerender(host(false));
+    expect(frame).toBeVisible();
+    expect(frame).toHaveFocus();
+  });
+
   it('reports a frame that never becomes ready as unavailable', async () => {
     const { onUnavailable } = renderHost();
 

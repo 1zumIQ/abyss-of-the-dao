@@ -235,6 +235,19 @@ export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
   blurDataURL: imageBlurDataUrlSchema,
 }).superRefine(refineNormalizedImageBlobId);
 
+export const publicImageUrlSchemaV1 = z.url().startsWith('https://')
+  .max(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES);
+
+export const publicReleaseImageDimensionsSchema = z.object({
+  url: publicImageUrlSchemaV1,
+  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
+  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+});
+
+export const publicThumbnailSchemaV1 = publicReleaseImageDimensionsSchema.extend({
+  blurDataURL: imageBlurDataUrlSchema,
+});
+
 const normalizedImageRowSchema = z.object(normalizedPrivateImageMetadataSchemaV1.shape)
   .superRefine(refineNormalizedImageBlobId);
 

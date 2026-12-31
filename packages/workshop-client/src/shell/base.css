@@ -46,7 +46,9 @@ html {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Even a tiny duration starts the default transition on every property
+       as styles arrive for the server-rendered release inventories. */
+    transition-duration: 0s !important;
   }
 }
 

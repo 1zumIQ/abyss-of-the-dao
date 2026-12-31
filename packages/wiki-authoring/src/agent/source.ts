@@ -11,11 +11,8 @@ import {
 } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import {
-  isWorkshopEntityEntry,
-  isWorkshopReplacementEntry,
+  isWorkshopEntityAddition,
   workshopEntryWikiKind,
-  type WorkshopAddedEntry,
-  type WorkshopEntityEntry,
 } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
@@ -67,23 +64,13 @@ export type WikiGenerationSource = Readonly<{
   entries: readonly WikiSourceEntry[];
 }>;
 
-type ReleaseEntry = ReleaseDocument['entries'][string];
-
-/**
- * Whether a release entry is a Wiki subject. A replacement patches another
- * owner's entry and has no document of its own.
- */
-export function isWikiSubjectEntry(entry: ReleaseEntry): entry is WorkshopEntityEntry<WorkshopAddedEntry<ReleaseEntry>> {
-  return !isWorkshopReplacementEntry(entry) && isWorkshopEntityEntry(entry);
-}
-
 /**
  * One entry of a release as a run reads it; null for an entry without a Wiki
  * document or outside the release's `entry_` keys.
  */
 export function wikiSourceEntry(document: Pick<ReleaseDocument, 'entries'>, releaseEntryId: string): WikiSourceEntry | null {
   const entry = document.entries[releaseEntryId];
-  if (entry === undefined || !isWikiSubjectEntry(entry)) return null;
+  if (entry === undefined || !isWorkshopEntityAddition(entry)) return null;
   if (!releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) return null;
   return {
     entryId: workshopEntryUuid(releaseEntryId),

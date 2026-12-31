@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { runCommand } from '@daoyuan/cli/command';
+import { developmentPort } from '@daoyuan/config/development-ports';
 import * as z from 'zod';
 import {
   convertV4MiniflareOptions,
@@ -20,7 +21,7 @@ import {
 import {
   decodePublicRouteRegistryFixture,
 } from '../../http/public-route-registry-fixture-file';
-import { createSignedPublicRouteRegistryFixture } from '../../http/public-route-registry-fixture';
+import { createSignedPublicRouteRegistryFixture, publicRouteFixtureDocuments } from '../../http/public-route-registry-fixture';
 import {
   verifyAuthoringDocuments,
   verifyDisabledWorkshopResponse,
@@ -38,7 +39,7 @@ const HOST = '127.0.0.1';
 // Wiki's proxy and cross-zone tests use the local Workshop port. Give them
 // the same isolated Worker as the browser fixture, without a Preview account.
 const forWiki = process.argv.includes('--wiki');
-const previewOrigin = forWiki ? 'http://127.0.0.1:3001' : CLOUDFLARE_PREVIEW_ORIGIN;
+const previewOrigin = forWiki ? `http://${HOST}:${developmentPort('workshop', process.env)}` : CLOUDFLARE_PREVIEW_ORIGIN;
 const PORT = Number(new URL(previewOrigin).port);
 const BUILD_PUBLIC_SITE_ORIGIN = 'https://workshop-preview-e2e.invalid';
 const projectRoot = resolve(import.meta.dirname, '../../../..');
@@ -163,6 +164,7 @@ async function writeLocalWranglerConfig(
 const fixture = forWiki
   ? await createSignedPublicRouteRegistryFixture({ directoryPackageCount: 13 })
   : decodePublicRouteRegistryFixture(await readFile(requiredFixturePath(), 'utf8'));
+const documents = await publicRouteFixtureDocuments(fixture);
 const localConfigDirectory = await mkdtemp(join(tmpdir(), 'daoyuan-cloudflare-runtime-'));
 const localConfigPath = resolve(localConfigDirectory, 'wrangler.json');
 let enabled: Miniflare | undefined;
@@ -195,6 +197,10 @@ try {
         return new WorkerResponse(Buffer.from(fixture.indexBytes), {
           headers: { 'content-type': 'application/json' },
         });
+      }
+      const document = documents.get(url.href);
+      if (request.method === 'GET' && document) {
+        return new WorkerResponse(Buffer.from(document), { headers: { 'content-type': 'application/json' } });
       }
       unexpectedRequests.push(`${request.method} ${url.origin}${url.pathname}`);
       return new WorkerResponse(null, { status: 404 });

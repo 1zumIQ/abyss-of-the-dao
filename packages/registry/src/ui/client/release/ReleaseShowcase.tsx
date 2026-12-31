@@ -1,10 +1,19 @@
 'use client';
 
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { localizedHref } from '@daoyuan/i18n/routing';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import * as Effect from 'effect/Effect';
+import { useContext, useEffect, useId, useMemo, useState, type ComponentProps } from 'react';
 
+import { workshopModalEntryEmbedPath } from '@daoyuan/content/workshop-identity';
+import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
+import { releaseBrowseCodec, type ConsumerReleaseContentV1, type ReleaseBrowseIdentity } from '@daoyuan/registry/domain/release-browse';
+import { useScopedEffect, useTimerSlot } from '@daoyuan/effect-kit/react';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
+import { WIKI_ENTRY_LOOKUP_TIMEOUT_MS } from '@daoyuan/domain/wiki-package-publication';
+import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import { EmbedFrameHost, type EmbedUnavailableReason } from '@daoyuan/modal/embed/ui/frame-host';
 import { ModalFrameEnvelope, useModalSurface } from '@daoyuan/modal/frame';
@@ -16,13 +25,13 @@ import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
+import { sameRelease } from '../release-browse';
+import { releaseDialog } from '../release-dialog';
 
 import { AssetsSection } from './AssetsSection';
-import {
-  useReleaseDocumentController,
-} from './use-release-document-controller';
+import { releaseSectionFailure, useReleaseBrowseController } from './use-release-browse-controller';
 import { OpeningPresetsSection } from './OpeningPresetsSection';
-import { EntriesSection } from './EntriesSection';
+import { EntriesSection, type ConsumerReleaseEntryItem } from './EntriesSection';
 import { ReadmeSection } from './ReadmeSection';
 import { StylesSection } from './StylesSection';
 
@@ -31,7 +40,7 @@ function useNoEntryWikiEmbed(): ConsumerEntryEmbedResolver {
   return resolveNoEntryEmbed;
 }
 
-/** A Wiki embed that never answered, so nothing inside its frame reported why. */
+/** An entry embed that never answered, so nothing inside its frame reported why. */
 class EntryEmbedUnavailableError extends Error {
   readonly _tag = 'EntryEmbedUnavailableError' as const;
 
@@ -41,7 +50,10 @@ class EntryEmbedUnavailableError extends Error {
   }
 }
 
-type EmbeddedEntry = Readonly<{ entryId: string; label: string; path: string }>;
+type SelectedEntry = Pick<ConsumerReleaseEntryItem, 'entryId' | 'label'> & Readonly<{
+  kind: Parameters<ConsumerEntryEmbedResolver>[1];
+  mode: 'warming' | 'open' | 'failed' | 'retry';
+}>;
 
 function PreviewProgress() {
   const t = useTranslations(registryMessages);
@@ -61,93 +73,214 @@ function PreviewLoading({ onCancel }: Readonly<{ onCancel(): void }>) {
   );
 }
 
-interface ReleaseShowcaseProps {
-  packageId: string;
+function SectionFailure({ details, retry }: Readonly<{
+  details?: ReturnType<typeof releaseSectionFailure>;
+  retry(): void;
+}>) {
+  const t = useTranslations(registryMessages);
+  return (
+    <div role="alert">
+      <p className="c-pub-note">
+        {t("this_section_is_temporarily_unavailable_other_content_can_still_be_vie")}{' '}
+        <RefreshActionButton label={t("try_again")} onClick={retry} size="icon-sm" variant="ghost" />
+      </p>
+      {details ? <FailureDetails {...details} line /> : null}
+    </div>
+  );
+}
+
+// The independent site never needs the authenticated Tavern preview shell.
+const inlineDialog = releaseDialog('read_entry_preview', () => import('../WorkshopConsumerPreview'));
+type InlineDialog = Effect.Success<typeof inlineDialog>['InlineEntryPreview'];
+
+function InlinePreview(props: ComponentProps<InlineDialog>) {
+  const [Dialog, setDialog] = useState<InlineDialog | ReturnType<typeof releaseSectionFailure> | null>(null);
+  const { packageId } = props.entry;
+  useScopedEffect(() => Dialog === null ? inlineDialog.pipe(Effect.match({
+    onSuccess: ({ InlineEntryPreview }) => setDialog(() => InlineEntryPreview),
+    onFailure: (error) => setDialog(releaseSectionFailure(error, packageId, 'read_entry_preview')),
+  })) : undefined, [Dialog, packageId]);
+
+  if (!Dialog) return <PreviewLoading onCancel={props.inline.onClose} />;
+  if (typeof Dialog !== 'function') return <SectionFailure details={Dialog} retry={() => setDialog(null)} />;
+  return <Dialog {...props} />;
+}
+
+/** Choose once per intent. A late lookup cannot replace a visible document. */
+function EntryEmbed({ entry, workshop, wiki, onClose, onFailed }: Readonly<{
+  entry: SelectedEntry;
+  workshop: string;
+  wiki: ReturnType<ConsumerEntryEmbedResolver>;
+  onClose(): void;
+  onFailed(): void;
+}>) {
+  const { locale } = useLocale();
+  const [path, setPath] = useState(wiki);
+  const warming = entry.mode === 'warming';
+  useScopedEffect(() => {
+    if (path !== undefined) return undefined;
+    return (wiki === undefined
+      ? timerSleep(WIKI_ENTRY_LOOKUP_TIMEOUT_MS).pipe(Effect.as(null))
+      : Effect.succeed(wiki)
+    ).pipe(Effect.map(setPath));
+  }, [path, wiki]);
+
+  if (path === undefined) return warming ? null : <PreviewLoading onCancel={onClose} />;
+  const src = localizedHref(path ?? workshop, locale);
+  return (
+    <EmbedFrameHost
+      key={src}
+      src={src}
+      warming={warming}
+      title={entry.label}
+      loading={<PreviewProgress />}
+      onClose={onClose}
+      onUnavailable={(reason) => {
+        if (!warming && reason === 'ready-timeout') {
+          reportWorkshopClientFailure(new EntryEmbedUnavailableError(reason), { subsystem: 'registry', operation: 'show_entry_embed' });
+        }
+        if (path !== null) setPath(null);
+        else if (warming) onClose();
+        else onFailed();
+      }}
+    />
+  );
+}
+
+interface ReleaseShowcaseProps extends Omit<ReleaseBrowseIdentity, 'documentSha256'> {
+  initialContent?: unknown;
   packageName?: string;
   /** The cover the page shows. */
   packageCover: PublicThumbnailV1 | null;
   presetOnly?: boolean;
-  version: string;
   /** Section anchor prefix for hero content chips; generate one internally when omitted. */
   regionId?: string;
 }
 
 /**
- * Load release content after mount and show assets, notes, entries, styles, then opening presets. Retry failures
- * in place; expired snapshots require refresh.
+ * Hydrate the exact first page in the document. A previously pinned Index may
+ * select a different version, or know a different availability or digest.
+ * Replacing the key closes every old dialog and read before showing its pages.
  */
-export function ReleaseShowcase({
+export function ReleaseShowcase({ initialContent, ...props }: ReleaseShowcaseProps) {
+  const { consumerRegistry, status } = useWorkshopConsumerRegistry();
+  const { packageId, version, availability } = props;
+  const initial = useMemo(() => {
+    if (initialContent == null) return null;
+    const result = releaseBrowseCodec.safeDecode(initialContent);
+    if (!result.success) return null;
+    const data = result.data.data;
+    return data.packageId === packageId && data.version === version && data.availability === availability
+      && data.view.kind === 'overview' ? { identity: data, overview: data.view.projection } : null;
+  }, [initialContent, packageId, version, availability]);
+  const identity = useMemo(() => {
+    if (status === 'loading' || status === 'failed') return initial?.identity ?? null;
+    const pinned = consumerRegistry.releaseIdentity(packageId, version);
+    return pinned?.availability === availability ? pinned : null;
+  }, [consumerRegistry, status, initial, packageId, version, availability]);
+  return (
+    <ReleaseSections
+      key={`${packageId}@${version}:${availability}:${identity?.documentSha256 ?? ''}`}
+      {...props}
+      identity={identity}
+      initial={initial && identity && sameRelease(initial.identity, identity) ? initial.overview : null}
+    />
+  );
+}
+
+function ReleaseSections({
+  identity,
+  initial,
+  availability,
   packageCover,
   packageId,
   packageName = packageId,
   presetOnly = false,
   regionId: regionIdProp,
   version,
-}: ReleaseShowcaseProps) {
+}: ReleaseShowcaseProps & Readonly<{
+  identity: ReleaseBrowseIdentity | null;
+  initial: ConsumerReleaseContentV1 | null;
+}>) {
   const t = useTranslations(registryMessages);
   const generatedRegionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const regionId = regionIdProp ?? generatedRegionId;
-  const controller = useReleaseDocumentController(packageId, version);
+  const controller = useReleaseBrowseController(identity, initial);
+  const independent = useEmbedMode() === 'independent';
+  const { privatePreview, status } = useWorkshopConsumerRegistry();
+  const warmup = useTimerSlot();
   // Outside the consumer layout no app supplies Wiki embeds.
   const useEntryWikiEmbed = useContext(ConsumerRegistryActionsContext)?.slots.useEntryWikiEmbed
     ?? useNoEntryWikiEmbed;
   const resolveEntryEmbed = useEntryWikiEmbed(packageId, version);
-  const [embeddedEntry, setEmbeddedEntry] = useState<EmbeddedEntry | null>(null);
-  // Entries whose embed reported it cannot show them keep Registry's preview.
-  const [unembeddable, setUnembeddable] = useState<ReadonlySet<string>>(() => new Set());
+  const [selected, setSelected] = useState<SelectedEntry | null>(null);
+  const entryId = selected?.entryId;
+  const entry = useMemo(() => entryId ? { packageId, version, entryId } : null, [entryId, packageId, version]);
   const {
     assetSlots,
-    loadState,
+    loadFailure,
+    expired,
     overview,
     pendingViews,
     readmeOffsets,
     readmePage,
     preview,
-    viewFailure,
+    failures,
     entryPage,
     stylePage,
   } = controller;
 
-  /**
-   * Opens the Wiki's document of an added entry when it has one for this release, else Registry's own preview. A
-   * change to an existing entry always opens Registry's preview of its target and patch.
-   */
-  const showEntry = (entryId: string): void => {
-    const entry = entryPage?.items.find((item) => item.entryId === entryId);
-    const path = entry !== undefined
-      && entry.operation === 'add'
-      && workshopEntryWikiKind(entry.kind) !== null
-      && !unembeddable.has(entryId)
-      ? resolveEntryEmbed(entryId)
-      : null;
-    if (entry === undefined || path === null) {
-      controller.showEntryDetail(entryId);
+  const canRead = status === 'ready' && identity !== null;
+  const entryTarget = (item: ConsumerReleaseEntryItem, mode: SelectedEntry['mode']): SelectedEntry | null => {
+    if (item.operation !== 'add' || availability !== 'available') return null;
+    const kind = workshopEntryWikiKind(item.kind);
+    return kind ? { entryId: item.entryId, label: item.label, kind, mode } : null;
+  };
+
+  const clearSelection = () => {
+    warmup.clear();
+    setSelected(null);
+  };
+
+  // Only a public frame under a resting pointer can be warm. A click
+  // promotes the same keyed host, even if the Wiki lookup is still pending.
+  const onIntent = (item: ConsumerReleaseEntryItem | null) => {
+    if (!item) {
+      warmup.clear();
+      setSelected((current) => current?.mode === 'warming' ? null : current);
       return;
     }
-    controller.hidePreview();
-    setEmbeddedEntry({ entryId, label: entry.label, path });
+    if (selected || warmup.armed || !canRead) return;
+    const target = entryTarget(item, 'warming');
+    if (target) warmup.arm(150, () => setSelected(target));
   };
-  const showUnembeddableEntry = (entryId: string, reason: EmbedUnavailableReason): void => {
-    if (reason === 'ready-timeout') {
-      reportWorkshopClientFailure(new EntryEmbedUnavailableError(reason), { subsystem: 'registry', operation: 'show_entry_embed' });
-    }
-    setUnembeddable((current) => new Set(current).add(entryId));
-    setEmbeddedEntry(null);
-    controller.showEntryDetail(entryId);
+  useEffect(() => () => warmup.clear(), [warmup, entryPage?.offset, canRead]);
+
+  const showEntry = (item: ConsumerReleaseEntryItem): void => {
+    warmup.clear();
+    const target = entryTarget(item, 'open');
+    setSelected(target);
+    if (target) controller.hidePreview();
+    else controller.showEntryDetail(item.entryId);
   };
 
+  const failure = (kind: keyof typeof failures) => {
+    const failed = canRead && failures[kind];
+    return failed ? (
+      <SectionFailure details={failed.details} retry={() => {
+        if (kind === 'entry-detail' || kind === 'style-detail') clearSelection();
+        controller.retrySection(failed.view);
+      }} />
+    ) : null;
+  };
+  const entryFailure = failures['entry-detail']?.view;
+  const presetFailed = entryFailure?.kind === 'entry-detail' && entryFailure.collection === 'opening-presets';
+  const work = { packageId, name: packageName, version, cover: packageCover };
   const opening = pendingViews.has('entry-detail') || pendingViews.has('style-detail');
-
-  const requestedRef = useRef(false);
-  useEffect(() => {
-    if (requestedRef.current) return;
-    requestedRef.current = true;
-    controller.load();
-  });
 
   return (
     <div className="c-pub-showcase">
-      {loadState.status === 'loading' || loadState.status === 'idle' ? (
+      {!overview && !loadFailure && (status === 'loading' || canRead) ? (
         <div className="c-pub-showcase__loading" role="status" aria-label={t("loading_release_content")}>
           <span className="c-skeleton c-pub-showcase__loading-line" />
           <span className="c-skeleton c-pub-showcase__loading-line" />
@@ -155,46 +288,45 @@ export function ReleaseShowcase({
         </div>
       ) : null}
 
-      {loadState.status === 'error' ? (
+      {loadFailure && !expired ? (
         <div role="alert">
           <p className="c-pub-note">
             {t("release_content_temporarily_unavailable")}{' '}
             <RefreshActionButton
               label={t("read_again")}
-              onClick={controller.load}
+              onClick={controller.retry}
               size="icon-sm"
               variant="ghost"
             />
           </p>
-          <FailureDetails {...loadState.failure} line />
+          <FailureDetails {...loadFailure} line />
         </div>
       ) : null}
 
-      {loadState.status === 'expired' ? (
+      {!overview && status === 'failed' ? (
+        <p className="c-pub-note" role="status">{t("release_content_temporarily_unavailable")}</p>
+      ) : null}
+
+      {expired ? (
         <p className="c-pub-note" role="status">
           {t("the_directory_snapshot_expired_refresh_the_page_to_continue")}</p>
       ) : null}
 
       {overview ? (
         <>
-          {viewFailure ? (
-            <div role="alert">
-              <p className="c-pub-note">
-                {t("this_section_is_temporarily_unavailable_other_content_can_still_be_vie")}</p>
-              <FailureDetails {...viewFailure} line />
-            </div>
-          ) : null}
-
+          {failure('assets')}
           {assetSlots.length > 0 ? (
             <AssetsSection
               images={assetSlots}
-              onEnsure={() => controller.ensureAssetItems()}
+              onEnsure={canRead ? controller.ensureAssetItems : undefined}
               regionId={regionId}
             />
           ) : null}
 
+          {failure('readme')}
           {overview.readme.preview !== null ? (
             <ReadmeSection
+              canRead={canRead}
               readme={overview.readme}
               regionId={regionId}
               page={readmePage}
@@ -206,56 +338,79 @@ export function ReleaseShowcase({
             />
           ) : null}
 
+          {canRead && selected?.mode === 'failed' && (
+            <SectionFailure retry={() => setSelected({ ...selected, mode: 'retry' })} />
+          )}
+          {failure('entries')}
+          {!presetFailed && failure('entry-detail')}
           {entryPage && entryPage.totalCount > 0 ? (
             <EntriesSection
               page={entryPage}
-              pendingDetail={pendingViews.has('entry-detail')}
-              pendingPage={pendingViews.has('entries')}
+              pendingDetail={!canRead || pendingViews.has('entry-detail')}
+              pendingPage={!canRead || pendingViews.has('entries')}
               regionId={regionId}
               onDetailShow={showEntry}
-              onPage={controller.showEntryPage}
+              onIntent={independent && !privatePreview && availability === 'available' ? onIntent : undefined}
+              onPage={(offset) => {
+                clearSelection();
+                controller.showEntryPage(offset);
+              }}
             />
           ) : null}
 
+          {failure('styles')}
+          {failure('style-detail')}
           {stylePage && stylePage.totalCount > 0 ? (
             <StylesSection
               page={stylePage}
-              pendingDetail={pendingViews.has('style-detail')}
-              pendingPage={pendingViews.has('styles')}
+              pendingDetail={!canRead || pendingViews.has('style-detail')}
+              pendingPage={!canRead || pendingViews.has('styles')}
               regionId={regionId}
-              onDetailShow={controller.showStyleDetail}
-              onPage={controller.showStylePage}
+              onDetailShow={(path) => { clearSelection(); controller.showStyleDetail(path); }}
+              onPage={(offset) => { clearSelection(); controller.showStylePage(offset); }}
             />
           ) : null}
         </>
       ) : null}
 
-      {overview?.openingPresets?.length ? (
+      {presetFailed && failure('entry-detail')}
+      {overview?.openingPresets.length ? (
         <OpeningPresetsSection
           presets={overview.openingPresets}
           packageName={packageName}
           presetOnly={presetOnly}
-          pending={pendingViews.has('entry-detail')}
+          pending={!canRead || pendingViews.has('entry-detail')}
           regionId={regionId}
-          onDetailShow={(entryId) => controller.showEntryDetail(entryId, 'opening-presets')}
+          onDetailShow={(entryId) => { clearSelection(); controller.showEntryDetail(entryId, 'opening-presets'); }}
         />
       ) : null}
 
       {/* Mount preview dialogs at the showcase root. Transformed sections would become containing blocks for their fixed descendants. */}
       {opening ? <PreviewLoading onCancel={controller.hidePreview} /> : null}
-      {preview?.({ work: { packageId, name: packageName, version, cover: packageCover }, onClose: controller.hidePreview })}
+      {preview?.({ work, onClose: controller.hidePreview })}
 
-      {embeddedEntry ? (
-        <EmbedFrameHost
-          key={embeddedEntry.entryId}
-          src={embeddedEntry.path}
-          title={embeddedEntry.label}
-          loading={<PreviewProgress />}
-          onClose={() => setEmbeddedEntry(null)}
-          onUnavailable={(reason) => showUnembeddableEntry(embeddedEntry.entryId, reason)}
+      {/* Expiry stops new reads. An entry already open keeps its own document, like the previews above. */}
+      {identity && entry && selected && selected.mode !== 'failed' && (canRead || selected.mode !== 'warming') ? independent ? (
+        <EntryEmbed
+          key={entry.entryId}
+          entry={selected}
+          workshop={workshopModalEntryEmbedPath(packageId, version, entry.entryId)}
+          wiki={selected.mode === 'retry' ? null : resolveEntryEmbed(entry.entryId, selected.kind)}
+          onClose={clearSelection}
+          onFailed={() => setSelected({ ...selected, mode: 'failed' })}
+        />
+      ) : (
+        <InlinePreview
+          key={entry.entryId}
+          entry={entry}
+          privatePreview={privatePreview}
+          inline={{
+            documentSha256: identity.documentSha256,
+            work,
+            onClose: clearSelection,
+          }}
         />
       ) : null}
-
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { lowerWorkshopEntryOperations } from '@daoyuan/domain/entry-content';
-import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
+import { isWorkshopEntityAddition } from '@daoyuan/domain/entry-content/facts';
 import { createHash } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
@@ -834,7 +834,7 @@ describe('Workshop next-version Draft persistence', () => {
         sourcePath: 'assets/snow.webp',
         entryContents: Object.fromEntries(
           Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
-            isAddedEntityEntry(entry) ? [[entryId, entry.content.worldbook.content]] : []
+            isWorkshopEntityAddition(entry) ? [[entryId, entry.content.worldbook.content]] : []
           )),
         ),
         readme: '![Snow](./assets/renamed.webp)\n',

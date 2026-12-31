@@ -28,7 +28,7 @@ Later versions keep this compact layout. v5 adds each release's entry-content ta
 
 Workshop publishes immutable R2 Index bound by signed descriptor and Neon frozen plan; consumers include server, old/pinned pages and independent Scripts. Read v1–v4 after original canonical identity, then normalize. Descriptor-only renewal reuses verified original bytes. Frozen plans restore matching v1/v2/v3/v4 original hash/length regardless source version; no overwrite/replan/cleanup.
 
-Server public sections share the verified ReleaseDocument reader; bounded consumer presentation owns its separate views and retains their shipped readers.
+Server public sections and [bounded browse projections](./workshop-cache-invalidation.md#exact-release-browsing) share the verified ReleaseDocument reader. The immutable Index and document readers keep their own histories.
 
 Scripts v4 reader releases before Workshop v1–v4 reader/new writer. Pinned old generation keeps bytes; old reader encountering new current rejects and needs refreshed build/LKG under old rules. Rollback retains v4. Reader retirement requires byte/reference/TTL/cleanup/deployment proof; no proof or remote historical deletion exists.
 

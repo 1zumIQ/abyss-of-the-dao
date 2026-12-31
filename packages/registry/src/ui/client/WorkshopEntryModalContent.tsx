@@ -1,8 +1,7 @@
 'use client';
 
-import type { WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
+import type { WorkshopModalAssetDataV4 } from '@daoyuan/domain/modal-asset';
 import { useTranslations } from '@daoyuan/i18n/react';
-import type { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { EntityEntryModal } from '@daoyuan/release-presentation/ui/client/entry-preview/EntityEntry';
 import type { PreviewWork } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryModalFrame';
@@ -27,24 +26,25 @@ function WorkshopDetailAction({ detailHref, className }: Readonly<{ detailHref: 
 }
 
 /** A released character or worldbook entry, as the package page and the embed both show it. */
-export function WorkshopEntryModalContent({ asset, detailHref, imagesByUrl, onRequestClose, work }: Readonly<{
-  /** Validated at the Registry projection, HTTP or release session boundary. */
-  asset: WorkshopModalAssetEnvelopeV4;
+export function WorkshopEntryModalContent({ asset, detailHref, onRequestClose, work }: Readonly<{
+  /** Validated by the owning preview or browse decoder at the HTTP or RSC boundary. */
+  asset: WorkshopModalAssetDataV4;
   /** The release's page, for a preview outside it. */
   detailHref?: string;
-  /** Every image of the release; without them the entry's text shows its own images only. */
-  imagesByUrl?: ReleaseImagesByUrl;
   onRequestClose(): void;
   work: PreviewWork;
 }>) {
-  const { document, entryId, entryType, packageId, version } = asset.data;
+  const { document, entryId, entryType, packageId, version, textImages: extraImages } = asset;
   const images = useMemo(() => (
     document.images.map((image) => ({ ...image, label: image.comment ?? image.theme }))
   ), [document.images]);
-  const textImages = useMemo(
-    () => imagesByUrl ?? new Map(images.map((image) => [image.url, image])),
-    [imagesByUrl, images],
-  );
+  const textImages = useMemo(() => {
+    // A v4 response predating the release allowlist knew only its own images.
+    const allowed = extraImages === undefined
+      ? images
+      : [...images.filter((image) => image.width !== undefined), ...extraImages];
+    return new Map(allowed.map((image) => [image.url, image]));
+  }, [extraImages, images]);
   return (
     <EntityEntryModal
       kind={entryType}

@@ -34,3 +34,9 @@ export const summaries = {
 
 /** The fixture stands in for Previewer's install action, so it owns the button's copy. */
 export const fixtureInstallLabel = { en: 'Install', zh: '安装' } as const;
+
+export const packageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.character_01a09038b611709b8f4e3e157aa49c2d';
+export const entryId = 'entry_018f0000-0000-7000-8000-000000000002';
+export const displayName = '铸魂之材 · 工匠遗留的一箱手制器具';
+export const galleryUrl = 'https://assets.example/gallery.webp';
+export const historyIdentity = { packageId, version: '1.0.1', availability: 'yanked', documentSha256: 'b'.repeat(64) } as const;

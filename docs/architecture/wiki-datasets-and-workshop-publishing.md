@@ -380,16 +380,23 @@ entry preview, rendered from the Workshop modal asset, is only the remainder:
   `/vws/characters/<entryId>` or `/vws/lore/<entryId>` through the
   existing embed protocol. The Terms Widget uses that same entry embed
   for installed releases. Both consumers use the [same rule](../../packages/domain/src/wiki-package-publication/index.ts)
-  to check the entry against the source release and its content-equivalent versions.
+  to check the package, entry ID, kind and release. An older v1 answer without
+  `contentVersions` covers only the cited source version. Visibility and
+  publication are read separately from the stored Registry page. Both hosts
+  wait up to 1.5 seconds for a pending match. A failed lookup, changed entry
+  or missing document chooses the exact available Workshop release. A late
+  answer cannot switch an open frame to a different source. A Wiki frame
+  error, missing page or readiness timeout can hand off once to that same
+  Workshop embed. A failure there leaves a retry on the page. A resting
+  pointer can warm one public frame. A click keeps its pending lookup or
+  loaded document. A failed warmup never excludes the Wiki on a later visit.
+  [Historical reads and nested Tavern pages](./workshop-cache-invalidation.md#exact-release-browsing)
+  use the in-page Modal.
 
-Workshop keeps a raw preview only where no public Wiki document can exist:
-an entry kind the Wiki does not publish, a release whose entry content differs
-from the release the document was written against, a hidden or not yet
-generated entry, and the
-authoring and review surfaces, which must show exactly what a release
-contains. That preview is the reduced remainder, not a second presentation
-of the same content. The Workshop modal asset contract is retired when no
-reader of it is left.
+The Workshop preview also handles entry kinds outside the Wiki, releases with
+different content and hidden or unpublished entries. Authoring and review
+surfaces always show exactly what the release contains. Retain the Workshop
+modal asset contract while any of these surfaces still consumes it.
 
 Use two Workflow definitions with distinct work:
 

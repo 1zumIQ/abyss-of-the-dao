@@ -1,94 +1,30 @@
 import 'server-only';
 
-import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@daoyuan/domain/registry/snapshot';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
-
-import type { WorkshopPreviewEntryIdentity } from '@daoyuan/registry/domain/preview-route';
-import {
-  type WorkshopModalAssetEnvelopeV4,
-} from '@daoyuan/domain/modal-asset';
-
-import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
-import {
-  ReleaseImagesByUrl,
-  projectWorkshopModalAsset,
-} from '@daoyuan/registry/domain/modal-entry-presentation';
-import { projectOrderedReleaseAssets } from '@daoyuan/registry/domain/release-document-presentation';
-import type {
-  loadVerifiedMaterializedReleaseDocument,
-} from './materialized/release-document';
-import type { WorkshopMaterializedRegistryRuntime } from './materialized/read-runtime';
-import type { MaterializedRegistrySnapshot } from './materialized/registry-reader';
 import * as Effect from 'effect/Effect';
 
-
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
-
-export type WorkshopModalEntryDependencies = Readonly<{
-  loadSnapshot: () => Promise<MaterializedRegistrySnapshot>;
-  getRuntime: () => Pick<WorkshopMaterializedRegistryRuntime, 'fetchReleaseDocumentBytes' | 'releaseDocuments'>;
-  loadVerified: typeof loadVerifiedMaterializedReleaseDocument;
-  now?: () => number;
-}>;
-
-const isMissingRelease = (error: unknown): error is WorkshopRegistryError => (
-  error instanceof WorkshopRegistryError
-  && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND')
-);
-
-/**
- * Each lookup loads the current snapshot and checks its freshness and the
- * release's admission; only the verified ReleaseDocument of that exact
- * snapshot and release is reused across lookups.
- */
-const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
-  identities: WorkshopPreviewEntryIdentity,
-  dependencies: WorkshopModalEntryDependencies,
-): Effect.fn.Return<WorkshopModalAssetEnvelopeV4 | null, unknown> {
-  return yield* Effect.gen(function* () {
-    const snapshot = yield* portStep(() => dependencies.loadSnapshot());
-    const now = dependencies.now ?? Date.now;
-    const requireFresh = Effect.try({
-      try: () => assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now()),
-      catch: (cause) => cause,
-    });
-    yield* requireFresh;
-    const runtime = yield* portStep(() => dependencies.getRuntime());
-    const verified = yield* portStep(() => dependencies.loadVerified(
-      snapshot,
-      identities.packageId,
-      identities.version,
-      runtime.fetchReleaseDocumentBytes,
-      'available',
-      runtime.releaseDocuments,
-    ));
-    yield* requireFresh;
-    const entry = verified.document.entries[identities.entryId];
-    // Only Worldbook and Character additions have a modal asset; a replacement has no body.
-    if (!entry || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) return null;
-
-    // A text-only entry needs no dimensions, even in a release with many images.
-    const images = entry.content.images.length === 0
-      ? []
-      : projectOrderedReleaseAssets(snapshot.descriptor.contentBaseUrl, verified.document);
-    return projectWorkshopModalAsset(
-      new ReleaseImagesByUrl(images),
-      identities.packageId,
-      identities.version,
-      entry,
-      identities.entryId,
-    );
-  }).pipe(
-    // A package or release the current Index no longer has is a missing modal, not a failure.
-    Effect.catchIf(isMissingRelease, () => Effect.succeed(null)),
-  );
-});
+import { isWorkshopEntityAddition } from '@daoyuan/domain/entry-content/facts';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
+import { projectWorkshopModalAsset } from '@daoyuan/registry/domain/modal-entry-presentation';
+import type { WorkshopPreviewEntryIdentity } from '@daoyuan/registry/domain/preview-route';
+import { publicThumbnail } from '@daoyuan/registry/domain/public-index-query';
+import { readFreshMaterializedReleaseDocument, type MaterializedReleaseReader } from './materialized/release-document';
 
 /** Reads the entry of a route identity its route already decoded and validated. */
-export function loadWorkshopModalEntryWithDependencies(
+export const readWorkshopModalEntry = Effect.fn('registry.modal-entry.read')(function* (
   params: WorkshopPreviewEntryIdentity,
-  dependencies: WorkshopModalEntryDependencies,
-): Promise<WorkshopModalAssetEnvelopeV4 | null> {
-  return runPromise(loadModalEntry(params, dependencies));
-}
+  reader: MaterializedReleaseReader,
+) {
+  const verified = yield* readFreshMaterializedReleaseDocument(reader, params, 'available');
+  if (!verified) return null;
+  const { contentBaseUrl, document, release } = verified;
+  const entry = document.entries[params.entryId];
+  if (!entry || !isWorkshopEntityAddition(entry)) return null;
+  return workshopModalAssetCodecV4.encode(projectWorkshopModalAsset(
+    contentBaseUrl, document, entry, params.entryId,
+    {
+      name: release.displayName,
+      documentSha256: release.releaseDocument.sha256,
+      cover: publicThumbnail(release.thumbnail, contentBaseUrl),
+    },
+  ));
+});

@@ -2,14 +2,16 @@
 
 import { BUNDLE_CORE_VERSION, builtinDlcs, cardBuiltinRegexes, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { useTranslations } from '@daoyuan/i18n/react';
-import type { ConsumerReleaseEntryDetail } from '@daoyuan/registry/domain/release-document-presentation';
+import { workshopEntryEdits } from '@daoyuan/domain/entry-patch';
+import type { WorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import type { ConsumerReleaseEntryDetail } from '@daoyuan/registry/domain/release-browse';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { EntryChangeModal } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryChanges';
 import type { PreviewWork } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryModalFrame';
 import { useMemo } from 'react';
 
-type ChangeDetail = Extract<ConsumerReleaseEntryDetail, Readonly<{ presentation: 'change' }>>;
+type ChangeEntry = WorkshopReplacementEntry<Extract<ConsumerReleaseEntryDetail, { presentation: 'entry' }>['entry']>;
 
 /** A work's name as the card or the Registry index has it; null when neither lists the work. */
 function useWorkName(packageId: string): string | null {
@@ -29,15 +31,16 @@ function useWorkName(packageId: string): string | null {
 }
 
 /**
- * A change to an existing entry. A release names its target by ID only, and the target's own name would load its
- * whole release, so only a built-in Regex, which the card's table names, has one here.
+ * A release names its target by ID only. The card's table can name a
+ * built-in Regex without resolving another package or reading its content.
  */
-export function ChangeModal({ detail, onClose, work }: Readonly<{
-  detail: ChangeDetail;
+export function ChangeModal({ entryId, entry, onClose, work }: Readonly<{
+  entryId: string;
+  entry: ChangeEntry;
   onClose(): void;
   work: PreviewWork;
 }>) {
-  const { edits, entryId, kind, target } = detail;
+  const { type: kind, target } = entry;
   return (
     <EntryChangeModal
       kind={kind}
@@ -46,7 +49,7 @@ export function ChangeModal({ detail, onClose, work }: Readonly<{
       source={{ work, entryId, targetEntryId: target.entryId }}
       targetName={cardBuiltinRegexes(BUNDLE_CORE_VERSION).get(target.entryId)?.[1] ?? null}
       targetWork={{ name: useWorkName(target.packageId), packageId: target.packageId }}
-      edits={edits}
+      edits={workshopEntryEdits(entry)}
     />
   );
 }

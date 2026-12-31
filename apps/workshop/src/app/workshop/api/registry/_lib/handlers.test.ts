@@ -58,6 +58,7 @@ const publicReadCases: readonly (readonly [
   ['getExactRelease', (handlers) => handlers.getExactRelease(request(releasePath), releaseParams), [packageScope, releaseScope]],
   ['getReleaseReadme', (handlers) => handlers.getReleaseReadme(request(`${releasePath}/readme`), releaseParams), [packageScope]],
   ['getReleaseReadmeRaw', (handlers) => handlers.getReleaseReadmeRaw(request(`${releasePath}/readme/raw`), releaseParams), [packageScope]],
+  ['getReleaseBrowse', (handlers) => handlers.getReleaseBrowse(request(`${releasePath}/browse?kind=search&offset=0`), releaseParams), [packageScope, releaseScope]],
   ['getReleaseEntries', (handlers) => handlers.getReleaseEntries(request(`${releasePath}/entries`), releaseParams), [packageScope]],
   ['getReleaseAssets', (handlers) => handlers.getReleaseAssets(request(`${releasePath}/assets`), releaseParams), [packageScope]],
   ['getReleaseRelations', (handlers) => handlers.getReleaseRelations(request(`${releasePath}/relations`), releaseParams), [packageScope, releaseScope]],

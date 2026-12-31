@@ -36,10 +36,23 @@ export type EmbedFrameHostProps = Readonly<{
   title: string;
   /** Shown in the host backdrop until the framed page announces readiness. */
   loading?: ReactNode;
+  /** Load a single intended entry without taking focus or locking the page. */
+  warming?: boolean;
   onClose(): void;
   /** The embed cannot show its content; the caller shows its own view instead and decides what to report. */
   onUnavailable(reason: EmbedUnavailableReason): void;
 }>;
+
+function OpenFrame({ onClose }: Pick<EmbedFrameHostProps, 'onClose'>) {
+  useModalSurface(onClose);
+  // The child can focus its own close button before announcing readiness.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => opener?.focus({ preventScroll: true });
+  }, []);
+
+  return null;
+}
 
 /**
  * The parent end of the `daoyuan-embed` protocol for a same-origin embed: a
@@ -47,35 +60,28 @@ export type EmbedFrameHostProps = Readonly<{
  * only from that frame, closes on the page's request or Escape, and reports
  * an embed that cannot show its content.
  */
-export function EmbedFrameHost({ src, title, loading, onClose, onUnavailable }: EmbedFrameHostProps) {
+export function EmbedFrameHost({ src, title, loading, warming = false, onClose, onUnavailable }: EmbedFrameHostProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const frameSrc = useMemo(() => withEmbedThemeQuery(src, resolveHostTheme()), [src]);
   const [readySrc, setReadySrc] = useState<string>();
   const pending = loading !== undefined && readySrc !== frameSrc;
-  useModalSurface(onClose);
   const close = useEffectEvent(onClose);
   const unavailable = useEffectEvent(onUnavailable);
   const readyDeadline = useTimerSlot();
 
-  // The child can focus its own close button before announcing readiness.
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => opener?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    if (!pending) frameRef.current?.focus({ preventScroll: true });
-  }, [pending]);
+    if (!warming && !pending) frameRef.current?.focus({ preventScroll: true });
+  }, [pending, warming]);
 
   // The focus request must reach a visible, interactive document. The ready
   // message itself can arrive before React has removed inert from the frame.
   useEffect(() => {
-    if (readySrc !== frameSrc) return;
+    if (warming || readySrc !== frameSrc) return;
     frameRef.current?.contentWindow?.postMessage(
       encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
       window.location.origin,
     );
-  }, [frameSrc, readySrc]);
+  }, [frameSrc, readySrc, warming]);
 
   useEffect(() => {
     readyDeadline.arm(EMBED_READY_TIMEOUT_MS, () => { unavailable('ready-timeout'); });
@@ -115,7 +121,8 @@ export function EmbedFrameHost({ src, title, loading, onClose, onUnavailable }: 
 
   return (
     <>
-      {pending ? (
+      {warming ? null : <OpenFrame onClose={onClose} />}
+      {!warming && pending ? (
         <ModalFrameEnvelope backdropClassName="c-embed-frame-loading" onDismiss={onClose}>
           {loading}
         </ModalFrameEnvelope>
@@ -125,7 +132,8 @@ export function EmbedFrameHost({ src, title, loading, onClose, onUnavailable }: 
         className="c-embed-frame-host"
         src={frameSrc}
         title={title}
-        inert={pending}
+        hidden={warming}
+        inert={warming || pending}
         allow={EMBED_FRAME_ALLOW}
         referrerPolicy="no-referrer"
         sandbox={EMBED_FRAME_SANDBOX}

@@ -15,6 +15,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   loadLatestPublicPackage,
   loadPublicPackageCover,
+  loadPublicReleaseContent,
 } from '@/app/workshop/_lib/public-registry';
 import { publicRegistryPageRead } from '@/app/workshop/_lib/public-registry-page-read';
 import { createWorkshopPageMetadata, workshopPackagePageText } from '@/app/workshop/_lib/workshop-metadata';
@@ -58,9 +59,12 @@ export default function PackagePage({ params }: PackagePageProps) {
     if (packageId === null) notFound();
     const projection = yield* packagePageData(packageId);
     const cover = yield* portStep(() => loadPublicPackageCover(packageId));
+    const release = projection.data.detail.latestRelease;
+    const content = release ? yield* loadPublicReleaseContent(release) : null;
     return (
       <ConsumerPackagePage
         initialProjection={projection}
+        initialContent={content}
         initialCover={cover}
         packageId={packageId}
       />

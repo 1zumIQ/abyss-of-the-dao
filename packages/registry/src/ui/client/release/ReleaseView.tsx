@@ -103,6 +103,7 @@ export function ReleaseView({
   cover = PACKAGE_COVER_UNAVAILABLE,
   downloadCount,
   history,
+  initialContent,
   isLatest,
   links = null,
   release,
@@ -113,6 +114,7 @@ export function ReleaseView({
   cover?: PackageCoverState;
   downloadCount: number | null;
   history: ConsumerHistory;
+  initialContent?: unknown;
   isLatest: boolean;
   /** Links and secondary actions beside the package's facts; none when omitted. */
   links?: ReactNode;
@@ -261,6 +263,8 @@ export function ReleaseView({
           <ReleaseShowcase
             key={`${release.packageId}@${release.version}`}
             packageId={release.packageId}
+            initialContent={initialContent}
+            availability={release.availability}
             packageName={release.displayName}
             packageCover={cover.status === 'ready' ? cover.thumbnail : null}
             presetOnly={presetOnly}

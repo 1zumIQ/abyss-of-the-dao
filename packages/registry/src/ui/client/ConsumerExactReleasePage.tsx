@@ -16,11 +16,13 @@ import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projectio
 
 export function ConsumerExactReleasePage({
   initialProjection,
+  initialContent,
   initialCover,
   packageId,
   version,
 }: Readonly<{
   initialProjection: unknown | null;
+  initialContent?: unknown;
   /** The package's cover as the server read it; absent when no server read the page. */
   initialCover?: PublicThumbnailV1 | null;
   packageId: string;
@@ -70,6 +72,7 @@ export function ConsumerExactReleasePage({
         />
       </div>
       <ReleaseView
+        initialContent={initialContent}
         cover={cover}
         downloadCount={downloadCount}
         links={ShareAction === undefined ? null : (

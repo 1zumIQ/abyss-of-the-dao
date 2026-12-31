@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { releaseBrowseCodec, type ReleaseBrowseIdentity } from '@daoyuan/registry/domain/release-browse';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import {
   WorkshopConsumerRegistryContext,
@@ -9,8 +10,8 @@ import {
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
 
-/** Release-content entry reads are the network boundary; each case scripts them. */
-const matchesEntries = vi.fn<WorkshopConsumerRegistryContextValue['releaseContent']['matchesEntries']>();
+/** Script which packages include the keyword on their search page. */
+const readSearchPage = vi.fn<(packageId: string) => Promise<boolean>>();
 let registry: WorkshopConsumerRegistryContextValue;
 
 function Providers({ children }: Readonly<{ children: ReactNode }>) {
@@ -33,17 +34,30 @@ const idsOf = (list: readonly PublicPackageListItemV1[]) => list.map((item) => i
 const idAt = (index: number) => items[index].packageId;
 
 beforeEach(() => {
-  matchesEntries.mockReset();
+  readSearchPage.mockReset();
+  function releaseIdentity(packageId: string, version: string): ReleaseBrowseIdentity {
+    return { packageId, version, availability: 'available', documentSha256: packageId.slice(-1).repeat(64) };
+  }
+  vi.stubGlobal('fetch', async (path: string) => {
+    const url = new URL(path, 'https://site.example');
+    const packageId = decodeURIComponent(url.pathname.split('/').at(-4)!);
+    const matched = await readSearchPage(packageId);
+    return Response.json(releaseBrowseCodec.encode({
+      ...releaseIdentity(packageId, '1.0.0'),
+      view: { kind: 'search', projection: { texts: matched ? ['needle'] : [], offset: 0, nextOffset: null } },
+    }));
+  });
   registry = {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn() },
-    releaseContent: { matchesEntries, open: vi.fn(), query: vi.fn() },
+    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
   };
 });
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('directory entry search', () => {
   it('matches metadata only in brief mode', () => {
@@ -56,7 +70,7 @@ describe('directory entry search', () => {
 
   it('ignores an older detailed search that completes after returning to brief mode', async () => {
     const completions: ((matches: boolean) => void)[] = [];
-    matchesEntries.mockImplementation(() => new Promise<boolean>((resolve) => { completions.push(resolve); }));
+    readSearchPage.mockImplementation(() => new Promise<boolean>((resolve) => { completions.push(resolve); }));
     const view = renderSearch('needle', false);
     view.rerender({ text: 'needle', detailed: true });
     await waitFor(() => expect(completions.length).toBeGreaterThan(0));
@@ -72,7 +86,7 @@ describe('directory entry search', () => {
   /** Entry reads that stay pending until the case settles each one by package ID. */
   function pendingReads() {
     const pending = new Map<string, { resolve: (matched: boolean) => void; reject: (error: Error) => void }>();
-    matchesEntries.mockImplementation((id) => new Promise<boolean>((resolve, reject) => {
+    readSearchPage.mockImplementation((id) => new Promise<boolean>((resolve, reject) => {
       pending.set(id, { resolve, reject });
     }));
     return pending;
@@ -84,6 +98,7 @@ describe('directory entry search', () => {
     const initialResults = view.result.current.items;
     expect(initialResults).toEqual([items[9]]);
 
+    await waitFor(() => expect(pending.has(idAt(1))).toBe(true));
     await act(async () => { pending.get(idAt(0))!.resolve(false); });
     await act(async () => { pending.get(idAt(1))!.reject(new Error('Unavailable')); });
 
@@ -98,6 +113,7 @@ describe('directory entry search', () => {
     const view = renderSearch('needle');
     const initialResults = view.result.current.items;
 
+    await waitFor(() => expect(pending.has(idAt(2))).toBe(true));
     await act(async () => { pending.get(idAt(2))!.resolve(true); });
 
     expect(view.result.current.items).toEqual([items[2], items[9]]);
@@ -108,7 +124,7 @@ describe('directory entry search', () => {
   /** Entry reads that fail for the given indexes and match items 0, 1 and 5. */
   function failingReads(indexes: readonly number[]) {
     const failing = new Set(indexes.map(idAt));
-    matchesEntries.mockImplementation(async (id) => {
+    readSearchPage.mockImplementation(async (id) => {
       if (failing.has(id)) throw new Error('Unavailable');
       return [idAt(0), idAt(1), idAt(5)].includes(id);
     });
@@ -121,9 +137,8 @@ describe('directory entry search', () => {
 
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     expect(view.result.current.checked).toBe(9);
-    expect(view.result.current.remaining).toBe(0);
     expect(view.result.current.failed).toBe(5);
-    expect(view.result.current.failure).toMatchObject({ operation: 'load_release_document', packageId: idAt(1) });
+    expect(view.result.current.failure).toMatchObject({ operation: 'read_release_content', packageId: idAt(1) });
     expect(idsOf(view.result.current.items)).toEqual([idAt(0), idAt(5), idAt(9)]);
   });
 
@@ -160,7 +175,7 @@ describe('directory entry search', () => {
   /** Entry reads that track how many run at once and finish when the case releases them. */
   function boundedReads() {
     const reads = { active: 0, maximum: 0, pending: new Map<string, () => void>() };
-    matchesEntries.mockImplementation((id) => {
+    readSearchPage.mockImplementation((id) => {
       reads.active++;
       reads.maximum = Math.max(reads.maximum, reads.active);
       return new Promise<boolean>((resolve) => reads.pending.set(id, () => {
@@ -199,9 +214,58 @@ describe('directory entry search', () => {
     expect(view.result.current.items).toEqual(items);
   });
 
+  it('shares in-flight texts across a new query and aborts them on exit', async () => {
+    const pending = new Map<string, AbortSignal>();
+    const read = vi.fn((path: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+      const signal = init.signal!;
+      pending.set(path, signal);
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    vi.stubGlobal('fetch', read);
+    const view = renderSearch('needle');
+    await waitFor(() => expect(pending.size).toBe(4));
+    view.rerender({ text: 'other', detailed: true });
+    view.unmount();
+    await waitFor(() => expect([...pending.values()].every((signal) => signal.aborted)).toBe(true));
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the visible matches and stops new searches when the pinned Index expires', async () => {
+    readSearchPage.mockResolvedValue(true);
+    const view = renderSearch('needle');
+    await waitFor(() => expect(view.result.current.items).toEqual(items));
+    registry = { ...registry, status: 'expired' };
+    view.rerender({ text: 'needle', detailed: true });
+    expect(view.result.current.items).toEqual(items);
+
+    readSearchPage.mockClear();
+    view.rerender({ text: 'other', detailed: true });
+    expect(readSearchPage).not.toHaveBeenCalled();
+    expect(view.result.current.loading).toBe(false);
+  });
+
+  it('counts the works an expired Index left unsearched and offers no retry', () => {
+    registry = { ...registry, status: 'expired' };
+    const view = renderSearch('needle');
+
+    expect(view.result.current).toMatchObject({ loading: false, failed: 9, canRetry: false });
+    expect(idsOf(view.result.current.items)).toEqual([idAt(9)]);
+  });
+
+  it('keeps the failures of a finished search after the Index expires', async () => {
+    failingReads([1, 2]);
+    const view = renderSearch('needle');
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+
+    registry = { ...registry, status: 'expired' };
+    view.rerender({ text: 'needle', detailed: true });
+
+    expect(view.result.current).toMatchObject({ checked: 9, failed: 2, canRetry: false });
+  });
+
   it('ignores late matches from a superseded search', async () => {
     const pending: ((value: boolean) => void)[] = [];
-    matchesEntries.mockImplementation(() => new Promise<boolean>((resolve) => { pending.push(resolve); }));
+    readSearchPage.mockImplementation(() => new Promise<boolean>((resolve) => { pending.push(resolve); }));
     const view = renderSearch('needle');
     await waitFor(() => expect(pending).toHaveLength(4));
 
@@ -218,7 +282,7 @@ describe('repeated search scopes', () => {
   /** A settled search for "needle" whose single failure was retried successfully. */
   async function settledRetriedSearch() {
     let unavailable = true;
-    matchesEntries.mockImplementation(async (id) => {
+    readSearchPage.mockImplementation(async (id) => {
       if (unavailable && id === idAt(2)) throw new Error('Unavailable');
       return id === idAt(0);
     });
@@ -241,15 +305,67 @@ describe('repeated search scopes', () => {
     expect(idsOf(view.result.current.items)).toEqual([idAt(0), idAt(9)]);
   });
 
+  it('does not evict the start of a release while scanning beyond the text budget', async () => {
+    const first = items.slice(0, 1);
+    const identity = registry.consumerRegistry.releaseIdentity(first[0].packageId, first[0].latestRelease.version)!;
+    const reads: number[] = [];
+    vi.stubGlobal('fetch', async (path: string) => {
+      const offset = Number(new URL(path, 'https://site.example').searchParams.get('offset'));
+      reads.push(offset);
+      const texts = Array.from({ length: 1000 }, (_, index) => `page ${offset / 1000} term ${index}`.padEnd(960, 'x'));
+      const nextOffset = offset === 4000 ? null : offset + texts.length;
+      return Response.json(releaseBrowseCodec.encode({
+        ...identity, view: { kind: 'search', projection: { texts, offset, nextOffset } },
+      }));
+    });
+    const view = renderHook((query: string) => useDirectoryEntrySearch(first, query), {
+      initialProps: 'page 4', wrapper: Providers,
+    });
+    await waitFor(() => expect(view.result.current.items).toEqual(first));
+    expect(reads).toEqual([0, 1000, 2000, 3000, 4000]);
+    view.rerender('page 0');
+    await waitFor(() => expect(view.result.current.items).toEqual(first));
+    expect(reads).toHaveLength(5);
+  });
+
+  it('keeps a stable part of a scope larger than the text budget for the next query', async () => {
+    const reads: string[] = [];
+    vi.stubGlobal('fetch', async (path: string) => {
+      const packageId = decodeURIComponent(new URL(path, 'https://site.example').pathname.split('/').at(-4)!);
+      reads.push(packageId);
+      // Under 2 MiB of UTF-16 each: four of the eight releases fit.
+      const texts = Array.from({ length: 1_000 }, () => 'x'.repeat(960));
+      return Response.json(releaseBrowseCodec.encode({
+        ...registry.consumerRegistry.releaseIdentity(packageId, '1.0.0')!,
+        view: { kind: 'search', projection: { texts, offset: 0, nextOffset: null } },
+      }));
+    });
+    const scope = items.slice(0, 8);
+    const view = renderHook((query: string) => useDirectoryEntrySearch(scope, query), {
+      initialProps: 'first', wrapper: Providers,
+    });
+    await waitFor(() => expect(view.result.current.checked).toBe(8));
+    expect(new Set(reads)).toEqual(new Set(idsOf(scope)));
+
+    for (const query of ['second', 'third']) {
+      reads.length = 0;
+      view.rerender(query);
+      await waitFor(() => expect(view.result.current.checked).toBe(8));
+      expect([...reads].sort()).toEqual(idsOf(scope.slice(4)));
+    }
+  });
+
   it('searches the whole scope again, not the old retry scope, after returning to a query', async () => {
     const view = await settledRetriedSearch();
+    readSearchPage.mockClear();
     view.rerender({ text: 'other', detailed: true });
     await waitFor(() => expect(view.result.current.loading).toBe(false));
 
     view.rerender({ text: 'needle', detailed: true });
 
-    expect(view.result.current.checked).toBe(0);
     await waitFor(() => expect(view.result.current.loading).toBe(false));
+    // The first query matched item 9 by metadata. Only the second query needed its texts.
+    expect(readSearchPage).toHaveBeenCalledExactlyOnceWith(idAt(9));
     expect(view.result.current.checked).toBe(9);
     expect(idsOf(view.result.current.items)).toEqual([idAt(0), idAt(9)]);
   });

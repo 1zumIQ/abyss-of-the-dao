@@ -15,7 +15,7 @@ import {
   packageListQueryCodec,
 } from '@daoyuan/registry/domain/contracts';
 import { decodeRegistryIndexWire, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
+import { REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
@@ -190,12 +190,13 @@ async function fixture(input: Readonly<{
     packages,
   });
   const indexSha256 = sha('e');
+  const createdAt = Date.now();
   const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
     schemaVersion: 1,
     trustDomain: 'preview',
     generation: '42',
-    createdAt: '2026-07-20T00:00:00.000Z',
-    expiresAt: '2026-07-27T00:00:00.000Z',
+    createdAt: new Date(createdAt).toISOString(),
+    expiresAt: new Date(createdAt + REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS).toISOString(),
     contentBaseUrl,
     indexPath: `workshop-static/registry/v1/indexes/${indexSha256}.json`,
     indexSha256,
@@ -325,6 +326,10 @@ describe('materialized Registry public reader', () => {
     const input = { packageId, version: '1.0.0' };
 
     await registry.getLatestPackage(input);
+    await expect(registry.getReleaseBrowse(input, { kind: 'overview' })).resolves.toMatchObject({
+      data: { ...input, view: { kind: 'overview', projection: { readme: { preview: '# Stable\n\nVerified README.' } } } },
+    });
+    await registry.getReleaseBrowse(input, { kind: 'search', offset: 0 });
     await registry.getReleaseReadme(input);
     await registry.getReleaseEntries(input);
     await registry.getReleaseAssets(input);

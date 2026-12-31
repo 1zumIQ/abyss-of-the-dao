@@ -6,7 +6,7 @@ import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-r
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { workshopDraftEntryEdits } from '@daoyuan/domain/entry-patch';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityAddition, isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
@@ -17,7 +17,6 @@ import {
   type workshopDraftAssetLocatorSchema,
 } from './contracts';
 import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
-import { isAddedEntityEntry } from './entry-operations';
 
 const renameDraftAssetBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   path: assetPathSchemaV1,
@@ -73,7 +72,7 @@ function withRewrittenReferences(
   // Asset paths are rewritten in the bodies the Draft owns; a replacement's
   // images name assets by ID, which a rename keeps.
   const entityEntries = Object.entries(draft.entries)
-    .filter(([, entry]) => isAddedEntityEntry(entry));
+    .filter(([, entry]) => isWorkshopEntityAddition(entry));
   if (
     entityEntries.length !== Object.keys(references.entryContents).length
     || entityEntries.some(([entryId]) => !(entryId in references.entryContents))
@@ -85,7 +84,7 @@ function withRewrittenReferences(
   }
   const entries = { ...draft.entries };
   for (const [entryId, entry] of entityEntries) {
-    if (!isAddedEntityEntry(entry)) continue;
+    if (!isWorkshopEntityAddition(entry)) continue;
     const content = references.entryContents[entryId];
     if (content === undefined || content === entry.content.worldbook.content) continue;
     entries[entryId] = {
@@ -198,7 +197,7 @@ function deleteDraftAssetWithScope(
       }
       continue;
     }
-    if (!isAddedEntityEntry(entry)) continue;
+    if (!isWorkshopEntityAddition(entry)) continue;
     if (!entry.content.images.some((image) => image.assetId === assetId)) continue;
     entries[entryId] = {
       ...entry,
