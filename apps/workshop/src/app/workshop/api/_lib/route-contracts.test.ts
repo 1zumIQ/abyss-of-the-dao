@@ -33,6 +33,7 @@ const routes: readonly Readonly<{
   { path: 'drafts/[draftId]/assets/[assetId]/preview/[contentVersion]', load: () => import('../drafts/[draftId]/assets/[assetId]/preview/[contentVersion]/route'), methods: ['GET'] },
   { path: 'drafts/[draftId]/assets/[assetId]', load: () => import('../drafts/[draftId]/assets/[assetId]/route'), methods: ['DELETE', 'PATCH'] },
   { path: 'drafts/[draftId]/assets', load: () => import('../drafts/[draftId]/assets/route'), methods: ['GET'] },
+  { path: 'drafts/[draftId]/asset-references', load: () => import('../drafts/[draftId]/asset-references/route'), methods: ['GET'] },
   { path: 'drafts/[draftId]/basic', load: () => import('../drafts/[draftId]/basic/route'), methods: ['GET', 'PUT'] },
   { path: 'drafts/[draftId]/cover', load: () => import('../drafts/[draftId]/cover/route'), methods: ['DELETE'] },
   { path: 'drafts/[draftId]/diff', load: () => import('../drafts/[draftId]/diff/route'), methods: ['GET'] },

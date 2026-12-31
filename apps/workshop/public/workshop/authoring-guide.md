@@ -103,6 +103,16 @@ The body of every entry is under `/content`: `/content/worldbook/content`, `/con
 - Put an entry in `deletedEntryIds` only when the user asked for its removal. Its content is deleted with it.
 - One save takes all of the changes or none. `ENTRY_EDITS_REJECTED` lists every refused entry with its reason: correct those and send the whole edit again.
 
+### Keep one of two identical images
+
+A version cannot use two images that hold the same file (`asset_blob_duplicate`), and it leaves out images that nothing uses (`asset_unused`). `daoyuan.workshop.read_image_uses` finds both: `identicalAssetIds` lists the other images with the same file, and `uses` every place that refers to an image.
+
+1. Choose the image to keep. A character may use the cover's image: keep the cover then, because its path is reserved.
+2. Point each use of the other image at the one you keep. For an entry, pass the reported pointer to `manage_entries` `edit`, for example `{"op": "replace", "path": "/content/images/0/assetId", "value": "<asset ID to keep>"}`, which keeps the order and the other images. In a Markdown or CSS text, change the image path. In a replacement, change the operation at `/patch/<index>` with `update_replacement`.
+3. Read `read_image_uses` again. Delete the other image with `manage_assets` only when its `uses` are empty, because a deletion clears the uses that remain. Then validate the draft.
+
+Images with different files are never the same image, even when they look alike. For a replacement, `inspect_draft` `view=replacement` shows both kinds of image in `edited`: those with a `url` come from the original, and those with an `assetId` are this draft's additions.
+
 ### Opening presets
 
 Use this section only when the user needs an opening preset; do not append one by default because a MOD contains characters or a story. A complete opening loads a full player configuration; a partial combination supplements selected scenario, technique or character information.
@@ -117,7 +127,7 @@ Which tools exist depends on the page and the draft. After you open another page
 
 | Available when | Tools |
 | --- | --- |
-| Always, on a draft page | `daoyuan.workshop.read_authoring_guide`, `daoyuan.workshop.inspect_draft`, `daoyuan.workshop.read_entries`, `daoyuan.workshop.read_entry_source`, `daoyuan.workshop.list_targets`, `daoyuan.workshop.manage_dependencies`, `daoyuan.wiki.search`, `daoyuan.wiki.read` |
+| Always, on a draft page | `daoyuan.workshop.read_authoring_guide`, `daoyuan.workshop.inspect_draft`, `daoyuan.workshop.read_entries`, `daoyuan.workshop.read_image_uses`, `daoyuan.workshop.read_entry_source`, `daoyuan.workshop.list_targets`, `daoyuan.workshop.manage_dependencies`, `daoyuan.wiki.search`, `daoyuan.wiki.read` |
 | A section or entry is open | `daoyuan.workshop.read_current_section` |
 | That section or entry can be edited | `daoyuan.workshop.update_current_section` |
 | The draft can be edited | `daoyuan.workshop.manage_entries`, `daoyuan.workshop.manage_assets`, `daoyuan.workshop.manage_opening_presets` |

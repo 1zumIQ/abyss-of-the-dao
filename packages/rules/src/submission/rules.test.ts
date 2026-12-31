@@ -5,7 +5,7 @@ import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetCo
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
-import { packageLocator, readmeLocator } from './findings';
+import { packageLocator, readmeLocator, styleLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
   archiveClosureRule,
@@ -52,7 +52,7 @@ describe('active Workshop validation rules', () => {
     deepFreeze(snapshot);
     const expected = {
       findings: [expect.objectContaining({ code: 'resource_reference_dangling' })],
-      referencedAssetIds: new Set(Object.keys(draft.assets)),
+      references: new Map(Object.keys(draft.assets).map((assetId) => [assetId, [styleLocator('assets/theme.css')]])),
       // A dangling reference leaves the asset closure incomplete.
       complete: false,
     };
@@ -64,7 +64,9 @@ describe('active Workshop validation rules', () => {
     const separatelyReadSnapshot = structuredClone(snapshot);
     separatelyReadSnapshot.draft.data.readme = '![Snow](./assets/snow.webp)';
     expect(analyzeSnapshotResourceReferences(deepFreeze(separatelyReadSnapshot))).toEqual({
-      findings: [], referencedAssetIds: new Set(Object.keys(draft.assets)), complete: true,
+      findings: [],
+      references: new Map(Object.keys(draft.assets).map((assetId) => [assetId, [readmeLocator(), styleLocator('assets/theme.css')]])),
+      complete: true,
     });
   });
 
@@ -87,9 +89,9 @@ describe('active Workshop validation rules', () => {
     const after = analyzeSnapshotResourceReferences(snapshot);
     expect(after.complete).toBe(false);
     expect(after.findings).toEqual([expect.objectContaining({ code: 'resource_reference_dangling' })]);
-    expect([...after.referencedAssetIds]).toEqual([]);
+    expect([...after.references.keys()]).toEqual([]);
     expect(before.findings).toEqual([]);
-    expect([...before.referencedAssetIds]).toEqual(Object.keys(draft.assets));
+    expect([...before.references.keys()]).toEqual(Object.keys(draft.assets));
   });
 
   it('reports a readable historical preset that exceeds the directory budget at its own locator', async () => {
@@ -546,6 +548,18 @@ describe('active Workshop validation rules', () => {
       assetSources: assetSourcesForDraft(draft),
     });
 
+    expect(await unusedAssetsRule.evaluate(snapshot)).toEqual([]);
+  });
+
+  it('lets a character share the asset of the package cover', async () => {
+    const draft = draftWithAssets([WORKSHOP_DYMOD_COVER_ASSET_PATH], '.hero { color: white; }');
+    const [coverId] = Object.keys(draft.assets);
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected fixture entry');
+    entry.content.images = [{ assetId: coverId!, theme: 'default', tags: [] }];
+    const snapshot = createValidValidationSnapshot({ draft, assetSources: assetSourcesForDraft(draft) });
+
+    expect(await archiveClosureRule.evaluate(snapshot)).toEqual([]);
     expect(await unusedAssetsRule.evaluate(snapshot)).toEqual([]);
   });
 

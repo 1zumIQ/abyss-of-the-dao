@@ -4,14 +4,20 @@ import * as z from 'zod';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { validationLocatorSchemaV1 } from '@daoyuan/rules/findings';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { identicalAssetGroups, workshopAuthoringAssetDescriptorSchemaV1 } from '@daoyuan/editor/authoring/domain';
 
 import { assetReferenceSectionIds } from '../editor/asset-reference-sections';
+import { draftPendingSaveSectionIds } from '../state/navigation-guard';
 import {
+  abortableRead,
   createDraftTool,
+  draftRevisionSchema,
   editorPath,
   expectedDraftRevisionSchema,
+  requireCurrentDraftRevision,
   savedChange,
   structural,
   throwIfAborted,
@@ -20,6 +26,72 @@ import {
   type DraftToolRuntime,
 } from './draft-tool-runtime';
 import { readAssets } from './inspect-current-tools';
+
+const IMAGE_USES_MAX = 100;
+
+const imageUsesInputSchema = z.strictObject({
+  assetIds: z.array(assetIdSchema).min(1).max(IMAGE_USES_MAX).optional().describe(
+    "Images to look up, available from inspect_draft (view=assets). Without it: the images that hold the same file as another one, and the images nothing uses.",
+  ),
+});
+
+const imageUsesSchema = z.object({
+  revision: draftRevisionSchema,
+  unsavedSectionIds: z.array(z.string()).readonly().describe("Sections with unsaved edits. Uses in those edits are missing here."),
+  complete: z.boolean().describe("False when a reference in the draft does not resolve. An image without uses may then be used after all; run validate_draft."),
+  total: z.number().int().describe(`Images that matched. The first ${IMAGE_USES_MAX} are in images.`),
+  images: z.array(z.object({
+    ...workshopAuthoringAssetDescriptorSchemaV1.pick({ assetId: true, label: true, path: true }).shape,
+    isCover: z.boolean(),
+    identicalAssetIds: z.array(assetIdSchema).describe("Other images of this draft that hold exactly the same file."),
+    uses: z.array(validationLocatorSchemaV1).describe(
+      "Where the image is used. An entry pointer such as /content/images/0/assetId is a path for manage_entries (action=edit); /patch/2/value is an operation of a replacement's patch, which adds the image to the original's. A text refers to the image by its path.",
+    ),
+  })),
+  missingAssetIds: z.array(assetIdSchema).describe("Requested images that the draft does not have."),
+});
+
+/** Finds duplicate and unused images and where each image is used, so that an author can choose which one to keep. */
+export function createImageUsesTool(runtime: DraftToolRuntime): WebMcpTool {
+  return createDraftTool({
+    name: 'daoyuan.workshop.read_image_uses',
+    title: "Find duplicate images and where images are used",
+    description: "Read which saved draft images hold the same file, and every entry, README and CSS file that uses each one. A release cannot use two images with the same file: point the uses at the image to keep, then delete the unused one with manage_assets.",
+    inputSchema: imageUsesInputSchema,
+    effect: 'none',
+    dataSchema: imageUsesSchema,
+    failureMessage: "The uses of the draft images could not be read.",
+    run: ({ assetIds }, signal) => Effect.gen(function* () {
+      const [{ assets }, { revision, complete, references }] = yield* Effect.all([
+        readAssets(runtime, signal),
+        abortableRead(runtime.api.getAssetReferences(runtime.draftId), signal),
+      ], { concurrency: 2 });
+      const identical = new Map(identicalAssetGroups(assets).flatMap((group) => {
+        const groupIds = group.map(({ assetId }) => assetId);
+        return groupIds.map((assetId) => [assetId, groupIds.filter((other) => other !== assetId)]);
+      }));
+      const requested = assetIds && new Set(assetIds);
+      const matched = assets.filter(({ assetId }) => (
+        requested ? requested.has(assetId) : identical.has(assetId) || !Object.hasOwn(references, assetId)
+      ));
+      return {
+        revision: requireCurrentDraftRevision(runtime, revision),
+        unsavedSectionIds: draftPendingSaveSectionIds(runtime.coordinator.getSnapshot()),
+        complete,
+        total: matched.length,
+        images: matched.slice(0, IMAGE_USES_MAX).map(({ assetId, label, path }) => ({
+          assetId,
+          label,
+          path,
+          isCover: path === WORKSHOP_DYMOD_COVER_ASSET_PATH,
+          identicalAssetIds: identical.get(assetId) ?? [],
+          uses: references[assetId] ?? [],
+        })),
+        missingAssetIds: (assetIds ?? []).filter((assetId) => !matched.some((asset) => asset.assetId === assetId)),
+      };
+    }),
+  });
+}
 
 const manageAssetsInputSchema = z.discriminatedUnion('action', [
   z.strictObject({

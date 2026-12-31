@@ -941,6 +941,7 @@
         "src/app/workshop/api/authoring/packages/\\[packageRecordId\\]/next-version/*",
         "src/app/workshop/api/authoring/submissions/\\[submissionId\\]/rejection/*",
         "src/app/workshop/api/authoring/submissions/\\[submissionId\\]/revision/*",
+        "src/app/workshop/api/drafts/\\[draftId\\]/asset-references/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/assets/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/assets/\\[assetId\\]/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/assets/\\[assetId\\]/preview/\\[contentVersion\\]/*",

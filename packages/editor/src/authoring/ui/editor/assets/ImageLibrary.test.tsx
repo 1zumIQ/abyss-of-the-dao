@@ -13,7 +13,8 @@ import { messages } from './messages';
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 const draftId = '019f7920-0000-7000-8000-000000000001';
 
-function asset(path: string, label: string, width = 8, height = 8): WorkshopAuthoringAssetDescriptorV1 {
+/** Each image holds its own file unless it names another image's. */
+function asset(path: string, label: string, width = 8, height = 8, file = path): WorkshopAuthoringAssetDescriptorV1 {
   const assetId = `asset_${label}`;
   return {
     assetId,
@@ -24,7 +25,7 @@ function asset(path: string, label: string, width = 8, height = 8): WorkshopAuth
     width,
     height,
     byteLength: 8,
-    previewTarget: { kind: 'draft_asset', draftId, assetId, contentVersion: 'a'.repeat(64) },
+    previewTarget: { kind: 'draft_asset', draftId, assetId, contentVersion: file },
   };
 }
 
@@ -78,6 +79,23 @@ function openFilter() {
   fireEvent.click(filterButton());
   return screen.getByRole('dialog', { name: t('imagelibrary.filterImages') });
 }
+
+describe('ImageLibrary details', () => {
+  it('opens the image that holds the same file as the current one', () => {
+    renderLibrary({ assets: [...assets, asset('assets/characters/su/default/copy.webp', 'copy', 16, 9, 'assets/cover.webp')], focusAssetId: 'asset_cover' });
+    const details = screen.getByRole('complementary', { name: t('imagelibrary.imageDetails') });
+    fireEvent.click(within(details).getByRole('button', { name: 'assets/characters/su/default/copy.webp' }));
+
+    expect(within(details).getByRole('heading', { name: 'copy' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'assets/cover.webp' })).toBeInTheDocument();
+  });
+
+  it('names no other image for a file that only one image holds', () => {
+    renderLibrary({ focusAssetId: 'asset_cover' });
+
+    expect(screen.queryByText(t('imagelibrary.sameFile'))).not.toBeInTheDocument();
+  });
+});
 
 describe('ImageLibrary toolbar', () => {
   it('keeps the filter inside the search field, then Sort, Select and Upload', () => {

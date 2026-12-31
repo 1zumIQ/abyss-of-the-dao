@@ -62,6 +62,7 @@ export default {
       'domain.dymod.compiler',
       'domain.entry-content',
       'domain.entry-content.facts',
+      'domain.entry-content.resource',
       'domain.entry-patch',
       'domain.mod-content',
       'domain.opening',

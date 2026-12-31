@@ -18,7 +18,7 @@ export const resourceReferencesRule = defineRule<WorkshopValidationRuleInput, Va
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);
     const findings: ValidationRuleFindingV1[] = [...analysis.findings];
-    const referenced = [...analysis.referencedAssetIds]
+    const referenced = [...analysis.references.keys()]
       .filter((assetId) => assetId in snapshot.assetSources);
 
     if (referenced.length > WORKSHOP_DYMOD_LIMITS.imageCount) {
@@ -55,7 +55,7 @@ export const unusedAssetsRule = defineRule<WorkshopValidationRuleInput, Validati
     const analysis = analyzeSnapshotResourceReferences(snapshot);
     if (!analysis.complete) return [];
     return Object.keys(snapshot.draft.data.assets)
-      .filter((assetId) => !analysis.referencedAssetIds.has(assetId))
+      .filter((assetId) => !analysis.references.has(assetId))
       .map((assetId) => ruleFinding(
         'asset_unused',
         'Unused managed image will not be included in the release',

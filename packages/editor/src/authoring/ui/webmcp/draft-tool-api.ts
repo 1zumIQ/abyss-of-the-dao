@@ -11,6 +11,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   deleteAsset,
   deleteCover,
+  getAssetReferences,
   getAssets,
   getStyle,
   getStyleList,
@@ -66,6 +67,7 @@ export const defaultWorkshopDraftToolApi = {
   getStyleList,
   getStyle,
   getAssets,
+  getAssetReferences,
   getDraftDiff,
   getEntryDetails,
   getValidationRun,

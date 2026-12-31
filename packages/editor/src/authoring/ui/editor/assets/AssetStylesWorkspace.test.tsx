@@ -96,7 +96,7 @@ function assetDescriptor(input: Readonly<{
       kind: 'draft_asset',
       draftId,
       assetId: input.assetId,
-      contentVersion: 'ab'.repeat(32),
+      contentVersion: input.path,
     },
   };
 }
@@ -651,6 +651,19 @@ describe('AssetStylesWorkspace upload paths', () => {
       [2, 'assets/first-2.webp'],
     ]);
     expect(api.getAssets).toHaveBeenCalledOnce();
+  });
+
+  it('names the image that already holds the uploaded file', async () => {
+    const copy = { ...existingAsset, assetId: 'copy', path: 'assets/copy.webp' };
+    api.getAssets.mockResolvedValue({ ...occupiedAssets, revision: 2, assets: [existingAsset, copy] });
+    api.uploadAndAttachImage.mockResolvedValue({ attached: { revision: 2, assetId: copy.assetId } });
+    renderWorkspace({ assets: occupiedAssets });
+
+    upload([imageFile('copy.webp')]);
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(
+      t('assetstylesworkspace.sameFileInDraft', { paths: existingAsset.path }),
+    ));
   });
 
   it('replaces the current image with a new file', async () => {

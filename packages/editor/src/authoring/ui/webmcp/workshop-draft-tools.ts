@@ -8,7 +8,7 @@ import { createAuthoringGuideTool } from './authoring-guide-tool';
 import { createEntrySourceTool, createInspectTool } from './inspect-current-tools';
 import { createReadEntriesTool } from './read-entries-tool';
 import { createReleaseTools, createTargetSearchTool, createWikiTools } from './release-wiki-tools';
-import { createAssetsTool } from './assets-tools';
+import { createAssetsTool, createImageUsesTool } from './assets-tools';
 import { createOpeningPresetsTool } from './opening-presets-tools';
 import { createDependenciesTool } from './dependencies-tool';
 
@@ -28,6 +28,7 @@ export function createDraftReadTools(runtime: DraftToolRuntime): readonly WebMcp
     createAuthoringGuideTool(),
     createInspectTool(runtime),
     createReadEntriesTool(runtime),
+    createImageUsesTool(runtime),
     createEntrySourceTool(runtime),
     createTargetSearchTool(runtime),
     ...createWikiTools(runtime),

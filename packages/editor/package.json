@@ -11,6 +11,7 @@
     "./authoring/domain/dashboard-page": "./src/authoring/domain/dashboard-page.ts",
     "./authoring/domain/dashboard-initial-state": "./src/authoring/domain/dashboard-initial-state.ts",
     "./authoring/server/asset-mutations": "./src/authoring/server/asset-mutations.ts",
+    "./authoring/server/asset-references": "./src/authoring/server/asset-references.ts",
     "./authoring/server/dashboard-query": "./src/authoring/server/dashboard-query.ts",
     "./authoring/server/draft-diff": "./src/authoring/server/draft-diff.ts",
     "./authoring/server/draft-resolution-preview": "./src/authoring/server/draft-resolution-preview.ts",
