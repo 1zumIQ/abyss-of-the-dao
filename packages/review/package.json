@@ -55,6 +55,7 @@
     "./ui/display/SeverityBadge": "./src/ui/display/SeverityBadge.tsx",
     "./ui/publication-operations": "./src/ui/publication-operations.tsx",
     "./ui/desk-list": "./src/ui/desk-list.tsx",
+    "./ui/desk-page": "./src/ui/desk-page.tsx",
     "./ui/review-decisions": "./src/ui/review-decisions.tsx",
     "./ui/review-page": "./src/ui/review-page.tsx",
     "./ui/review-queue": "./src/ui/review-queue.tsx",

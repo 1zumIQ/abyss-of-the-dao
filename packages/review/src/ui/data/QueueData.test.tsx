@@ -19,6 +19,8 @@ import {
   reviewMessages as uiMessages,
 } from '@daoyuan/review/testing/messages';
 
+import { MobileShell } from '@daoyuan/ui/mobile-shell';
+
 import { messages } from './messages';
 import { QueueData, type ReviewDeskQuery } from './QueueData';
 
@@ -35,6 +37,8 @@ const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageP
   translate(workshopShellMessages, 'en', key, parameters)
 );
 
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+
 vi.mock('next/link', () => ({
   default: ({
     children,
@@ -49,7 +53,7 @@ vi.mock('next/link', () => ({
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(),
   usePathname: () => '/workshop/review',
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
 }));
 
 const queuePath = '/workshop/api/review/submissions';
@@ -207,6 +211,32 @@ describe('Review desk tabs', () => {
     const dlc = filters.queryByRole('link', { name: tu('typelabels.officialDlc') });
     if (hasDlc) expect(dlc).toHaveAttribute('href', '/workshop/review?packageType=dlc&lane=scripts');
     else expect(dlc).not.toBeInTheDocument();
+  });
+
+  it('offers the tabs and the type filter in the phone menu and names the shown list', async () => {
+    serve({ [queuePath]: ok(queue(7, ['mod', 'dlc'])), [operationsPath]: ok({ items: [task(1, 'failed')], nextCursor: null }) });
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <MobileShell linkComponent={(props) => <a {...props} />} tabs={[]} title="Workshop">
+          <QueueData desk={{ ...waiting, query: { ...waiting.query, data: { ...waiting.query.data, packageType: 'mod' } } }} />
+        </MobileShell>
+      </SWRConfig>,
+    );
+    const failed = tu('desktabs.failedCount', { count: '1' });
+    await deskTabs().findByRole('link', { name: tabName(tu('desktabs.publishing'), failed) });
+    expect(screen.getByText(`${tu('desktabs.waiting')} · ${tu('typelabels.communityMod')}`))
+      .toBeInTheDocument();
+    // The menu is named by the administration frame's catalog, which its package keeps private.
+    const openMenu = async () => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Administration navigation and settings' }), { button: 0 });
+      return within(await screen.findByRole('menu'));
+    };
+
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: `${tu('desktabs.publishing')} ${failed}` }));
+    expect(router.push).toHaveBeenCalledWith('/workshop/review?view=publishing&packageType=mod');
+
+    fireEvent.click((await openMenu()).getByRole('menuitem', { name: tu('typelabels.officialDlc') }));
+    expect(router.replace).toHaveBeenCalledWith('/workshop/review?packageType=dlc', { scroll: false });
   });
 
   it('counts failed publishing tasks on the Publishing tab from the other tabs', async () => {

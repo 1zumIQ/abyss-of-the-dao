@@ -14,7 +14,7 @@ import { listReviewQueueQuerySchemaV1, WorkshopReviewProtocolSchemaVersion } fro
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { messages as reviewDataMessages } from '@daoyuan/review/ui/data/messages';
-import { DeskTabs, DeskTypeFilter } from '@daoyuan/review/ui/desk-list';
+import { DeskPage } from '@daoyuan/review/ui/desk-page';
 import { reviewQueuePagePath } from '@daoyuan/review/ui/routes';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { ReviewQueue } from '@daoyuan/review/ui/review-queue';
@@ -108,25 +108,22 @@ function ManagementPages() {
   return (
     <Shell>
       {view === 'review-desk' ? (
-        <ReviewPage
+        <DeskPage
+          busy={false}
           lead={translate(reviewDataMessages, locale, 'reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs')}
+          packageType={reviewQuery.data.packageType}
+          publishingFailures={1}
           title={translate(reviewDataMessages, locale, 'reviewqueuedatapage.reviewQueue')}
+          typeFilter={{
+            allowedPackageTypes: ['mod', 'dlc'],
+            hrefFor: (packageType) => reviewQueuePagePath({
+              ...reviewQuery,
+              data: { ...reviewQuery.data, packageType },
+            }),
+          }}
+          view="waiting"
+          waitingCount={reviewLanes.waiting}
         >
-          <DeskTabs
-            filter={(
-              <DeskTypeFilter
-                allowedPackageTypes={['mod', 'dlc']}
-                hrefFor={(packageType) => reviewQueuePagePath({
-                  ...reviewQuery,
-                  data: { ...reviewQuery.data, packageType },
-                })}
-                packageType={reviewQuery.data.packageType}
-              />
-            )}
-            packageType={reviewQuery.data.packageType}
-            view="waiting"
-            waitingCount={reviewLanes.waiting}
-          />
           <ReviewStaleData error={null} onRetry={() => undefined}>
             <ReviewQueue
               query={reviewQuery}
@@ -139,7 +136,7 @@ function ManagementPages() {
               }}
             />
           </ReviewStaleData>
-        </ReviewPage>
+        </DeskPage>
       ) : view === 'works-loading' ? (
         <AdministrationPage lead="Unlist or restore published MODs and DLC." section="packages" title="Works">
           <ManagementLoading description="Loading published works and their listing status." title="Loading works" />

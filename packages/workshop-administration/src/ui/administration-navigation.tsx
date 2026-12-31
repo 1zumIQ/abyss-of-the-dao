@@ -232,9 +232,40 @@ function opensAdministrationInNewWindow(
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
 
-/** Register management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
+/** One choice in the phone menu, without an icon; the current one reads gold, with its check. */
+export function managementMenuChoice({
+  key,
+  label,
+  ariaLabel,
+  current,
+  trailing,
+  onSelect,
+}: Readonly<{
+  key: string;
+  label: string;
+  ariaLabel?: string;
+  current: boolean;
+  /** What the choice carries at its end, such as a count, before the check. */
+  trailing?: ReactNode;
+  onSelect: () => void;
+}>): MobileShellMenuItem {
+  return {
+    kind: 'action',
+    key,
+    label: current ? <span className="c-admin-nav__menu-current">{label}</span> : label,
+    ariaLabel,
+    trailing: trailing || current ? <>
+      {trailing}
+      {current ? <Check aria-hidden="true" /> : null}
+    </> : undefined,
+    onSelect,
+  };
+}
+
+/** Register the page's own rows, then the management destinations, in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
 function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
+  pageItems: readonly MobileShellMenuItem[] | undefined,
 ): MobileShellMenuRegistration {
   const translateCopy = useTranslations(messages);
   const router = usePageRouter();
@@ -244,18 +275,12 @@ function useManagementNavigationMenu(
   const items = useMemo<readonly MobileShellMenuItem[]>(
     () => groups.flatMap((group): MobileShellMenuItem[] => [
       { kind: 'label', key: group.key, label: group.label },
-      ...group.destinations.map((destination): MobileShellMenuItem => ({
-        kind: 'action',
+      ...group.destinations.map((destination) => managementMenuChoice({
         key: destination.section,
-        // The phone menu names destinations without icons; the current one reads gold, with its check.
-        label: section === destination.section
-          ? <span className="c-admin-nav__menu-current">{destination.label}</span>
-          : destination.label,
+        label: destination.label,
+        current: section === destination.section,
         ariaLabel: destination.count ? `${destination.label} ${destination.count.label}` : undefined,
-        trailing: destination.count || section === destination.section ? <>
-          {destination.count ? <NavigationCount count={destination.count} /> : null}
-          {section === destination.section ? <Check aria-hidden="true" /> : null}
-        </> : undefined,
+        trailing: destination.count ? <NavigationCount count={destination.count} /> : undefined,
         onSelect: () => {
           if (opensAdministrationInNewWindow(destination.href, embedMode)) {
             window.open(destination.href, '_blank', 'noopener,noreferrer');
@@ -270,7 +295,14 @@ function useManagementNavigationMenu(
 
   const label = translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings");
   // The ⋯ button takes the menu's own name, as the boards give it.
-  return { label, triggerLabel: () => label, items, variant: 'administration' };
+  return {
+    label,
+    triggerLabel: () => label,
+    items: pageItems && pageItems.length > 0
+      ? [...pageItems, ...(items.length > 0 ? [{ kind: 'separator', key: 'page' } as const] : []), ...items]
+      : items,
+    variant: 'administration',
+  };
 }
 
 /** Desktop rail: destinations grouped by job; the current one carries aria-current. */
@@ -358,6 +390,7 @@ export function ManagementPage({
   entityHead = false,
   actions,
   crumbs,
+  menuItems,
   children,
 }: Readonly<{
   title: string;
@@ -376,9 +409,11 @@ export function ManagementPage({
   actions?: ReactNode;
   /** The lists above this page, outermost first, shown over the title. */
   crumbs?: readonly AdministrationCrumb[];
+  /** The page's own rows, which lead the phone menu above the destinations. */
+  menuItems?: readonly MobileShellMenuItem[];
   children?: ReactNode;
 }>) {
-  const mobileMenu = useManagementNavigationMenu(section);
+  const mobileMenu = useManagementNavigationMenu(section, menuItems);
   const [entityChrome, setEntityChrome] = useState<ManagementEntityChromeRegistration>();
 
   return (

@@ -3,8 +3,6 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import type { ReactNode } from 'react';
-
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   listReviewDecisionsQuerySchemaV1,
@@ -21,7 +19,7 @@ import {
   useWorkshopDataReload,
 } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
-import { DeskTabs, DeskTypeFilter } from '@daoyuan/review/ui/desk-list';
+import { DeskPage } from '@daoyuan/review/ui/desk-page';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { ReviewDecisions } from '@daoyuan/review/ui/review-decisions';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
@@ -87,41 +85,13 @@ function usePublishingFailures(packageType: 'all' | WorkshopPackageType, enabled
   return operations.error ? undefined : failedPublications(operations.data);
 }
 
-function DeskPage({
-  view,
-  packageType,
-  busy,
-  waitingCount,
-  publishingFailures,
-  filter,
-  children,
-}: Readonly<{
-  view: 'waiting' | 'publishing' | 'decided';
-  packageType: 'all' | WorkshopPackageType;
-  busy: boolean;
-  waitingCount?: number;
-  publishingFailures?: number;
-  /** The tab's own filter, once its read says which types the viewer reviews. */
-  filter?: ReactNode;
-  children: ReactNode;
-}>) {
+/** The desk's page head, the same on every tab. */
+function useDeskHead(): Readonly<{ title: string; lead: string }> {
   const translateCopy = useTranslations(messages);
-  return (
-    <ReviewPage
-      busy={busy}
-      lead={translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs")}
-      title={translateCopy("reviewqueuedatapage.reviewQueue")}
-    >
-      <DeskTabs
-        filter={filter}
-        packageType={packageType}
-        publishingFailures={publishingFailures}
-        view={view}
-        waitingCount={waitingCount}
-      />
-      {children}
-    </ReviewPage>
-  );
+  return {
+    title: translateCopy("reviewqueuedatapage.reviewQueue"),
+    lead: translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs"),
+  };
 }
 
 /** An access failure withdraws the tabs, which it would deny as well, but keeps the desk frame. */
@@ -130,12 +100,9 @@ function DeskAccessFailure({
   onRetry,
   returnTo,
 }: Readonly<{ error: unknown; onRetry: () => Promise<unknown>; returnTo: string }>) {
-  const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   return (
-    <ReviewPage
-      lead={translateCopy("reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs")}
-      title={translateCopy("reviewqueuedatapage.reviewQueue")}
-    >
+    <ReviewPage {...head}>
       <ReviewFrameFailure error={error} onRetry={onRetry} returnTo={returnTo} />
     </ReviewPage>
   );
@@ -143,6 +110,7 @@ function DeskAccessFailure({
 
 function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
   const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   // Queue cursors live in the URL for deep links.
   const queuePages = useCursorPages({
     initial: { queue: query.data.cursor },
@@ -164,17 +132,15 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
   }
   return (
     <DeskPage
+      {...head}
       busy={isLoading}
-      filter={data ? (
-        <DeskTypeFilter
-          allowedPackageTypes={data.allowedPackageTypes}
-          hrefFor={(packageType) => reviewQueuePagePath({
-            schemaVersion: query.schemaVersion,
-            data: { ...query.data, packageType, cursor: null },
-          })}
-          packageType={query.data.packageType}
-        />
-      ) : null}
+      typeFilter={data && {
+        allowedPackageTypes: data.allowedPackageTypes,
+        hrefFor: (packageType) => reviewQueuePagePath({
+          schemaVersion: query.schemaVersion,
+          data: { ...query.data, packageType, cursor: null },
+        }),
+      }}
       packageType={query.data.packageType}
       publishingFailures={publishingFailures}
       view="waiting"
@@ -212,6 +178,7 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
 
 function PublishingData({ packageType }: Readonly<{ packageType: 'all' | WorkshopPackageType }>) {
   const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   const reload = useWorkshopDataReload();
   // Publication tasks are a live queue with pagination kept in memory.
   const operationsPages = useCursorPages<{
@@ -233,6 +200,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
   }
   return (
     <DeskPage
+      {...head}
       busy={operations.isLoading}
       packageType={packageType}
       // The shown page's failed tasks; the other tabs count the first page's.
@@ -285,6 +253,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
 
 function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>) {
   const translateCopy = useTranslations(messages);
+  const head = useDeskHead();
   const decisionPages = useCursorPages({
     initial: { decisions: query.data.cursor },
     hrefFor: (cursors) => reviewDecisionsPagePath({
@@ -305,17 +274,15 @@ function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>)
   }
   return (
     <DeskPage
+      {...head}
       busy={isLoading}
-      filter={data ? (
-        <DeskTypeFilter
-          allowedPackageTypes={data.allowedPackageTypes}
-          hrefFor={(packageType) => reviewDecisionsPagePath({
-            schemaVersion: query.schemaVersion,
-            data: { ...query.data, packageType, cursor: null },
-          })}
-          packageType={query.data.packageType}
-        />
-      ) : null}
+      typeFilter={data && {
+        allowedPackageTypes: data.allowedPackageTypes,
+        hrefFor: (packageType) => reviewDecisionsPagePath({
+          schemaVersion: query.schemaVersion,
+          data: { ...query.data, packageType, cursor: null },
+        }),
+      }}
       packageType={query.data.packageType}
       publishingFailures={publishingFailures}
       view="decided"

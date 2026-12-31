@@ -27,16 +27,10 @@
   box-shadow: inset 0 -0.0625rem var(--line);
 }
 
-/* A phone has no room beside the tabs, so the filter takes the row under them. */
+/* Phones carry the tabs and the filter in the top bar's menu. */
 @media (max-width: 40rem) {
   .c-review-desk__tabs {
-    display: grid;
-    gap: var(--space-4);
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .c-review-desk__tabs > .c-admin-filter {
-    box-shadow: none;
+    display: none;
   }
 }
 
