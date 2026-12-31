@@ -361,6 +361,8 @@ describe('monorepo operational safety', () => {
     ['previewer#test:e2e', 'apps/workshop/public/daoyuan-logo.png'],
     ['registry#test:e2e', 'packages/config/testing/fixture-app-router.ts'],
     ['tavern-runtime#test:e2e:transport', 'packages/previewer/src/domain/tavern-apply-rejection.ts'],
+    ['tavern-runtime#test:e2e:transport', 'apps/workshop/tooling/testing/e2e/tavern-response-diagnostics.ts'],
+    ['tavern-runtime#test:e2e:transport', 'apps/workshop/src/platform/observability/client/bootstrap.ts'],
     ['tavern-runtime#test:e2e:transport', 'packages/workshop-observability/src/failure/browser-reporter.ts'],
   ])('invalidates %s when its browser input %s changes', (task, file) => {
     expect(hashedFiles(browserSuiteTasks(), `@daoyuan/${task}`)).toContain(resolve(root, file));

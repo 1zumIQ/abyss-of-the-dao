@@ -258,6 +258,16 @@ function hostReadEvidence(host: HostFailureEvidence) {
   };
 }
 
+/** The host already reports host_evidence.request. A later opt-in sends
+ * only the page error, so give its wire copy the bounded response facts. */
+function failedRequestEvidence(request: HostFailureEvidence['request']) {
+  if (request === undefined) return undefined;
+  const { method, pathname, elapsedMs, response } = request;
+  if (typeof response !== 'object' || response.failure === undefined) return undefined;
+  const { encoding: _encoding, ...facts } = response;
+  return { status: 'recorded', method, pathname, elapsedMs, response: facts };
+}
+
 /** Omits writes from the middle, so the terminal (failed) write stays last. */
 function boundedWrites(writes: readonly ApplyWriteRecord[]): readonly ApplyWriteRecord[] {
   if (writes.length <= WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT) return writes;
@@ -323,5 +333,7 @@ export function failureEvidence(input: Readonly<{
     ...(conflict === undefined ? {} : { conflict }),
     ...(readback === undefined ? {} : { readback }),
   };
-  return { diagnostics, wire: boundWorkshopTavernFailureEvidenceV4(diagnostics) };
+  const hostRequest = failedRequestEvidence(host.request);
+  const wire = boundWorkshopTavernFailureEvidenceV4(hostRequest ? { ...diagnostics, hostRequest } : diagnostics);
+  return { diagnostics, wire };
 }

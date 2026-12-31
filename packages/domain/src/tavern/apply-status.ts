@@ -9,6 +9,7 @@ import {
   workshopTavernMaintenanceSummarySchemaV1,
   workshopTavernSnapshotNoticeCodeSchema,
 } from './host-primitives';
+import { WORKSHOP_TAVERN_RESPONSE_FAILURES } from './read-limits';
 
 // The preview session handles action progress and failures before it needs the host's snapshot and plan codecs.
 export const workshopTavernApplyPhaseSchemaV1 = z.enum([
@@ -729,13 +730,21 @@ export const characterScriptSynchronizationSchema = z.object({
 
 export type CharacterScriptSynchronization = Readonly<z.output<typeof characterScriptSynchronizationSchema>>;
 
+/** Shared by the in-flight request timings and the response that failed. */
+const bodyProgress = {
+  /** Content-Length counts encoded bytes when the host compresses the body. */
+  declaredBytes: nonNegativeSafeIntegerSchema.optional(),
+  /** SillyTavern's X-Response-Time measures the time its handler took to respond. */
+  serverMs: nonNegativeSafeIntegerSchema.optional(),
+  /** Decoded bytes delivered so far. Absent when no stream was measured. */
+  receivedBytes: nonNegativeSafeIntegerSchema.optional(),
+};
+
 /** One bridge request, including numeric body progress when the host can measure it. */
 const requestTiming = timedRead.shape.requests.unwrap().element;
 export const workshopTavernRequestTimingSchema = requestTiming.extend({
   phase: z.enum([...requestTiming.shape.phase.options, 'downloading-body']),
-  declaredBytes: nonNegativeSafeIntegerSchema.optional(),
-  serverMs: nonNegativeSafeIntegerSchema.optional(),
-  receivedBytes: nonNegativeSafeIntegerSchema.optional(),
+  ...bodyProgress,
   lastChunkMs: nonNegativeSafeIntegerSchema.optional(),
   downloadedMs: nonNegativeSafeIntegerSchema.optional(),
   parsedMs: nonNegativeSafeIntegerSchema.optional(),
@@ -823,8 +832,44 @@ export const workshopTavernReadbackEvidenceSchemaV1 = z.union([
   workshopTavernOmittedFailureEvidenceSchemaV1,
 ]);
 
+const responseCharacter = z.enum([
+  'none', 'brace', 'bracket', 'quote', 'angle', 'digit', 'letter', 'bom', 'binary', 'other',
+]);
+
+/** The failed request, distinct from any concurrent reads cancelled with it. No URLs, headers or text. */
+const hostRequest = z.strictObject({
+  status: z.literal('recorded'),
+  method: z.literal('POST'),
+  pathname: z.enum([
+    '/api/settings/get', '/api/characters/get', '/api/characters/all',
+    '/api/worldinfo/get', '/api/worldinfo/edit', '/api/chats/get',
+  ]),
+  elapsedMs: nonNegativeSafeIntegerSchema,
+  response: z.strictObject({
+    status: z.number().int().min(200).max(299).optional(),
+    contentType: z.enum(['application/json', 'text/html', 'text/plain', 'application/octet-stream', 'other']).optional(),
+    redirected: z.literal(true).optional(),
+    bodyKind: z.enum(['stream', 'null', 'unavailable']),
+    reader: z.enum(['stream', 'json', 'text', 'none']),
+    ownJson: z.literal(true).optional(),
+    ownText: z.literal(true).optional(),
+    /** Observed before the selected reader could consume or lock the stream. */
+    bodyUsed: z.literal(true).optional(),
+    locked: z.literal(true).optional(),
+    readerError: z.enum(['SyntaxError', 'TypeError', 'RangeError', 'AbortError', 'other']).optional(),
+    failure: z.enum(WORKSHOP_TAVERN_RESPONSE_FAILURES),
+    /** UTF-16 offset, when the JSON parser supplies it. */
+    position: nonNegativeSafeIntegerSchema.optional(),
+    ...bodyProgress,
+    chars: nonNegativeSafeIntegerSchema.optional(),
+    first: responseCharacter.optional(),
+    last: responseCharacter.optional(),
+  }),
+});
+
 /** Host v13 keeps the existing evidence and adds the check, request and readback facts. */
 export const workshopTavernFailureEvidenceSchemaV4 = workshopTavernFailureEvidenceSchemaV3.extend({
+  hostRequest: z.union([hostRequest, workshopTavernOmittedFailureEvidenceSchemaV1]).optional(),
   conflict: workshopTavernConflictEvidenceSchemaV1.optional(),
   readback: workshopTavernReadbackEvidenceSchemaV1.optional(),
   persistence: workshopTavernPersistenceEvidenceSchema(

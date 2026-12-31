@@ -67,7 +67,7 @@ export function sanitizeWorkshopSentryEvent(
       ...(failure.workItemId === undefined ? {} : { 'workshop.work_item_id': failure.workItemId }),
       ...(failure.attempt === undefined ? {} : { 'workshop.attempt': String(failure.attempt) }),
       ...(failure.outcome === undefined ? {} : { 'workshop.outcome': failure.outcome }),
-      ...(projected.classification === undefined ? {} : { 'workshop.classification': projected.classification }),
+      ...(projected.classification === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.classification]: projected.classification }),
       ...(projected.code === undefined ? {} : { 'workshop.code': projected.code }),
       ...(projected.phase === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.stage]: projected.phase }),
       ...(projected.field === undefined ? {} : { [WORKSHOP_FAILURE_TAGS.field]: projected.field }),

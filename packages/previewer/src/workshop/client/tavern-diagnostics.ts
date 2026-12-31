@@ -195,6 +195,7 @@ function hostFailureFacts(
   const timing = hostRead ?? (check?.checkpoint === 'write-timeout' ? check : undefined);
   const persistence = evidence?.persistence?.status === 'recorded' ? evidence.persistence : undefined;
   return {
+    ...(evidence?.hostRequest?.status === 'recorded' ? { classification: evidence.hostRequest.response.failure } : {}),
     ...(check === undefined ? {} : {
       checkpoint: check.checkpoint,
       ...('operation' in check ? { hostOperation: check.operation } : {}),
@@ -478,7 +479,7 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
   const parsed = workshopTavernFailureEvidenceSchemaV4.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
-  const { ledger, persistence, verification, readback, hostCheck, hostRead, cacheConflict, conflict, changes } = parsed.data;
+  const { ledger, persistence, verification, readback, hostCheck, hostRead, hostRequest, cacheConflict, conflict, changes } = parsed.data;
   const lines: string[] = [];
   if (changes?.status === 'omitted') {
     lines.push(`Tavern requested changes: ${omitted(changes)}`);
@@ -553,6 +554,13 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
     if (firstRead !== undefined) {
       lines.push(`Tavern first final read: ${[firstRead.reason ?? 'failed', firstRead.field].filter(Boolean).join(', ')}`);
     }
+  }
+  if (hostRequest?.status === 'omitted') {
+    lines.push(`Tavern failed request: ${omitted(hostRequest)}`);
+  } else if (hostRequest !== undefined) {
+    const { method, pathname, elapsedMs, response } = hostRequest;
+    const facts = Object.entries(response).map(([key, value]) => `${key} ${value}`);
+    lines.push(`Tavern failed request: ${method} ${pathname} after ${elapsedMs} ms, ${facts.join(', ')}`);
   }
   if (hostRead?.status === 'omitted') {
     lines.push(`Tavern host read: ${omitted(hostRead)}`);
