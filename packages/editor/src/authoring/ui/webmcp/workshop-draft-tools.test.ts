@@ -582,7 +582,6 @@ describe('Workshop Draft tools', () => {
     expect(data.package).not.toHaveProperty('packageRecordId');
     expect(data.permissions).not.toHaveProperty('canDeletePackage');
     expect(data.permissions).not.toHaveProperty('canCreateNextVersion');
-    expect(data.permissions).not.toHaveProperty('canCreateRejectedRevision');
   });
 
   it.each([

@@ -177,6 +177,37 @@ Identifying fields (names, Worldbook comments, MVU delivery, Regex and script na
 
 Start validation with `daoyuan.workshop.validate_draft`, then inspect progress/issues with `daoyuan.workshop.inspect_draft`. If a tool is missing while validation runs, list the tools again and read the existing run with `view=validation`; do not start another one. Validate again after fixes and confirm the actual saved content matches the intended result.
 
+Read the issues with `view=validation_findings`. For each further page pass `nextOffset` with the first page's `validationRunId`. `VALIDATION_RUN_CHANGED` means that a newer validation replaced those issues: discard the pages, read `view=validation`, and start again from offset 0 once it is completed.
+
 For dynamic content, check each relevant condition's variable paths, missing records and output on both true and false branches. For affection conditions, check both sides of the threshold; for location conditions, check matching and nonmatching cases. For references, verify the target and duplicate injection. Inspect actual output in an available Tavern environment. Draft validation alone does not prove EJS execution or host activation behavior.
+
+### Check where a draft stands
+
+`inspect_draft` `view=editor` answers all of this in one read. These states follow one another, and none implies the next:
+
+1. **Validation queued or running:** `validation.status` is `queued` or `running`. There is no result yet.
+2. **Validation passed:** it is `completed` with `summary.gate` `passed`, and `isStale` is false. When `isStale` is true, `staleReasons` says what changed since, and the draft needs a new validation. Nothing has been submitted.
+3. **Submitted:** `stage` is `awaiting_review` and `submission` names the version. Nobody has approved it yet.
+4. **Published:** `stage` is `published`. Only then can players install the version.
+
+### Revise a rejected submission
+
+`rejectedSubmission` says which submission `rejection` belongs to:
+
+- `current`: this draft was rejected and stays frozen as the record of that submission. No tool can edit it. When `permissions.canCreateRejectedRevision` is true, the author starts a new draft with **Revise** on the Workshop dashboard. Ask the author to do so, then continue on the page of the new draft.
+- `earlier`: this draft is that revision. It starts at revision 0 with the submitted content, can be edited and has not been rejected itself. Work through the earlier feedback, validate, and ask before submitting.
+
+### Recover from a failed change
+
+Never repeat a change before you know whether it was saved. The error's `details` give the server's status and, when it asked for a delay, `retryAfterMilliseconds`.
+
+| Error | Saved? | Next step |
+| --- | --- | --- |
+| `DRAFT_REVISION_CHANGED` | No | Another page saved first. Reload the draft page, read the affected content again and apply the change to it. |
+| `MUTATION_OUTCOME_UNCERTAIN` | Unknown | Reload the draft page and compare the saved content with the change. Repeat only what is missing. |
+| `DRAFT_RELOAD_REQUIRED` with `committed: true` | Yes | Reload the draft page. Do not repeat the change. |
+| `DRAFT_OPERATION_FAILED` or `DRAFT_READ_FAILED` with `retryAfterMilliseconds` | No | Wait at least that long, then retry once. |
+
+After an unconfirmed `submit_draft`, read `view=editor` first: a `submission` with `stage` `awaiting_review` means that it arrived. Otherwise ask the user before you submit again. A fixed wait does not settle an unknown outcome.
 
 At delivery, describe completed content, key canon sources, the basis for original additions or requested changes, and any research/runtime-validation gaps that affect use. Do not attach the full search log. Review submission, publication and installation must remain within the user's authorized scope.

@@ -13,12 +13,14 @@ import {
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
   workshopAuthoringValidationFindingsPageSchemaV1,
+  type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { validationRunIdSchema, workshopAuthorValidationRunTransportSchemaV1 } from '@daoyuan/validation/domain';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { isAuthoringRequestFailure } from '../failures';
 import { DRAFT_SAVE_STATES, DraftMutationObservationError } from '../state/draft-mutation-coordinator';
 import { openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import { workshopDraftWebMcpValueSchemas } from './draft-tool-contracts';
@@ -82,6 +84,9 @@ const inspectDraftInputSchema = z.discriminatedUnion('view', [
     view: z.literal('validation_findings').describe("Paginated latest validation issues."),
     offset: nonnegativeSafeIntegerSchema.default(0)
       .describe("Zero-based validation issue offset. Use the returned nextOffset for subsequent pages."),
+    validationRunId: validationRunIdSchema.optional().describe(
+      "Validation the pages belong to. Pass the first page's validationRunId with each nextOffset: the read then fails instead of returning issues of a newer validation. Without it, compare the validationRunId of every page.",
+    ),
   }),
   z.strictObject({ view: z.literal('submission').describe("Submission, rejection, publication, and freeze status.") }),
   ...replacementInspectViews,
@@ -103,9 +108,24 @@ const inspectedEditorSchema = z.object({
   rejection: editorShape.rejection,
   publication: editorShape.publication,
   permissions: editorShape.permissions.pick({
-    canEdit: true, canValidate: true, canSubmit: true, canViewPrivateAssets: true,
+    canEdit: true, canValidate: true, canSubmit: true, canCreateRejectedRevision: true, canViewPrivateAssets: true,
   }).strip(),
 });
+
+/** Whose rejection an editor carries. A revision keeps the feedback of the submission it was made from. */
+const rejectedSubmissionSchema = z.enum(['current', 'earlier']).nullable().describe(
+  "Which submission rejection belongs to: current is this frozen draft, which cannot be edited again; earlier is the submission this editable draft was made from.",
+);
+
+function rejectedSubmission({ rejection, stage }: WorkshopAuthoringEditorReadModelV1): z.output<typeof rejectedSubmissionSchema> {
+  if (rejection === null) return null;
+  return stage === 'rejected' ? 'current' : 'earlier';
+}
+
+const validationRunChanged = () => new WorkshopWebMcpError(
+  'VALIDATION_RUN_CHANGED',
+  "These issues belong to a validation that is no longer the latest completed one. Read view=validation, and once it is completed read its issues again from offset 0.",
+);
 
 const revision = draftRevisionSchema;
 /** Where a value comes from: the open section with its unsaved input, or the saved Draft. */
@@ -114,7 +134,7 @@ const byteLength = z.number().optional().describe("Size of the saved value.");
 const presetShape = { displayName: z.string(), scope: z.enum(['complete', 'partial']) };
 
 const inspectedSchema = z.discriminatedUnion('view', [
-  z.object({ view: z.literal('editor'), ...inspectedEditorSchema.shape }),
+  z.object({ view: z.literal('editor'), ...inspectedEditorSchema.shape, rejectedSubmission: rejectedSubmissionSchema }),
   z.object({
     view: z.literal('basic'), source, revision,
     value: workshopDraftWebMcpValueSchemas.basic,
@@ -149,6 +169,7 @@ const inspectedSchema = z.discriminatedUnion('view', [
     view: z.literal('submission'), revision,
     stage: editorShape.stage, frozen: editorShape.draft.shape.frozen,
     submission: editorShape.submission, rejection: editorShape.rejection, publication: editorShape.publication,
+    rejectedSubmission: rejectedSubmissionSchema,
   }),
   ...replacementInspectResults,
 ]);
@@ -212,7 +233,7 @@ const inspect = Effect.fn('editor.webmcp.inspect')(function* (
     case 'editor': {
       const loaded = yield* abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
       requireCurrentDraftRevision(runtime, loaded.draft.revision);
-      return { view: input.view, ...inspectedEditorSchema.parse(loaded) };
+      return { view: input.view, ...inspectedEditorSchema.parse(loaded), rejectedSubmission: rejectedSubmission(loaded) };
     }
     case 'basic': {
       const binding = currentBindingFor(runtime, 'basic');
@@ -379,11 +400,16 @@ const inspect = Effect.fn('editor.webmcp.inspect')(function* (
       };
     }
     case 'validation_findings': {
-      const loaded = yield* abortableRead(
-        runtime.api.getValidationFindings(runtime.draftId, input.offset),
-        signal,
-      );
-      return { view: input.view, ...loaded };
+      const { offset, validationRunId } = input;
+      const read = abortableRead(runtime.api.getValidationFindings(runtime.draftId, offset), signal);
+      return {
+        view: input.view,
+        ...(yield* validationRunId === undefined ? read : read.pipe(
+          // The server has no page while a newer run has not completed.
+          Effect.mapError((error) => (isAuthoringRequestFailure(error) && error.status === 404 ? validationRunChanged() : error)),
+          Effect.filterOrFail((page) => page.validationRunId === validationRunId, validationRunChanged),
+        )),
+      };
     }
     case 'submission': {
       const loaded = yield* abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
@@ -396,6 +422,7 @@ const inspect = Effect.fn('editor.webmcp.inspect')(function* (
         submission: loaded.submission,
         rejection: loaded.rejection,
         publication: loaded.publication,
+        rejectedSubmission: rejectedSubmission(loaded),
       };
     }
   }

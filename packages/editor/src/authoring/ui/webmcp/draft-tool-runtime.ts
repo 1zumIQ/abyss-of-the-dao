@@ -143,17 +143,19 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
       ...(details === undefined ? {} : { request: details }),
     });
   }
+  // A Draft that could not confirm its own request is blocked by a conflict that keeps the request as its cause.
+  const request = error instanceof DraftRevisionConflictError ? error.cause : error;
+  if (request instanceof DraftMutationRequestError && request.uncertain) {
+    return failure(
+      'MUTATION_OUTCOME_UNCERTAIN',
+      "The action outcome is unconfirmed. Reload the latest state before continuing.",
+      { committed: 'unknown', action: 'reload_draft', ...requestDetails(request) },
+    );
+  }
   if (error instanceof DraftRevisionConflictError) {
     return failure(
       'DRAFT_REVISION_CHANGED',
       "The draft was updated on another page. Reload the latest version.",
-      details,
-    );
-  }
-  if (error instanceof DraftMutationRequestError && error.uncertain) {
-    return failure(
-      'MUTATION_OUTCOME_UNCERTAIN',
-      "The action outcome is unconfirmed. Reload the latest state before continuing.",
       details,
     );
   }
