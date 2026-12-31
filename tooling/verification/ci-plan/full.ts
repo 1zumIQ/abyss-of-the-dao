@@ -60,6 +60,7 @@ export const fullWorkloads: Workload[] = [
   { name: 'Build & Worker', tasks: ['build', 'test:worker-entries'], concurrency: 2, history: true },
   { name: 'Character Creator', tasks: ['test:character-creator-artifact'], browsers: 'chromium', history: true },
   { name: 'Tavern transport', tasks: ['test:e2e:transport'], browsers: 'chromium webkit', shareWith: 'Workshop runtime' },
+  { name: 'World map', tasks: ['@daoyuan/world-map#test:e2e'], browsers: 'chromium webkit', shareWith: 'Workshop runtime' },
   { name: 'Native lint smoke', tasks: ['test:smoke:native-lint'], shareWith: 'Character Creator' },
 ];
 

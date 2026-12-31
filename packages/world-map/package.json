@@ -15,8 +15,9 @@
     "preview": "vite testing/stage/preview --host 127.0.0.1 --port 4173",
     "generate:webgl-shaders": "vitest run --config vitest.config.ts src/ui/render/webgl/shaders.test.ts --update",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src testing tooling vitest.config.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts"
+    "lint": "node ../../tooling/verification/lint.mjs src testing tooling e2e playwright.config.ts vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:e2e": "playwright test --config playwright.config.ts"
   },
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",

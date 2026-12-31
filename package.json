@@ -101,7 +101,7 @@
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
     "build:character-creator": "pnpm --filter @daoyuan/scripts build:character-creator",
-    "test:e2e:capabilities": "turbo run test:e2e --filter=@daoyuan/ui --filter=@daoyuan/editor --filter=@daoyuan/previewer --filter=@daoyuan/registry --filter=@daoyuan/release-presentation --filter=@daoyuan/notifications --filter=@daoyuan/workshop-client --concurrency=2 --output-logs=new-only",
+    "test:e2e:capabilities": "turbo run test:e2e --filter=@daoyuan/ui --filter=@daoyuan/editor --filter=@daoyuan/previewer --filter=@daoyuan/registry --filter=@daoyuan/release-presentation --filter=@daoyuan/notifications --filter=@daoyuan/workshop-client --filter=@daoyuan/world-map --concurrency=2 --output-logs=new-only",
     "test:e2e:tavern-transport": "turbo run test:e2e:transport --filter=@daoyuan/tavern-runtime --output-logs=new-only",
     "test:e2e:character-creator": "turbo run test:character-creator-artifact --filter=@daoyuan/scripts --output-logs=new-only",
     "test:e2e:workshop-composition": "turbo run test:e2e:composition --filter=@daoyuan/workshop --output-logs=new-only",

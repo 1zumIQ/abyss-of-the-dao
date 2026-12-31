@@ -22,9 +22,39 @@
         "!tooling/**"
       ]
     },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts"
+      ]
+    },
+    "lint": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts"
+      ]
+    },
+    "test:e2e": {
+      "dependsOn": [
+        "@daoyuan/effect-kit#sources"
+      ],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "playwright.config.ts",
+        "e2e/**",
+        "tooling/kit/browser.ts",
+        "src/ui/render/{bitmap,decoder,decoding}.ts",
+        "src/ui/art/scroll.ts",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
+        "$TURBO_ROOT$/packages/config/tsconfig/base.json"
+      ]
+    },
     "test:unit": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "!e2e/**",
+        "!playwright.config.ts",
         "!testing/stage/preview/**",
         "!testing/stage/{index.html,legend.ts,page.ts,safari.swift,safari.ts,stage.ts}",
         "!tooling/**/*.{html,json,lock,md,py,sh,svg,toml,wgsl}"

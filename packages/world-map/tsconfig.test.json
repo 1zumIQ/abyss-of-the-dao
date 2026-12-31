@@ -12,7 +12,9 @@
     "src/environment.d.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
-    "testing"
+    "testing",
+    "playwright.config.ts",
+    "e2e"
   ],
   "exclude": []
 }

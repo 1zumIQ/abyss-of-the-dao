@@ -1139,6 +1139,12 @@ active courses until their drawings are ready on the replacement. If the worker 
 `onBare` hands the ids of started encounters to the page once. The new renderer uses them to restore the
 camera history and replacement land. It cannot resume an animation. Shots still waiting to start have no effect.
 
+**A bitmap goes to another thread only through `sendBitmap`** (`render/bitmap.ts`), be it a decoded picture or a sheet with letters.
+WebKit may paint the next bitmap of the same size over one that was moved, and a tile then shows other land. There a copy goes instead, and everywhere
+else the bitmap is moved: a copy holds up the map's own thread in Chromium for about 2.5 ms with every tile and 15 with a sheet of 37 MB, and takes up
+to twice the memory. In WebKit on Linux it held the thread up no longer than a moved one, which comes to the graphics card more slowly.
+`e2e/bitmaps.spec.ts` checks both ways between the threads in both browsers.
+
 What the page keeps is what readers read or press beside the picture: the inscription, the tools, and **a button for every location, unseen, for
 the keyboard and for readers who hear the page**. The buttons come to their places when the map rests. What a pointer presses the map
 finds out by itself (`Names.under`), so it is right in the middle of a movement as well. Without any graphics the buttons are shown, on a dark ground.

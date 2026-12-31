@@ -251,10 +251,10 @@ and still runs when the artifact is restored.
 GitHub schedules the [Full matrix](../../tooling/verification/ci-plan/full.ts)
 as runners become available. A cold Check can run six Fast shards and up to
 14 Full jobs at once. Once the planner has assigned six Full jobs, it can
-pair Tavern transport with Workshop runtime and Native lint smoke with
-Character Creator to share setup. Each pair runs serially with independent
-Turbo hashes. A failed task leaves unrelated tasks runnable and fails the
-job. An isolated smoke test never installs a browser.
+pair Tavern transport and World map with Workshop runtime, and Native lint
+smoke with Character Creator, to share setup. Each group runs serially with
+independent Turbo hashes. A failed task leaves unrelated tasks runnable
+and fails the job. An isolated smoke test never installs a browser.
 
 Check installs Chromium's headless shell and the requested WebKit builds.
 The [installer](../../.github/actions/check-setup/install-browsers.sh) downloads
