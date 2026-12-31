@@ -49,7 +49,13 @@ fn lineOf(block: vec2i) -> Line {
       line.places[i] = place; missed += dot(miss, miss);
       shares += vec3f((1. - share) * (1. - share), (1. - share) * share, share * share); starts += colors[i] * (1. - share); ends += colors[i] * share;
     }
-    if (missed < least) { least = missed; best = line; }
+    if (missed < least) {
+      least = missed;
+      // Copy fields separately. A whole Line assignment can zero ASTC endpoints and weights on Immortalis-G925 (#1545).
+      best.start = line.start;
+      best.end = line.end;
+      best.places = line.places;
+    }
     let whole = shares.x * shares.z - shares.y * shares.y;
     if (whole < .01) { break; }
     start = (starts * shares.z - ends * shares.y) / whole; end = (ends * shares.x - starts * shares.y) / whole;
