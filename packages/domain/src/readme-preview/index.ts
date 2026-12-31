@@ -1,5 +1,6 @@
 import type { Nodes, Root } from 'mdast';
 import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
+import { boundMarkdownMarkers } from '@daoyuan/schema/markdown-nesting';
 import { utf8Prefix } from '@daoyuan/schema/text';
 import { visitMarkdownResources, workshopMarkdownParser } from '@daoyuan/domain/dymod/markdown-segments';
 
@@ -77,7 +78,8 @@ function imageDestinations(text: string | null, parsed?: Root): readonly string[
     if (parsed) offerParsedMarkdown(text, parsed);
     return [];
   }
-  const { source } = prepareTemplateMarkdown(text);
+  // A continuation can start inside a line, where text the whole README reads as words becomes markers.
+  const source = boundMarkdownMarkers(prepareTemplateMarkdown(text).source);
   const tree = parsed && source === text ? parsed : workshopMarkdownParser.parse(source) as Root;
   offerParsedMarkdown(source, tree);
   const urls = new Set<string>();

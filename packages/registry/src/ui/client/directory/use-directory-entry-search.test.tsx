@@ -328,6 +328,33 @@ describe('repeated search scopes', () => {
     expect(reads).toHaveLength(5);
   });
 
+  it('keeps a stable part of a scope larger than the text budget for the next query', async () => {
+    const reads: string[] = [];
+    vi.stubGlobal('fetch', async (path: string) => {
+      const packageId = decodeURIComponent(new URL(path, 'https://site.example').pathname.split('/').at(-4)!);
+      reads.push(packageId);
+      // Under 2 MiB of UTF-16 each: four of the eight releases fit.
+      const texts = Array.from({ length: 1_000 }, () => 'x'.repeat(960));
+      return Response.json(releaseBrowseCodec.encode({
+        ...registry.consumerRegistry.releaseIdentity(packageId, '1.0.0')!,
+        view: { kind: 'search', projection: { texts, offset: 0, nextOffset: null } },
+      }));
+    });
+    const scope = items.slice(0, 8);
+    const view = renderHook((query: string) => useDirectoryEntrySearch(scope, query), {
+      initialProps: 'first', wrapper: Providers,
+    });
+    await waitFor(() => expect(view.result.current.checked).toBe(8));
+    expect(new Set(reads)).toEqual(new Set(idsOf(scope)));
+
+    for (const query of ['second', 'third']) {
+      reads.length = 0;
+      view.rerender(query);
+      await waitFor(() => expect(view.result.current.checked).toBe(8));
+      expect([...reads].sort()).toEqual(idsOf(scope.slice(4)));
+    }
+  });
+
   it('searches the whole scope again, not the old retry scope, after returning to a query', async () => {
     const view = await settledRetriedSearch();
     readSearchPage.mockClear();

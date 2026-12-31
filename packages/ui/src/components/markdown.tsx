@@ -8,6 +8,8 @@ import type { Parents, Root } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import { visit } from 'unist-util-visit';
 
+import { boundMarkdownMarkers, MAX_MARKDOWN_NESTING } from '@daoyuan/schema/markdown-nesting';
+
 type MarkdownHeading = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
 export type MarkdownComponents = Omit<Components, MarkdownHeading>;
@@ -52,13 +54,6 @@ function remarkBoundTables() {
   };
 }
 
-/** Elements nested deeper than this can exhaust the stack that draws them. */
-const MAX_NESTING = 100;
-
-const LINE_MARKER = String.raw`[\t ]*(?:>|[-*+][\t ]|\d{1,9}[.)][\t ])`;
-/** Quote and list markers past the limit at the start of a line, which the parser itself takes seconds to nest. */
-const EXCESS_MARKERS = new RegExp(`^((?:${LINE_MARKER}){${MAX_NESTING}})(?:${LINE_MARKER})+`, 'gm');
-
 /** The words under a node, in order. */
 function wordsOf(parent: Parents): string {
   const words: string[] = [];
@@ -74,7 +69,7 @@ function wordsOf(parent: Parents): string {
 function remarkBoundNesting() {
   return (tree: Root) => {
     let parents: Parents[] = [tree];
-    for (let depth = 0; depth < MAX_NESTING && parents.length > 0; depth += 1) {
+    for (let depth = 0; depth < MAX_MARKDOWN_NESTING && parents.length > 0; depth += 1) {
       parents = parents.flatMap(({ children }) => children.flatMap((node) => ('children' in node ? [node] : [])));
     }
     for (const parent of parents) {
@@ -104,7 +99,7 @@ export function Markdown({
         skipHtml={skipHtml}
         urlTransform={urlTransform}
       >
-        {source.replace(EXCESS_MARKERS, '$1')}
+        {boundMarkdownMarkers(source)}
       </ReactMarkdown>
     </div>
   );

@@ -401,6 +401,7 @@ function ReleaseSections({
         />
       ) : (
         <InlinePreview
+          key={entry.entryId}
           entry={entry}
           privatePreview={privatePreview}
           inline={{

@@ -153,7 +153,7 @@ export default {
       'domain.dymod',
       'domain.tavern',
     ],
-    'domain.readme-preview': ['content.template-markdown', 'domain.dymod', 'schema.text'],
+    'domain.readme-preview': ['content.template-markdown', 'domain.dymod', 'schema.markdown-nesting', 'schema.text'],
     'domain.resource-references': [
       'domain.entry-content.resource',
       'domain.dymod',

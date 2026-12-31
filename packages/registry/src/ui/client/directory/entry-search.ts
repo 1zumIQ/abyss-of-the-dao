@@ -19,18 +19,14 @@ type SearchRead = {
 };
 
 class ReleaseEntrySearch {
-  readonly #cache = new Map<string, { page: TextPage; bytes: number }>();
+  readonly #cache = new Map<string, TextPage>();
   readonly #pending = new Map<string, SearchRead>();
   #bytes = 0;
 
   read(release: ReleaseBrowseIdentity, offset: number) {
     const key = `${release.documentSha256}:${offset}`;
     const known = this.#cache.get(key);
-    if (known) {
-      this.#cache.delete(key);
-      this.#cache.set(key, known);
-      return Effect.succeed(known.page);
-    }
+    if (known) return Effect.succeed(known);
     const acquire = Effect.gen({ self: this }, function* () {
       const current = this.#pending.get(key);
       if (current) {
@@ -61,15 +57,10 @@ class ReleaseEntrySearch {
 
   #remember(key: string, page: TextPage) {
     const bytes = page.texts.reduce((total, text) => total + text.length * Uint16Array.BYTES_PER_ELEMENT + 32, 128);
-    // Every scan starts at zero. A long tail must not evict the pages that
-    // the very next query needs first, causing a full second download.
-    if (bytes > SEARCH_CACHE_BYTES || (page.offset > 0 && this.#bytes + bytes > SEARCH_CACHE_BYTES)) return;
-    for (const [id, cached] of this.#cache) {
-      if (this.#bytes + bytes <= SEARCH_CACHE_BYTES) break;
-      this.#cache.delete(id);
-      this.#bytes -= cached.bytes;
-    }
-    this.#cache.set(key, { page, bytes });
+    // Every query scans the same works in the same order, so evicting for a new
+    // page would drop the ones the next query needs first and download all again.
+    if (this.#bytes + bytes > SEARCH_CACHE_BYTES) return;
+    this.#cache.set(key, page);
     this.#bytes += bytes;
   }
 }

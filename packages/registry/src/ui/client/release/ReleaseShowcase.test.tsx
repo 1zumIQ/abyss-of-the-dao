@@ -69,6 +69,23 @@ vi.mock('@daoyuan/effect-kit/lifetime', async (importOriginal) => {
   return { ...actual, createLifetime: (...args: Parameters<typeof actual.createLifetime>) => counted(actual.createLifetime(...args), false) };
 });
 
+/** Failed downloads of the Tavern entry dialog still to come. */
+const inlineDialog = vi.hoisted(() => ({ failures: 0 }));
+vi.mock('../release-dialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../release-dialog')>();
+  return {
+    releaseDialog: <Module,>(operation: Parameters<typeof actual.releaseDialog>[0], load: () => Promise<Module>) => (
+      actual.releaseDialog(operation, async () => {
+        if (operation === 'read_entry_preview' && inlineDialog.failures > 0) {
+          inlineDialog.failures -= 1;
+          throw new Error('Chunk unavailable');
+        }
+        return load();
+      })
+    ),
+  };
+});
+
 // Shiki colours the code some time after it shows, which plain code does not wait for.
 vi.mock('@daoyuan/ui/code-block-highlighter', () => ({ highlightCodeTokens: () => Effect.never }));
 
@@ -915,6 +932,20 @@ describe('ReleaseShowcase Wiki embeds', () => {
 
     expect(embedOf('Entry 0')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('loads the Tavern dialog again for another entry after its download failed', async () => {
+    vi.stubGlobal('parent', {});
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    inlineDialog.failures = 1;
+    renderWithEmbeds();
+    fireEvent.click(await entryTrigger(0));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    fireEvent.click(await entryTrigger(1));
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByText(t('this_section_is_temporarily_unavailable_other_content_can_still_be_vie'), { exact: false })).not.toBeInTheDocument();
   });
 
   it('keeps an open embed when the Index expires', async () => {

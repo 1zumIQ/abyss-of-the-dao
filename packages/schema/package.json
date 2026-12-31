@@ -13,6 +13,7 @@
     "./discord-avatar": "./src/discord-avatar.ts",
     "./json-member": "./src/json-member.ts",
     "./json-pointer": "./src/json-pointer.ts",
+    "./markdown-nesting": "./src/markdown-nesting.ts",
     "./origin": "./src/origin.ts",
     "./owned-bytes": "./src/owned-bytes.ts",
     "./platform-provider": "./src/platform-provider.ts",

@@ -9,7 +9,7 @@ import {
   MAX_README_PREVIEW_BYTES,
 } from './limits';
 
-import { createReadmePreview, createReadmePreviewWithImages } from './index';
+import { createReadmePreview, createReadmePreviewWithImages, markdownImageUrls } from './index';
 import { utf8Prefix } from '@daoyuan/schema/text';
 
 const parser = unified().use(remarkParse).use(remarkGfm);
@@ -79,6 +79,11 @@ describe('README preview', () => {
     expect(createReadmePreviewWithImages(`![alt][id]\n\n${'word\n\n'.repeat(1_100)}[id]: ${url}`).imageUrls).toEqual([]);
     const template = `<% if (awake) { %>\n\n    ![scene](${url})\n\n<% } %>`;
     expect(createReadmePreviewWithImages(template).imageUrls).toEqual([url]);
+  });
+
+  it.each([['lists', '- '], ['quotes', '>']])('finds the images behind %s nested too deep to draw', (_, marker) => {
+    const url = 'https://images.example/deep.webp';
+    expect(markdownImageUrls(`${marker.repeat(6_000)}![scene](${url})\n\nafter`)).toEqual([url]);
   });
 
   it('caps a sub-64 KiB README by parsed AST nodes, not string length', () => {

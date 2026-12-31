@@ -654,6 +654,21 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(collectKeys(page)).not.toContain('rawUrl');
   });
 
+  it('reads a continuation that starts inside a run of list markers', () => {
+    const current = fixture();
+    // Within its paragraph the run is plain text. Cut from it, the page opens a list per marker.
+    const head = 'a'.repeat(65_536);
+    const document = decodeReleaseDocumentWire({
+      ...current.document,
+      readme: `${head}${'- '.repeat(6_000)}![scene](https://images.example/scene.webp)\n\ntail`,
+    });
+
+    const { page } = readmePage(document, 65_536);
+
+    expect(page?.source).toMatch(/^- - /u);
+    expect(page?.nextOffset).toBeNull();
+  });
+
   it('keeps text cursors on Unicode scalar boundaries', () => {
     const current = fixture();
     const source = `${'a'.repeat(65_535)}🧭tail`;
