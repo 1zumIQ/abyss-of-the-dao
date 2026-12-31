@@ -4,6 +4,8 @@ import * as z from 'zod';
 
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import { draftEntryMetadataNameSchema, tavernJsonImportModeSchemaV1 } from '@daoyuan/editor/domain/entry-mutations';
+import { checkDraftEntryEdits, WORKSHOP_ENTRY_EDITS_MAX, type EntryEditIssue } from '@daoyuan/editor/domain/entry-edits';
+import { WORKSHOP_ENTRY_PATCH_LIMITS, workshopEntryPatchToolOperationSchema } from '@daoyuan/domain/entry-patch';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -20,6 +22,7 @@ import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resou
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { byOrdering, entryCollectionValue, importExistingEntries } from '../editor/entries/entry-collection';
 import {
@@ -114,6 +117,20 @@ const deleteActionSchema = z.strictObject({
   entryId: entryIdSchema.describe("ID of the entry to delete, available from inspect_draft (view=entries)."),
 });
 
+const editActionSchema = z.strictObject({
+  action: z.literal('edit'),
+  expectedRevision: expectedDraftRevisionSchema,
+  edits: z.array(z.strictObject({
+    entryId: entryIdSchema,
+    patch: z.array(workshopEntryPatchToolOperationSchema).min(1).max(WORKSHOP_ENTRY_PATCH_LIMITS.operations).describe(
+      "An RFC 6902 patch against the entry's saved value. A test operation first makes the edit depend on the value you read.",
+    ),
+  })).describe("Entries to change. Worldbook and Character entries change in full; Regex and script entries change /name and /enabled."),
+  deletedEntryIds: z.array(entryIdSchema).describe("Entries to delete with their content. Empty when nothing is deleted."),
+}).superRefine(checkDraftEntryEdits).describe(
+  `Changes and deletes up to ${WORKSHOP_ENTRY_EDITS_MAX} entries in one save. If one of them cannot change, none does.`,
+);
+
 /** Script orderings and metadata are offered only while the Editor offers script editing. */
 function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
   return z.union([
@@ -123,6 +140,7 @@ function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
     updateMetadataActionSchema(scriptEditingEnabled),
     reorderActionSchema(scriptEditingEnabled),
     deleteActionSchema,
+    editActionSchema,
     ...replacementManageActions,
   ]);
 }
@@ -135,6 +153,7 @@ const managedEntriesSchema = z.discriminatedUnion('action', [
     targetType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   }),
   savedChange(['reorder'], {}),
+  savedChange(['edit'], { editedEntryIds: z.array(entryIdSchema), deletedEntryIds: z.array(entryIdSchema) }),
   managedReplacementSchema,
 ]);
 
@@ -323,6 +342,40 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
         editorPath: editorPath(runtime.draftId, 'entries'),
       };
     }
+    case 'edit': {
+      const { edits, deletedEntryIds } = input;
+      const editedEntryIds = edits.map(({ entryId }) => entryId);
+      const open = editedEntryIds.map((entryId) => currentBindingFor(runtime, 'entry', entryId)).find((binding) => binding !== null);
+      let issues: readonly EntryEditIssue[] = [];
+      const result = yield* awaitPort(structural(
+        runtime,
+        'edit_draft_entries',
+        input.expectedRevision,
+        (expectedRevision) => runPromise(
+          awaitPort(runtime.api.editEntries({ draftId: runtime.draftId, expectedRevision, edits, deletedEntryIds })).pipe(
+            Effect.tap((saved) => Effect.sync(() => { issues = saved.issues; })),
+          ),
+        ),
+        // Nothing was saved when an entry was refused, so every section is current.
+        () => (issues.length > 0 ? [] : ['entries', ...(open ? [open.sectionId] : [])]),
+      ));
+      if (issues.length > 0) {
+        throw new WorkshopWebMcpError(
+          'ENTRY_EDITS_REJECTED',
+          "Nothing was saved, because some entries cannot change as asked. Correct the listed entries and send the whole edit again.",
+          { committed: false, revision: result.revision, issues },
+        );
+      }
+      for (const entryId of deletedEntryIds) invalidateRemovedTarget(runtime, 'entry', entryId);
+      return {
+        action: input.action,
+        editedEntryIds,
+        deletedEntryIds,
+        revision: result.revision,
+        changed: result.changed,
+        editorPath: editorPath(runtime.draftId, 'entries'),
+      };
+    }
   }
 });
 
@@ -335,8 +388,8 @@ export function createEntriesTool(
     name: 'daoyuan.workshop.manage_entries',
     title: "Manage draft entries",
     description: scriptEditingEnabled
-      ? "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex and Tavern Helper script entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex/script content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
-      : "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
+      ? "Create or import Worldbook and Character entries; change or delete many entries in one save (edit); convert, reorder or delete entries; rename or switch Regex and Tavern Helper script entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex/script content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
+      : "Create or import Worldbook and Character entries; change or delete many entries in one save (edit); convert, reorder or delete entries; rename or switch Regex entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
     inputSchema: manageEntriesInputSchema(scriptEditingEnabled),
     effect: 'consequential',
     dataSchema: managedEntriesSchema,

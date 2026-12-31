@@ -34,6 +34,11 @@ import {
   type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
+  editDraftEntriesBodySchema,
+  editedDraftEntriesSchema,
+  type EditDraftEntriesCommand,
+} from '@daoyuan/editor/domain/entry-edits';
+import {
   createDraftStyleBodySchemaV1,
   deleteDraftStyleBodySchemaV1,
   reorderDraftStylesBodySchemaV1,
@@ -66,6 +71,7 @@ import {
   deleteWorkshopDraftEntry,
   deleteWorkshopDraftStyle,
   disableWorkshopDraftEntryRecursion,
+  editWorkshopDraftEntries,
   importWorkshopDraftEntries,
   reorderWorkshopDraftEntries,
   reorderWorkshopDraftStyles,
@@ -321,6 +327,18 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       maxBytes: ENTRY_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
       invoke: deleteWorkshopDraftEntries,
+    },
+    editEntries: {
+      bodySchema: editDraftEntriesBodySchema,
+      parametersSchema: workshopDraftLocatorSchema,
+      operation: 'editEntries',
+      maxBytes: ENTRY_COMMAND_MAX_BYTES,
+      resultSchema: editedDraftEntriesSchema,
+      invoke: (actor, transaction, command: EditDraftEntriesCommand) => runPromise(
+        awaitPort(ports.scriptAuthoringEnabled()).pipe(Effect.flatMap((scriptAuthoringEnabled) => (
+          editWorkshopDraftEntries(actor, transaction, command, { scriptAuthoringEnabled })
+        ))),
+      ),
     },
     disableEntryRecursion: {
       bodySchema: disableEntryRecursionBodySchemaV1,

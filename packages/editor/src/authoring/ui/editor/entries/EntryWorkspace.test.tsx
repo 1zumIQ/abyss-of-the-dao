@@ -64,6 +64,7 @@ const api = vi.hoisted(() => ({
   deleteEntry: vi.fn(),
   deleteEntries: vi.fn(),
   disableEntryRecursion: vi.fn(),
+  editEntries: vi.fn(),
   getAssets: vi.fn(),
   attachEntryContent: vi.fn(),
   cancelEntryContentUpload: vi.fn(async () => undefined),

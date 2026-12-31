@@ -7,6 +7,7 @@ import {
   WorkshopAuthoringEntryCommandSchemaVersion,
   type TavernJsonImportModeV1,
 } from '@daoyuan/editor/domain/entry-mutations';
+import { editedDraftEntriesSchema, type DraftEntryEdits } from '@daoyuan/editor/domain/entry-edits';
 import type { EntryContentCreateAttachmentV1 } from '@daoyuan/domain/assets/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
@@ -134,6 +135,20 @@ export function deleteEntries(input: Readonly<{
     savedAuthoringDraftSchemaV1,
     authoring('deleteEntries'),
     jsonRequest('DELETE', { schemaVersion: 1, data }),
+  );
+}
+
+/** Changes and deletes entries in one revision, or answers with every reason why nothing was saved. */
+export function editEntries(input: Readonly<{
+  draftId: string;
+  expectedRevision: number;
+} & DraftEntryEdits>) {
+  const { draftId, ...data } = input;
+  return requestData(
+    draftPath(draftId, '/entries'),
+    editedDraftEntriesSchema,
+    authoring('editEntries'),
+    jsonRequest('PATCH', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data: tagged(data) }),
   );
 }
 

@@ -84,6 +84,15 @@ Create a draft on the Workshop creation page or inspect an existing draft and en
 
 Create entries or import external Tavern JSON with `daoyuan.workshop.manage_entries`, then open the target entry and supply parameters according to the tool instructions. Before changing the current section, call `daoyuan.workshop.read_current_section`, then submit its complete content with `daoyuan.workshop.update_current_section`, including the section identifier, generation and revision from the read as required by the parameters. Preserve content outside the intended change. Reread after a section or version change.
 
+### Change many entries at once
+
+`daoyuan.workshop.manage_entries` `edit` changes and deletes up to 256 entries in one save, so the draft gains one revision instead of one for each entry. Use it instead of a series of single changes.
+
+- Each edit is a JSON Patch against the entry's saved `value` in `inspect_draft`, for example `/content/worldbook/content`. Start the patch with a `test` operation on the value you read, and the edit is refused when that value has changed.
+- Regex and script entries change `/name` and `/enabled`. Replacements change with `update_replacement`.
+- Put an entry in `deletedEntryIds` only when the user asked for its removal. Its content is deleted with it.
+- One save takes all of the changes or none. `ENTRY_EDITS_REJECTED` lists every refused entry with its reason: correct those and send the whole edit again.
+
 ### Opening presets
 
 Use this section only when the user needs an opening preset; do not append one by default because a MOD contains characters or a story. A complete opening loads a full player configuration; a partial combination supplements selected scenario, technique or character information.
@@ -204,7 +213,7 @@ Never repeat a change before you know whether it was saved. The error's `details
 | Error | Saved? | Next step |
 | --- | --- | --- |
 | `DRAFT_REVISION_CHANGED` | No | Another page saved first. Reload the draft page, read the affected content again and apply the change to it. |
-| `MUTATION_OUTCOME_UNCERTAIN` | Unknown | Reload the draft page and compare the saved content with the change. Repeat only what is missing. |
+| `MUTATION_OUTCOME_UNCERTAIN` | Unknown | Reload the draft page and compare the saved content with the change. Repeat only what is missing. An `edit` of several entries is saved whole or not at all, so one changed entry answers for all of them. |
 | `DRAFT_RELOAD_REQUIRED` with `committed: true` | Yes | Reload the draft page. Do not repeat the change. |
 | `DRAFT_OPERATION_FAILED` or `DRAFT_READ_FAILED` with `retryAfterMilliseconds` | No | Wait at least that long, then retry once. |
 

@@ -67,6 +67,7 @@
     "./domain/blank-draft": "./src/domain/blank-draft.ts",
     "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/entry-content-resource": "./src/domain/entry-content-resource.ts",
+    "./domain/entry-edits": "./src/domain/entry-edits.ts",
     "./domain/entry-mutations": "./src/domain/entry-mutations.ts",
     "./domain/entry-replacements": "./src/domain/entry-replacements.ts",
     "./domain/entry-resource-mutations": "./src/domain/entry-resource-mutations.ts",

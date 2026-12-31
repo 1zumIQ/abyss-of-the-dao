@@ -92,6 +92,7 @@ export type DraftStructuralOperation =
   | 'reorder_draft_entries'
   | 'delete_draft_entry'
   | 'delete_draft_entries'
+  | 'edit_draft_entries'
   | 'disable_draft_entry_recursion'
   | 'create_draft_style'
   | 'delete_draft_style'
@@ -136,7 +137,7 @@ export type DraftAgentStructuralInput<Result extends DraftStructuralMutationResu
   operation: DraftStructuralOperation;
   expectedRevision: number;
   mutate: DraftStructuralWrite<Result>;
-  reloadSectionIds: readonly string[];
+  reloadSectionIds: DraftReloadSections;
 }>;
 
 type DraftStructuralExecution<Result extends DraftStructuralMutationResult> = Readonly<{

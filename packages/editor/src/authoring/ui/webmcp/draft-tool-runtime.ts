@@ -37,6 +37,7 @@ import {
   DraftRevisionConflictError,
   DraftStructuralReloadError,
   type DraftMutationCoordinator,
+  type DraftReloadSections,
   type DraftStructuralOperation,
 } from '../state/draft-mutation-coordinator';
 import type { WorkshopDraftToolApi } from './draft-tool-api';
@@ -335,7 +336,7 @@ export function structural<Result extends Readonly<{ revision: number }>>(
   operation: DraftStructuralOperation,
   expectedRevision: number,
   mutate: (revision: number) => Promise<Result>,
-  reloadSectionIds: readonly string[],
+  reloadSectionIds: DraftReloadSections,
 ): Promise<Result> {
   const current = runtime.getCurrentBinding();
   const sectionId = current && bindingMatches(current, runtime.getCurrentBinding)
