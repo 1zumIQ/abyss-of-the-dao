@@ -17,7 +17,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
  * A scheduled pass starts no step after this budget and stops waiting for a
  * Workflows status read at it; the next pass picks up the rest. A step already
  * started finishes. The database client bounds a started database operation,
- * so a pass ends before the next ten-minute pass and inside the 15-minute Cron
+ * so a pass ends before the next pass of its kind and inside the 15-minute Cron
  * limit unless a started Workflows, Agent or Queue call itself hangs.
  */
 const SCHEDULED_PASS_BUDGET_MS = 5 * 60 * 1_000;
@@ -34,22 +34,25 @@ export type WorkshopScheduledPassOptions = Readonly<{
 }>;
 
 /**
- * The Worker's Cron handler: the ten-minute Workflows reconciliation or the
+ * The Worker's Cron handler: the environment's Workflow reconciliation or the
  * two-hour maintenance pass, each under one budget on the runner's clock.
  */
 export function createWorkshopScheduledPass({ runner }: WorkshopScheduledPassOptions = {}) {
   return (controller: ScheduledController, workerEnv: CloudflareEnv): Promise<void> => {
-    if (controller.cron !== RECONCILIATION_CRON && controller.cron !== MAINTENANCE_CRON) {
+    const environment = workerEnv.DAOYUAN_ENVIRONMENT;
+    const reconcile = (environment === 'preview' || environment === 'production')
+      && controller.cron === RECONCILIATION_CRON[environment];
+    if (!reconcile && controller.cron !== MAINTENANCE_CRON) {
       return Promise.reject(new WorkshopScheduledTriggerUnknown({ reason: 'cron_not_configured', cron: controller.cron }));
     }
     return runWithinPassBudget((budget) => runPromise(Effect.gen(function* () {
-      if (controller.cron === RECONCILIATION_CRON) {
+      if (reconcile) {
         yield* portStep(() => reconcileWorkshopWorkflows(workerEnv, budget));
         return;
       }
       yield* portStep(() => runWorkshopScheduledMaintenance(
         controller.scheduledTime,
-        workerEnv.DAOYUAN_ENVIRONMENT,
+        environment,
         {
           sendRegistryReconciliation: () => (
             publishWorkshopRegistryMetadataQueueMessage({

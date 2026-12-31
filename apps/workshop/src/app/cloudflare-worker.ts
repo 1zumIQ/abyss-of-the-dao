@@ -178,9 +178,9 @@ function entryFailureSubsystem(marker: InvocationMarker): WorkshopFailureSubsyst
 export default workshopWorkerHandler(workshopCloudflareHandler, {
   subsystem: entryFailureSubsystem,
   boundary: (marker) => (marker.trigger === 'queue' ? 'maintenance' : 'scheduled'),
-  scheduled: (controller) => ({
-    operation: controller.cron === RECONCILIATION_CRON ? 'reconcile_workflows'
-      : controller.cron === MAINTENANCE_CRON ? 'scheduled_maintenance' : 'unknown_scheduled_trigger',
+  scheduled: ({ cron }) => ({
+    operation: cron === RECONCILIATION_CRON.preview || cron === RECONCILIATION_CRON.production ? 'reconcile_workflows'
+      : cron === MAINTENANCE_CRON ? 'scheduled_maintenance' : 'unknown_scheduled_trigger',
   }),
 });
 
