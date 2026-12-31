@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
@@ -17,7 +17,15 @@ const FINGER = 80;
 
 /** A place on the chart, from its north-west corner. */
 const placed = (east: number, south: number): CSSProperties => ({ left: `${(east + 500) / 10}%`, top: `${(south + 500) / 10}%` });
-const QUARTERS = SKY.map((quarter) => ({ ...quarter, stars: starsOf(quarter) }));
+// Star positions and label offsets stay fixed as the reader moves from one tale to another.
+const QUARTERS = SKY.map((region, index) => ({
+  quarter: region.quarter,
+  style: placed(...region.at),
+  stars: starsOf(region).map(([id, east, south, side, magnitude, aside = 0]) => ({
+    id, east, south, side,
+    style: { ...placed(east, south), animationDelay: `${160 + index * 70}ms`, '--size': `${sizeOf(magnitude).toFixed(3)}rem`, '--aside': `${aside / 10}cqi` },
+  })),
+}));
 const STARS = QUARTERS.flatMap(({ stars }) => stars);
 
 /**
@@ -34,7 +42,8 @@ export function StarChart({ first, onClose }: Readonly<{
   const { locale } = useLocale();
   const { found, fresh, names } = useFinds();
   const chart = useRef<HTMLDivElement>(null);
-  const listed = useRef<HTMLUListElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const selected = useRef<HTMLButtonElement>(null);
   const [chosen, setChosen] = useState<EncounterId | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [tells, leaves] = [useTimerSlot(), useTimerSlot()];
@@ -58,8 +67,16 @@ export function StarChart({ first, onClose }: Readonly<{
   const touch = ({ currentTarget, clientX, clientY }: MouseEvent) => {
     const { left, top, width, height } = currentTarget.getBoundingClientRect();
     const [x, y] = [(clientX - left) / width * 1000 - 500, (clientY - top) / height * 1000 - 500];
-    const [near] = STARS.map(([id, east, south]) => ({ id, far: Math.hypot(east - x, south - y) })).sort((a, b) => a.far - b.far);
-    if (near.far < FINGER) choose(near.id);
+    let nearest: EncounterId | null = null;
+    let distance = FINGER * FINGER;
+    for (const { id, east, south } of STARS) {
+      const squared = (east - x) ** 2 + (south - y) ** 2;
+      if (squared < distance) {
+        nearest = id;
+        distance = squared;
+      }
+    }
+    if (nearest !== null) choose(nearest);
     else setChosen(null);
   };
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
@@ -81,16 +98,21 @@ export function StarChart({ first, onClose }: Readonly<{
       element?.removeEventListener('keydown', escape);
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     // What had the focus may be gone with what was told, and Escape would not be heard here any more.
     if (!chart.current?.contains(document.activeElement)) chart.current?.focus({ preventScroll: true });
-    // A name that is told may stand farther down in the list.
-    if (chosen !== null) listed.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [chosen]);
+    // Observe the available space on selection and when a rotation or a font changes it.
+    const target = selected.current;
+    if (!target || !scroll.current) return;
+    const observer = new ResizeObserver(() => target.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    observer.observe(scroll.current);
+    return () => { observer.disconnect(); };
+  }, [chosen, names]);
 
   const nameOf = (id: EncounterId) => descriptions[id][locale].name;
   /** What a button for an encounter says, both on the sky and in the list. */
-  const button = (id: EncounterId) => ({
+  const button = (id: EncounterId, inList: boolean) => ({
+    ref: chosen === id && names === inList ? selected : null,
     type: 'button', 'aria-label': met.has(id) ? nameOf(id) : t('unmetStar', { p0: nameOf(id) }), 'aria-pressed': id === chosen, 'data-met': met.has(id), 'data-fresh': fresh.has(id),
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation();
@@ -99,15 +121,14 @@ export function StarChart({ first, onClose }: Readonly<{
       choose(id);
     },
   } as const);
-  const tally = (stars: typeof STARS) => <small>{stars.filter(([id]) => met.has(id)).length}/{stars.length}</small>;
+  const tally = (stars: typeof STARS) => <small>{stars.filter(({ id }) => met.has(id)).length}/{stars.length}</small>;
   const told = chosen === null ? undefined : descriptions[chosen][locale];
   const title = told?.name ?? t('encounters');
   const isMet = chosen !== null && met.has(chosen);
   return (
     <div ref={chart} className="c-star-chart" role="dialog" aria-modal="true" aria-label={t('encounters')} data-overlay="chart" tabIndex={-1} data-names={names} data-leaving={leaving || undefined}
       style={{ '--leaves': `${LEAVES_MS}ms` } as CSSProperties}>
-      <div className="c-star-chart__top" aria-hidden="true">{t('encounters')}</div>
-      <div className="c-star-chart__scroll">
+      <div ref={scroll} className="c-star-chart__scroll">
         <div className="c-star-chart__sky" onClick={touch}>
           <svg className="c-star-chart__rim" viewBox="-500 -500 1000 1000" aria-hidden="true">
             <circle r="496" strokeOpacity="0.55" strokeWidth="1.5" /><circle r="486" pathLength="720" strokeDasharray="0.35 1.65" strokeWidth="9" strokeOpacity="0.4" /><circle r="479" strokeOpacity="0.3" />
@@ -118,37 +139,44 @@ export function StarChart({ first, onClose }: Readonly<{
             {LINES.map(({ from, to, ...line }) => <line key={`${from}-${to}`} {...line} data-lit={met.has(from) && met.has(to)} />)}
           </svg>
           <p className="c-star-chart__count"><strong>{numeral(locale, found.length)}</strong><em>{t('count', { p0: numeral(locale, ENCOUNTER_IDS.length) })}</em></p>
-          {QUARTERS.map(({ quarter, at, stars }, index) => [
-            <p key={quarter} className="c-star-chart__land" style={placed(...at)}><strong>{t(quarter)}</strong>{tally(stars)}</p>,
-            ...stars.map(([id, east, south, side, magnitude, aside = 0]) => (
+          {QUARTERS.map(({ quarter, style, stars }) => [
+            <p key={quarter} className="c-star-chart__land" style={style}><strong>{t(quarter)}</strong>{tally(stars)}</p>,
+            ...stars.map(({ id, east, side, style: position }) => (
               // Hidden, a name on the eastern half opens inwards, where even a long one has room.
-              <div key={id} className="c-star-chart__star" data-side={!names && east > 60 ? 'l' : side}
-                style={{ ...placed(east, south), animationDelay: `${160 + index * 70}ms`, '--size': `${sizeOf(magnitude).toFixed(3)}rem`, '--aside': `${aside}rem` } as CSSProperties}>
-                <button {...button(id)} className="c-star-chart__name"><i /><b>{nameOf(id).replace(/^(?:The|A) /u, '')}</b></button>
+              <div key={id} className="c-star-chart__star" data-side={!names && east > 60 ? 'l' : side} style={position}>
+                <button {...button(id, false)} className="c-star-chart__name"><i /><b>{nameOf(id).replace(/^(?:The|A) /u, '')}</b></button>
               </div>
             )),
           ])}
         </div>
         {/* Without room for names on the chart they stand here, by quarter. */}
-        <ul ref={listed} className="c-star-chart__list">
-          {QUARTERS.map(({ quarter, stars }) => (
-            <li key={quarter}>
-              <h3>{t(quarter)}{tally(stars)}</h3>
-              <div>{stars.map(([id]) => <button key={id} {...button(id)}>{nameOf(id)}</button>)}</div>
-            </li>
-          ))}
-        </ul>
+        {names ? (
+          <ul className="c-star-chart__list">
+            {QUARTERS.map(({ quarter, stars }) => (
+              <li key={quarter}>
+                <h3>{t(quarter)}{tally(stars)}</h3>
+                <div>{stars.map(({ id }) => <button key={id} {...button(id, true)}>{nameOf(id)}</button>)}</div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       <div className="c-star-chart__told" aria-live="polite">
         <article key={chosen} className="c-star-chart__tale" style={{ '--letters': title.length } as CSSProperties} data-index={chosen === null || undefined}>
           {chosen === null ? null : <p className="c-star-chart__seat">{isMet ? told?.place : t(seatOf(chosen))}</p>}
           <h2>{title}</h2>
+          {isMet ? <p className="c-star-chart__summary">{told?.summary}</p> : null}
           {chosen === null ? null : <p className="c-star-chart__hint" data-met={isMet}>{isMet ? told?.hint : t('unmet')}</p>}
           {isMet ? <button type="button" className="c-star-chart__go" onClick={() => { close(chosen); }}><span>{t('go')}</span><ArrowRight aria-hidden="true" /></button> : null}
         </article>
       </div>
-      <button type="button" className="c-star-chart__switch" role="switch" aria-checked={names} onClick={() => { showNames(!names); }}><span>{t('names')}</span><i aria-hidden="true" /></button>
-      <div className="c-world-map__tools c-world-map__tools--window c-star-chart__shut"><button type="button" aria-label={t('close')} title={t('close')} onClick={() => { close(null); }}><X aria-hidden="true" /></button></div>
+      <div className="c-star-chart__header">
+        <div className="c-star-chart__top" aria-hidden="true">{t('encounters')}</div>
+        <div className="c-star-chart__actions">
+          <button type="button" className="c-star-chart__switch" role="switch" aria-checked={names} onClick={() => { showNames(!names); }}><span>{t('names')}</span><i aria-hidden="true" /></button>
+          <div className="c-world-map__tools c-world-map__tools--window c-star-chart__shut"><button type="button" aria-label={t('close')} title={t('close')} onClick={() => { close(null); }}><X aria-hidden="true" /></button></div>
+        </div>
+      </div>
     </div>
   );
 }
