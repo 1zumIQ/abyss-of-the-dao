@@ -3,7 +3,7 @@ import type { ResolverIssue } from '@daoyuan/domain/resolution/contracts';
 
 import { messages } from './messages';
 
-function declarationsText(declarations: readonly Readonly<{ declaredById: string; targetId: string; range: string }>[]): string {
+export function declarationsText(declarations: readonly Readonly<{ declaredById: string; targetId: string; range: string }>[]): string {
   return declarations.map(({ declaredById, targetId, range }) => `${declaredById} → ${targetId} ${range}`).join(' · ');
 }
 

@@ -58,7 +58,6 @@ export default {
       'rules.findings',
     ],
     'rules.submission': [
-      'content.workshop-identity',
       'domain.dymod',
       'domain.dymod.compiler',
       'domain.entry-content',

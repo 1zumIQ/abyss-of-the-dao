@@ -145,6 +145,7 @@ export default {
     ],
     'domain.resolution': [
       'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.entry-patch',
       'domain.mod-content',
       'content.versioning',

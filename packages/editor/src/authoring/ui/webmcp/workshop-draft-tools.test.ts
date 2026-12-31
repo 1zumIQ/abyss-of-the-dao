@@ -846,6 +846,8 @@ describe('createWorkshopDraftTools', () => {
       resolvable: true,
       compatibleCoreVersions: [],
       attempts: [],
+      findings: [],
+      replacements: { owners: [], issues: [] },
     }));
     const searchWikiKnowledge = vi.fn(async () => ({
       query: '林若悠',
@@ -1502,7 +1504,7 @@ describe('opening preset WebMCP management', () => {
   });
 });
 
-function dependencyToolsHarness(editable = true) {
+function dependencyToolsHarness(editable = true, rejection: WorkshopAuthoringEditorReadModelV1['rejection'] = null) {
   let revision = 3;
   let value = { dependencies: { 'daoyuan.regex.workshop_character_injection': '^5.3.0', 'dlc:daoyuan.example': '^1.0.0' }, conflicts: { 'dlc:daoyuan.other': '*' } } as { dependencies: Record<string, string>; conflicts: Record<string, string> };
   const coordinator = new DraftMutationCoordinator({ draftId, revision });
@@ -1513,11 +1515,11 @@ function dependencyToolsHarness(editable = true) {
   };
   coordinator.register('relations', { revision, value: structuredClone(value) }, { load: read, save });
   const tools = createTools({
-    coordinator, getStructuralAnchor: () => 'relations', mutationToolsEnabled: editable,
+    coordinator, getStructuralAnchor: () => 'relations', mutationToolsEnabled: editable, editor: editor({ rejection }),
     api: {
       getRelationsSection: async () => ({ draftId, revision, ...structuredClone(value) }),
       saveRelationsSection: async (_draftId, expectedRevision, next) => save(next, expectedRevision),
-      getDraftResolutionPreview: async () => ({ draftId, revision, version: { status: 'valid', value: '1.0.0' }, resolvable: true, compatibleCoreVersions: [], attempts: [] }),
+      getDraftResolutionPreview: async () => ({ draftId, revision, version: { status: 'valid', value: '1.0.0' }, resolvable: true, compatibleCoreVersions: [], attempts: [], findings: [], replacements: { owners: [], issues: [] } }),
     },
   });
   return { tools, read, coordinator };
@@ -1540,6 +1542,29 @@ describe('MOD dependency WebMCP management', () => {
     expect(remaining.dependencies).toEqual({ 'daoyuan.regex.workshop_character_injection': '^5.3.0', 'dlc:daoyuan.human': '^2.0.0' });
     expect(remaining.conflicts).toEqual(human.conflicts);
     await expect(manage.execute({ action: 'preview' })).resolves.toMatchObject({ ok: true, data: { revision: 6, resolvable: true } });
+  });
+
+  it('names the unsaved sections a preview leaves out and saves none of them', async () => {
+    const h = dependencyToolsHarness();
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_dependencies');
+    await expect(manage.execute({ action: 'preview' })).resolves.toMatchObject({ ok: true, data: { unsavedSectionIds: [] } });
+    const saved = await h.read();
+    h.coordinator.update('relations', { ...saved.value, conflicts: {} });
+
+    await expect(manage.execute({ action: 'preview' }))
+      .resolves.toMatchObject({ ok: true, data: { revision: 3, unsavedSectionIds: ['relations'] } });
+    expect(await h.read()).toEqual(saved);
+  });
+
+  it('points to earlier reviewer feedback without reading it as a resolver finding', async () => {
+    const preview = (h: ReturnType<typeof dependencyToolsHarness>) => (
+      tool(h.tools, 'daoyuan.workshop.manage_dependencies').execute({ action: 'preview' })
+    );
+
+    await expect(preview(dependencyToolsHarness())).resolves.toMatchObject({ data: { review: { previousFeedback: null } } });
+    await expect(preview(dependencyToolsHarness(false, { reason: 'Declared conflict', feedback: [] }))).resolves.toMatchObject({
+      data: { resolvable: true, findings: [], review: { previousFeedback: expect.stringContaining('view=submission') } },
+    });
   });
 
   it('rejects invalid dependency IDs, invalid ranges and stale revisions', async () => {

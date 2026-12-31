@@ -401,7 +401,8 @@
   gap: var(--space-2);
 }
 
-.c-relations-check-status small {
+.c-relations-check-status small,
+.c-relations-issues small {
   color: var(--text-faint);
   font-size: var(--text-xs);
 }
@@ -497,13 +498,16 @@
   list-style: none;
 }
 
-.c-relations-issues ul {
+.c-relations-issues li {
   display: grid;
   gap: var(--space-1);
-  margin: 0;
-  padding-inline-start: var(--space-4);
-  color: var(--error);
+  overflow-wrap: anywhere;
   font-size: var(--text-xs);
+}
+
+.c-relations-issues p {
+  margin: 0;
+  color: var(--error);
 }
 
 /* Phone: search on its own row; each declaration is name and remove, then the version type, then the range. */

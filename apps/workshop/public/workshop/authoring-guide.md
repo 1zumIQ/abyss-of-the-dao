@@ -102,9 +102,29 @@ Verify published works and versions with `daoyuan.workshop.search_registry_targe
 
 - `set`: add or change one dependency's compatibility range. For a v5.3 character MOD, use `^5.3.0` for both `daoyuan.core` and the character-pool DLC after verifying that a DLC release exists for that card version.
 - `remove`: remove one dependency.
-- `preview`: check compatibility of saved dependencies and conflicts.
+- `preview`: check compatibility of saved dependencies and conflicts. See [Resolve dependency failures](#resolve-dependency-failures).
 
 Each addition, removal or change affects only its target dependency, preserving other dependencies and all conflicts. Read current dependencies/conflicts through `inspect_draft`'s `relations`.
+
+### Resolve dependency failures
+
+`manage_dependencies` `preview` reads the saved draft and changes nothing. If `unsavedSectionIds` is not empty, those edits are not part of the result: save them and preview again.
+
+Each item of `findings` is one constraint that failed, with the DaoYuan versions it blocks (`coreVersions`) and the `dependencyPath` from this draft to the work that declares it. Findings are independent, so repairing one does not repair another:
+
+- `DEPENDENCY_RANGE_UNSATISFIED`: `availableVersions` are the published versions of the target. When none is in the range, the required version does not exist yet. When one is, another declaration on the same target excludes it.
+- `DEPENDENCY_TARGET_UNAVAILABLE`: the target is not published.
+- `NODE_CONFLICT`: `declarations` name the works that declare the conflict.
+
+When another work makes the declaration, a new range in this draft cannot supply the missing version. Choose a version or another work that does not need it, or wait for its publisher. Do not widen a range, or remove a dependency or conflict, only to make the preview pass. Confirm that the works are compatible and that the user wants the change.
+
+To replace entries of a dependency, take its exact versions from `replacements.owners`. `reviewVersion` is the version that validation and review evaluate, and `selectedVersions` are the versions that install. `replacements.issues` lists saved replacements that fail at those versions. `currentOwnerId` names the owner that holds the entry there; [Changing an existing entry](#changing-an-existing-entry) explains how to follow it.
+
+Keep three sources apart when you report a result:
+
+- **Preview** shows only that versions install together. It does not mean that the draft passes validation or will be approved.
+- **Publishing requirements** are what this guide states and what `validate_draft` reports.
+- **Reviewer feedback** on an earlier submission is in `inspect_draft` `view=submission`. It applies to that submission. Do not present it as a general rule.
 
 ### Changing an existing entry
 

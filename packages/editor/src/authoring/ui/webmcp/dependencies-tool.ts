@@ -8,6 +8,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+import { draftPendingSaveSectionIds } from '../state/navigation-guard';
 import {
   abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,
   mutationToolAnnotations, readToolAnnotations, requireCurrentDraftRevision,
@@ -37,8 +38,8 @@ export function createDependenciesTool(runtime: DraftToolRuntime) {
     name: 'daoyuan.workshop.manage_dependencies',
     title: "Manage MOD dependencies",
     description: editable
-      ? "Add, update, or remove current MOD dependencies, or preview saved dependency and conflict compatibility. Read current relations with inspect_draft (view=relations). Saves unsaved edits before mutations and preserves other dependencies and all conflicts. Preview checks saved content only."
-      : "Preview saved dependency and conflict compatibility, returning compatible DaoYuan versions and issues. This draft is read-only, so only preview is available.",
+      ? "Add, update, or remove current MOD dependencies, or preview saved dependency and conflict compatibility. Read current relations with inspect_draft (view=relations). Saves unsaved edits before mutations and preserves other dependencies and all conflicts. Preview checks saved content only and changes nothing: findings name each failed constraint, its dependency path and the DaoYuan versions it blocks, and replacements.owners give the exact versions for inspect_draft (view=replacement_targets). A resolvable draft is not an approved one."
+      : "Preview saved dependency and conflict compatibility, returning compatible DaoYuan versions, failed constraints and exact replacement owner versions. This draft is read-only, so only preview is available.",
     inputSchema: editable ? managementSchema : previewSchema,
     annotations: editable ? mutationToolAnnotations() : readToolAnnotations(),
     execute: (input, invocation) => safely("The MOD dependency action could not be completed.", Effect.gen(function* () {
@@ -47,7 +48,17 @@ export function createDependenciesTool(runtime: DraftToolRuntime) {
       if (input.action === 'preview') {
         const preview = yield* abortableRead(runtime.api.getDraftResolutionPreview(runtime.draftId), signal);
         requireCurrentDraftRevision(runtime, preview.revision);
-        return preview;
+        return {
+          ...preview,
+          unsavedSectionIds: draftPendingSaveSectionIds(runtime.coordinator.getSnapshot()),
+          // Resolution, publishing requirements and a reviewer's decision are separate sources.
+          review: {
+            requirements: 'daoyuan.workshop.read_authoring_guide, section "Resolve dependency failures"',
+            previousFeedback: runtime.editor.rejection === null
+              ? null
+              : 'daoyuan.workshop.inspect_draft, view=submission',
+          },
+        };
       }
       return yield* awaitPort(structural(runtime, 'save_draft_relations', input.expectedRevision, (revision) => runPromise(Effect.gen(function* () {
         const loaded = yield* abortableRead(runtime.api.getRelationsSection(runtime.draftId), signal);

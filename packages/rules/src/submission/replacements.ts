@@ -1,13 +1,9 @@
 import 'server-only';
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 
 import { authoredPatchImageFailure, replacementImagePatch, replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
-import {
-  workshopReplacementEntries,
-  workshopEntriesById,
-} from '@daoyuan/domain/entry-content/facts';
+import { workshopReplacementEntries } from '@daoyuan/domain/entry-content/facts';
 
 import {
   mergeEvaluatedEntryPatches,
@@ -17,14 +13,10 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import { replacementOwnerNeedsPin, replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
+import { replacementOwnerNeedsPin } from '@daoyuan/domain/mod-content/manifest';
 import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
-import {
-  trustedCardOwnerEntries,
-  trustedCardOwnerIds,
-  trustedCatalogSnapshotCodec,
-  type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution/contracts';
+import { replacementOwnerBaseline } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotCodec, type TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import { groupReplacementDeclarations, replacementTargetIssue, type ReplacementOwnerEntry } from '@daoyuan/domain/resolution/replacement-targets';
 import { evaluateSubmissionReplacement, type ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import type { StoredValidationSnapshotData, ValidationSnapshotDataV3 } from '@daoyuan/domain/submission/validation-snapshot';
@@ -104,25 +96,6 @@ export function snapshotTrustedCatalog(snapshot: OriginalSnapshot): TrustedCatal
     : trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data;
 }
 
-/** Review and validation use the highest available match in the same frozen catalog. */
-function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, range: string) {
-  if (isCardOwner(ownerId)) {
-    const version = replacementOwnerVersion(catalog.cardManifests
-      .filter(card => trustedCardOwnerIds(card).includes(ownerId))
-      .map(card => card.coreVersion), range);
-    const card = catalog.cardManifests.find(candidate => candidate.coreVersion === version);
-    if (!card) return undefined;
-    return { version: card.coreVersion, entries: workshopEntriesById(trustedCardOwnerEntries(card, ownerId)) };
-  }
-  const owner = catalog.packages.find(candidate => candidate.id === ownerId);
-  if (owner?.availability !== 'available') return undefined;
-  const available = owner.releases.filter(release => release.availability === 'available');
-  const version = replacementOwnerVersion(available.map(release => release.version), range);
-  const release = available.find(candidate => candidate.version === version);
-  if (!release) return undefined;
-  return { version: release.version, entries: workshopEntriesById(release.entries) };
-}
-
 function targetName(target: WorkshopEntryPatchTarget): string {
   return `${target.packageId} ${target.entryId}`;
 }
@@ -176,7 +149,7 @@ type ReplacementEntry = Extract<SnapshotEntry, Readonly<{ operation: 'replace' }
 
 type OwnerSelection =
   | Readonly<{ status: 'self-target' | 'dependency-missing' | 'range-invalid' }>
-  | Readonly<{ status: 'selected'; range: string; owner: ReturnType<typeof ownerBaseline> }>;
+  | Readonly<{ status: 'selected'; range: string; owner: ReturnType<typeof replacementOwnerBaseline> }>;
 
 /**
  * Which exact owner versions one replacement is evaluated against, or why it
@@ -193,7 +166,7 @@ function selectOwnerBaseline(
   if (issue) return { status: issue };
   const parsed = semverRangeSchema.safeParse(range);
   if (!parsed.success) return { status: 'range-invalid' };
-  return { status: 'selected', range: parsed.data, owner: ownerBaseline(catalog, ownerId, parsed.data) };
+  return { status: 'selected', range: parsed.data, owner: replacementOwnerBaseline(catalog, ownerId, parsed.data) };
 }
 
 type TargetIssue = NonNullable<ReturnType<typeof replacementTargetIssue>>;
