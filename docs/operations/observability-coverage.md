@@ -151,6 +151,19 @@ which the browser event carries as `daoyuan.failure_id` and
 `daoyuan.request_id`; no trace propagation is enabled.
 Worker runtime failures reject all pending main/detail/Tavern requests with the
 same original error; deliberate session disposal remains a normal termination.
+For `workshop.reason:host-json-invalid`, filter by `workshop.classification`
+and inspect `contexts.WorkshopTavernBridgeActionError.evidence.hostRequest`
+on the page event or `contexts.host_evidence.request` on the host event.
+A user who opts in from the failure notice sends only that page failure.
+Host v13 carries the failing endpoint and response separately from any
+other requests cancelled with it. Check `bodyKind`, `reader`, `ownText` and
+`ownJson` to distinguish a null stream with instance readers from a stream
+that delivered zero bytes. A missing byte count means the stream was not
+measured. `unexpected-end` describes the JSON syntax. It cannot establish
+network truncation. The diagnosis excludes response text, arbitrary headers
+and parser messages. `settings-json-invalid` instead identifies invalid
+JSON inside the decoded settings document.
+
 Tavern read failures before a write remain not-submitted and are reported without
 being mistaken for a confirmed write conflict; an acknowledged Worldbook save
 stays unknown until the final comparison proves it. Local Preview
@@ -265,7 +278,7 @@ lifecycle in [schema evolution](../architecture/schema-evolution.md).
 | Local Preview main, selected-detail and apply-plan Worker channels | Current-only, one build and session: v4, v3, apply reply v3 | Failure code, stage, reason, subject, bounded evidence or `evidenceOmission`, and the exception as bounded name/message/stack text with up to five causes | An unexpected failure's reply, and a state whose check the solver refused, carry the `failureId` of the Worker's Console record, which the page reuses | `preview-worker-failure-report.test.ts` (real Worker responders and codecs, structured clone, session, serialized Sentry envelope, copied report); built-dist Chromium and WebKit test of the emitted Worker | Error own properties and trace context are not carried; an unavailable optional document or card original is recorded only in the Worker Console, and its ID shows in the page |
 | Nested resolver Worker | Current-only, same build: v2 | Solver failure stage, exception text, known Worker error source locations and retained omission counts when forwarded to the page | The preview Worker wraps the resolver failure as the cause of its own; the page reports it once | `resolver-channel.test.ts` (both realms, structured clone, browser-shaped `ErrorEvent`) | A solver rejection reaches the page's report through the main channel; the check stays incomplete |
 | Worker `error` events | Browser platform | Message, file, line and column; `error` is null in Chromium and WebKit | — | Chromium and WebKit probe; `worker-exception.test.ts`, `worker-channel.test.ts` | `ErrorEvent` covers parsing, evaluation and runtime errors and is read as `worker-runtime`; a plain Event stays `worker-load` without detailed script error information |
-| Workshop page and Tavern host MessagePort | Independent Scripts release; host messages v1–v13 | Failure `evidence`: Ledger, writes, completion, verification, failed host read (v8), requested changes, guard and host checkpoints, numeric download progress, global reset writes and the first final-readback difference (v13) | `workshop.action_id` and `daoyuan.action_id` in both runtimes' events | Host message codec fixtures and bridge tests | A v7 host or a lost terminal leaves the evidence unavailable |
+| Workshop page and Tavern host MessagePort | Independent Scripts release; host messages v1–v13 | Failure `evidence`: Ledger, writes, completion, verification, failed host read (v8), requested changes, guard and host checkpoints, numeric download progress, failed response shape, global reset writes and the first final-readback difference (v13) | `workshop.action_id` and `daoyuan.action_id` in both runtimes' events | Host message codec fixtures, bridge tests and `response-diagnostics.spec.ts` | A v7 host or a lost terminal leaves the evidence unavailable |
 | Creator and Workshop opening-directory iframe | Independent bridge v1 | `reason`, `httpStatus`, `failureId`, `retryAfterSeconds` | The forwarded server failure ID, read from either header | Bridge and route tests | Older bridges send only the code |
 | Workshop, Wiki and Check IP HTTP responses | Additive headers; historical responses may omit them | `X-DaoYuan-Failure-Id` (Workshop also sends the original `X-Workshop-Failure-Id`); public bodies keep their code-only envelopes | The browser event reuses the server record's ID and keeps the response's Ray ID; a response mapped from an error an inner owner already logged carries that record's ID | Route and client tests, `failure-reference.test.ts` | Applause 503 responses carry no ID |
 | Workshop to notification Worker RPC | Service binding | Result codes; an RPC exception as the Workshop record's `cause` | Notification ID (`workItemId`) and time | Handler tests with stubs and a real binding in the workerd suite | The Worker's own record ID does not cross the RPC |

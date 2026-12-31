@@ -5,7 +5,7 @@ import { daoyuanFailureTags, WORKSHOP_FAILURE_TAGS } from '@daoyuan/monitoring/f
 import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
 import { readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry-event';
-import { WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH } from '@daoyuan/domain/tavern/read-limits';
+import { WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH, WORKSHOP_TAVERN_RESPONSE_FAILURES } from '@daoyuan/domain/tavern/read-limits';
 import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
@@ -288,6 +288,11 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       scope.setTag(consentEpochTag, String(epoch));
       scope.setTag(WORKSHOP_FAILURE_TAGS.operation, report.operation);
       scope.setTag(WORKSHOP_FAILURE_TAGS.reason, report.reason);
+      const response = report.evidence.request?.response;
+      if (typeof response === 'object') {
+        const failure = WORKSHOP_TAVERN_RESPONSE_FAILURES.find(value => value === response.failure);
+        if (failure) scope.setTag(WORKSHOP_FAILURE_TAGS.classification, failure);
+      }
       scope.setTag('workshop.trace_id', report.traceId);
       if (report.actionId !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.actionId, report.actionId);
       const { hostOperation, conflictOrigin } = report.evidence;

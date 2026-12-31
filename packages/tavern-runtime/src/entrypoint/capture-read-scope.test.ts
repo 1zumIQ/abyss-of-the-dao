@@ -338,12 +338,19 @@ function captureController(tavern: ReturnType<typeof createTavern>, installation
 
 describe('Workshop Tavern capture read scope', () => {
   it.each([
-    ['managed update', false, false],
-    ['primary switch', true, false],
-    ['acknowledged but unsaved', false, true],
-  ] as const)('reads each Worldbook and settings once before and once after an apply: %s', async (_label, switchPrimary, ignoreWrite) => {
+    { label: 'managed update' },
+    { label: 'null stream with lazy settings readers', lazySettings: true },
+    { label: 'primary switch', switchPrimary: true },
+    { label: 'acknowledged but unsaved', ignoreWrite: true },
+  ])('reads each Worldbook and settings once before and once after an apply: $label', async ({
+    switchPrimary = false, ignoreWrite = false, lazySettings = false,
+  }) => {
     const errors = captureConsoleErrors();
-    const tavern = createTavern();
+    const tavern = createTavern({
+      respond: (pathname, text) => lazySettings && pathname === '/api/settings/get'
+        ? Object.assign(new Response(null), { json: async () => JSON.parse(text) as unknown, text: async () => text })
+        : undefined,
+    });
     const channelId = 'io_count_channel_012345';
     const sessionNonce = 'io_count_session_012345';
     const controller = new WorkshopTavernController({

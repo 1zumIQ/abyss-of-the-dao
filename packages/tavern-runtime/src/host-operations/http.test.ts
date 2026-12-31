@@ -50,7 +50,7 @@ describe('Tavern loopback reads', () => {
     ['https://[::1]', '/api/settings/get', 'bytes=0-'],
     ['https://tavern.example', '/api/worldinfo/get', null],
     ['http://127.0.0.1:8000', '/api/worldinfo/edit', null],
-  ])('negotiates a full local read only where applicable on %s%s', async (origin, path, range) => {
+  ] as const)('negotiates a full local read only where applicable on %s%s', async (origin, path, range) => {
     const source = {
       location: new URL(origin),
       fetch: async (_url: string, request: RequestInit) => Response.json(new Headers(request.headers).get('range')),
@@ -192,13 +192,15 @@ describe('Tavern persistence diagnostics', () => {
 
     it.each([
       ['an empty body', '', { 'content-type': 'application/json; charset=utf-8' }, {},
-        { contentType: 'application/json', receivedBytes: 0, chars: 0, first: 'none', last: 'none' }],
+        { failure: 'empty-body', contentType: 'application/json', receivedBytes: 0, chars: 0, first: 'none', last: 'none' }],
+      ['only JSON whitespace', ' \t\r\n', {}, {}, { failure: 'blank-body', chars: 4, first: 'none', last: 'none' }],
+      ['an invalid property name', `{x:"${privateBodyContent}"}`, {}, {}, { failure: 'invalid-json', position: 1 }],
       ['a page reached through a redirect', `<!DOCTYPE html><title>${privateBodyContent}</title>\n`, { 'content-type': 'text/html' },
-        { redirected: true }, { contentType: 'text/html', redirected: true, first: 'angle', last: 'angle' }],
+        { redirected: true }, { failure: 'markup', contentType: 'text/html', redirected: true, first: 'angle', last: 'angle' }],
       ['a body that ends inside a value', ` {"data":{"name":"${privateBodyContent}`, { 'content-type': 'application/json' }, {},
         { first: 'brace', last: 'letter' }],
       ['bytes that are not text', new Uint8Array([0x1f, 0x8b, 0x08, 0x00]), {}, {},
-        { receivedBytes: 4, first: 'binary' }],
+        { failure: 'binary', receivedBytes: 4, first: 'binary' }],
     ] as const)('keeps only the shape of %s that is not JSON', async (_label, bytes, headers, meta, facts) => {
       const download = streamedResponse(headers, undefined, meta);
       const read = post(download.response);
@@ -210,12 +212,101 @@ describe('Tavern persistence diagnostics', () => {
       if (typeof bytes === 'string' && bytes.length > 0) expect(JSON.stringify(error)).not.toContain(privateBodyContent);
     });
 
-    it('reads a null body, such as a 204 response, as empty text', async () => {
-      await expect(post({ ok: true, status: 204, headers: new Headers(), body: null, json: async () => ({}) }))
+    it.each([204, 205])('rejects a bodyless HTTP %i even with a custom reader', async (status) => {
+      await expect(post({ ok: true, status, headers: new Headers(), body: null, json: async () => ({}) }))
         .rejects.toMatchObject({
           reason: 'host-json-invalid',
-          request: { response: { status: 204, chars: 0, first: 'none' } },
+          request: { response: { status, reader: 'none', failure: 'no-content' } },
         });
+    });
+
+    it.each<[string, () => unknown]>([
+      ['instance json', () => Object.assign(new Response(null), { json: async () => ({ ok: true }) })],
+      ['instance text', () => Object.assign(new Response(null), { text: async () => '{"ok":true}' })],
+      ['class json', () => new class extends Response { override async json() { return { ok: true }; } }(null)],
+      ['class text', () => new class extends Response { override async text() { return '{"ok":true}'; } }(null)],
+      ['legacy json without a stream API', () => ({ ok: true, json: async () => ({ ok: true }), text: async () => '' })],
+    ])('reads a document provided by %s', async (_kind, response) => {
+      await expect(post(response())).resolves.toEqual({ ok: true });
+    });
+
+    it('consumes a readable stream without resolving either lazy document', async () => {
+      let materialized = 0;
+      const response = Object.defineProperties(Response.json({ ok: true }), {
+        text: { get() { materialized++; return Response.prototype.text; } },
+        json: { get() { materialized++; return Response.prototype.json; } },
+      });
+      await expect(post(response)).resolves.toEqual({ ok: true });
+      expect(materialized).toBe(0);
+    });
+
+    it('does not substitute a cached document after stream access fails', async () => {
+      const cause = new TypeError('Transfer failed');
+      await expect(post({ ok: true, get body() { throw cause; }, json: async () => ({}) }))
+        .rejects.toMatchObject({ reason: 'host-request-failed', cause });
+    });
+
+    it('keeps the parse failure when the host hides optional response metadata', async () => {
+      const response = Object.defineProperties(new Response('<html>'), {
+        headers: { get() { throw new Error('No headers'); } },
+        redirected: { get() { throw new Error('No redirect history'); } },
+      });
+      await expect(post(response)).rejects.toMatchObject({
+        reason: 'host-json-invalid', request: { response: { reader: 'stream', failure: 'markup' } },
+      });
+    });
+
+    it('does not consult a substitute reader when the actual stream is malformed', async () => {
+      const response = Object.assign(new Response('{"incomplete":'), { json: async () => ({ ok: true }) });
+      await expect(post(response)).rejects.toMatchObject({
+        reason: 'host-json-invalid',
+        request: { response: { reader: 'stream', bodyKind: 'stream', failure: 'unexpected-end', receivedBytes: 14 } },
+      });
+    });
+
+    it('rejects a genuine empty 200 response and distinguishes it from an empty stream', async () => {
+      await expect(post(new Response(null))).rejects.toMatchObject({
+        reason: 'host-json-invalid',
+        request: { response: { status: 200, bodyKind: 'null', reader: 'text', failure: 'empty-body', chars: 0 } },
+      });
+      await expect(post(new Response(''))).rejects.toMatchObject({
+        request: { response: { bodyKind: 'stream', reader: 'stream', failure: 'empty-body', receivedBytes: 0 } },
+      });
+    });
+
+    it('recognizes a stream already used by another reader before Workshop acquired it', async () => {
+      const response = Response.json({ data: privateBodyContent });
+      await response.text();
+      await expect(post(response)).rejects.toMatchObject({
+        reason: 'host-request-failed',
+        request: { response: { reader: 'stream', bodyUsed: true, locked: true, readerError: 'TypeError' } },
+      });
+    });
+
+    it.each([
+      ['text', 'host-response-invalid'],
+      ['json', 'host-json-invalid'],
+    ] as const)('keeps a %s reader rejection and its offset without retaining private parser text', async (reader, reason) => {
+      const response = Object.assign(new Response(null), {
+        [reader]: async () => { throw new SyntaxError(`Unexpected token ${privateBodyContent} at position 8`); },
+      });
+      const error = await post(response).catch((cause: unknown) => cause);
+      expect(error).toMatchObject({
+        reason,
+        request: { response: { failure: 'reader-rejected', reader, readerError: 'SyntaxError', position: 8 } },
+      });
+      expect((error as Error).cause).toBeUndefined();
+      expect(JSON.stringify(error)).not.toContain(privateBodyContent);
+    });
+
+    it.each([
+      [{ ok: true, body: null }, 'missing-reader'],
+      [{ ok: true, text: async () => ({}) }, 'invalid-text'],
+      [{ ok: true, body: new ReadableStream({ start(controller) { controller.enqueue('text'); } }) }, 'invalid-chunk'],
+    ] as const)('rejects invalid readers: %s', async (response, failure) => {
+      await expect(post(response)).rejects.toMatchObject({
+        reason: 'host-response-invalid', request: { response: { failure } },
+      });
     });
 
     it('accepts a body that starts with a byte order mark, as response.json() does', async () => {

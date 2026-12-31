@@ -6,7 +6,7 @@ import { installWorkshopTavernHost } from '../../src/runtime/host';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 /** Host memory is a fixture; scope ownership, HTTP, deadlines and runtime are real. */
-export function startRefreshReadHost() {
+export function startRefreshReadHost(workshopOrigin = location.origin, sentryDsn?: string) {
   const book = 'DaoYuan Workshop · Transport fixture';
   const listeners = new Set<(name: string) => void>();
   const chatListeners = new Set<() => void>();
@@ -32,7 +32,7 @@ export function startRefreshReadHost() {
     ...createWorkshopReadScope(frame, 'session', hostLoads),
     getCurrentCharacterId: () => 'transport.png',
     getCurrentCharacterName: () => 'Transport fixture',
-    createWorkshopReadScope: (options: { freshness?: 'session' | 'durable' }) => (
+    createWorkshopReadScope: (options: { freshness?: 'session' | 'durable' } = {}) => (
       createWorkshopReadScope(frame, options.freshness ?? 'durable', hostLoads)
     ),
     captureWorkshopRegexExecution: () => ({
@@ -55,9 +55,10 @@ export function startRefreshReadHost() {
   };
   Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
   const runtime = installWorkshopTavernHost({
-    releaseId: 'transport-fixture', channel: 'preview', workshopOrigin: location.origin,
-  });
+    releaseId: 'transport-fixture', channel: 'preview', workshopOrigin,
+  }, window, null, sentryDsn);
   return {
+    open: () => runtime.open(),
     /** The book was saved: a refresh of the same chat. */
     refresh: () => { for (const listener of listeners) listener(book); },
     /** The chat changed: the running read is obsolete. */

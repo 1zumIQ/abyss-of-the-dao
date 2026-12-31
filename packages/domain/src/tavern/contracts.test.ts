@@ -1576,6 +1576,10 @@ describe('Workshop Tavern protocol codecs', () => {
     });
 
     it.each([
+      { hostRequest: {
+        status: 'recorded', method: 'POST', pathname: '/api/settings/get', elapsedMs: 2,
+        response: { status: 200, bodyKind: 'null', reader: 'text', ownText: true, failure: 'markup', first: 'angle' },
+      } },
       { changes: { status: 'recorded', kind: 'maintenance', bind: 1, unbind: 0, detach: 1, delete: 0 } },
       { hostCheck: { status: 'recorded', operation: 'refreshCharacterEditor', checkpoint: 'card-json' } },
       { verification: { status: 'mismatch', slot: 'replacement-targets' } },
@@ -1601,6 +1605,10 @@ describe('Workshop Tavern protocol codecs', () => {
     it('drops extras on a failed check and invalid paths without losing the write outcome', () => {
       const bounded = boundWorkshopTavernFailureEvidenceV4({
         persistence: evidence.persistence,
+        hostRequest: {
+          status: 'recorded', method: 'POST', pathname: '/api/settings/get', elapsedMs: 3,
+          response: { status: 200, bodyKind: 'null', reader: 'text', failure: 'markup', text: 'private' },
+        },
         hostCheck: {
           status: 'recorded', checkpoint: 'script-comparison',
           comparison: { loaded: 'missing', storedItemCount: 1, name: 'private script' },
@@ -1611,6 +1619,7 @@ describe('Workshop Tavern protocol codecs', () => {
       });
       expect(bounded).toEqual({
         persistence: evidence.persistence,
+        hostRequest: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
         hostCheck: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
         readback: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
       });

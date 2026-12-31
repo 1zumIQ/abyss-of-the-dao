@@ -167,6 +167,17 @@ describe('Tavern Sentry reporter', () => {
     expect(delivery.envelopes[0]![1].map(([header]) => header.type)).toEqual(['event', 'attachment']);
   });
 
+  it('does not promote a foreign response label to a Workshop classification', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    const error = Object.assign(new Error('Host failure'), {
+      request: { response: { failure: 'foreign-reader-label' } },
+    });
+    send(reporter, 'snapshot capture', error);
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    expect(sentSentryEvent(delivery.envelopes[0]!).tags?.['workshop.classification']).toBeUndefined();
+  });
+
   it('delivers host request diagnostics with searchable action and failure context', async () => {
     vi.stubGlobal('SillyTavern', undefined);
     const { postTavernJson } = await import('../host-operations/http');

@@ -179,6 +179,7 @@ export const WORKSHOP_FAILURE_TAGS = {
   stage: 'workshop.stage',
   field: 'workshop.field',
   reason: 'workshop.reason',
+  classification: 'workshop.classification',
   origin: 'workshop.origin',
   checkpoint: 'workshop.checkpoint',
   hostOperation: 'workshop.host_operation',

@@ -13,3 +13,9 @@ export const WORKSHOP_TAVERN_READ_LIMITS = Object.freeze({
 
 /** The longest identifier a Tavern host message, plan, snapshot or diagnostic carries. */
 export const WORKSHOP_TAVERN_IDENTIFIER_MAX_LENGTH = 256;
+
+/** Closed set shared by the lightweight host reporter and the page's wire decoder. */
+export const WORKSHOP_TAVERN_RESPONSE_FAILURES = [
+  'no-content', 'missing-reader', 'invalid-text', 'invalid-chunk', 'interrupted', 'reader-rejected',
+  'empty-body', 'blank-body', 'markup', 'binary', 'unexpected-end', 'invalid-json',
+] as const;
