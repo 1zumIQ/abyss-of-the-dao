@@ -26,11 +26,11 @@ export type GraphicsInfo = z.output<typeof graphics>;
 
 const tile = z.enum(tiles);
 const stage = z.enum(stages);
-const stats = z.object({ colors: count, nonblack: count, green: count, error: z.optional(count) });
+const stats = z.object({ colors: count, nonblack: count, green: count, error: z.optional(count), referenceNonblack: z.optional(count) });
 const result = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('device'), ...backend }),
   z.object({ kind: z.literal('sample'), tile, stage, levels: z.array(stats).check(z.minLength(1)), repeated: z.optional(flag) }),
-  z.object({ kind: z.literal('blocks'), tile, total: count, different: count, empty: count, first: z.array(count) }),
+  z.object({ kind: z.literal('blocks'), tile, total: count, different: count, empty: count }),
   z.object({ kind: z.literal('failure'), tile: z.optional(tile), stage: z.union([stage, z.enum(['device', 'worker', 'timeout'])]) }),
 ]);
 export const response = z.object({ results: z.array(result), done: flag });

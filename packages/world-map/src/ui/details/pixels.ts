@@ -10,18 +10,23 @@ type Pixels = Uint8Array<ArrayBuffer>;
 export type Samples = (stage: Stage, levels: Pixels[], reference?: Pixels[]) => void;
 export type Check = (bitmap: ImageBitmap, tile: Tile, samples: Samples) => Effect.Effect<void, Cause.UnknownError, Scope.Scope>;
 
+const rgbAt = (data: Pixels, i: number) => data[i] * 65536 + data[i + 1] * 256 + data[i + 2];
+
 function measure(data: Pixels, reference?: Pixels) {
-  let nonblack = 0, green = 0, difference = 0;
+  let nonblack = 0, referenceNonblack = 0, green = 0, difference = 0;
   const colors = new Set<number>();
   for (let i = 0; i < data.length; i += 4) {
-    const rgb = data[i] * 65536 + data[i + 1] * 256 + data[i + 2];
+    const rgb = rgbAt(data, i);
     colors.add(rgb);
     if (rgb) nonblack++;
     green += data[i + 1];
-    if (reference) for (let c = i; c < i + 3; c++) difference += Math.abs(data[c] - reference[c]);
+    if (reference) {
+      if (rgbAt(reference, i)) referenceNonblack++;
+      for (let c = i; c < i + 3; c++) difference += Math.abs(data[c] - reference[c]);
+    }
   }
   const mean = (sum: number) => Math.round(sum * 100 / (data.length / 4)) / 100;
-  return { colors: colors.size, nonblack, green: mean(green), ...(reference && { error: mean(difference / 3) }) };
+  return { colors: colors.size, nonblack, green: mean(green), ...(reference && { referenceNonblack, error: mean(difference / 3) }) };
 }
 
 /** Compare the final samples in the worker. Only the counts and verdict cross to the page. */

@@ -42,7 +42,7 @@ function capture(gpu: GPUDevice, tile: Tile, send: Send, blocks: GPUBuffer, text
         }
       }
     }
-    send({ kind: 'blocks', tile, total, different, empty, first: Array.from(data.subarray(0, 4)) });
+    send({ kind: 'blocks', tile, total, different, empty });
   });
 }
 

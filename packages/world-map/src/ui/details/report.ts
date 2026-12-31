@@ -17,8 +17,11 @@ export function environment() {
   };
 }
 
+// A broken mip can retain many colors in a small patch. Flag a loss of at least
+// three quarters of the nonblack coverage relative to the matching uncompressed read.
 export const blank = (sample: Extract<Result, { kind: 'sample' }>) =>
-  sample.levels.some(({ colors, nonblack }) => colors <= 1 || nonblack === 0);
+  sample.levels.some(({ colors, nonblack, referenceNonblack }) =>
+    colors <= 1 || nonblack === 0 || (referenceNonblack !== undefined && nonblack * 4 <= referenceNonblack));
 
 export function verdict(results: readonly Result[]) {
   const samples = results.filter((item) => item.kind === 'sample');
