@@ -25,8 +25,13 @@ RD package/version/display/summary/artifact/relations/counts/asset locator must 
 `@daoyuan/domain/registry/snapshot-limits` is the narrow shared budget owner for
 Registry decoding and transport verification. It also owns the ReleaseDocument
 byte cap used by `.dymod` transport limits. Consumers import these values
-rather than maintaining numeric copies; limits and wire formats are unchanged.
+rather than maintaining numeric copies. The Index has one size limit, its 16 MiB
+of canonical bytes, which every reader checks before parsing. The earlier counts
+of packages, releases, releases per package and CardManifests described the same
+growth and are removed; the
+[measurements and rollout](../compose/spec/workshop-content-capacities.md#release-and-registry-limits)
+say when to split the document.
 
 Domain owns the shared lossless canonical Registry decoder, including strict JSON preflight/domain parse/member-loss/path issues/cap; Rules composes complete verification without per-document copies. Reject nested unknown/exotic/accessor/symbol/custom array/own __proto__/lone surrogate/duplicate key or dropped member. Verify descriptor fatal UTF-8/unique keys/JCS, original signature/freshness/build trust; Index raw cap/length/JCS/SHA then historical schema; RD raw cap/length/JCS/SHA then historical schema and complete Index crosscheck. Only verified original bytes normalize. Never migration-before-signature or rewriting immutable artifacts. Generation/schema/ETag/hash are distinct identities.
 
-Historical yanked/withdrawn count in budgets. Whole generation/check rejects overflow, no truncation. 75% watermark is owned alert/profile evidence. Old v1 design recorded a 4 MiB Brotli publication cap; v4 deliberately removed unused compression budget computation, while canonical/count/preview caps remain. Compression bytes never determine content identity.
+Historical yanked/withdrawn count in budgets. Whole generation/check rejects overflow, no truncation, and keeps the current snapshot. 75% watermark is owned alert/profile evidence. Old v1 design recorded a 4 MiB Brotli publication cap; v4 deliberately removed unused compression budget computation, while canonical, relation and preview caps remain. Compression bytes never determine content identity.

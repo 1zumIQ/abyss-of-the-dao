@@ -243,10 +243,10 @@ only a small batch of original resources cached. An oversized snapshot fails as
 materialization, the `archive.payload-limits` rule (ruleset `2026-11-03.v1`)
 enforces the complete payload budget over every entry kind, the README and
 styles with the compiler's own writer limits:
-`checkDymodContentWriterLimits` compiles the submission publication will
-compile, binding each image to the longest URL a release store accepts
-(`WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES`), so validated content cannot fail
-publication on size. Validation and publication use the same incremental file
+`measureDymodContentExcess` compiles the submission publication will
+compile and measures its files, manifest and archive, as
+[release limits](./workshop-content-capacities.md#validation-measures-the-release)
+describe, so validated content cannot fail the archive build on size. Validation and publication use the same incremental file
 size check and limit owner, `DYMOD_ARCHIVE_WRITER_PROFILE`. Resource rewriting
 bounds emitted URL bytes before serialization (shared Markdown definitions count
 once), and compilation checks each completed file before retaining the next.
