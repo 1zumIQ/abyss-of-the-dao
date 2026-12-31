@@ -389,7 +389,8 @@ function ReleaseSections({
       {opening ? <PreviewLoading onCancel={controller.hidePreview} /> : null}
       {preview?.({ work, onClose: controller.hidePreview })}
 
-      {canRead && identity && entry && selected && selected.mode !== 'failed' ? independent ? (
+      {/* Expiry stops new reads. An entry already open keeps its own document, like the previews above. */}
+      {identity && entry && selected && selected.mode !== 'failed' && (canRead || selected.mode !== 'warming') ? independent ? (
         <EntryEmbed
           key={entry.entryId}
           entry={selected}

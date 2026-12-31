@@ -11,7 +11,7 @@ import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
 const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) =>
   translate(registryMessages, 'en', key, parameters);
 
-const searching = { loading: true, retrying: false, checked: 2, total: 9, failed: 0, failure: null, retry: () => undefined };
+const searching = { loading: true, retrying: false, checked: 2, total: 9, failed: 0, failure: null, canRetry: true, retry: () => undefined };
 
 describe('DirectoryEntrySearchStatus', () => {
   it('shows progress without a retry while searching', () => {
@@ -33,6 +33,13 @@ describe('DirectoryEntrySearchStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: t('retry_failed_items') }));
 
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('reports an interrupted search without a retry it cannot run', () => {
+    render(<DirectoryEntrySearchStatus search={{ ...searching, loading: false, failed: 7, canRetry: false }} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(t('some_entries_could_not_be_searched'));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('shows a retrying status without progress or a retry action while retrying', () => {

@@ -137,7 +137,6 @@ describe('directory entry search', () => {
 
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     expect(view.result.current.checked).toBe(9);
-    expect(view.result.current.remaining).toBe(0);
     expect(view.result.current.failed).toBe(5);
     expect(view.result.current.failure).toMatchObject({ operation: 'read_release_content', packageId: idAt(1) });
     expect(idsOf(view.result.current.items)).toEqual([idAt(0), idAt(5), idAt(9)]);
@@ -243,6 +242,25 @@ describe('directory entry search', () => {
     view.rerender({ text: 'other', detailed: true });
     expect(readSearchPage).not.toHaveBeenCalled();
     expect(view.result.current.loading).toBe(false);
+  });
+
+  it('counts the works an expired Index left unsearched and offers no retry', () => {
+    registry = { ...registry, status: 'expired' };
+    const view = renderSearch('needle');
+
+    expect(view.result.current).toMatchObject({ loading: false, failed: 9, canRetry: false });
+    expect(idsOf(view.result.current.items)).toEqual([idAt(9)]);
+  });
+
+  it('keeps the failures of a finished search after the Index expires', async () => {
+    failingReads([1, 2]);
+    const view = renderSearch('needle');
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+
+    registry = { ...registry, status: 'expired' };
+    view.rerender({ text: 'needle', detailed: true });
+
+    expect(view.result.current).toMatchObject({ checked: 9, failed: 2, canRetry: false });
   });
 
   it('ignores late matches from a superseded search', async () => {

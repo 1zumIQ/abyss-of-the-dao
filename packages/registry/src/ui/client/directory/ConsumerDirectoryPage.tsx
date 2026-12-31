@@ -94,7 +94,7 @@ export function ConsumerDirectoryPage({
   const collection = useDirectoryCollection(result, useMemo(() => ({ type, tag }), [tag, type]));
   const {
     scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus, entrySearch,
-  } = useDirectoryResults(collection.items, query.query, pinned.source === 'registry');
+  } = useDirectoryResults(collection.items, query.query, pinned);
   const filtersActive = hasDirectoryFilters(query);
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive, favoritesStatus);
   const hasActiveFilters = filtersActive || scope !== 'all';
@@ -149,7 +149,8 @@ export function ConsumerDirectoryPage({
         items={visibleItems}
         sort={sort}
         onSortChange={setSort}
-        emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading}
+        searchFailed={entrySearch.failed > 0}
         collectionLoading={collection.loading}
         collectionFailed={collection.failure !== null || collection.unavailable}
         onRetryCollection={collection.failure ? collection.retry : undefined}

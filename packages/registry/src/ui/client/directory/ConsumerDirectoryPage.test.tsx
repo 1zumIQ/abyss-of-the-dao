@@ -512,6 +512,36 @@ describe('consumer directory filters', () => {
     expect(screen.queryByRole('button', { name: t('retry_failed_items') })).not.toBeInTheDocument();
   });
 
+  function renderUnpinnedEntrySearch() {
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+      directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
+    )} />, { searchParams: '?query=needle&searchMode=detailed' });
+  }
+
+  it('shows an entry search as running, not empty, until the page is pinned', async () => {
+    const page = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    let pin!: (result: unknown) => void;
+    registryQuery.mockReturnValue(new Promise((resolve) => { pin = resolve; }));
+    matches.mockResolvedValue(true);
+    renderUnpinnedEntrySearch();
+    await settle();
+
+    expect(screen.getByText(t('searching_entries'))).toBeVisible();
+    expect(screen.queryByText(t('no_matching_content'))).not.toBeInTheDocument();
+    expect(matches).not.toHaveBeenCalled();
+
+    await act(async () => { pin(directoryResult(page)); });
+    expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeVisible();
+  });
+
+  it('reports an entry search as incomplete when the page cannot be pinned', async () => {
+    registryQuery.mockRejectedValue(registryQueryFailure());
+    renderUnpinnedEntrySearch();
+
+    expect(await screen.findByText(t('some_entries_could_not_be_searched'))).toBeVisible();
+    expect(screen.queryByText(t('no_matching_content'))).not.toBeInTheDocument();
+  });
+
   it('keeps directory filters available while registry data is loading', async () => {
     registryQuery.mockReturnValue(new Promise(() => undefined));
     renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(

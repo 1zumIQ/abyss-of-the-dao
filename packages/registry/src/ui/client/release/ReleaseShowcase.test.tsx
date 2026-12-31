@@ -917,6 +917,18 @@ describe('ReleaseShowcase Wiki embeds', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('keeps an open embed when the Index expires', async () => {
+    const update = renderWithEmbeds();
+    fireEvent.click(await entryTrigger(0));
+    const frame = screen.getByTitle('Entry 0');
+
+    content.expired = true;
+    update();
+
+    expect(await screen.findByText(t('the_directory_snapshot_expired_refresh_the_page_to_continue'))).toBeInTheDocument();
+    expect(screen.getByTitle('Entry 0')).toBe(frame);
+  });
+
   it('hands a failed Wiki frame to Workshop once, ignoring messages from the old frame', async () => {
     renderWithEmbeds();
     fireEvent.click(await entryTrigger(0));

@@ -60,7 +60,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   )), [collection.items, query.tag, query.type]);
   const {
     scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus, entrySearch,
-  } = useDirectoryResults(items, query.query, pinned.source === 'registry');
+  } = useDirectoryResults(items, query.query, pinned);
   // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageAction
@@ -99,7 +99,8 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
       <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} sort={sort}
         onSortChange={setSort}
-        emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || collection.failure !== null || collection.unavailable || entrySearch.loading}
+        searchFailed={entrySearch.failed > 0}
         collectionLoading={collection.loading}
         collectionFailed={collection.failure !== null || collection.unavailable}
         onRetryCollection={collection.failure ? collection.retry : undefined}

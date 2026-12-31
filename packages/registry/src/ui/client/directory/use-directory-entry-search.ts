@@ -10,6 +10,7 @@ import { publicPackageMatchesQuery } from '@daoyuan/registry/domain/public-index
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { workshopClientFailureDetails } from '@daoyuan/workshop-observability/browser-reporter';
 import { useConsumerRegistryActions } from '../ConsumerRegistryActionsContext';
+import type { usePinnedDirectoryProjection } from '../use-pinned-consumer-projection';
 import { matchReleaseEntries } from './entry-search';
 import { useDirectoryScope } from './DirectoryScopeFilters';
 import { useDirectorySearchMode } from './use-directory-search-mode';
@@ -21,13 +22,17 @@ const EMPTY_MATCHES: ReadonlySet<string> = new Set();
 type SearchFailures = ReadonlyMap<number, unknown>;
 const EMPTY_FAILURES: SearchFailures = new Map();
 
+/** Only a page from the pinned Index names releases the search can read. */
+type PageReadiness = 'pinned' | 'pending' | 'unavailable';
+
 /** Directory and publisher pages apply the same local scope before reading searchable texts. */
-export function useDirectoryResults<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, pinned: boolean) {
+export function useDirectoryResults<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, page: Pick<ReturnType<typeof usePinnedDirectoryProjection>, 'source' | 'status'>) {
   const { installedPackageIds, isPackageUpdatable } = useConsumerRegistryActions();
   const { searchMode } = useDirectorySearchMode();
   const { visibleItems, updatableItems, ...controls } = useDirectoryScope(items, installedPackageIds, isPackageUpdatable);
-  const detailed = pinned && searchMode === 'detailed';
-  const entrySearch = useDirectoryEntrySearch(visibleItems, text, detailed);
+  const detailed = searchMode === 'detailed';
+  const readiness = page.source === 'registry' ? 'pinned' : page.status === 'loading' ? 'pending' : 'unavailable';
+  const entrySearch = useDirectoryEntrySearch(visibleItems, text, detailed, readiness);
 
   // Only Favorites can hide a work needed for the update badge. Search those works after the
   // visible ones so the same four read slots suffice and badge failures cannot hide an empty result.
@@ -36,7 +41,7 @@ export function useDirectoryResults<Item extends PublicPackageListItemV1>(items:
     const visible = new Set(visibleItems);
     return updatableItems.filter((item) => !visible.has(item));
   }, [controls.scope, text, updatableItems, visibleItems]);
-  const badgeSearch = useDirectoryEntrySearch(badgeOnly, text, detailed && !entrySearch.loading);
+  const badgeSearch = useDirectoryEntrySearch(badgeOnly, text, detailed && !entrySearch.loading, readiness);
   const updatableCount = useMemo(() => {
     if (!text || !updatableItems.length) return updatableItems.length;
     const updates = new Set(updatableItems);
@@ -45,9 +50,10 @@ export function useDirectoryResults<Item extends PublicPackageListItemV1>(items:
   return { ...controls, entrySearch, visibleItems: entrySearch.items, updatableCount };
 }
 
-export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, includeEntries = true) {
+export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, includeEntries = true, page: PageReadiness = 'pinned') {
   const { consumerRegistry, status } = useWorkshopConsumerRegistry();
-  const canRead = status === 'ready';
+  const canRead = page === 'pinned' && status === 'ready';
+  const pending = page === 'pending' || (page === 'pinned' && status === 'loading');
   const query = text?.trim() ?? '';
   const candidates = useMemo(() => includeEntries && query ? items.filter((item) => !publicPackageMatchesQuery(item, query)) : [], [includeEntries, items, query]);
   const [state, setState] = useState<{
@@ -67,7 +73,7 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
   const current = includeEntries && state?.source === candidates && state.query === query && state.client === consumerRegistry ? state : null;
   const checked = current?.checked ?? 0;
   const retrying = canRead && Boolean(current?.retrying);
-  const loading = canRead && (retrying || checked < candidates.length);
+  const loading = retrying || ((canRead || pending) && checked < candidates.length);
   const matches = current?.matches ?? EMPTY_MATCHES;
   const visibleItems = useMemo(() => query
     ? items.filter((item) => publicPackageMatchesQuery(item, query) || matches.has(item.packageId))
@@ -114,7 +120,8 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
     return Effect.forEach(indexes, check, { concurrency: SEARCH_CONCURRENCY, discard: true });
   }, [candidates, canRead, query, consumerRegistry, retryRequest]);
 
-  const failures = canRead && current ? current.failures : EMPTY_FAILURES;
+  const failures = current?.failures ?? EMPTY_FAILURES;
+  const interrupted = !canRead && !pending;
   const failure = useMemo(() => {
     const [first] = failures;
     if (first === undefined) return null;
@@ -128,10 +135,12 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
     retrying,
     checked,
     total: candidates.length,
-    failed: failures.size,
+    /** Works not searched: their read failed, or the Registry stopped before reaching them. */
+    failed: failures.size + (interrupted ? candidates.length - checked : 0),
     /** The first package that could not be searched, and why. */
     failure,
-    remaining: candidates.length - checked,
+    /** The Registry status owns the recovery of an interrupted search. */
+    canRetry: canRead,
     retry: () => {
       if (canRead && current && !loading && current.failures.size) {
         setState({ ...current, retrying: true });
