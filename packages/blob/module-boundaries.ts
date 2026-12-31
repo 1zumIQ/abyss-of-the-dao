@@ -11,7 +11,7 @@ export default {
     areaRoots: [root, `${root}/server`],
   },
   allowedEdges: {
-    'blob.workshop.server': ['blob.workshop', 'schema.workshop-runtime-environment', 'effect-kit.ports', 'effect-kit.run', 'schema.origin'],
+    'blob.workshop.server': ['blob.workshop', 'domain.assets', 'schema.workshop-runtime-environment', 'effect-kit.ports', 'effect-kit.run', 'schema.origin'],
     'blob.workshop': ['content.workshop-identity', 'domain.mod-content', 'domain.registry', 'effect-kit.ports', 'effect-kit.run'],
   },
   strictSourceRoots: ['packages/blob/src'],

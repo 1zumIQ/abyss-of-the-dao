@@ -19,6 +19,8 @@ import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/s
 import * as Effect from 'effect/Effect';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
+import { RegistryIndexCompositionError } from './index-composer';
+
 type OpeningDirectoryLocator = NonNullable<RegistryIndex['openingDirectory']>;
 type SelectedOpeningRelease = ReturnType<typeof selectOpeningDirectoryReleases>[number];
 
@@ -153,5 +155,8 @@ export const composeRegistryOpeningDirectory = Effect.fn('registry.publication.c
     offset = end;
   }
   // Always rebuild, so reused and read sources yield self-consistent bytes.
-  return yield* awaitPort(identifyOpeningDirectory(buildOpeningDirectory(releases)));
+  // Every source is verified, so only a directory over its byte budget fails here.
+  return yield* portStep(() => identifyOpeningDirectory(buildOpeningDirectory(releases))).pipe(
+    Effect.mapError(cause => new RegistryIndexCompositionError('opening-directory-invalid', { cause })),
+  );
 });

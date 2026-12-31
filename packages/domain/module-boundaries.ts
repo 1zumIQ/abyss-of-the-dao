@@ -228,6 +228,7 @@ export default {
     ],
     'domain.dymod.archive': ['domain.dymod', 'effect-kit.ports', 'effect-kit.run'],
     'domain.dymod.compiler': [
+      'content.workshop-identity',
       'domain.assets',
       'domain.entry-patch',
       'domain.dymod',

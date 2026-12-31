@@ -343,12 +343,12 @@ describe('Registry Index compact wire', () => {
     expect(decodeRegistryIndexWire(encodeRegistryIndexWireAt(5, index))).toEqual(index);
   });
 
-  it('enforces the expanded opening preset cap on authenticated compact counts', async () => {
+  it('rejects a malformed opening preset count in authenticated compact bytes', async () => {
     const wire = encodeRegistryIndexWireAt(5, decodeRegistryIndexWire(frozenIndexV3));
     const pkg = wire.packages[0];
     if (pkg.availability === 'withdrawn') throw new Error('Expected available fixture');
     const release = pkg.releases[0];
-    const invalid = { ...wire, packages: [{ ...pkg, releases: [{ ...release, counts: { openingPresets: Number.MAX_SAFE_INTEGER } }] }] };
+    const invalid = { ...wire, packages: [{ ...pkg, releases: [{ ...release, counts: { openingPresets: -1 } }] }] };
     const bytes = new TextEncoder().encode(canonicalizeJson(invalid));
     await expect(verifyRegistryIndexCanonicalBytes(bytes)).rejects.toBeInstanceOf(z.ZodError);
   });

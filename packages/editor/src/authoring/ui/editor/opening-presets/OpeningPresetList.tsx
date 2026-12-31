@@ -1,7 +1,7 @@
 'use client';
 import type { Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { OPENING_PRESETS_PER_PACKAGE, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
+import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import { openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import { Button } from '@daoyuan/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
@@ -36,12 +36,11 @@ function presetSummary(value: OpeningPresetContent, translateCopy: Translate, lo
   return `${translateCopy('presetlist.partial')} · ${shares}`;
 }
 
-export function OpeningPresetList({ presets, order, selectedId, editable, atLimit, onSelect, onMove, onCreate }: Readonly<{
+export function OpeningPresetList({ presets, order, selectedId, editable, onSelect, onMove, onCreate }: Readonly<{
   presets: Readonly<Record<string, OpeningPresetContent>>;
   order: readonly string[];
   selectedId: string | null;
   editable: boolean;
-  atLimit: boolean;
   onSelect: (entryId: string) => void;
   onMove: (entryId: string, direction: -1 | 1) => void;
   onCreate: (scope: OpeningPresetContent['scope']) => void;
@@ -61,7 +60,7 @@ export function OpeningPresetList({ presets, order, selectedId, editable, atLimi
           <input type="search" placeholder={translateCopy('presetlist.search')} aria-label={translateCopy('presetlist.searchLabel')} value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
         </label>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild disabled={!editable || atLimit}>
+          <DropdownMenuTrigger asChild disabled={!editable}>
             <Button type="button" className="c-opening-list__new"><Plus aria-hidden="true" />{translateCopy('presetlist.new')}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="c-opening-menu c-opening-menu--options">
@@ -79,7 +78,7 @@ export function OpeningPresetList({ presets, order, selectedId, editable, atLimi
           <span className="c-opening-list__head-label">
             {translateCopy('openingpresetsworkspace.presetOrder')}
             <HelpHint label={translateCopy('openingpresetsworkspace.presetOrder')} size="compact">
-              {translateCopy('presetlist.orderHelp', { value1: String(OPENING_PRESETS_PER_PACKAGE) })}
+              {translateCopy('presetlist.orderHelp')}
             </HelpHint>
           </span>
           <span>{rows.length}</span>
@@ -118,7 +117,7 @@ export function OpeningPresetList({ presets, order, selectedId, editable, atLimi
         ) : null}
       </div>
       <div className="c-opening-list__foot">
-        <span className="c-opening-list__foot-left">{translateCopy('presetlist.count', { value1: String(order.length), value2: String(OPENING_PRESETS_PER_PACKAGE) })}</span>
+        <span className="c-opening-list__foot-left">{translateCopy(order.length === 1 ? 'presetlist.countOne' : 'presetlist.count', { value1: String(order.length) })}</span>
         <span className="c-opening-list__foot-right">{translateCopy('presetlist.orderHint')}</span>
       </div>
     </div>

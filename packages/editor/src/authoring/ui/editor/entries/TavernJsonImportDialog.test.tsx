@@ -78,7 +78,10 @@ const existingEntries = [
   { type: 'character' as const, localId: null },
 ];
 
+const contentSummary = { styleCount: 2, hasReadme: true };
+
 function renderDialog(overrides: Partial<{
+  contentSummary: TavernJsonImportDialogProps['contentSummary'];
   importing: boolean;
   open: boolean;
   onImport: TavernJsonImportDialogProps['onImport'];
@@ -88,6 +91,7 @@ function renderDialog(overrides: Partial<{
   render(
     <TavernJsonImportDialog
       existingEntries={existingEntries}
+      contentSummary={overrides.contentSummary ?? contentSummary}
       importing={overrides.importing ?? false}
       open={overrides.open ?? true}
       onImport={onImport}
@@ -104,7 +108,7 @@ describe('TavernJsonImportDialog', () => {
       textRange: { start: { line: 1, column: 1 } },
     }, locale);
     const { unmount } = render(<LocaleProvider><TavernJsonImportDialog
-      existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
+      existingEntries={[]} contentSummary={contentSummary} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
     pasteSource();
     fireEvent.change(pasteJson(), { target: { value: JSON.stringify({
@@ -196,6 +200,35 @@ describe('TavernJsonImportDialog', () => {
       expect(onImport).not.toHaveBeenCalled();
     });
 
+    it('counts the files the version will hold after the import', async () => {
+      const user = userEvent.setup();
+      renderDialog();
+
+      await user.upload(fileInput(), jsonFile(source, 'north.json'));
+
+      // The manifest, the README, two stylesheets, three current entries and two new ones.
+      expect(await screen.findByText(t('tavernimport.filesLeft', {
+        value1: '9', value2: '4,608', value3: '4,599',
+      }))).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.replace') }));
+      expect(screen.getByText(t('tavernimport.filesLeft', {
+        value1: '6', value2: '4,608', value3: '4,602',
+      }))).toBeInTheDocument();
+    });
+
+    it('warns about too many files and still imports the entries', async () => {
+      const user = userEvent.setup();
+      const { onImport } = renderDialog({ contentSummary: { styleCount: 4_602, hasReadme: true } });
+
+      await user.upload(fileInput(), jsonFile(source, 'north.json'));
+
+      expect(await screen.findByText(t('tavernimport.filesOver', {
+        value1: '4,609', value2: '4,608', value3: '1',
+      }))).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 2 }) }));
+      await waitFor(() => expect(onImport).toHaveBeenCalled());
+    });
+
     it('filters the review by conversion status', async () => {
       const user = userEvent.setup();
       renderDialog();
@@ -237,7 +270,7 @@ describe('TavernJsonImportDialog', () => {
 
   it('names a Regex 正则 in the Chinese review, as its file format does', async () => {
     const { unmount } = render(<LocaleProvider><TavernJsonImportDialog
-      existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
+      existingEntries={[]} contentSummary={contentSummary} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
     pasteSource();
     fireEvent.change(pasteJson(), { target: { value: JSON.stringify({

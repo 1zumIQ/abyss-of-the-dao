@@ -54,6 +54,24 @@ describe('Scripts Registry Index transport versions', () => {
     expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 99, openingDirectory }))))
       .toContainEqual(zodIssue(['schemaVersion'], 'invalid_value'));
   });
+  it('selects a release from a history and card list longer than the Index once allowed', () => {
+    const release = (version: string) => ({
+      version, counts: { scriptEntries: 0 },
+      artifact: { sha256: 'b'.repeat(64), byteLength: 512 },
+      releaseDocument: { sha256: 'c'.repeat(64), byteLength: 256 },
+    });
+    const wire = decodeRegistryIndex(bytes({
+      schemaVersion: 7, openingDirectory,
+      cardManifests: Array.from({ length: 65 }, () => ({})),
+      packages: [{
+        packageId: 'dlc:long_history',
+        releases: Array.from({ length: 10_001 }, (_, index) => release(`${10_001 - index}.0.0`)),
+      }],
+    }));
+    const selected = releaseKey({ packageId: 'dlc:long_history', version: '1.0.0' });
+
+    expect([...selectRegistryMemberships(wire, new Set([selected])).memberships.keys()]).toEqual([selected]);
+  });
   it('rejects duplicate versions in withdrawn history even when no artifact is requested', () => {
     const wire = decodeRegistryIndex(bytes({
       schemaVersion: 6, cardManifests: [], openingDirectory,

@@ -1,15 +1,17 @@
-import { formatJsonPointer, parseJsonPointer, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
-import { sameParsedJson } from '@daoyuan/schema/canonical-json';
+import { formatJsonPointer, JSON_MISSING, jsonPointerSegments, parseJsonPointer, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
+import { canonicalJsonByteLength, sameParsedJson } from '@daoyuan/schema/canonical-json';
 // The default import is the one both the CommonJS and ESM builds provide to
 // Node's native loader; their named exports are not statically detectable.
 import jsonPatch from 'fast-json-patch';
 
-const { applyPatch, JsonPatchError } = jsonPatch;
+const { applyOperation, JsonPatchError } = jsonPatch;
 type JsonPatchError = InstanceType<typeof JsonPatchError>;
 import type { z } from 'zod';
 
 import {
+  WORKSHOP_ENTRY_PATCH_LIMITS,
   type WorkshopEntryPatchJson,
+  type WorkshopEntryPatchOperation,
   type WorkshopEntryEdits,
 } from './contracts';
 import { applyTextEdits, readTextEdits, TEXT_POINTER, workshopTextBody, matchesWorkshopTextBase, type TextEdit } from './text';
@@ -31,6 +33,54 @@ export function copyPatchJson(value: WorkshopEntryPatchJson): WorkshopEntryPatch
   return copy;
 }
 
+/** The bytes a `copy` duplicates. A missing source fails when the operation runs. */
+function copiedByteLength(document: WorkshopEntryPatchJson, operation: WorkshopEntryPatchOperation): number {
+  if (operation.op !== 'copy') return 0;
+  const source = readJsonPath(document, jsonPointerSegments(operation.from));
+  return source === JSON_MISSING ? 0 : canonicalJsonByteLength(source);
+}
+
+/**
+ * RFC 6902 defines a `move` as a `remove` and a `copy` as a read, each followed
+ * by an `add` of that value. fast-json-patch clones the whole document to check
+ * `from`, and a move also clones the value at its destination, so reordering
+ * small items would pay for every large one beside them. As in the library, an
+ * index past the end of a list appends, because signed patches may rely on it.
+ */
+function moveOrCopy(
+  document: WorkshopEntryPatchJson,
+  { op, from, path }: Extract<WorkshopEntryPatchOperation, { from: string }>,
+): WorkshopEntryPatchJson {
+  const source = readJsonPath(document, jsonPointerSegments(from));
+  if (source === JSON_MISSING) throw new JsonPatchError('Missing source', 'OPERATION_FROM_UNRESOLVABLE');
+  const value = op === 'copy' ? copyPatchJson(source) : source;
+  const target = op === 'copy' ? document : applyOperation(document, { op: 'remove', path: from }).newDocument;
+  if (path === '') return value;
+  const segments = jsonPointerSegments(path);
+  const member = segments.at(-1)!;
+  const parent = readJsonPath(target, segments.slice(0, -1));
+  if (parent === JSON_MISSING || parent === null || typeof parent !== 'object') {
+    throw new JsonPatchError('Missing destination', 'OPERATION_PATH_UNRESOLVABLE');
+  }
+  if (!Array.isArray(parent)) parent[member] = value;
+  else if (member === '-') parent.push(value);
+  else if (/^\d+$/u.test(member)) parent.splice(Number(member), 0, value);
+  else throw new JsonPatchError('Not an array index', 'OPERATION_PATH_ILLEGAL_ARRAY_INDEX');
+  return target;
+}
+
+function applyPatchOperation(
+  document: WorkshopEntryPatchJson,
+  operation: WorkshopEntryPatchOperation,
+): WorkshopEntryPatchJson {
+  if ('from' in operation) return moveOrCopy(document, operation);
+  return applyOperation(
+    document,
+    'value' in operation ? { ...operation, value: copyPatchJson(operation.value) } : operation,
+    true,
+  ).newDocument;
+}
+
 /** Whether two slots hold the same JSON value, or are both absent. */
 export function workshopEntryPatchSlotsEqual(
   left: JsonSlot,
@@ -49,8 +99,9 @@ export type WorkshopEntryPatchIssue = Readonly<{
 
 /**
  * Why one patch cannot be evaluated against its target. `operation-failed`
- * covers RFC 6902 errors. Text failures name the authoring version without
- * exposing the body. Identity and schema checks apply to every result.
+ * covers RFC 6902 errors and the copy budget. Text failures name the authoring
+ * version without exposing the body. Identity and schema checks apply to every
+ * result.
  */
 export type WorkshopEntryPatchFailure =
   | Readonly<{
@@ -156,30 +207,22 @@ export function evaluateWorkshopEntryPatch(
 ): InstalledEvaluation {
   const { patch = [], textPatch } = input;
   let content = input.original;
-  if (patch.length) {
+  if (patch.length) content = copyPatchJson(content);
+  let copiedBytes = 0;
+  for (const [operationIndex, operation] of patch.entries()) {
+    const failed = (message: string) => ({
+      ok: false,
+      failure: { reason: 'operation-failed', operationIndex, pointer: operation.path, message },
+    } as const);
+    copiedBytes += copiedByteLength(content, operation);
+    if (copiedBytes > WORKSHOP_ENTRY_PATCH_LIMITS.copiedBytes) {
+      return failed('The copy operations duplicate too much of the entry');
+    }
     try {
-      content = applyPatch(
-        copyPatchJson(input.original),
-        patch.map(operation => 'value' in operation
-          ? { ...operation, value: copyPatchJson(operation.value) }
-          : operation),
-        true,
-        true,
-        true,
-      ).newDocument;
+      content = applyPatchOperation(content, operation);
     } catch (error) {
       if (!(error instanceof JsonPatchError)) throw error;
-      const operationIndex = error.index ?? 0;
-      const failed = patch[operationIndex];
-      return {
-        ok: false,
-        failure: {
-          reason: 'operation-failed',
-          operationIndex,
-          pointer: failed?.path ?? '',
-          message: operationFailureMessage(error),
-        },
-      };
+      return failed(operationFailureMessage(error));
     }
   }
   let textEdits: readonly TextEdit[] | null | undefined;

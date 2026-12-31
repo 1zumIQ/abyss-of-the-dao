@@ -42,7 +42,7 @@ export function locatorLinkLabel(locator: ValidationLocatorV1, locale: Locale = 
  * reports that were persisted before this UI existed.
  */
 export function validationFindingMessage(finding: ValidationFindingV1, locale: Locale = DEFAULT_LOCALE): string {
-  return presentFindingCode({ code: finding.code, locator: finding.locator }, locale);
+  return presentFindingCode(finding, locale);
 }
 
 /** Issue counts bucketed by editor section; sections without issues are absent. */

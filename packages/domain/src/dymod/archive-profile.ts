@@ -1,5 +1,5 @@
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+  DYMOD_ARCHIVE_READER_PROFILE,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import { compareBinaryText } from '@daoyuan/schema/text';
@@ -47,6 +47,14 @@ const LOCAL_FILE_HEADER_BYTES = 30;
 const UTF8_FLAG = 0x0800;
 const DOS_EPOCH_TIME = 0;
 const DOS_EPOCH_DATE = 0x0021;
+
+/** What the stored container adds to its records: each path twice, their headers and one end record. */
+export function dymodArchiveContainerByteLength(paths: readonly string[]): number {
+  return paths.reduce(
+    (sum, path) => sum + LOCAL_FILE_HEADER_BYTES + CENTRAL_FILE_HEADER_BYTES + 2 * utf8Encoder.encode(path).byteLength,
+    END_OF_CENTRAL_DIRECTORY_BYTES,
+  );
+}
 
 const manifestPath = 'manifest.json';
 /**
@@ -146,7 +154,7 @@ function assertCanonicalMetadata(fields: Readonly<{
   compressedSize: number;
   uncompressedSize: number;
 }>): void {
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  const profile = DYMOD_ARCHIVE_READER_PROFILE;
   if (
     fields.versionNeeded !== profile.versionNeededToExtract
     || fields.flags !== UTF8_FLAG
@@ -160,7 +168,7 @@ function assertCanonicalMetadata(fields: Readonly<{
 }
 
 export function assertDymodArtifactSize(bytes: Uint8Array): void {
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  const { limits } = DYMOD_ARCHIVE_READER_PROFILE;
   if (bytes.byteLength === 0) {
     throw new DymodArchiveError('ARTIFACT_EMPTY', 'Dymod artifact cannot be empty');
   }
@@ -178,7 +186,7 @@ export function assertDymodArtifactSize(bytes: Uint8Array): void {
  */
 export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile {
   assertDymodArtifactSize(bytes);
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  const { limits } = DYMOD_ARCHIVE_READER_PROFILE;
   if (bytes.byteLength < END_OF_CENTRAL_DIRECTORY_BYTES) {
     throw structureError('Archive is too short to contain an end record');
   }
@@ -256,12 +264,12 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       'Central directory metadata',
     );
     if (
-      versionMadeBy !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionMadeBy
+      versionMadeBy !== DYMOD_ARCHIVE_READER_PROFILE.versionMadeBy
       || extraLength !== 0
       || entryCommentLength !== 0
       || diskNumberStart !== 0
-      || internalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.internalFileAttributes
-      || externalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.externalFileAttributes
+      || internalFileAttributes !== DYMOD_ARCHIVE_READER_PROFILE.internalFileAttributes
+      || externalFileAttributes !== DYMOD_ARCHIVE_READER_PROFILE.externalFileAttributes
       || localHeaderOffset === 0xffffffff
     ) {
       throw metadataError('Archive entry metadata is not canonical');

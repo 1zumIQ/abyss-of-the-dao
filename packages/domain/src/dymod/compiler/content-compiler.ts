@@ -6,10 +6,15 @@ import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/r
 import { canonicalizeJson, canonicalJsonByteLength } from '@daoyuan/schema/canonical-json';
 import * as z from 'zod';
 
+import { buildWorkshopDymodReleaseAssetPathnameV2 } from '@daoyuan/content/workshop-identity/release-object-pathname';
+import { WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES } from '@daoyuan/domain/assets';
+import { dymodArchiveContainerByteLength } from '@daoyuan/domain/dymod/archive-profile';
+import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
 import {
-  WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
-} from '@daoyuan/domain/assets';
-import { workshopReleaseImagesWithinLimits, type WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
+  WORKSHOP_DYMOD_KEY_ID_MAX_BYTES,
+  workshopReleaseImagesWithinLimits,
+  type WorkshopReleaseDocument,
+} from '@daoyuan/domain/dymod/contracts';
 import {
   isNormalizedImageBlobId,
 } from '@daoyuan/domain/normalized-image';
@@ -54,11 +59,13 @@ import {
   createDymodPayloadSizeCheck,
   DymodContentCompilerError,
   dymodPayloadFileByteLimit,
+  type DymodLimitExcess,
 } from '@daoyuan/domain/dymod/payload-limits';
 import {
   dymodManifestPayloadSourceDownlevelFromV4,
   dymodManifestPayloadSourceDownlevelV2,
   parseDymodManifestSource,
+  provisionalDymodManifest,
   readBackDymodManifestPayloadSource,
   readDymodManifestPayloadSource,
   type DymodManifestWire,
@@ -71,6 +78,10 @@ import {
 } from '@daoyuan/domain/submission/content';
 
 const README_PATH = 'README.md';
+/** Every SHA-256 digest has this length; measurement hashes nothing. */
+const UNMEASURED_SHA256 = '0'.repeat(64);
+/** Every package record ID has this length. */
+const MEASURED_PACKAGE_RECORD_ID = '00000000-0000-7000-8000-000000000000';
 const UTF8_ENCODER = new TextEncoder();
 
 const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
@@ -252,12 +263,13 @@ function compileCss(
   source: string,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
+  maxBytes: number,
 ): string {
   try {
     const compiled = transformCssResourceReferences({
       source,
       forPublication: true,
-      maxBytes: dymodPayloadFileByteLimit(sourcePath),
+      maxBytes,
       transformDestination(destination) {
         const asset = resolveAssetDestination(sourcePath, destination, assetsByPath);
         referencedAssetIds.add(asset.assetId);
@@ -352,12 +364,12 @@ function compileAddition(
  */
 function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 3 | 4): Extract<CompiledDymodContent, { manifestVersion: 3 | 4 }>;
 function compileContent(rawInput: CompileDymodContentInput, manifestVersion: DymodManifestWire['schemaVersion']): CompiledDymodContent;
-function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 4, mode: 'measure'): void;
+function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 4, mode: 'measure'): readonly DymodLimitExcess[];
 function compileContent(
   rawInput: CompileDymodContentInput,
   manifestVersion: DymodManifestWire['schemaVersion'],
   mode: 'build' | 'measure' = 'build',
-): CompiledDymodContent | void {
+): CompiledDymodContent | readonly DymodLimitExcess[] {
   const parsed = compileDymodContentInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
@@ -380,9 +392,16 @@ function compileContent(
     workshopDymodPackageReleaseRootAssetIds(content.assets),
   );
   const files: CompiledDymodContentFile[] = [];
-  const checkFile = createDymodPayloadSizeCheck();
-  // Validation uses the same transformed files and budgets as the writer.
-  // Measure each file in place without retaining a second copy of the archive.
+  // Validation uses the same transformed files, manifest and budgets as the
+  // writer. It measures each file in place without retaining a second copy of
+  // the archive, and past a file's own limit, to report the size to reduce.
+  const { limits } = DYMOD_ARCHIVE_WRITER_PROFILE;
+  const excesses = new Map<string, DymodLimitExcess>();
+  const measuredFiles: DymodManifestWire['payload']['files'] = [];
+  const checkFile = mode === 'measure'
+    ? createDymodPayloadSizeCheck(excess => excesses.set(excess.budget === 'file' ? excess.path : excess.budget, excess))
+    : createDymodPayloadSizeCheck();
+  const expansionLimit = (path: string) => mode === 'measure' ? limits.maxPayloadFileBytes : dymodPayloadFileByteLimit(path);
   const appendFile = (path: string, value: string | object) => {
     let bytes: Uint8Array | undefined;
     let byteLength: number;
@@ -398,6 +417,7 @@ function compileContent(
     }
     checkFile(path, byteLength);
     if (bytes) files.push(Object.freeze({ path, bytes }));
+    else measuredFiles.push({ path, sha256: UNMEASURED_SHA256, byteLength });
   };
   const entries: Record<string, PublishedEntry> = {};
   const styles: Record<string, string> = {};
@@ -414,8 +434,7 @@ function compileContent(
         ? { ...entry, patch: compileEntryPatch(patch, assetsById, referencedAssetIds) }
         : entry;
       appendFile(path, workshopReplacementDocument(published));
-      if (mode === 'measure') continue;
-      entries[entryId] = Object.freeze(published);
+      if (mode === 'build') entries[entryId] = Object.freeze(published);
       entryIndexes[entryId] = { type: entry.type, operation: 'replace', path };
       continue;
     }
@@ -424,11 +443,10 @@ function compileContent(
       assetsById,
       assetsByPath,
       referencedAssetIds,
-      dymodPayloadFileByteLimit(path),
+      expansionLimit(path),
     );
     appendFile(path, addition.content);
-    if (mode === 'measure') continue;
-    entries[entryId] = Object.freeze(addition);
+    if (mode === 'build') entries[entryId] = Object.freeze(addition);
     entryIndexes[entryId] = {
       type: entry.type,
       ...(operations ? { operation: 'add' } : {}),
@@ -443,14 +461,14 @@ function compileContent(
       content.readme,
       assetsByPath,
       referencedAssetIds,
-      dymodPayloadFileByteLimit(README_PATH),
+      expansionLimit(README_PATH),
       'README_RAW_HTML_FORBIDDEN',
     );
     appendFile(README_PATH, readme);
   }
 
   for (const [path, source] of sortedEntries(content.styles)) {
-    const publishedSource = compileCss(path, source, assetsByPath, referencedAssetIds);
+    const publishedSource = compileCss(path, source, assetsByPath, referencedAssetIds, expansionLimit(path));
     appendFile(path, publishedSource);
     if (mode === 'build') styles[path] = publishedSource;
   }
@@ -461,9 +479,6 @@ function compileContent(
   ) {
     throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
   }
-
-  if (mode === 'measure') return;
-  files.sort((left, right) => compareBinaryText(left.path, right.path));
 
   // Manifest v3 and v4 sign that version's orderings; frozen v1/v2 replays
   // keep their shipped projection.
@@ -493,6 +508,28 @@ function compileContent(
       compareBinaryText(left.blobId, right.blobId)
     )),
   };
+  if (mode === 'measure') {
+    const manifestBytes = canonicalJsonByteLength(provisionalDymodManifest(
+      manifestVersion,
+      payloadSource,
+      measuredFiles,
+      'k'.repeat(WORKSHOP_DYMOD_KEY_ID_MAX_BYTES),
+    ));
+    const contentBytes = measuredFiles.reduce((sum, file) => sum + file.byteLength, manifestBytes);
+    const artifactBytes = contentBytes
+      + dymodArchiveContainerByteLength(['manifest.json', ...measuredFiles.map(({ path }) => path)]);
+    if (manifestBytes > limits.maxManifestBytes) {
+      excesses.set('manifest', { budget: 'manifest', used: manifestBytes, limit: limits.maxManifestBytes });
+    }
+    if (contentBytes > limits.maxTotalUncompressedBytes) {
+      excesses.set('archive', { budget: 'archive', used: contentBytes, limit: limits.maxTotalUncompressedBytes });
+    } else if (artifactBytes > limits.maxArtifactBytes) {
+      excesses.set('archive', { budget: 'archive', used: artifactBytes, limit: limits.maxArtifactBytes });
+    }
+    return [...excesses.values()];
+  }
+
+  files.sort((left, right) => compareBinaryText(left.path, right.path));
   const projection = parseDymodManifestSource(manifestVersion, payloadSource);
   return Object.freeze({
     ...projection,
@@ -584,39 +621,37 @@ export function compileDymodContent(
   return compileContent(rawInput, version);
 }
 
-export type DymodWriterLimitCheck = 'within' | 'exceeded' | 'undetermined';
-
-function longestPublicBlobUrl(sha256: string): string {
-  const prefix = `https://release-store.invalid/${sha256}/`;
-  return prefix + 'x'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES - prefix.length);
+/** A release image URL of the greatest length a configured store and any package give it. */
+function longestReleaseImageUrl(sha256: string): string {
+  const origin = 'https://'.padEnd(WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES, 'x');
+  return `${origin}/${buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId: MEASURED_PACKAGE_RECORD_ID, sha256 })}`;
 }
 
 /**
- * Checks unpublished content against the archive writer limits by compiling
- * it exactly as publication will, with every image bound to the longest URL a
- * release store accepts: the measured files are an upper bound of the files
- * publication writes, so content within them cannot fail publication on
- * size. Content that stops compilation for another reason, including the
- * release image limits, is `undetermined`: the validation rule that owns that
- * reason reports it.
+ * The writer limits that unpublished content exceeds. It is compiled exactly
+ * as publication will compile it, with the longest image URLs and key ID a
+ * release can have and before any down-level manifest drops fields, so content
+ * without an excess cannot fail the archive build on size. Null means that
+ * compilation stopped for another reason, including the release image limits,
+ * which the rule that owns it reports.
  */
-export function checkDymodContentWriterLimits(submissionContent: SubmissionContentData): DymodWriterLimitCheck {
+export function measureDymodContentExcess(submissionContent: SubmissionContentData): readonly DymodLimitExcess[] | null {
   const verifiedPublicBlobs = Object.values(submissionContent.assets).map(({ source }) => ({
     blobId: source.blobId,
-    url: longestPublicBlobUrl(source.sha256),
+    url: longestReleaseImageUrl(source.sha256),
     sha256: source.sha256,
     mimeType: source.mimeType,
     width: source.width,
     height: source.height,
     byteLength: source.byteLength,
   }));
-  if (!workshopReleaseImagesWithinLimits(verifiedPublicBlobs)) return 'undetermined';
+  if (!workshopReleaseImagesWithinLimits(verifiedPublicBlobs)) return null;
   try {
-    compileContent({ submissionContent, verifiedPublicBlobs }, DYMOD_CONTENT_COMPILER_PROFILE_V4.schemaVersion, 'measure');
-    return 'within';
+    return compileContent({ submissionContent, verifiedPublicBlobs }, DYMOD_CONTENT_COMPILER_PROFILE_V4.schemaVersion, 'measure');
   } catch (error) {
-    return error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED'
-      ? 'exceeded'
-      : 'undetermined';
+    if (!(error instanceof DymodContentCompilerError) || error.code !== 'CONTENT_LIMIT_EXCEEDED') return null;
+    // The image links of one file alone expand past the payload; measuring stopped there.
+    const { maxPayloadFileBytes: limit } = DYMOD_ARCHIVE_WRITER_PROFILE.limits;
+    return [{ budget: 'payload', used: limit + 1, limit }];
   }
 }

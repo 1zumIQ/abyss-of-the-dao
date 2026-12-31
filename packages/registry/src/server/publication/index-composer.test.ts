@@ -1026,21 +1026,16 @@ describe('Registry Index publication composer v1', () => {
     });
   });
 
-  it('rejects an oversized full package target before composition', async () => {
+  it('publishes a release into a package that already has 256', async () => {
     const versions = Array.from(
       { length: 256 },
       (_, index) => `${256 - index}.0.0`,
     );
     const base = await previousBase([modPackage({ versions })]);
-    // The release-count bound rejects the package before its releases are parsed;
-    // the package's type tag selects the schema that reports it.
-    await expect(composeRelease(base, '257.0.0')).rejects.toMatchObject({
-      issues: [expect.objectContaining({
-        code: 'too_big',
-        maximum: 256,
-        path: ['data', 'targetPackage', 'releases'],
-      })],
-    });
+
+    const { verifiedIndex } = await composeRelease(base, '257.0.0');
+
+    expect(verifiedIndex.current.packages[0]?.releases.map(({ version }) => version)).toEqual(['257.0.0', ...versions]);
   });
 
   it('does not allow non-publication mutations to use a bootstrap base', async () => {

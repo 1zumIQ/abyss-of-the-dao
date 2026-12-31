@@ -163,6 +163,23 @@ export function parseDymodManifestSource(manifestVersion: DymodManifestWire['sch
   return decoded;
 }
 
+/**
+ * A manifest before it is signed. Every signature has the placeholder's
+ * length, so validation and the archive builder measure a release alike.
+ */
+export function provisionalDymodManifest<Source extends object>(
+  schemaVersion: DymodManifestWire['schemaVersion'],
+  payloadSource: Source,
+  files: DymodManifestWire['payload']['files'],
+  keyId: string,
+) {
+  return {
+    schemaVersion,
+    payload: { ...payloadSource, files },
+    signature: { algorithm: 'Ed25519', keyId, value: 'A'.repeat(86) },
+  };
+}
+
 export function dymodManifestContentVersion(
   payload: DymodManifestWire['payload'] | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3,
 ): WorkshopEntryContentVersion {

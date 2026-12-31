@@ -68,6 +68,7 @@ import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   useAutosave,
   useDraftCoordinator,
+  useOptionalDraftEditor,
   useDraftScriptEditingEnabled,
   useDraftSection,
 } from '../../state';
@@ -133,6 +134,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const coordinator = useDraftCoordinator();
+  const draftEditor = useOptionalDraftEditor();
   const scriptEditingEnabled = useDraftScriptEditingEnabled();
   const { assetController, uploadEntryImage } = useEntryImageUpload(assets);
   const listAdapter = useMemo(() => ({
@@ -1112,6 +1114,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       {TavernJsonImportDialog ? (
         <TavernJsonImportDialog
           existingEntries={importExistingEntries(entries)}
+          contentSummary={draftEditor?.contentSummary}
           scriptEditingEnabled={scriptEditingEnabled}
           importing={importing}
           open={importOpen}

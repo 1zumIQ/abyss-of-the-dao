@@ -35,8 +35,15 @@ export const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
 export const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 export const WORKSHOP_IMAGE_LQIP_MAX_EDGE = 10;
 export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 512 * 1024 * 1024;
-/** The longest public origin or published object URL a release store accepts. */
+/** The longest published object URL a signed release or a stored plan may name. */
 export const WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES = 2_048;
+/**
+ * The longest origin a release store may be configured with: `https://`, a DNS
+ * name of 253 characters and a port. New release image URLs are this origin
+ * and a fixed-length pathname, so validation measures content before its
+ * images are published.
+ */
+export const WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES = 'https://'.length + 253 + ':65535'.length;
 export const WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS = 3 * 60 * 1_000;
 
 const WORKSHOP_IMAGE_RESIZE_OPTIONS = Object.freeze({

@@ -1,7 +1,7 @@
 import { jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { defineMessages, translate, translateDiagnosticCode, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
-import type { ValidationLocatorV1 } from './index';
+import type { FindingMeasurement, ValidationLocatorV1 } from './index';
 
 export const copy = defineMessages({
   en: {
@@ -63,6 +63,10 @@ export const copy = defineMessages({
     archive_path_duplicate: 'Give every file in the submission a unique path.',
     archive_empty: 'Add runtime content or at least one opening preset.',
     archive_payload_exceeded: 'Reduce entries, the README, or styles to fit the archive size limits.',
+    archive_file_exceeded: 'Reduce this file. In the release, each image link becomes the image’s full published address.',
+    archive_file_count_exceeded: 'Reduce entries or styles. Each one, the README, and the manifest is a file in the release.',
+    archive_manifest_exceeded: 'Shorten opening presets, or reduce entries, styles, or images. The release manifest holds the presets and lists every file and image.',
+    archive_size_exceeded: 'Reduce entries, opening presets, the README, or styles. Together with the release manifest, they exceed the archive size limit.',
     resource_findings_truncated: 'Resource checks hit their safety limit. Reduce resource references and validate again.',
     resource_destination_empty: 'Add a destination to this resource reference.',
     resource_destination_unsafe: 'Use a safe relative path to a managed image; absolute paths and traversal are not allowed.',
@@ -156,6 +160,10 @@ export const copy = defineMessages({
     archive_path_duplicate: '请确保提交中的每个文件路径唯一。',
     archive_empty: '请添加运行内容或至少一个开局预设。',
     archive_payload_exceeded: '请减小条目、README 或样式的大小，使其不超过归档上限。',
+    archive_file_exceeded: '请减小此文件。发布时，每个图片链接都会替换为图片的完整发布地址。',
+    archive_file_count_exceeded: '请减少条目或样式。每个条目、样式、README 和清单在版本中各占一个文件。',
+    archive_manifest_exceeded: '请缩短开局预设，或减少条目、样式或图片。版本清单包含全部预设，并列出每个文件和图片。',
+    archive_size_exceeded: '请减小条目、开局预设、README 或样式。它们与版本清单合计超过归档上限。',
     resource_findings_truncated: '资源检查已达安全上限。请减少资源引用后重新校验。',
     resource_destination_empty: '请为此资源引用填写目标地址。',
     resource_destination_unsafe: '请使用指向托管图片的安全相对路径；不允许绝对路径或路径跳转。',
@@ -228,11 +236,23 @@ const locationCopy = defineMessages({
   zh: { located: '第 {line} 行第 {column} 列：{message}' },
 });
 
+const measurementCopy = defineMessages({
+  en: {
+    bytes: '{message} Current size: {used} of {limit} bytes.',
+    files: '{message} Current count: {used} of {limit} files.',
+  },
+  zh: {
+    bytes: '{message}当前 {used} 字节，上限 {limit} 字节。',
+    files: '{message}当前 {used} 个文件，上限 {limit} 个。',
+  },
+});
+
 export type FindingPresentation = Readonly<{
   code: string | null | undefined;
   textRange?: Readonly<{ start: Readonly<{ line: number; column: number }> }>;
   locator?: ValidationLocatorV1;
   severity?: 'error' | 'warning' | 'info';
+  measurement?: FindingMeasurement;
   parameters?: MessageParameters;
 }>;
 
@@ -241,7 +261,7 @@ export function presentFindingCode(
   finding: FindingPresentation | string | null | undefined,
   locale: Locale,
 ): string {
-  const { code, locator, textRange, parameters, severity }: FindingPresentation =
+  const { code, locator, textRange, measurement, parameters, severity }: FindingPresentation =
     typeof finding === 'object' && finding !== null ? finding : { code: finding };
   const range = textRange ?? (locator && 'textRange' in locator ? locator.textRange : undefined);
   let message: string;
@@ -261,6 +281,13 @@ export function presentFindingCode(
         ? { value1: WORKSHOP_DYMOD_LIMITS.releaseImageBytes / (1024 * 1024) }
         : parameters;
     message = translateDiagnosticCode(copy, locale, key, 'fallback', values);
+  }
+  if (measurement) {
+    message = translate(measurementCopy, locale, measurement.unit, {
+      message,
+      used: measurement.used.toLocaleString(locale),
+      limit: measurement.limit.toLocaleString(locale),
+    });
   }
   return range
     ? translate(locationCopy, locale, 'located', { line: range.start.line, column: range.start.column, message })

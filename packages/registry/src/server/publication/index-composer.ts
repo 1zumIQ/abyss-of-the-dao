@@ -148,6 +148,7 @@ type RegistryIndexCompositionFailure =
   | 'release-version-not-newer'
   | 'restored-artifact-identity-mismatch'
   | 'restored-package-history-mismatch'
+  | 'opening-directory-invalid'
   | 'composed-index-invalid';
 
 /** Stable and safe to persist: the message never contains source values. */

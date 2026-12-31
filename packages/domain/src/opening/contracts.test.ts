@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, OPENING_TEXT_MAX_LENGTH,
   decodeLegacyOpeningPresets, openingEditableSchema, openingPresetDataSchema, openingPresetSchemaV1,
-  openingPresetCollectionSchemaV1, openingPresetContentMapSchema, openingSchema, validateOpeningFirstText,
+  openingPresetCollectionSchemaV1, openingSchema, validateOpeningFirstText,
 } from './contracts';
 
 const entryId = 'entry_00000000-0000-7000-8000-000000000001';
@@ -61,14 +61,6 @@ describe('opening preset wire contracts', () => {
     const paragraphBytes = OPENING_PARAGRAPH_MAX_LENGTH * 3;
     const companions = Array.from({ length: Math.ceil(OPENING_PRESET_MAX_BYTES / paragraphBytes) + 1 }, (_, index) => ({ name: `人物${index}`, backstory: '汉'.repeat(OPENING_PARAGRAPH_MAX_LENGTH) }));
     expect(openingPresetDataSchema.safeParse(partial({ companions })).success).toBe(false);
-  });
-  it('enforces the shared 64-preset MOD collection limit', () => {
-    const items = Object.fromEntries(Array.from({ length: 64 }, (_, index) => [
-      `entry_00000000-0000-7000-8000-${String(index).padStart(12, '0')}`,
-      { displayName: '局部字段', scope: 'partial', values: { protagonist: { race: '人族' } } },
-    ]));
-    expect(openingPresetContentMapSchema.safeParse(items).success).toBe(true);
-    expect(openingPresetContentMapSchema.safeParse({ ...items, 'entry_00000000-0000-7000-8000-000000000999': items[Object.keys(items)[0]!] }).success).toBe(false);
   });
   it('allows narrative Markdown and retains the fixed-preset text contract', () => {
     expect(validateOpeningFirstText('## 山门前\n\n你握紧了手中的剑。')).toEqual([]);

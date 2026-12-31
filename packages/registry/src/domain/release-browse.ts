@@ -7,7 +7,7 @@ import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-co
 import { isWorkshopEntityAddition } from '@daoyuan/domain/entry-content/facts';
 import { workshopModalAssetDataSchemaV4 } from '@daoyuan/domain/modal-asset';
 import { entryIdSchema, sha256Schema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema, openingPresetDataSchema } from '@daoyuan/domain/opening/contracts';
+import { openingPresetContentSchema, openingPresetDataSchema } from '@daoyuan/domain/opening/contracts';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/release-availability';
 import type { RegistryAvailablePackageReleaseV6 } from '@daoyuan/domain/registry/snapshot';
@@ -223,7 +223,7 @@ const consumerReleaseContentSchemaV1 = z.object({
   entries: entryPageSchema(true).refine(startsInventory),
   assets: consumerReleaseAssetPageSchemaV1.refine(startsInventory),
   styles: consumerReleaseStylePageSchemaV1.refine(startsInventory),
-  openingPresets: z.array(presetSummary).max(OPENING_PRESETS_PER_PACKAGE),
+  openingPresets: z.array(presetSummary),
 });
 
 const consumerReleaseReadmePageSchemaV1 = z.object({

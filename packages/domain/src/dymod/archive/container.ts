@@ -9,7 +9,7 @@ import {
 } from '@zip.js/zip.js';
 
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+  DYMOD_ARCHIVE_READER_PROFILE,
   createDymodZipEpochLocalDate,
 } from '@daoyuan/domain/dymod/build-profile';
 
@@ -32,7 +32,7 @@ function createDymodBufferedEntryStream(): TransformStream<Uint8Array, Uint8Arra
     undefined,
     undefined,
     {
-      highWaterMark: DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits.maxArtifactBytes,
+      highWaterMark: DYMOD_ARCHIVE_READER_PROFILE.limits.maxArtifactBytes,
       size: (chunk) => chunk.byteLength,
     },
   );
@@ -56,7 +56,7 @@ const writeContainer = Effect.fn('domain.write-dymod-archive-container')(functio
   signal: AbortSignal | undefined,
 ): Effect.fn.Return<Uint8Array, unknown> {
   const output = new Uint8ArrayWriter();
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  const profile = DYMOD_ARCHIVE_READER_PROFILE;
   const zipWriter = new ZipWriter(output, {
     bufferedWrite: true,
     compressionMethod: profile.compressionMethod,

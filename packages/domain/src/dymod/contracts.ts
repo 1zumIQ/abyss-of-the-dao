@@ -87,15 +87,15 @@ export const workshopDymodImageNormalizerVersionSchemaV1 = z.literal(
 /**
  * Current archive hard bounds, the single owner of what every reader of a signed
  * `.dymod` admits. The shipped archive profile v1 froze 16 MiB / 1 MiB / 8 MiB /
- * 10 MiB; `build-profile.ts` keeps those literals, records these as profile v2
+ * 10 MiB; `build-profile.ts` keeps those literals, records these as profile v3
  * and names the profile writers enforce (`DYMOD_ARCHIVE_WRITER_PROFILE`). See the
  * capacity budgets in `docs/compose/spec/workshop-content-capacities.md`. Each
  * image's own caps are the normalized image's (`./normalized-image`).
  */
 export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   artifactBytes: 20 * 1024 * 1024,
-  archiveEntries: 512,
-  manifestBytes: 2 * 1024 * 1024,
+  archiveEntries: RELEASE_DOCUMENT_MAX_ENTRIES,
+  manifestBytes: 4 * 1024 * 1024,
   entryDocumentBytes: 8 * 1024 * 1024,
   readmeBytes: 2 * 1024 * 1024,
   cssBytes: 512 * 1024,
@@ -123,7 +123,8 @@ export function workshopReleaseImagesWithinLimits(
       <= WORKSHOP_DYMOD_LIMITS.releaseImageBytes;
 }
 
-const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
+export const WORKSHOP_DYMOD_KEY_ID_MAX_BYTES = 64;
+const keyIdSchema = z.string().max(WORKSHOP_DYMOD_KEY_ID_MAX_BYTES).regex(/^[a-z0-9][a-z0-9._-]*$/u);
 const signatureValueSchema = canonicalBase64UrlBytesSchema(
   64,
   'Expected a canonical unpadded Base64URL Ed25519 signature',
