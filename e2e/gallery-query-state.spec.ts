@@ -55,7 +55,7 @@ test.describe('at a desktop', () => {
   // With the pixels of a phone the processor would paint four times as many over a whole screen.
   test.use({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
-  test('filters a version by a place picked on the world map', async ({ page }) => {
+  async function openDesktopMap(page: Page) {
     test.setTimeout(60_000);
     await offerWorldMap(page);
     await page.goto('/v57');
@@ -65,6 +65,27 @@ test.describe('at a desktop', () => {
     // compile and paint that is a matter of the machine, so only the test's own time limits it.
     await map.getByText(worldMap('opening')).waitFor({ state: 'hidden' });
     await map.getByRole('button', { name: worldMap('expand') }).click();
+    return map;
+  }
+
+  test('keeps Escape in the encounter chart when the stars give way to the list', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const map = await openDesktopMap(page);
+    await map.getByRole('button').and(page.locator('[aria-haspopup="dialog"]')).click();
+    const chart = map.getByRole('dialog');
+    await chart.getByRole('switch').click();
+    await chart.getByRole('button', { pressed: false }).first().press('Enter');
+    await expect(chart.getByRole('button', { pressed: true })).toBeFocused();
+
+    await page.setViewportSize({ width: 1366, height: 650 });
+    await expect(chart.getByRole('list').getByRole('button', { pressed: true })).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(chart.getByRole('button', { pressed: true })).toHaveCount(0);
+    await expect(chart).toBeVisible();
+  });
+
+  test('filters a version by a place picked on the world map', async ({ page }) => {
+    const map = await openDesktopMap(page);
     // At full screen the whole world shows its small places too, not only its lands.
     await expect(map.getByRole('button', { name: '太阳神宫', exact: true })).toBeVisible();
 

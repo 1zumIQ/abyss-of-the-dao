@@ -64,7 +64,7 @@ beforeEach(() => {
   [map.sought, map.covered] = [[], false];
   // A screen on which things move.
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  Element.prototype.scrollIntoView = () => {};
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -160,13 +160,14 @@ describe('the star chart', () => {
     expect(chartButton()).toBeInTheDocument();
   });
 
-  it.each(['en', 'zh'] as const)('counts what is found and tells how each was woken (%s)', async (locale) => {
+  it.each(['en', 'zh'] as const)('counts finds and shows the selected encounter’s summary and hint (%s)', async (locale) => {
     keep(['kun', 'moons']);
     const { openChart, chart, nameOf } = await open({ locale });
     openChart();
     expect(chart().getByText(locale === 'en' ? '2' : '二')).toBeInTheDocument();
     fireEvent.click(chart().getAllByRole('button', { name: nameOf('kun') })[0]);
     expect(chart().getByRole('heading', { name: nameOf('kun') })).toBeInTheDocument();
+    expect(chart().getByText(descriptions.kun[locale].summary)).toBeInTheDocument();
     expect(chart().getByText(descriptions.kun[locale].hint)).toBeInTheDocument();
   });
 
@@ -175,6 +176,7 @@ describe('the star chart', () => {
     openChart();
     fireEvent.click(chart().getAllByRole('button', { name: t('unmetStar', { p0: nameOf('moons') }) })[0]);
     expect(chart().getByText(t('unmet'))).toBeInTheDocument();
+    expect(chart().queryByText(descriptions.moons.en.summary)).not.toBeInTheDocument();
     expect(chart().queryByText(descriptions.moons.en.hint)).not.toBeInTheDocument();
     expect(chart().queryByText(descriptions.moons.en.place)).not.toBeInTheDocument();
     expect(chart().queryByRole('button', { name: t('go') })).not.toBeInTheDocument();
