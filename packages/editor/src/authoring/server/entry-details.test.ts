@@ -31,13 +31,20 @@ const replacement = {
   type: 'worldbook', operation: 'replace', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' },
   source: { kind: 'draft_private', privateObjectId: '01890d57-02d8-7cc1-98a1-123456789afe', blobId: `sha256:${'c'.repeat(64)}`, byteLength: 64 },
 };
-const edits = [{ op: 'replace', path: body.slice('/content'.length), value: 'New snow' }];
+const edits = (value: string) => [{ op: 'replace', path: body.slice('/content'.length), value }];
+const regexTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.status' };
+/** A replacement whose stored object is addressed by the text its edits write. */
+const regexReplacement = (value: string) => ({
+  ...replacement, type: 'regex', target: regexTarget, source: { ...replacement.source, blobId: `sha256:${Buffer.from(value).toString('hex').padEnd(64, '0')}` },
+});
 
 function arrange(saved: FixtureEntries, published: FixtureEntries | null) {
   const { source, baseline } = comparedDraft(saved, published);
   mocks.source.mockReset().mockReturnValue(source);
   mocks.baseline.mockReset().mockImplementation(baseline);
-  const readPatch = vi.fn(async () => ({ type: 'worldbook', operation: 'replace', target: replacement.target, patch: edits }));
+  const readPatch = vi.fn(async ({ blobId }: { blobId: string }) => (blobId === replacement.source.blobId
+    ? { type: 'worldbook', patch: edits('New snow') }
+    : { type: 'regex', patch: edits(Buffer.from(blobId.slice('sha256:'.length), 'hex').toString().replaceAll('\0', '')) }));
   return {
     readPatch,
     async read(request: object = {}, actor = owner): Promise<WorkshopAuthoringEntryDetails | null> {
@@ -127,8 +134,26 @@ describe('entry details', () => {
 
     await expect(read({ fields: ['/content/target'] })).resolves.toMatchObject({ entries: [{ saved: { '/content/target': replacement.target } }] });
     expect(readPatch).not.toHaveBeenCalled();
-    await expect(read({ fields: ['/content/patch'] })).resolves.toMatchObject({ entries: [{ saved: { '/content/patch': edits } }] });
+    await expect(read({ fields: ['/content/patch'] })).resolves.toMatchObject({ entries: [{ saved: { '/content/patch': edits('New snow') } }] });
     expect(readPatch).toHaveBeenCalledExactlyOnceWith(replacement.source);
+  });
+
+  it('shows the published edits of a replacement that was changed or removed', async () => {
+    const [changed, removed, kept] = [id(1), id(2), id(3)];
+    const { read, readPatch } = arrange(
+      { [changed]: regexReplacement('New'), [kept]: regexReplacement('Kept') },
+      { [changed]: regexReplacement('Old'), [removed]: regexReplacement('Gone'), [kept]: regexReplacement('Kept') },
+    );
+
+    const { entries } = (await read({ entryIds: [changed, removed, kept], fields: ['/content/patch', '/content/target'] }))!;
+
+    const target = { '/content/target': regexTarget };
+    expect(entries.map(({ saved, published }) => ({ saved, published }))).toEqual([
+      { saved: { '/content/patch': edits('New'), ...target }, published: { '/content/patch': edits('Old') } },
+      { saved: undefined, published: { '/content/patch': edits('Gone'), ...target } },
+      { saved: { '/content/patch': edits('Kept'), ...target }, published: undefined },
+    ]);
+    expect(readPatch).toHaveBeenCalledTimes(4);
   });
 
   it('returns an entry larger than a page alone', async () => {

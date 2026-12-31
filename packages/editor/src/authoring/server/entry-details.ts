@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { projectReviewEntryChange, type ReviewEntryDiffV1 } from '@daoyuan/domain/content-diff';
+import { projectReviewEntryChange } from '@daoyuan/domain/content-diff';
 import {
   createReviewEntryDiffs,
   reviewReplacementContent,
@@ -10,7 +10,9 @@ import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts'
 import { isWorkshopEntryResourceReference, materializeReplacement, type PatchReference } from '@daoyuan/domain/entry-content/resource';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { JSON_MISSING, jsonPointerSegments, readJsonPath } from '@daoyuan/schema/json-pointer';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import * as Effect from 'effect/Effect';
@@ -23,13 +25,17 @@ import {
 } from '@daoyuan/editor/authoring/domain';
 import { workshopAuthoringCanonicalDocumentByteLength } from '@daoyuan/editor/domain/section-size';
 
+import type { CurrentDraftSource } from './current-draft-source';
 import { draftEntryLabel, readDraftComparison } from './draft-diff';
 import type { DraftEntryResolver } from './section-read-query';
 
+type EntrySummary = Omit<WorkshopEntryDetail, 'saved' | 'published'>;
 type FieldValues = NonNullable<WorkshopEntryDetail['saved']>;
+type EntryContent = Pick<ReviewDiffEntryProjectionV1, 'type' | 'operation' | 'content'>;
+/** An entry as comparisons show it, with the reference to its edits when a field asks for them. */
+type EntrySide = Readonly<{ entry: EntryContent; edits: PatchReference | null }>;
 
-function fieldValues(entry: Pick<ReviewDiffEntryProjectionV1, 'type' | 'operation' | 'content'>, fields: readonly string[]): FieldValues {
-  const { type, operation, content } = entry;
+function fieldValues({ type, operation, content }: EntryContent, fields: readonly string[]): FieldValues {
   const document = { type, operation: operation ?? 'add', content };
   return Object.fromEntries(fields.flatMap((field) => {
     const value = readJsonPath(document, jsonPointerSegments(field));
@@ -37,14 +43,23 @@ function fieldValues(entry: Pick<ReviewDiffEntryProjectionV1, 'type' | 'operatio
   }));
 }
 
-const contains = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer}/`);
-
-/** The requested fields whose baseline value the Draft no longer has. */
-function changedFields(change: ReviewEntryDiffV1 | undefined, fields: readonly string[]): readonly string[] {
-  if (change?.kind === 'removed') return fields;
-  if (change?.kind !== 'changed') return [];
-  return fields.filter((field) => change.fields.some(({ pointer }) => contains(field, pointer) || contains(pointer, field)));
+/** The requested fields of the saved entry, and those that the baseline has with another value. */
+function comparedValues(
+  saved: EntryContent | undefined,
+  published: EntryContent | undefined,
+  fields: readonly string[],
+): Pick<WorkshopEntryDetail, 'saved' | 'published'> {
+  if (fields.length === 0) return {};
+  const values = saved && fieldValues(saved, fields);
+  const differing = Object.entries(published ? fieldValues(published, fields) : {})
+    .filter(([field, value]) => !safeCanonicalJsonEquals(value, values?.[field]));
+  return {
+    ...(values ? { saved: values } : {}),
+    ...(differing.length > 0 ? { published: Object.fromEntries(differing) } : {}),
+  };
 }
+
+const contains = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer}/`);
 
 /** Whether a field shows the edits of a replacement, which its uploaded resource holds. */
 const readsEdits = (field: string) => ['/content/patch', '/content/textPatch'].some((edits) => contains(field, edits) || contains(edits, field));
@@ -52,8 +67,8 @@ const readsEdits = (field: string) => ['/content/patch', '/content/textPatch'].s
 /**
  * Compares the Draft's entries with the release it builds on and pages through
  * the requested ones, or through every changed one. The Draft and its baseline
- * are read once for the page. The edits of a replacement are read after the
- * transaction, and only for the entries of the page.
+ * are read once for the page. The edits of replacements, saved and published,
+ * are read after the transaction, and only for the entries of the page.
  */
 export function readDraftEntryDetails(
   transaction: WorkshopDatabaseTransaction,
@@ -65,46 +80,55 @@ export function readDraftEntryDetails(
   return runPromise(Effect.gen(function* () {
     const comparison = yield* readDraftComparison(transaction, actor, draftId);
     if (!comparison) return null;
-    const { source, baseline, current } = comparison;
+    const { source, release, baseline, current } = comparison;
     const changes = new Map(createReviewEntryDiffs({ baseline, current }).map((change) => [change.entryId, change]));
     const saved = new Map(current.entries.map((entry) => [entry.entryId, entry]));
     const published = new Map(baseline?.entries.map((entry) => [entry.entryId, entry]));
     const selected = (entryIds ?? [...changes.keys()]).filter((entryId) => saved.has(entryId) || published.has(entryId));
     const withEdits = fields.some(readsEdits);
 
-    const page: Readonly<{ detail: WorkshopEntryDetail; edits: PatchReference | null }>[] = [];
+    const side = (
+      entry: EntryContent | undefined,
+      stored: CurrentDraftSource['draft']['entries'][string] | StoredSubmissionContentData['entries'][string] | undefined,
+    ): EntrySide | undefined => entry && {
+      entry,
+      edits: withEdits && stored && isWorkshopReplacementEntry(stored) && isWorkshopEntryResourceReference(stored) ? stored : null,
+    };
+
+    const page: Readonly<{ summary: EntrySummary; saved?: EntrySide; published?: EntrySide }>[] = [];
     let pageBytes = 0;
     for (const entryId of selected.slice(offset)) {
-      const entry = saved.get(entryId);
-      const before = published.get(entryId);
-      const shown = (entry ?? before)!;
+      const shown = (saved.get(entryId) ?? published.get(entryId))!;
       const change = changes.get(entryId);
-      const differing = changedFields(change, fields);
       const stored = source.draft.entries[entryId];
-      const edits = withEdits && stored && isWorkshopReplacementEntry(stored) && isWorkshopEntryResourceReference(stored) ? stored : null;
-      const detail: WorkshopEntryDetail = {
+      const summary: EntrySummary = {
         entryId,
         type: shown.type,
         operation: shown.operation ?? 'add',
         label: stored ? draftEntryLabel(stored) : null,
         change: change ? projectReviewEntryChange(change) : null,
-        ...(fields.length > 0 && entry ? { saved: fieldValues(entry, fields) } : {}),
-        ...(differing.length > 0 && before ? { published: fieldValues(before, differing) } : {}),
       };
-      pageBytes += workshopAuthoringCanonicalDocumentByteLength(detail) + (edits?.source.byteLength ?? 0);
+      const draftSide = side(saved.get(entryId), stored);
+      const releaseSide = change && side(published.get(entryId), release?.entries[entryId]);
+      pageBytes += workshopAuthoringCanonicalDocumentByteLength({ ...summary, ...comparedValues(draftSide?.entry, releaseSide?.entry, fields) })
+        + (draftSide?.edits?.source.byteLength ?? 0) + (releaseSide?.edits?.source.byteLength ?? 0);
       if (page.length > 0 && pageBytes > WORKSHOP_ENTRY_DETAILS_LIMITS.pageBytes) break;
-      page.push({ detail, edits });
+      page.push({ summary, saved: draftSide, published: releaseSide });
     }
     const nextOffset = offset + page.length;
     const resolver = resolve(source.packageRecordId);
 
     return () => runPromise(Effect.gen(function* () {
-      const entries = yield* Effect.forEach(page, ({ detail, edits }) => (edits === null
-        ? Effect.succeed(detail)
-        : Effect.map(awaitPort(resolver.read(edits.source)), (resource): WorkshopEntryDetail => ({
-          ...detail,
-          saved: fieldValues({ ...edits, content: reviewReplacementContent(materializeReplacement(edits, resource)) }, fields),
-        }))), { concurrency: 6 });
+      const open = (entrySide?: EntrySide) => {
+        if (!entrySide?.edits) return Effect.succeed(entrySide?.entry);
+        const { entry, edits } = entrySide;
+        return Effect.map(awaitPort(resolver.read(edits.source)), (resource): EntryContent => ({
+          ...entry, content: reviewReplacementContent(materializeReplacement(edits, resource)),
+        }));
+      };
+      const entries = yield* Effect.forEach(page, (entry) => Effect.gen(function* () {
+        return { ...entry.summary, ...comparedValues(yield* open(entry.saved), yield* open(entry.published), fields) };
+      }), { concurrency: 6 });
       return {
         draftId: source.draftId,
         revision: source.revision,

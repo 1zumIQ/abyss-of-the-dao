@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { draftPackageIdentity } from '@daoyuan/domain/submission/content';
+import { draftPackageIdentity, type StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import { isWorkshopReplacementEntry, workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 import { ENTRY_LIST_LABEL_LENGTH } from '@daoyuan/editor/domain/kinds';
 import { truncateCodePoints } from '@daoyuan/schema/text';
@@ -76,6 +76,7 @@ export const readDraftComparison = Effect.fn('editor.read-draft-comparison')(fun
   rawDraftId: string,
 ): Effect.fn.Return<Readonly<{
   source: CurrentDraftSource;
+  release: StoredSubmissionContentData | null;
   baseline: ReviewDiffProjectionV1 | null;
   current: ReviewDiffProjectionV1;
 }> | null, unknown> {
@@ -83,9 +84,9 @@ export const readDraftComparison = Effect.fn('editor.read-draft-comparison')(fun
   if (!source || !canReadCurrentDraft(actor, source)) return null;
 
   const current = projectAuthoringDraftForReviewDiff(source);
-  const baseline = yield* readDraftBaseline(transaction, source);
+  const release = yield* readDraftBaseline(transaction, source);
   try {
-    return { source, baseline: baseline && projectSubmissionForReviewDiff(baseline), current };
+    return { source, release, baseline: release && projectSubmissionForReviewDiff(release), current };
   } catch (cause) {
     throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
   }
