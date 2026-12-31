@@ -40,6 +40,6 @@
 .c-map-details summary:hover { color: var(--map-gold); }
 .c-map-details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; user-select: text; }
 .c-map-details footer { display: grid; padding: 0.75rem var(--details-space) 1.125rem; }
-.c-map-details footer .c-diagnostics-copy { min-height: 2.625rem; color: var(--map-gold); background: #19232e; border-color: #404b54; }
-.c-map-details footer .c-diagnostics-copy:hover { background: #23303c; }
+.c-map-details footer .c-diagnostics-copy { min-height: 2.625rem; color: var(--map-gold); background: transparent; border-color: #404b54; }
+.c-map-details footer .c-diagnostics-copy:hover { background: rgb(247 240 222 / 0.1); }
 .c-map-details footer .c-diagnostics-copy__manual { max-height: 16dvh; }

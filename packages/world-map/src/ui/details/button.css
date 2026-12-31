@@ -1,5 +1,5 @@
 /* Keep details accessible even when the opening never completes. */
-.c-world-map .c-world-map__tools--details { background: #111a24; box-shadow: 0 0 0 1px #3c4650; left: max(0.75rem, env(safe-area-inset-left)); right: auto; bottom: max(0.75rem, env(safe-area-inset-bottom)); border-radius: 50%; }
+.c-world-map .c-world-map__tools--details { background: rgb(var(--map-night)); box-shadow: 0 0 0 1px #3c4650; left: max(0.75rem, env(safe-area-inset-left)); right: auto; bottom: max(0.75rem, env(safe-area-inset-bottom)); border-radius: 50%; }
 .c-world-map[data-size='full'] .c-world-map__tools--details { left: max(1.25rem, env(safe-area-inset-left)); right: auto; bottom: max(1.25rem, env(safe-area-inset-bottom)); border-radius: 50%; }
 .c-world-map .c-world-map__tools--details button, .c-world-map[data-size='full'] .c-world-map__tools--details button { border-radius: 50%; color: #e3d5b9; }
 .c-map-details {
@@ -10,9 +10,9 @@
   --details-space: clamp(1.125rem, 5vw, 1.75rem);
   position: fixed; inset: 0; margin: auto; padding: 0; width: min(27rem, 92vw); max-width: none; max-height: 92dvh;
   border: 1px solid #3c4650; border-radius: 1.375rem;
-  color: var(--map-cream); background: #111a24; color-scheme: dark;
+  color: var(--map-cream); background: rgb(var(--map-night)); color-scheme: dark;
 }
-.c-map-details::backdrop { background: rgb(3 8 16 / 0.65); }
+.c-map-details::backdrop { background: rgb(var(--map-night) / 0.65); }
 .c-map-details__sheet { display: flex; flex-direction: column; max-height: 91dvh; font: 400 0.875rem / 1.5 var(--font-sans); }
 .c-map-details__sheet > header { display: flex; align-items: center; gap: 0.875rem; padding: 1rem var(--details-space) 0; }
 .c-map-details__sheet > header::before { content: ''; order: 1; flex: 1; height: 1px; background: var(--details-line); }
