@@ -1,6 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
 import { createOnDemand } from '../on-demand';
 import { PACKED_BYTES } from '../packing';
 import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
@@ -246,6 +246,10 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   return {
     get lost() { return life.closed; },
     software: false,
+    describe: () => ({
+      api: 'WebGPU', renderer: [gpu.adapterInfo?.vendor, gpu.adapterInfo?.architecture].filter(Boolean).join(' '),
+      format: packing.format, maxTexture: gpu.limits.maxTextureDimension2D, features: [...gpu.features],
+    }),
     alignment: gpu.limits.minUniformBufferOffsetAlignment,
     planes,
     resize(width, height, { resting, moving }) {
@@ -261,18 +265,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     missing: (...names) => refused('packing') || names.some((name) => refused(name) || (wonders.missing && !stages[name])),
     bytes: PACKED_BYTES,
     *texture(source, keeping = 'exact') {
-      const { width, height } = source;
-      const plain = gpu.createTexture({
-        size: [width, height], format: keeping === 'pairs' ? 'rg8unorm' : FORMATS[keeping === 'grey' ? 'grey' : 'colour'], mipLevelCount: keeping === 'pairs' ? 1 : levelsOf(width, height),
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-      });
-      if ('data' in source) gpu.queue.writeTexture({ texture: plain }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
-      else {
-        for (let y = 0; y < height; y += STRIP) {
-          gpu.queue.copyExternalImageToTexture({ source, origin: [0, y] }, { texture: plain, origin: [0, y], premultipliedAlpha: true }, [width, Math.min(STRIP, height - y)]);
-          yield;
-        }
-      }
+      const plain = yield* resizing.upload(source, keeping === 'pairs' ? 'rg8unorm' : FORMATS[keeping === 'grey' ? 'grey' : 'colour']);
       if (keeping === 'pairs') return textureOf(plain);
       const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
       resizing.fillLevels(encoder, plain);

@@ -14,7 +14,7 @@ vi.mock('./stage/scene', () => ({
     map.tell = onStay;
     const quiet = () => {};
     return {
-      heed: quiet, visit: quiet, seek: quiet, release: quiet, ascend: quiet, zoom: quiet, approach: quiet, hover: quiet, point: quiet, press: quiet, arrange: quiet, say: quiet, close: quiet,
+      inspect: quiet, heed: quiet, visit: quiet, seek: quiet, release: quiet, ascend: quiet, zoom: quiet, approach: quiet, hover: quiet, point: quiet, press: quiet, arrange: quiet, say: quiet, close: quiet,
       touch: () => { map.touched += 1; }, beckon: () => { map.beckoned += 1; },
     } satisfies Scene;
   }) satisfies typeof createScene,

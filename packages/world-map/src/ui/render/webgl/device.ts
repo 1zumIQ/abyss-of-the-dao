@@ -1,7 +1,8 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { createMistTurns, createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
+import { createMistTurns, createPlanes, createTargets, levelsOf, sideOf, staticBuffers, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
 import { createOnDemand } from '../on-demand';
 import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, REPEATING, ROWS, TARGETS, type OnDemand, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
+import { createTextures } from './textures';
 import { createPacking } from './packing';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS, type Shaders } from './shaders.generated';
@@ -37,56 +38,16 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
   });
   // Compiling starts at once, so that most of it is done when the first pictures have arrived.
   for (const name of AT_ONCE) programOf(name);
-  const finer = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
-  const formats = {
-    colour: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
-    grey: [gl.R8, gl.RED, gl.UNSIGNED_BYTE],
-    pairs: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
-    fine: finer ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
-  } as const;
+  const { formats, bind, hold, forget, make, frameOf, upload } = createTextures(gl);
   const [textures, meshes] = [new WeakMap<Texture, WebGLTexture>(), new WeakMap<Mesh, Made>()];
-  /** What each unit holds. */
-  const bound: (WebGLTexture | undefined)[] = [];
   const uniforms = gl.createBuffer();
   const bindNumbers = (block: number, from: number, { length }: Places) => { gl.bindBufferRange(gl.UNIFORM_BUFFER, block, uniforms, from * BYTES, length * BYTES); };
 
-  function bind(texture: WebGLTexture, unit = 0) {
-    if (bound[unit] === texture) return;
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    bound[unit] = texture;
-  }
-  /** Takes a texture up to change it. */
-  function hold(texture: WebGLTexture) {
-    bind(texture);
-    gl.activeTexture(gl.TEXTURE0);
-  }
-  function forget(texture: WebGLTexture) {
-    gl.deleteTexture(texture);
-    for (const [unit, held] of bound.entries()) if (held === texture) bound[unit] = undefined;
-  }
-  /** A texture that is soft at every size down to so many levels. It ends at its edges, but for the grain, which repeats. */
-  function make(levels: number): WebGLTexture {
-    const made = gl.createTexture();
-    hold(made);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels);
-    return made;
-  }
   /** What the map knows a texture by. */
   function handleOf(made: WebGLTexture): Texture {
     const texture: Texture = { release() { forget(made); } };
     textures.set(texture, made);
     return texture;
-  }
-  /** One end of a copy between two textures, or what is drawn onto one. */
-  function frameOf(end: GLenum, texture: WebGLTexture) {
-    const frame = gl.createFramebuffer();
-    gl.bindFramebuffer(end, frame);
-    gl.framebufferTexture2D(end, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    return frame;
   }
   const packing = createPacking(gl, { hold, make, forget, frameOf });
   const tiled = gl.createSampler();
@@ -172,6 +133,14 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
   return {
     get lost() { return gl.isContextLost(); },
     software,
+    describe() {
+      const debug = gl.getExtension('WEBGL_debug_renderer_info');
+      return {
+        api: 'WebGL 2', renderer: String(gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)),
+        format: packing.format, maxTexture: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+        features: (gl.getSupportedExtensions() ?? []).filter((name) => name.includes('compress')),
+      };
+    },
     alignment: Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)),
     planes,
     resize(width, height, { resting, moving }) {
@@ -187,28 +156,10 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
     missing: (...names) => packing.refused || names.some((name) => programs.get(name)?.refused ?? (wonders.missing && !shaders[name])),
     bytes: packing.bytes,
     *texture(source, keeping = 'exact') {
-      const { width, height } = source;
-      const levels = keeping === 'pairs' ? 1 : levelsOf(width, height);
-      const made = make(levels - 1);
-      const [stored, channels, type] = formats[keeping === 'grey' || keeping === 'pairs' ? keeping : 'colour'];
-      gl.texStorage2D(gl.TEXTURE_2D, levels, stored, width, height);
-      if ('data' in source) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, channels, type, source.data);
-      else {
-        for (let y = 0; y < height; y += STRIP) {
-          // Another step may have taken up another texture.
-          hold(made);
-          gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, Math.min(STRIP, height - y), channels, type, source);
-          gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-          yield;
-        }
-        hold(made);
-      }
-      if (keeping === 'pairs') return handleOf(made);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      if (keeping === 'exact' || !packing.packs(keeping)) return handleOf(made);
+      const made = yield* upload(source, keeping);
+      if (keeping === 'pairs' || keeping === 'exact' || !packing.packs(keeping)) return handleOf(made);
       yield;
-      const packed = yield* packing.pack(made, source, levels, keeping);
+      const packed = yield* packing.pack(made, source, levelsOf(source.width, source.height), keeping);
       forget(made);
       return handleOf(packed);
     },

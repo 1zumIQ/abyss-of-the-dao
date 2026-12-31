@@ -32,7 +32,7 @@ export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{
 /** Layout at rest, with `ratio` pixels of the canvas to a CSS pixel, and the page's progress through a resize from the previous layout. */
 const layout = z.object({
   size, ratio: number, labels: z.readonly(z.map(id, size)),
-  /** What lies over it. `chart` is whether the star chart covers all of it. */
+  /** What lies over it. `chart` is whether the star chart or details cover it. */
   overlays: z.object({ mini: flag, tools: z.readonly(z.array(box)), tale: z.nullable(box), chart: flag }),
   course: z.nullable(z.object({ from: size, begun: number, milliseconds: number, shares: z.readonly(z.array(number)) })),
 });
@@ -68,6 +68,7 @@ function receiver<Of extends Arguments>(args: Of) {
 
 /** What the page asks of the map. Points and distances are in CSS pixels from the stage's north-west corner. */
 const orders = {
+  inspect: z.tuple([z.custom<MessagePort>((value) => value instanceof MessagePort)]),
   arrange: z.tuple([layout]),
   letter: z.tuple([lettering]),
   legend: z.tuple([legend]),

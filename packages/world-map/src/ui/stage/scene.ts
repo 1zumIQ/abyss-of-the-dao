@@ -18,7 +18,7 @@ const MOST_OF_LETTERS = 4;
 /** After so long out of sight the map gives its memory back. Who only looks at another page for a moment does not make it begin anew. */
 const DOZES_AFTER = '10 seconds';
 
-export type Scene = Pick<Orders, 'heed' | 'visit' | 'seek' | 'release' | 'ascend' | 'zoom' | 'approach' | 'hover' | 'point' | 'press' | 'touch' | 'beckon'> & Readonly<{
+export type Scene = Pick<Orders, 'inspect' | 'heed' | 'visit' | 'seek' | 'release' | 'ascend' | 'zoom' | 'approach' | 'hover' | 'point' | 'press' | 'touch' | 'beckon'> & Readonly<{
   /** Goes along with the stage as it sets out for a new size, or as something new lies over it. */
   arrange(): void;
   /** What the login says in the reader's language. */
@@ -39,6 +39,7 @@ function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime): Ord
   worker.postMessage(start, [start.canvas]);
   return sending((call) => {
     if (call[0] === 'letter' || call[0] === 'legend') sendBitmap(worker, call, call[1].sheet);
+    else if (call[0] === 'inspect') worker.postMessage(call, [call[1]]);
     else worker.postMessage(call);
   });
 }
@@ -190,7 +191,7 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
 
   const { ascend, zoom, approach, hover, point, press, touch, beckon } = asked;
   return {
-    ascend, zoom, approach, hover, point, press, touch, beckon, arrange,
+    inspect: asked.inspect, ascend, zoom, approach, hover, point, press, touch, beckon, arrange,
     say(next) {
       sayings = next;
       inscribe();

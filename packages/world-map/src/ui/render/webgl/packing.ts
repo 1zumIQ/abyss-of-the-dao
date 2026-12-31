@@ -42,6 +42,7 @@ export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget, 
   }
 
   return {
+    format: family ? FAMILIES[family].packed.way : 'rgba8',
     get ready() { return [...programs.values()].map((program) => program.ready()).every(Boolean); },
     /** Whether the driver refused what packs them, so that no picture can be taken. */
     get refused() { return [...programs.values()].some((program) => program.refused); },

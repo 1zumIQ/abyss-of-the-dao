@@ -1,0 +1,45 @@
+.c-map-details__body { min-height: 0; padding: 0 var(--details-space); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
+.c-map-details__body p { margin: 0; font-size: 0.8125rem; color: var(--details-muted); overflow-wrap: anywhere; }
+.c-map-details__row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.c-map-details__overview { padding-block: 0.75rem 1.375rem; }
+.c-map-details__overview strong { font: 500 2rem / 1.25 var(--font-serif); letter-spacing: -0.025em; }
+.c-map-details__overview span { display: flex; align-items: center; gap: 0.5rem; color: var(--details-muted); font-size: 0.75rem; white-space: nowrap; }
+.c-map-details__overview span::before { content: ''; width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--map-accent); }
+.c-map-details__overview [data-live="true"]::before { background: #99d7bd; }
+.c-map-details__overview p { margin-top: 0.25rem; }
+.c-map-details__figures { display: grid; grid-template-columns: 1.12fr 1fr 1fr; margin: 1.375rem 0 0; }
+.c-map-details__figures div + div { padding-left: clamp(0.5rem, 3vw, 1.25rem); border-left: 1px solid var(--details-line); }
+.c-map-details dt { color: var(--details-muted); font-size: 0.75rem; }
+.c-map-details dd { margin: 0; }
+.c-map-details__figures dd { margin-top: 0.25rem; font-weight: 500; font-size: clamp(0.75rem, 3.4vw, 0.9375rem); }
+.c-map-details__body > details, .c-map-details__check { border-top: 1px solid var(--details-line); }
+.c-map-details summary { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; cursor: pointer; list-style: none; }
+.c-map-details summary::-webkit-details-marker { display: none; }
+.c-map-details__body svg { flex: none; width: 1rem; height: 1rem; stroke-width: 1.6; }
+.c-map-details summary svg { color: var(--map-accent); }
+.c-map-details summary svg:last-child { margin-left: auto; color: var(--details-muted); }
+.c-map-details details[open] > summary svg:last-child { rotate: 180deg; }
+.c-map-details details dl { margin: 0.25rem 0 1rem; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0.375rem 0.875rem; }
+.c-map-details details dl div { display: contents; }
+.c-map-details details dd { text-align: right; overflow-wrap: anywhere; }
+.c-map-details details p { font-size: 0.75rem; margin-bottom: 0.75rem; }
+.c-map-details__refresh { display: flex; align-items: center; gap: 0.5rem; color: var(--map-gold); min-height: 2.5rem; margin-bottom: 0.5rem; }
+.c-map-details__check { padding-block: 1rem; }
+.c-map-details h3 { margin: 0; font: 600 1.0625rem / 1.5 var(--font-serif); }
+.c-map-details__run { border-radius: 2rem; min-height: 2.375rem; padding: 0.375rem 1.125rem; color: var(--map-accent-ink); background: var(--map-accent); font-weight: 600; }
+.c-map-details__run:hover { background: var(--map-gold); }
+.c-map-details button:disabled { opacity: 0.6; cursor: default; }
+.c-map-details__check p[role="status"] { display: flex; align-items: center; gap: 0.375rem; margin-top: 0.5rem; }
+.c-map-details__check p[data-status="passed"] { color: #9fdabe; }
+.c-map-details__check :is([role="alert"], [data-status="dark"], [data-status="failure"], [data-status="repeated"], [data-blank="true"]) { color: #ffb798; }
+.c-map-details__check summary { font-size: 0.8125rem; }
+.c-map-details table { width: 100%; font-size: 0.8125rem; }
+.c-map-details :is(th, td) { padding-block: 0.25rem; font-weight: 400; text-align: right; }
+.c-map-details th:first-child { text-align: left; color: var(--details-muted); }
+.c-map-details__report summary { color: var(--details-muted); font-size: 0.8125rem; }
+.c-map-details summary:hover { color: var(--map-gold); }
+.c-map-details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; user-select: text; }
+.c-map-details footer { display: grid; padding: 0.75rem var(--details-space) 1.125rem; }
+.c-map-details footer .c-diagnostics-copy { min-height: 2.625rem; color: var(--map-gold); background: #19232e; border-color: #404b54; }
+.c-map-details footer .c-diagnostics-copy:hover { background: #23303c; }
+.c-map-details footer .c-diagnostics-copy__manual { max-height: 16dvh; }

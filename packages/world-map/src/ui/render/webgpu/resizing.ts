@@ -1,3 +1,4 @@
+import { levelsOf, STRIP, type Device } from '../device';
 import { WHOLE } from '../shaders/whole';
 import './globals';
 
@@ -33,6 +34,21 @@ export function createResizing(gpu: GPUDevice, clamped: GPUSampler) {
 
   return {
     resized,
+    *upload(source: Parameters<Device['texture']>[0], format: GPUTextureFormat) {
+      const { width, height } = source;
+      const plain = gpu.createTexture({
+        size: [width, height], format, mipLevelCount: format === 'rg8unorm' ? 1 : levelsOf(width, height),
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      if ('data' in source) gpu.queue.writeTexture({ texture: plain }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
+      else {
+        for (let y = 0; y < height; y += STRIP) {
+          gpu.queue.copyExternalImageToTexture({ source, origin: [0, y] }, { texture: plain, origin: [0, y], premultipliedAlpha: true }, [width, Math.min(STRIP, height - y)]);
+          yield;
+        }
+      }
+      return plain;
+    },
     /** Fills the coarser levels of a picture, each from the one before. */
     fillLevels(encoder: GPUCommandEncoder, texture: GPUTexture) {
       for (let level = 1; level < texture.mipLevelCount; level += 1) {

@@ -19,6 +19,19 @@ ${packingOf(way)}
 }
 `;
 
+function layoutOf(plain: GPUTexture, packing: Packing) {
+  let size = 0;
+  const levels = blocksIn(plain, plain.mipLevelCount, packing).map(({ level: mipLevel, across, up }) => {
+    const [offset, bytesPerRow] = [size, Math.ceil((across * packing.bytes) / ROW) * ROW];
+    size += bytesPerRow * up;
+    return { mipLevel, across, up, bytesPerRow, offset };
+  });
+  return { size, levels };
+}
+
+/** Only an explicit check in an isolated worker requests readable textures. */
+type Inspect = (buffer: GPUBuffer, texture: GPUTexture, levels: ReturnType<typeof layoutOf>['levels']) => void;
+
 /** Packs pictures on the graphics card itself, into a quarter of their memory at most, from which it also reads them faster. */
 export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
   // Every card that WebGPU runs on reads one of the families.
@@ -30,18 +43,14 @@ export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
   }
 
   return {
+    format: FORMATS[table.packed.way],
     get ready() { return pipelines.size === Object.keys(table).length; },
     /** Gives a packed copy of a picture with all its levels, made step by step. */
-    *pack(plain: GPUTexture, keeping: Packed): Generator<undefined, GPUTexture, undefined> {
+    *pack(plain: GPUTexture, keeping: Packed, inspect?: Inspect): Generator<undefined, GPUTexture, undefined> {
       const [{ width, height }, packing, pipeline] = [plain, table[keeping], pipelines.get(keeping)];
       if (!pipeline) throw new Error('The map took a picture before it could pack one');
-      let size = 0;
-      const levels = blocksIn(plain, plain.mipLevelCount, packing).map(({ level: mipLevel, across, up }) => {
-        const [offset, bytesPerRow] = [size, Math.ceil((across * packing.bytes) / ROW) * ROW];
-        size += bytesPerRow * up;
-        return { mipLevel, across, up, bytesPerRow, offset };
-      });
-      const picture = gpu.createTexture({ label: keeping, size: [width * packing.channels, height], format: FORMATS[packing.way], mipLevelCount: levels.length, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      const { size, levels } = layoutOf(plain, packing);
+      const picture = gpu.createTexture({ label: keeping, size: [width * packing.channels, height], format: FORMATS[packing.way], mipLevelCount: levels.length, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | (inspect ? GPUTextureUsage.COPY_SRC : 0) });
       const blocks = gpu.createBuffer({ label: 'packing', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
       const layout = pipeline.getBindGroupLayout(0);
       // The finest level is three quarters of the work, so all others go together.
@@ -60,6 +69,7 @@ export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
         gpu.queue.submit([encoder.finish()]);
         yield;
       }
+      inspect?.(blocks, picture, levels);
       blocks.destroy();
       return picture;
     },

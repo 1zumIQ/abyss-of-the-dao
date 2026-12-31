@@ -17,7 +17,7 @@ vi.mock('../stage/scene', () => ({
     [map.find, map.show, map.tellStay] = [onFind, onShowing, onStay];
     const quiet = () => {};
     return {
-      heed: quiet, visit: quiet, release: quiet, ascend: quiet, zoom: quiet, approach: quiet, hover: quiet, point: quiet, press: quiet, say: quiet, close: quiet, touch: quiet, beckon: quiet,
+      inspect: quiet, heed: quiet, visit: quiet, release: quiet, ascend: quiet, zoom: quiet, approach: quiet, hover: quiet, point: quiet, press: quiet, say: quiet, close: quiet, touch: quiet, beckon: quiet,
       seek: (id) => { map.sought.push(id); },
       arrange: () => { map.covered = overlaysOf(stage).chart; },
     } satisfies Scene;

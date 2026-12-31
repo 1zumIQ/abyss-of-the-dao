@@ -1,6 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { type Keeping, type Picture } from '../art/index';
 import { TILE_PIXELS } from '../art/scroll';
+import type { Snapshot } from '../details/contract';
 import type { Pace } from '../life/course';
 import { smooth } from '../math';
 import { createDecoding, type Decoded } from './decoding';
@@ -31,6 +32,7 @@ const suffices = (kept: Kept | undefined, { width = 0 }: Picture) => kept !== un
 export type Pictures = Readonly<{
   /** A picture is being decoded or still has steps left to upload. */
   pending: boolean;
+  describe(): NonNullable<Snapshot['pictures']>;
   /** Asks for the pictures a frame needs, the most urgent first, and gives up on those it no longer does. */
   want(wanted: readonly Picture[], now: number): void;
   /** Takes those that have arrived to the graphics card, as far as so many steps go and none begins after a time of the page, and drops those that have not been shown for longest. Tells whether anything is left of both. */
@@ -80,6 +82,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
   }
 
   return {
+    describe: () => ({ loaded: loaded.size, loading: loading.size, uploading: arrived.size, failed: failed.size, bytes: Math.round(held) }),
     get pending() { return loading.size > 0 || arrived.size > 0; },
     want(wanted, now) {
       wantedAt = now;
