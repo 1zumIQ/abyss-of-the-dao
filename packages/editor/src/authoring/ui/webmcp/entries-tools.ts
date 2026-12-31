@@ -30,6 +30,7 @@ import {
   currentBindingFor,
   editorPath,
   entryEditorPath,
+  entrySectionId,
   expectedDraftRevisionSchema,
   invalidateRemovedTarget,
   savedChange,
@@ -182,6 +183,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
           label: input.label,
         }),
         ['entries'],
+        signal,
       ));
       return {
         action: input.action,
@@ -227,6 +229,8 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
           entries: preview.entries,
         }),
         ['entries'],
+        signal,
+        input.mode === 'replace' ? (sectionId) => sectionId.startsWith(entrySectionId('')) : undefined,
       ));
       if (input.mode === 'replace') invalidateRemovedTarget(runtime, 'entry');
       return {
@@ -251,6 +255,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
           targetType: input.targetType,
         }),
         ['entries', ...(binding ? [binding.sectionId] : [])],
+        signal,
       ));
       return {
         action: input.action,
@@ -285,6 +290,8 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
           ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
         }),
         ['entries', ...(binding ? [binding.sectionId] : [])],
+        signal,
+        (sectionId) => sectionId === entrySectionId(input.entryId),
       ));
       return {
         action: input.action,
@@ -312,6 +319,8 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
           ...ordering,
         }),
         ['entries'],
+        signal,
+        (sectionId) => sectionId === 'entries',
       ));
       return {
         action: input.action,
@@ -332,6 +341,8 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
           expectedRevision,
         }),
         ['entries'],
+        signal,
+        (sectionId) => sectionId === entrySectionId(input.entryId),
       ));
       if (binding) invalidateRemovedTarget(runtime, 'entry', input.entryId);
       return {
@@ -346,6 +357,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
       const { edits, deletedEntryIds } = input;
       const editedEntryIds = edits.map(({ entryId }) => entryId);
       const open = editedEntryIds.map((entryId) => currentBindingFor(runtime, 'entry', entryId)).find((binding) => binding !== null);
+      const overwritten = new Set([...editedEntryIds, ...deletedEntryIds].map(entrySectionId));
       let issues: readonly EntryEditIssue[] = [];
       const result = yield* awaitPort(structural(
         runtime,
@@ -358,6 +370,8 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
         ),
         // Nothing was saved when an entry was refused, so every section is current.
         () => (issues.length > 0 ? [] : ['entries', ...(open ? [open.sectionId] : [])]),
+        signal,
+        (sectionId) => overwritten.has(sectionId),
       ));
       if (issues.length > 0) {
         throw new WorkshopWebMcpError(

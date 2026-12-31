@@ -106,7 +106,7 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime, { canEdit }:
           editorPath: entryId && input.action !== 'delete'
             ? `${path}?${new URLSearchParams({ preset: entryId })}` : path,
         };
-      })), ['opening-presets']));
+      })), ['opening-presets'], signal, input.action === 'create' ? undefined : (sectionId) => sectionId === 'opening-presets'));
     }),
   });
 }

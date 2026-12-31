@@ -1381,6 +1381,18 @@ describe('opening preset WebMCP management', () => {
     expect(h.coordinator.getSectionSnapshot('opening-presets')?.value).toEqual(persisted.value);
   });
 
+  it('asks for a fresh read before an update erases what the author typed', async () => {
+    const h = openingToolsHarness();
+    const local = (await h.read()).value;
+    local.openingPresets[openingId]!.displayName = 'Typed';
+    h.coordinator.update('opening-presets', local);
+
+    await expect(tool(h.tools, 'daoyuan.workshop.manage_opening_presets').execute({
+      action: 'update', expectedRevision: 3, entryId: openingId, value: foxPreset,
+    })).resolves.toMatchObject({ ok: false, error: { code: 'DRAFT_REVISION_CHANGED' } });
+    expect((await h.read()).value.openingPresets[openingId]!.displayName).toBe('Typed');
+  });
+
   it('creates and reorders presets beside 64 others', async () => {
     const h = openingToolsHarness();
     const ids = Array.from({ length: 64 }, (_, index) => `entry_01890f00-0000-7000-8001-${String(index).padStart(12, '0')}`);

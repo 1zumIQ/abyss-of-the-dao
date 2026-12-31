@@ -10,6 +10,7 @@ import {
   abortableRead,
   createDraftTool,
   draftPageSchema,
+  entrySectionId,
   requireDraftPageRevision,
   type DraftToolRuntime,
 } from './draft-tool-runtime';
@@ -36,7 +37,7 @@ const readEntriesResultSchema = z.object({
 
 /** Whether the page holds input for an entry that is not in the saved Draft yet. */
 function hasUnsavedInput(runtime: DraftToolRuntime, entryId: string): boolean {
-  const section = runtime.coordinator.getSectionSnapshot(`entry:${entryId}`);
+  const section = runtime.coordinator.getSectionSnapshot(entrySectionId(entryId));
   return section !== undefined && section.savedGeneration < section.generation;
 }
 

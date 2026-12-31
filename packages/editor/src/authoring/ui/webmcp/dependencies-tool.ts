@@ -84,7 +84,7 @@ export function createDependenciesTool(runtime: DraftToolRuntime, { canEdit }: D
           dependencies, conflicts: loaded.conflicts,
         }));
         return { ...result, action: input.action, targetId: input.targetId, editorPath: editorPath(runtime.draftId, 'relations') };
-      })), ['relations']));
+      })), ['relations'], signal));
     }),
   });
 }

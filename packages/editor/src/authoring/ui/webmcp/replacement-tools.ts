@@ -32,6 +32,7 @@ import {
   currentBindingFor,
   draftRevisionSchema,
   entryEditorPath,
+  entrySectionId,
   expectedDraftRevisionSchema,
   requireCurrentDraftRevision,
   savedChange,
@@ -280,6 +281,7 @@ export const manageReplacement = Effect.fn('editor.webmcp.manage-replacement')(f
       input.expectedRevision,
       expectedRevision => runtime.api.createEntry({ ...command, expectedRevision }),
       ['entries'],
+      signal,
     ));
     return response(result.entryId, result);
   }
@@ -290,6 +292,8 @@ export const manageReplacement = Effect.fn('editor.webmcp.manage-replacement')(f
     input.expectedRevision,
     expectedRevision => runtime.api.updateEntry({ ...command, entryId: input.entryId, expectedRevision }),
     ['entries', ...(binding ? [binding.sectionId] : [])],
+    signal,
+    (sectionId) => sectionId === entrySectionId(input.entryId),
   ));
   return response(input.entryId, result);
 });

@@ -83,6 +83,7 @@ export function createReleaseTools(runtime: DraftToolRuntime, { canSubmit, canVa
             return run;
           })),
           ['release'],
+          signal,
         ));
       }),
     }));
@@ -112,6 +113,7 @@ export function createReleaseTools(runtime: DraftToolRuntime, { canSubmit, canVa
             return { ...outcome, revision: outcome.validation.revision };
           })),
           ['release'],
+          signal,
         ));
       }),
     }));

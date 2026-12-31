@@ -533,6 +533,7 @@ export function createDraftSectionTools(
         expectedRevision: input.expectedRevision,
         value: input.value,
         isBindingCurrent: () => bindingMatches(binding, runtime.getCurrentBinding),
+        signal,
       }));
       return {
         bindingToken: binding.token,

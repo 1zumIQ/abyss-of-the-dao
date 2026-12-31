@@ -156,6 +156,7 @@ const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
           path: input.path,
         }),
         assetReferenceSectionIds(runtime.coordinator.getSnapshot()),
+        signal,
       ));
       return {
         action: input.action,
@@ -177,6 +178,7 @@ const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
           expectedRevision,
         }),
         assetReferenceSectionIds(runtime.coordinator.getSnapshot()),
+        signal,
       ));
       return {
         action: input.action,
@@ -197,6 +199,7 @@ const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
           expectedRevision,
         }),
         assetReferenceSectionIds(runtime.coordinator.getSnapshot()),
+        signal,
       ));
       return {
         action: input.action,

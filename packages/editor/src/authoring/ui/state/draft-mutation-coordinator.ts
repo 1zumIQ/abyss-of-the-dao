@@ -15,6 +15,7 @@ import {
   DraftStructuralReloadError,
   DraftRevisionConflictError,
   DraftMutationRequestError,
+  invocationAborted,
   isAuthoringRequestFailure,
   markFailureAnswered,
   settleAuthoringFailures,
@@ -123,6 +124,7 @@ export type DraftAgentReplaceAndFlushInput<Value> = Readonly<{
   expectedRevision: number;
   value: Value;
   isBindingCurrent: () => boolean;
+  signal: AbortSignal;
 }>;
 
 export type DraftAgentReplaceAndFlushResult = Readonly<{
@@ -138,6 +140,9 @@ export type DraftAgentStructuralInput<Result extends DraftStructuralMutationResu
   expectedRevision: number;
   mutate: DraftStructuralWrite<Result>;
   reloadSectionIds: DraftReloadSections;
+  /** Whether the command replaces or removes what a section holds, which its caller must have read. */
+  overwrites?: ((sectionId: string) => boolean) | undefined;
+  signal: AbortSignal;
 }>;
 
 type DraftStructuralExecution<Result extends DraftStructuralMutationResult> = Readonly<{
@@ -382,6 +387,7 @@ export class DraftMutationCoordinator {
     input: DraftAgentReplaceAndFlushInput<Value>,
   ): Promise<DraftAgentReplaceAndFlushResult> {
     return this.#run(Fiber.join(this.#enqueue(Effect.gen({ self: this }, function* () {
+      if (input.signal.aborted) return yield* Effect.fail(invocationAborted());
       const section = this.#sections.get(input.sectionId);
       if (
         !input.isBindingCurrent()
@@ -466,9 +472,15 @@ export class DraftMutationCoordinator {
         // not validate or freeze the older persisted Draft behind the local value.
         return yield* Effect.fail(new DraftMutationObservationError('DRAFT_SAVE_PENDING'));
       }
-      yield* this.#flushHumanDirtySections();
+      const flushed = yield* this.#flushHumanDirtySections();
+      // Saving can take a while, so the call may have been cancelled meanwhile.
+      if (input.signal.aborted) return yield* Effect.fail(invocationAborted());
       if (!this.#mountedSectionIds.has(input.sectionId)) {
         return yield* Effect.fail(new DraftMutationObservationError('CURRENT_SECTION_CHANGED'));
+      }
+      if (input.overwrites && this.#revision !== input.expectedRevision && flushed.some(input.overwrites)) {
+        // The caller has not read the input that was just saved, so its command would erase it.
+        return yield* Effect.fail(new DraftMutationObservationError('DRAFT_REVISION_CHANGED'));
       }
       const execution = yield* this.#structuralNow(
         input.sectionId,
@@ -647,15 +659,18 @@ export class DraftMutationCoordinator {
     });
   }
 
-  #flushHumanDirtySections(): Effect.Effect<void, unknown> {
+  /** Saves what the author typed, also while an earlier section saves, and names the saved sections. */
+  #flushHumanDirtySections(): Effect.Effect<readonly string[], unknown> {
     return Effect.gen({ self: this }, function* () {
+      const flushed: string[] = [];
       while (true) {
         const next = [...this.#sections].find(([, section]) => (
           section.dirtyOrigin === 'human'
           && section.savedGeneration < section.generation
         ));
-        if (!next) return;
+        if (!next) return flushed;
         yield* this.#flushNow(next[0]);
+        flushed.push(next[0]);
       }
     });
   }

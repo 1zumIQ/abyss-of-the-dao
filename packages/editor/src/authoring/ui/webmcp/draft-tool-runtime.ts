@@ -28,7 +28,7 @@ import {
   WorkshopAuthoringApiError,
   WorkshopAuthoringValidationError,
 } from '../api/request';
-import { declareAuthoringFailure, isAbort, isAuthoringRequestFailure, WorkshopWebMcpError } from '../failures';
+import { declareAuthoringFailure, invocationAborted, isAbort, isAuthoringRequestFailure, WorkshopWebMcpError } from '../failures';
 import { draftEditorPath, type DraftEditorSection } from '../routes';
 import type { DraftReleaseCommandResult } from '../state/release-command';
 import {
@@ -237,10 +237,6 @@ export function abortableRead<Value>(
   return untilAborted(awaitPort(read), signal, invocationAborted);
 }
 
-function invocationAborted(): DOMException {
-  return new DOMException('The WebMCP invocation was aborted', 'AbortError');
-}
-
 /** The Draft revision a result was read at or saved as. */
 export const draftRevisionSchema = savedAuthoringDraftSchemaV1.shape.revision;
 
@@ -348,12 +344,19 @@ export function entryEditorPath(draftId: string, entryId: string): string {
   return `${editorPath(draftId, 'entries')}?${search.toString()}`;
 }
 
+/** The section that holds the open editor of an entry. */
+export function entrySectionId(entryId: string): string {
+  return `entry:${entryId}`;
+}
+
 export function structural<Result extends Readonly<{ revision: number }>>(
   runtime: DraftToolRuntime,
   operation: DraftStructuralOperation,
   expectedRevision: number,
   mutate: (revision: number) => Promise<Result>,
   reloadSectionIds: DraftReloadSections,
+  signal: AbortSignal,
+  overwrites?: (sectionId: string) => boolean,
 ): Promise<Result> {
   const current = runtime.getCurrentBinding();
   const sectionId = current && bindingMatches(current, runtime.getCurrentBinding)
@@ -371,6 +374,8 @@ export function structural<Result extends Readonly<{ revision: number }>>(
     expectedRevision,
     mutate,
     reloadSectionIds,
+    signal,
+    overwrites,
   });
 }
 
