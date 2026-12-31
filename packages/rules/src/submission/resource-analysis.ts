@@ -3,8 +3,9 @@ import 'server-only';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import type { WorkshopResourceReferenceTextRange } from '@daoyuan/domain/dymod/resource-inspector';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
-import { replacementImagePatch, workshopEntryPatchAssetIds } from '@daoyuan/domain/entry-content';
+import { replacementImagePatch, workshopEntryPatchAssetIds, type WorkshopEntryAddition } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 
 import {
   ResourcePathError,
@@ -39,9 +40,23 @@ import {
 
 const MAX_RESOURCE_ANALYSIS_FINDINGS = 2_048;
 
-type SnapshotResourceAnalysis = Readonly<{
+/** The parts of a Draft that hold images and refer to them, with its uploaded resources materialized or not. */
+type ResourceReferenceContent = Readonly<{
+  assets: Readonly<Record<string, Readonly<{ path: string }>>>;
+  entries: Readonly<Record<string, ValidationSnapshotDataV3['draft']['data']['entries'][string]
+    | StoredValidationSnapshotData['draft']['data']['entries'][string]
+    | WorkshopEntryAddition<WorkshopEntryResourceKind, 'draft'>>>;
+  readme: string | null;
+  styles: Readonly<Record<string, string>>;
+}>;
+
+type ResourceAnalysis = Readonly<{
   findings: readonly ValidationRuleFindingV1[];
-  referencedAssetIds: ReadonlySet<string>;
+  /**
+   * Every asset a release keeps, with the places that refer to it, each once.
+   * The cover is kept without any.
+   */
+  references: ReadonlyMap<string, readonly ValidationLocatorV1[]>;
   complete: boolean;
 }>;
 
@@ -51,16 +66,16 @@ type SnapshotResourceAnalysis = Readonly<{
  */
 export function withReferencedAssets<Content extends Pick<StoredSubmissionContentData, 'assets'>>(
   content: Content,
-  { referencedAssetIds }: Pick<SnapshotResourceAnalysis, 'referencedAssetIds'>,
+  { references }: Pick<ResourceAnalysis, 'references'>,
 ) {
   const assets: StoredSubmissionContentData['assets'] = Object.fromEntries(
-    Object.entries(content.assets).filter(([assetId]) => referencedAssetIds.has(assetId)),
+    Object.entries(content.assets).filter(([assetId]) => references.has(assetId)),
   );
   return { ...content, assets };
 }
 
 // Separately decoded or mutable snapshots get their own analysis.
-const frozenSnapshotAnalyses = new WeakMap<object, SnapshotResourceAnalysis>();
+const frozenSnapshotAnalyses = new WeakMap<object, ResourceAnalysis>();
 
 /**
  * The runner materializes only Regex and script resources, which cannot
@@ -77,21 +92,34 @@ export function retainSubmissionResourceAnalysis(
 
 export function analyzeSnapshotResourceReferences(
   snapshot: ValidationSnapshotDataV3 | StoredValidationSnapshotData,
-): SnapshotResourceAnalysis {
-  const reusable = Object.isFrozen(snapshot);
-  const cached = reusable ? frozenSnapshotAnalyses.get(snapshot) : undefined;
+): ResourceAnalysis {
+  if (!Object.isFrozen(snapshot)) return analyzeResourceReferences(snapshot.draft.data);
+  const cached = frozenSnapshotAnalyses.get(snapshot);
   if (cached) return cached;
+  const analysis = analyzeResourceReferences(snapshot.draft.data);
+  frozenSnapshotAnalyses.set(snapshot, analysis);
+  return analysis;
+}
 
+/**
+ * Finds every reference to a managed image. A replacement whose edits are
+ * still an uploaded resource contributes none until they are materialized.
+ */
+export function analyzeResourceReferences(content: ResourceReferenceContent): ResourceAnalysis {
   const findings: ValidationRuleFindingV1[] = [];
-  const referencedAssetIds = new Set<string>();
-  const assetsByPath = new Map(Object.entries(snapshot.draft.data.assets).map(
+  const references = new Map<string, ValidationLocatorV1[]>();
+  const assetsByPath = new Map(Object.entries(content.assets).map(
     ([assetId, asset]) => [asset.path, assetId],
   ));
-  for (const assetId of workshopDymodPackageReleaseRootAssetIds(
-    snapshot.draft.data.assets,
-  )) {
-    referencedAssetIds.add(assetId);
+  for (const assetId of workshopDymodPackageReleaseRootAssetIds(content.assets)) {
+    references.set(assetId, []);
   }
+  const addReference = (assetId: string, locator: ValidationLocatorV1) => {
+    const locators = references.get(assetId);
+    // One text shares its locator across the references in it.
+    if (locators === undefined) references.set(assetId, [locator]);
+    else if (locators.at(-1) !== locator) locators.push(locator);
+  };
   let complete = true;
   let truncated = false;
 
@@ -170,7 +198,7 @@ export function analyzeSnapshotResourceReferences(
       ));
       return;
     }
-    referencedAssetIds.add(assetId);
+    addReference(assetId, locator);
   };
 
   const inspectMarkdown = (
@@ -212,22 +240,21 @@ export function analyzeSnapshotResourceReferences(
     }
   };
 
-  const entries: Readonly<Record<string, ValidationSnapshotDataV3['draft']['data']['entries'][string]
-    | StoredValidationSnapshotData['draft']['data']['entries'][string]>> = snapshot.draft.data.entries;
-  for (const [entryId, entry] of Object.entries(entries)) {
+  for (const [entryId, entry] of Object.entries(content.entries)) {
     if (isWorkshopReplacementEntry(entry)) {
       // A patch names the declaring package's new images by asset; images it
       // keeps from its target retain their owner's published URLs.
       if ('source' in entry) continue;
       replacementImagePatch(entry.type, entry)?.forEach((operation, index) => {
+        const locator = entryLocator(entryId, `/patch/${index}/value`);
         for (const assetId of workshopEntryPatchAssetIds([operation])) {
-          referencedAssetIds.add(assetId);
-          if (assetId in snapshot.draft.data.assets) continue;
+          addReference(assetId, locator);
+          if (assetId in content.assets) continue;
           complete = false;
           add(ruleFinding(
             'entry_image_asset_missing',
             'Replacement patch image references a missing managed image',
-            entryLocator(entryId, `/patch/${index}/value`),
+            locator,
           ));
         }
       });
@@ -237,13 +264,14 @@ export function analyzeSnapshotResourceReferences(
     if (!isWorkshopEntityEntry(entry)) continue;
     entry.content.images.forEach(({ assetId }, index) => {
       if (assetId === null) return;
-      referencedAssetIds.add(assetId);
-      if (!(assetId in snapshot.draft.data.assets)) {
+      const locator = entryLocator(entryId, `/content/images/${index}/assetId`);
+      addReference(assetId, locator);
+      if (!(assetId in content.assets)) {
         complete = false;
         add(ruleFinding(
           'entry_image_asset_missing',
           'Entry image references a missing managed image',
-          entryLocator(entryId, `/content/images/${index}/assetId`),
+          locator,
         ));
       }
     });
@@ -254,18 +282,19 @@ export function analyzeSnapshotResourceReferences(
     );
   }
 
-  if (snapshot.draft.data.readme !== null) {
+  if (content.readme !== null) {
     inspectMarkdown(
-      snapshot.draft.data.readme,
+      content.readme,
       readmeLocator(),
       'readme_parse_failed',
       'readme_raw_html_forbidden',
     );
   }
 
-  for (const path of Object.keys(snapshot.draft.data.styles).sort(compareBinaryText)) {
-    const source = snapshot.draft.data.styles[path];
+  for (const path of Object.keys(content.styles).sort(compareBinaryText)) {
+    const source = content.styles[path];
     if (source === undefined) continue;
+    const locator = styleLocator(path);
     try {
       const inspection = inspectCssResourceReferences(source);
       inspection.importRanges.forEach((textRange) => {
@@ -273,12 +302,12 @@ export function analyzeSnapshotResourceReferences(
         add(ruleFinding(
           'css_import_forbidden',
           'CSS @import is not allowed in a submission',
-          styleLocator(path),
+          locator,
           { textRange },
         ));
       });
       inspection.references.forEach(({ destination, textRange }) => {
-        resolveReference(path, destination, 'css', styleLocator(path), textRange);
+        resolveReference(path, destination, 'css', locator, textRange);
       });
     } catch (error) {
       if (!(error instanceof ResourceReferenceRewriteError)) throw error;
@@ -286,16 +315,10 @@ export function analyzeSnapshotResourceReferences(
       add(ruleFinding(
         'css_parse_failed',
         'CSS could not be parsed safely',
-        styleLocator(path),
+        locator,
       ));
     }
   }
 
-  const analysis: SnapshotResourceAnalysis = Object.freeze({
-    findings: Object.freeze(findings),
-    referencedAssetIds,
-    complete,
-  });
-  if (reusable) frozenSnapshotAnalyses.set(snapshot, analysis);
-  return analysis;
+  return Object.freeze({ findings: Object.freeze(findings), references, complete });
 }

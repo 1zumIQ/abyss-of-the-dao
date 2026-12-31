@@ -132,11 +132,16 @@ describe('Workshop Draft resolution preview', () => {
           range: '^5.2.0',
         }],
       }],
+      findings: [],
+      replacements: {
+        owners: [{ ownerId: 'daoyuan.core', range: '^5.2.0', reviewVersion: '5.2.0', selectedVersions: ['5.2.0'] }],
+        issues: [],
+      },
     });
     expect(loadTrustedCatalog).toHaveBeenCalledWith(transaction);
   });
 
-  it('returns structured resolver issues for every incompatible core', async () => {
+  it('returns the constraint that blocks every core', async () => {
     arrange(async () => source({ 'daoyuan.core': '^9.0.0' }), async () => catalog());
 
     const preview = await readDraftResolutionPreview(transaction, actor(), ids.draft, catalogPort);
@@ -146,13 +151,8 @@ describe('Workshop Draft resolution preview', () => {
       revision: 7,
       resolvable: false,
       compatibleCoreVersions: [],
-      attempts: [{
-        coreVersion: '5.2.0',
-        status: 'failed',
-        issues: expect.arrayContaining([
-          expect.objectContaining({ code: 'DEPENDENCY_RANGE_UNSATISFIED' }),
-        ]),
-      }],
+      attempts: [],
+      findings: [{ coreVersions: ['5.2.0'], issue: { code: 'DEPENDENCY_RANGE_UNSATISFIED' } }],
     });
   });
 
@@ -249,12 +249,7 @@ describe('Workshop Draft resolution preview', () => {
     expect(preview).toMatchObject({
       version: { status: 'invalid', code: 'VERSION_REQUIRED' },
       resolvable: false,
-      attempts: [{
-        status: 'failed',
-        issues: expect.arrayContaining([
-          expect.objectContaining({ code: 'DEPENDENCY_RANGE_UNSATISFIED' }),
-        ]),
-      }],
+      findings: [{ issue: { code: 'DEPENDENCY_RANGE_UNSATISFIED' } }],
     });
     expect(JSON.stringify(preview)).not.toContain('0.0.0');
   });
@@ -292,13 +287,41 @@ describe('Workshop Draft resolution preview', () => {
     await expect(readDraftResolutionPreview(transaction, actor(), ids.draft, catalogPort))
       .resolves.toMatchObject({
         version: { status: 'invalid', code: 'VERSION_REQUIRED' },
-        attempts: [{
-          status: 'failed',
-          issues: expect.arrayContaining([
-            expect.objectContaining({ code: 'NODE_CONFLICT' }),
-          ]),
-        }],
+        findings: [{ issue: { code: 'NODE_CONFLICT' } }],
       });
+  });
+
+  it('keeps the version placeholder out of findings about the draft itself', async () => {
+    const needsNewerDraft = trustedCatalogSnapshotDataSchemaV2.parse({
+      ...catalog(),
+      packages: [{
+        availability: 'available',
+        id: dependencyId,
+        type: 'dlc',
+        releases: [{
+          availability: 'available',
+          version: '1.0.0',
+          artifactSha256: 'd'.repeat(64),
+          blobIds: [],
+          dependencies: { [packageId]: '^2.0.0' },
+          conflicts: {},
+          contentVersion: 1,
+          entries: [],
+        }],
+      }],
+    });
+    arrange(
+      async () => ({ ...source(), draft: { ...source({ [dependencyId]: '^1.0.0' }).draft, version: '' } }),
+      async () => needsNewerDraft,
+    );
+
+    const preview = await readDraftResolutionPreview(transaction, actor(), ids.draft, catalogPort);
+
+    expect(preview?.findings).toMatchObject([{
+      coreVersions: ['5.2.0'],
+      issue: { code: 'DEPENDENCY_RANGE_UNSATISFIED', declaration: { targetId: packageId }, availableVersions: [] },
+    }]);
+    expect(JSON.stringify(preview)).not.toContain('0.0.0');
   });
 
   it('classifies other structurally incomplete candidate data before catalog I/O', async () => {

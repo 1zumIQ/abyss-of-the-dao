@@ -7,9 +7,11 @@ import {
   savedAuthoringDraftSchemaV1,
 } from '@daoyuan/editor/domain/contracts';
 import {
+  workshopAuthoringAssetReferencesSchema,
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
+  type WorkshopAuthoringAssetReferences,
   type WorkshopAuthoringAssetsReadModelV1,
   type WorkshopAuthoringStyleListV1,
   type WorkshopAuthoringStyleReadModelV1,
@@ -117,6 +119,15 @@ export function getAssets(
     draftPath(draftId, '/assets'),
     workshopAuthoringAssetsReadModelSchemaV1,
     authoring('get_assets'),
+  );
+}
+
+/** Where the saved Draft uses each of its images. */
+export function getAssetReferences(draftId: string): Promise<WorkshopAuthoringAssetReferences> {
+  return requestData(
+    draftPath(draftId, '/asset-references'),
+    workshopAuthoringAssetReferencesSchema,
+    authoring('get_asset_references'),
   );
 }
 

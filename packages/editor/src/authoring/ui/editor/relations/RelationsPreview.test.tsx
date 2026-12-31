@@ -27,7 +27,16 @@ vi.mock('../../api/relations', () => api);
 
 const draftId = 'fixture';
 const packageId = 'mod:example.self';
-type Preview = Pick<WorkshopDraftResolutionPreviewV1, 'revision' | 'resolvable' | 'compatibleCoreVersions' | 'attempts'>;
+type Preview = Pick<WorkshopDraftResolutionPreviewV1, 'revision' | 'resolvable' | 'compatibleCoreVersions' | 'attempts' | 'findings'>;
+type Issue = Preview['findings'][number]['issue'];
+
+/** A Draft that no Core admits, with one failed constraint. */
+function unresolved(issue: Issue, coreVersions = ['5.2.0']): Preview {
+  return {
+    revision: 1, resolvable: false, compatibleCoreVersions: [], attempts: [],
+    findings: [{ coreVersions, issue }],
+  };
+}
 
 const resolvedPreview: Preview = {
   revision: 1,
@@ -44,6 +53,7 @@ const resolvedPreview: Preview = {
       { id: packageId, kind: 'package' },
     ],
   }],
+  findings: [],
 };
 
 /** Each preview request takes the next queued response; later requests stay pending. */
@@ -97,14 +107,10 @@ afterEach(() => { act(() => { setClientLocale('en'); }); });
 describe('RelationsPreview', () => {
   it.each(['en', 'zh'] as const)('localizes resolver diagnostics in %s from structured targets and ranges', async (locale: Locale) => {
     const declaration = { declaredById: 'mod:pub.parent', targetId: 'mod:pub.child', range: '^2.0.0' };
-    server.responses = [{
-      revision: 1, resolvable: false, compatibleCoreVersions: [], attempts: [{
-        coreVersion: '5.2.0', status: 'failed', issues: [{
-          code: 'DEPENDENCY_RANGE_UNSATISFIED', message: 'Private internal English resolver diagnostic',
-          decisionTrail: [], dependencyPath: [], availableVersions: ['1.0.0'], declaration,
-        }],
-      }],
-    }];
+    server.responses = [unresolved({
+      code: 'DEPENDENCY_RANGE_UNSATISFIED', message: 'Private internal English resolver diagnostic',
+      decisionTrail: [], dependencyPath: [], availableVersions: ['1.0.0'], declaration,
+    })];
     act(() => { setClientLocale(locale); });
     renderPreview(1);
 
@@ -113,15 +119,11 @@ describe('RelationsPreview', () => {
   });
 
   it.each(['en', 'zh'] as const)('names the release and retired components of an ineligible release in %s', async (locale: Locale) => {
-    server.responses = [{
-      revision: 1, resolvable: false, compatibleCoreVersions: [], attempts: [{
-        coreVersion: '5.6.0', status: 'failed', issues: [{
-          code: 'RELEASE_INELIGIBLE', message: 'Private internal English resolver diagnostic',
-          decisionTrail: [], dependencyPath: [], packageId: 'mod:pub.legacy', version: '1.2.0',
-          componentIds: ['daoyuan.realm.immortal', 'daoyuan.regex.core.mvu.statusbar'],
-        }],
-      }],
-    }];
+    server.responses = [unresolved({
+      code: 'RELEASE_INELIGIBLE', message: 'Private internal English resolver diagnostic',
+      decisionTrail: [], dependencyPath: [], packageId: 'mod:pub.legacy', version: '1.2.0',
+      componentIds: ['daoyuan.realm.immortal', 'daoyuan.regex.core.mvu.statusbar'],
+    })];
     act(() => { setClientLocale(locale); });
     renderPreview(1);
 
@@ -131,6 +133,22 @@ describe('RelationsPreview', () => {
       components: 'daoyuan.realm.immortal · daoyuan.regex.core.mvu.statusbar',
     }))).toBeInTheDocument();
     expect(screen.queryByText('Private internal English resolver diagnostic')).not.toBeInTheDocument();
+  });
+
+  it('shows a failed constraint once, with every Core it blocks and the path that requires it', async () => {
+    const declaration = { declaredById: 'mod:pub.child', targetId: 'mod:pub.parent', range: '^2.0.0' };
+    const required = { declaredById: packageId, targetId: 'mod:pub.child', range: '^1.0.0' };
+    server.responses = [unresolved({
+      code: 'DEPENDENCY_RANGE_UNSATISFIED', message: 'Private internal English resolver diagnostic',
+      decisionTrail: [], dependencyPath: [required, declaration], availableVersions: ['1.0.0'], declaration,
+    }, ['5.6.0', '5.7.0'])];
+    renderPreview(1);
+
+    expect(await screen.findAllByText(t('DEPENDENCY_RANGE_UNSATISFIED', declaration))).toHaveLength(1);
+    expect(screen.getByText(t('checks.coreIssues', { version: '5.7.0, 5.6.0' }))).toBeInTheDocument();
+    expect(screen.getByText(t('checks.dependencyPath', {
+      path: `${packageId} → mod:pub.child ^1.0.0 · mod:pub.child → mod:pub.parent ^2.0.0`,
+    }))).toBeInTheDocument();
   });
 
   it('shows the checking state on the badge while results revalidate', async () => {
@@ -194,6 +212,7 @@ describe('RelationsPreview', () => {
       revision: 1,
       resolvable: true,
       compatibleCoreVersions: ['5.2.0', '5.3.0'],
+      findings: [],
       attempts: [5.2, 5.3].map((minor) => ({
         coreVersion: `5.${String(minor).split('.')[1]}.0`,
         status: 'resolved' as const,

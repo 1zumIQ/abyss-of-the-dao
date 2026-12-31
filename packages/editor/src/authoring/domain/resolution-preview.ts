@@ -2,13 +2,12 @@ import * as z from 'zod';
 
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
-  prePublicationCandidateResolutionAttemptSchemaV1,
+  candidateReplacementsSchema,
+  prePublicationResolutionFindingSchema,
+  prePublicationResolvedAttemptSchema,
 } from '@daoyuan/domain/resolution';
 
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
-
-const workshopDraftResolutionPreviewAttemptSchemaV1 =
-  prePublicationCandidateResolutionAttemptSchemaV1;
 
 export const workshopDraftResolutionPreviewVersionSchemaV1 = z.discriminatedUnion(
   'status',
@@ -55,7 +54,12 @@ export const workshopDraftResolutionPreviewSchemaV1 = z.object({
   version: workshopDraftResolutionPreviewVersionSchemaV1,
   resolvable: z.boolean(),
   compatibleCoreVersions: z.array(packageVersionSchema),
-  attempts: z.array(workshopDraftResolutionPreviewAttemptSchemaV1).min(1),
+  /** The selected graph of each compatible core. */
+  attempts: z.array(prePublicationResolvedAttemptSchema),
+  /** Every constraint that blocks a core the Draft's own core range admits. Never a review decision. */
+  findings: z.array(prePublicationResolutionFindingSchema),
+  /** Which exact owner versions this Draft's replacements meet. */
+  replacements: candidateReplacementsSchema,
 }).superRefine((preview, context) => {
   const attemptVersions = preview.attempts.map(({ coreVersion }) => coreVersion);
   if (new Set(attemptVersions).size !== attemptVersions.length) {
@@ -66,14 +70,9 @@ export const workshopDraftResolutionPreviewSchemaV1 = z.object({
     });
   }
 
-  const resolvedVersions = preview.attempts.flatMap((attempt) => (
-    attempt.status === 'resolved' ? [attempt.coreVersion] : []
-  ));
   if (
-    preview.compatibleCoreVersions.length !== resolvedVersions.length
-    || preview.compatibleCoreVersions.some((version, index) => (
-      version !== resolvedVersions[index]
-    ))
+    preview.compatibleCoreVersions.length !== attemptVersions.length
+    || preview.compatibleCoreVersions.some((version, index) => version !== attemptVersions[index])
   ) {
     context.addIssue({
       code: 'custom',
@@ -81,7 +80,7 @@ export const workshopDraftResolutionPreviewSchemaV1 = z.object({
       message: 'Compatible core versions must exactly match resolved attempts',
     });
   }
-  if (preview.resolvable !== (resolvedVersions.length > 0)) {
+  if (preview.resolvable !== (attemptVersions.length > 0)) {
     context.addIssue({
       code: 'custom',
       path: ['resolvable'],
@@ -90,9 +89,6 @@ export const workshopDraftResolutionPreviewSchemaV1 = z.object({
   }
 });
 
-export type WorkshopDraftResolutionPreviewAttemptV1 = z.infer<
-  typeof workshopDraftResolutionPreviewAttemptSchemaV1
->;
 export type WorkshopDraftResolutionPreviewVersionV1 = z.infer<
   typeof workshopDraftResolutionPreviewVersionSchemaV1
 >;

@@ -372,6 +372,11 @@ export function isAbort(error: unknown): error is DOMException {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
+/** A tool call its caller cancelled. */
+export function invocationAborted(): DOMException {
+  return new DOMException('The WebMCP invocation was aborted', 'AbortError');
+}
+
 /** The failures an authoring action can end with by design. Anything else a client or a store raises is a bug. */
 export function declareAuthoringFailure(raised: unknown): Error | undefined {
   if (isAbort(raised)) return raised;

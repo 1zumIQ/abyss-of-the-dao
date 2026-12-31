@@ -122,7 +122,8 @@ function editor(
   validationOverride?: WorkshopAuthorValidationRunTransportV1 | null,
 ): WorkshopAuthoringEditorReadModelV1 {
   return {
-    draft: { draftId },
+    draft: { draftId, revision: 7, frozen: false },
+    permissions: { canEdit: true, canValidate: true, canSubmit: true },
     validation: validationOverride === undefined
       ? validation(firstRunId, 2)
       : validationOverride,
@@ -397,8 +398,6 @@ describe('Authoring validation run polling', () => {
   it('withdraws a command result when a later editor read cannot verify its evidence', async () => {
     const shell = (overrides: Partial<WorkshopAuthoringEditorReadModelV1>) => ({
       ...editor(null),
-      draft: { draftId, revision: 7, frozen: false },
-      permissions: { canEdit: true, canValidate: true, canSubmit: true },
       validationUnavailable: false,
       ...overrides,
     } as WorkshopAuthoringEditorReadModelV1);

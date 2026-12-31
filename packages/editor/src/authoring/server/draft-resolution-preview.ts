@@ -15,9 +15,9 @@ import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopCandidateEntries } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  explainParsedPrePublicationCandidate,
+  inspectCandidateReplacements,
   prePublicationPackageCandidateSchemaV1,
-  resolveParsedPrePublicationCandidate,
-  type PrePublicationCandidateResolutionV1,
 } from '@daoyuan/domain/resolution';
 import type { ResolverIssue } from '@daoyuan/domain/resolution/contracts';
 import type { WorkshopValidationCatalogPort } from '@daoyuan/validation/server/catalog';
@@ -101,23 +101,6 @@ function projectInvalidVersionIssue(
   return { ...issue, decisionTrail };
 }
 
-function projectInvalidVersionResolution(
-  resolution: PrePublicationCandidateResolutionV1,
-  candidateId: string,
-): PrePublicationCandidateResolutionV1 {
-  return {
-    ...resolution,
-    attempts: resolution.attempts.map((attempt) => attempt.status === 'resolved'
-      ? attempt
-      : {
-          ...attempt,
-          issues: attempt.issues.map((issue) => (
-            projectInvalidVersionIssue(issue, candidateId)
-          )),
-        }),
-  };
-}
-
 /**
  * Resolves the current Draft against the cached current catalog, which
  * validation and review read too, instead of reading every release again.
@@ -149,18 +132,20 @@ export function readDraftResolutionPreview(
     } catch (error) {
       throw new WorkshopDraftResolutionPreviewError({ cause: error });
     }
-    const rawResolution = resolveParsedPrePublicationCandidate(
-      candidate,
-      (yield* awaitPort(catalog.readCurrent(transaction))).envelope.data,
-    );
-    const resolution = version.status === 'valid'
-      ? rawResolution
-      : projectInvalidVersionResolution(rawResolution, candidate.id);
+    const catalogData = (yield* awaitPort(catalog.readCurrent(transaction))).envelope.data;
+    const { attempts, findings, selectedVersions } = explainParsedPrePublicationCandidate(candidate, catalogData);
+    const compatibleCoreVersions = attempts.map(({ coreVersion }) => coreVersion);
     return workshopDraftResolutionPreviewSchemaV1.parse({
       draftId: source.draftId,
       revision: source.revision,
       version,
-      ...resolution,
+      resolvable: compatibleCoreVersions.length > 0,
+      compatibleCoreVersions,
+      attempts,
+      findings: version.status === 'valid' ? findings : findings.map((finding) => ({
+        ...finding, issue: projectInvalidVersionIssue(finding.issue, candidate.id),
+      })),
+      replacements: inspectCandidateReplacements(candidate, catalogData, selectedVersions),
     });
   }));
 }

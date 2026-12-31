@@ -16,6 +16,7 @@
     "./opening": "./src/opening/index.ts",
     "./submission": "./src/submission/index.ts",
     "./submission/findings": "./src/submission/findings.ts",
+    "./submission/replacements": "./src/submission/replacements.ts",
     "./submission/resource-analysis": "./src/submission/resource-analysis.ts",
     "./submission/ruleset-version": "./src/submission/ruleset-version.ts",
     "./tavern-apply": "./src/tavern-apply/index.ts",

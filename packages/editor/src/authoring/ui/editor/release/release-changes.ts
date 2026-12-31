@@ -10,6 +10,7 @@ import { entryFieldLabel } from '@daoyuan/release-presentation/domain/entry-fiel
 
 import type { WorkshopAuthoringDraftDiffTransport } from '@daoyuan/editor/authoring/domain';
 
+import type { validationLocatorPath } from '../../routes';
 import { formatBytes } from '../assets/asset-files';
 import { entryTypeLabel } from '../entries/kinds/presentation';
 import { messages } from './messages';
@@ -26,6 +27,8 @@ export interface ReleaseChangeRow {
   readonly label: string;
   readonly path: string;
   readonly value: string;
+  /** Where the editor shows it. */
+  readonly href?: ReturnType<typeof validationLocatorPath>;
 }
 
 export interface ReleaseChangeCategory {

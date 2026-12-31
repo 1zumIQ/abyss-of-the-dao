@@ -8,7 +8,7 @@ import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import semver from 'semver';
 
-import type { WorkshopDraftResolutionPreviewAttemptV1 } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopDraftResolutionPreviewV1 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { AuthoringFailureReport } from '../../components/AuthoringFailureReport';
@@ -16,11 +16,10 @@ import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useOptionalDraftEditor } from '../../state';
 import { useDraftResolutionPreviewProjection } from '../data/relations-data';
 import { useRelationTargetName } from './CommonRelationShortcuts';
-import { presentResolutionIssue } from './resolution-issue-presentation';
+import { declarationsText, presentResolutionIssue } from './resolution-issue-presentation';
 import { retryRead } from '../data/retry-read';
 
-type ResolvedAttempt = Extract<WorkshopDraftResolutionPreviewAttemptV1, { status: 'resolved' }>;
-type FailedAttempt = Extract<WorkshopDraftResolutionPreviewAttemptV1, { status: 'failed' }>;
+type ResolvedAttempt = WorkshopDraftResolutionPreviewV1['attempts'][number];
 
 function newestFirst(left: string, right: string): number {
   return semver.rcompare(left, right);
@@ -89,21 +88,21 @@ function LoadOrder({
   );
 }
 
-function AttemptIssues({ attempts }: Readonly<{ attempts: readonly FailedAttempt[] }>) {
+/** Each failed constraint once, under the Core versions it blocks. */
+function Findings({ findings }: Pick<WorkshopDraftResolutionPreviewV1, 'findings'>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   return (
     <ul className="c-relations-issues">
-      {attempts.map((attempt) => (
-        <li key={attempt.coreVersion}>
-          <span className="c-relations-label">{translateCopy('checks.coreIssues', { version: attempt.coreVersion })}</span>
-          <ul>
-            {attempt.issues.map((issue, issueIndex) => (
-              <li key={`${issue.code}:${issueIndex}`}>
-                {presentResolutionIssue(issue, locale)}
-              </li>
-            ))}
-          </ul>
+      {findings.map(({ coreVersions, issue }, index) => (
+        <li key={`${issue.code}:${index}`}>
+          <span className="c-relations-label">
+            {translateCopy('checks.coreIssues', { version: [...coreVersions].sort(newestFirst).join(', ') })}
+          </span>
+          <p>{presentResolutionIssue(issue, locale)}</p>
+          {issue.dependencyPath.length > 1 ? (
+            <small>{translateCopy('checks.dependencyPath', { path: declarationsText(issue.dependencyPath) })}</small>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -143,12 +142,8 @@ export function RelationsPreview({
         : previewState.error
           ? presentWorkshopAuthoringFailure(previewState.error, translateCopy('checks.failed'), locale)
           : null;
-  const resolved = preview?.attempts
-    .filter((attempt): attempt is ResolvedAttempt => attempt.status === 'resolved')
+  const resolved = [...preview?.attempts ?? []]
     .sort((left, right) => newestFirst(left.coreVersion, right.coreVersion))[0];
-  const failed = preview && !preview.resolvable
-    ? preview.attempts.filter((attempt): attempt is FailedAttempt => attempt.status === 'failed')
-    : [];
   const compatibleCore = preview ? coreSpan(preview.compatibleCoreVersions) ?? translateCopy('checks.none') : null;
   const selfVersion = preview?.version.status === 'valid' ? preview.version.value : '';
 
@@ -189,7 +184,7 @@ export function RelationsPreview({
         </dl>
       ) : null}
       {resolved ? <LoadOrder attempt={resolved} packageId={packageId} selfVersion={selfVersion} /> : null}
-      {failed.length > 0 ? <AttemptIssues attempts={failed} /> : null}
+      {preview && !preview.resolvable ? <Findings findings={preview.findings} /> : null}
     </section>
   );
 }

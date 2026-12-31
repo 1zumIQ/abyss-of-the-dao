@@ -482,16 +482,14 @@ describe('dependency checks', () => {
 
   it('reports a completed dependency graph failure as a problem', async () => {
     const declaration = { declaredById: 'mod:pub.parent', targetId: 'mod:pub.child', range: '^1.0.0' };
+    const issue = {
+      code: 'DEPENDENCY_TARGET_UNAVAILABLE', message: 'Private resolver diagnostic',
+      decisionTrail: [], dependencyPath: [], declaration,
+    };
     api.getDraftResolutionPreview.mockResolvedValue({
       draftId, revision: 1, version: { status: 'valid', value: '1.0.0' },
-      resolvable: false, compatibleCoreVersions: [],
-      attempts: [{
-        coreVersion: '5.3.0', status: 'failed',
-        issues: [{
-          code: 'DEPENDENCY_TARGET_UNAVAILABLE', message: 'Private resolver diagnostic',
-          decisionTrail: [], dependencyPath: [], declaration,
-        }],
-      }],
+      resolvable: false, compatibleCoreVersions: [], attempts: [],
+      findings: [{ coreVersions: ['5.3.0'], issue }],
     });
     renderEditor();
     const preview = checks();

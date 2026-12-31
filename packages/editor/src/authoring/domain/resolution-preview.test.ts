@@ -30,6 +30,8 @@ function preview() {
         range: '^5.2.0',
       }],
     }],
+    findings: [],
+    replacements: { owners: [], issues: [] },
   };
 }
 

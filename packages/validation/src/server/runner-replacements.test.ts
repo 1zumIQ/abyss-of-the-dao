@@ -21,7 +21,8 @@ import type { ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
 
 import { encodeValidationSnapshotFixture } from '@daoyuan/validation/testing/static-catalog';
 import { decodeValidationSnapshot } from './canonical';
-import { runValidationRuleset, type ValidationReplacementOriginalReader } from './runner';
+import type { ValidationReplacementOriginalReader } from './replacement-originals';
+import { runValidationRuleset } from './runner';
 import { encodeSubmissionCandidate } from './submission-projection';
 
 const target: WorkshopEntryPatchTarget = {

@@ -12,7 +12,7 @@ import {
   createDrizzleValidationPorts,
   type WorkshopValidationBindings,
 } from './drizzle-service-dependencies';
-import type { ValidationReplacementOriginalReader } from './runner';
+import type { ValidationReplacementOriginalReader } from './replacement-originals';
 import {
   createWorkshopValidationService,
   type WorkshopValidationService,

@@ -11,7 +11,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry/editor';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
-import type { WebMcpRegisterToolOptions, WebMcpTool } from '@daoyuan/webmcp/registration';
+import { installWebMcpHost, removeWebMcpHosts } from '@daoyuan/webmcp/testing/browser-host';
 
 import {
   createBlankAuthoringDraft,
@@ -64,6 +64,7 @@ const api = vi.hoisted(() => ({
   deleteEntry: vi.fn(),
   deleteEntries: vi.fn(),
   disableEntryRecursion: vi.fn(),
+  editEntries: vi.fn(),
   getAssets: vi.fn(),
   attachEntryContent: vi.fn(),
   cancelEntryContentUpload: vi.fn(async () => undefined),
@@ -450,7 +451,7 @@ beforeEach(() => {
 afterEach(() => {
   forgetRememberedState();
   vi.unstubAllGlobals();
-  Reflect.deleteProperty(document, 'modelContext');
+  removeWebMcpHosts();
 });
 
 describe('EntryWorkspace bulk deletion', () => {
@@ -1597,18 +1598,7 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it('uses the current filtered list for focus after WebMCP removes the selected entry', async () => {
-    const tools = new Map<string, WebMcpTool>();
-    Object.defineProperty(document, 'modelContext', {
-      configurable: true,
-      value: {
-        async registerTool(tool: WebMcpTool, { signal }: WebMcpRegisterToolOptions) {
-          tools.set(tool.name, tool);
-          signal.addEventListener('abort', () => {
-            if (tools.get(tool.name) === tool) tools.delete(tool.name);
-          }, { once: true });
-        },
-      },
-    });
+    const { registered, tools } = installWebMcpHost();
     api.deleteEntry.mockResolvedValue({ revision: 2, changed: true });
     api.getEntryList.mockResolvedValue(entryList(2, entriesWithout(entryA)));
     renderWorkspace({
@@ -1616,7 +1606,7 @@ describe('EntryWorkspace ordering coordination', () => {
       editor: editorReadModel(),
     });
     fireEvent.change(search(), { target: { value: 'C' } });
-    await waitFor(() => expect(tools.has('daoyuan.workshop.manage_entries')).toBe(true));
+    await registered('daoyuan.workshop.manage_entries');
     await act(async () => {
       await expect(tools.get('daoyuan.workshop.manage_entries')!.execute({
         action: 'delete', expectedRevision: 1, entryId: entryA,

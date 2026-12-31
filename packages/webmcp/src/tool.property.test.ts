@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
-import { createWebMcpTool } from './index';
+import { createWebMcpTool } from '@daoyuan/webmcp/tool';
 
 /** Execution options as WebMCP hosts and shims pass them. */
 const signalArb = fc.oneof(
@@ -26,6 +26,10 @@ const optionsArb = fc.oneof(
   }, { requiredKeys: [] }),
 );
 
+const described = {
+  title: 'Tool', description: 'A tool', outputSchema: z.json(), effect: 'none', output: 'trusted',
+} as const;
+
 describe('WebMCP tool invocation', () => {
   it('runs a tool only for absent options or an options object whose signal is absent or a real AbortSignal', async () => {
     await fc.assert(
@@ -35,8 +39,8 @@ describe('WebMCP tool invocation', () => {
           : generated;
         let runs = 0;
         const tool = createWebMcpTool({
+          ...described,
           name: 'read',
-          description: 'Read',
           inputSchema: z.object({}),
           execute: (_input, { signal }) => {
             runs += 1;
@@ -63,10 +67,10 @@ describe('WebMCP tool invocation', () => {
 
   it('returns any JSON result unchanged', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.jsonValue(), async (result) => {
+      fc.asyncProperty(fc.jsonValue() as fc.Arbitrary<z.JSONType>, async (result) => {
         const tool = createWebMcpTool({
+          ...described,
           name: 'echo',
-          description: 'Echo',
           inputSchema: z.object({}),
           execute: () => result,
         });

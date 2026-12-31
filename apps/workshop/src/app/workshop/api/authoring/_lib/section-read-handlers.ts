@@ -23,7 +23,8 @@ import {
   type DynamicParameters,
 } from './read-http';
 
-function resolveDraftEntry(packageRecordId: string) {
+/** Opens the uploaded resources of one package's Draft entries. */
+export function resolveDraftEntry(packageRecordId: string) {
   return createEntryContentResolver({ privateStore: createWorkshopBlobReadPlatform().privateStore, packageRecordId });
 }
 

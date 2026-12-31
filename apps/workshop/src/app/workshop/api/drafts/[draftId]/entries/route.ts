@@ -26,3 +26,9 @@ export function DELETE(request: Request, context: DraftEntriesRouteContext): Pro
     request, context.params, 'DELETE', workshopDraftSectionCommands.deleteEntries,
   );
 }
+
+export function PATCH(request: Request, context: DraftEntriesRouteContext): Promise<Response> {
+  return runWorkshopDraftSectionCommand(
+    request, context.params, 'PATCH', workshopDraftSectionCommands.editEntries,
+  );
+}

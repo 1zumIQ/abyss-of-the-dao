@@ -6,5 +6,8 @@ export * from './authoring-mode';
 export * from './editor-route';
 export * from './editor-navigation';
 export * from './draft-diff';
+export * from './asset-references';
+export * from './entry-details';
 export * from './resolution-preview';
+export * from './update-preview';
 export * from './replacement-originals';
