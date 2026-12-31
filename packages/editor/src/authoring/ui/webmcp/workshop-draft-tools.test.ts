@@ -199,6 +199,7 @@ describe('Workshop Draft tools', () => {
       'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.read_entries',
+      'daoyuan.workshop.preview_update',
       'daoyuan.workshop.read_image_uses',
       'daoyuan.workshop.read_entry_source',
       'daoyuan.workshop.list_targets',
@@ -263,6 +264,7 @@ describe('Workshop Draft tools', () => {
     expect(readOnlyAuthor).toEqual(expect.arrayContaining([
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.read_entries',
+      'daoyuan.workshop.preview_update',
       'daoyuan.workshop.read_image_uses',
       'daoyuan.workshop.read_current_section',
       'daoyuan.wiki.search',

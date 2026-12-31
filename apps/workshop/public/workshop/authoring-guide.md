@@ -113,6 +113,17 @@ A version cannot use two images that hold the same file (`asset_blob_duplicate`)
 
 Images with different files are never the same image, even when they look alike. For a replacement, `inspect_draft` `view=replacement` shows both kinds of image in `edited`: those with a `url` come from the original, and those with an `assetId` are this draft's additions.
 
+### Check what an update does to existing installs
+
+An update keeps the player's switch of every entry whose ID stays, and a new default reaches new installs only. An entry that was on in the published version and is off by default in the draft stays on for everyone who had it on. `daoyuan.workshop.preview_update` shows this before you publish.
+
+- `enabled` counts the entries that are on after a new install and after an update. The installs are simulated: `publishedDefaults` kept every default, `allOff` turned everything off, and `unreadable` has switches that cannot be read, so new defaults apply. What players really chose is unknown.
+- `entries` lists what differs: `stays-on` and `stays-off` entries keep their ID while the default changes, `added` entries have a new ID and start from their default, and `removed` entries leave every install.
+- `overlaps` lists kept entries that have the same text as one of the draft's replacements, or share a trigger key with it. Both can be on after an update. Read both with `read_entries` or `inspect_draft` `view=replacement` before you decide. A match does not prove that both trigger.
+- `unchecked` lists the replacements whose content could not be determined. Their overlaps are unknown, not absent.
+
+To retire an entry for new installs only, keep its ID and turn its default off. To take it out of every install, delete it. Deleting it and adding the same content again gives it a new ID, which loses the player's choice. Tell the user which of these an update will do, and delete entries only when they asked for it.
+
 ### Opening presets
 
 Use this section only when the user needs an opening preset; do not append one by default because a MOD contains characters or a story. A complete opening loads a full player configuration; a partial combination supplements selected scenario, technique or character information.
@@ -127,7 +138,7 @@ Which tools exist depends on the page and the draft. After you open another page
 
 | Available when | Tools |
 | --- | --- |
-| Always, on a draft page | `daoyuan.workshop.read_authoring_guide`, `daoyuan.workshop.inspect_draft`, `daoyuan.workshop.read_entries`, `daoyuan.workshop.read_image_uses`, `daoyuan.workshop.read_entry_source`, `daoyuan.workshop.list_targets`, `daoyuan.workshop.manage_dependencies`, `daoyuan.wiki.search`, `daoyuan.wiki.read` |
+| Always, on a draft page | `daoyuan.workshop.read_authoring_guide`, `daoyuan.workshop.inspect_draft`, `daoyuan.workshop.read_entries`, `daoyuan.workshop.preview_update`, `daoyuan.workshop.read_image_uses`, `daoyuan.workshop.read_entry_source`, `daoyuan.workshop.list_targets`, `daoyuan.workshop.manage_dependencies`, `daoyuan.wiki.search`, `daoyuan.wiki.read` |
 | A section or entry is open | `daoyuan.workshop.read_current_section` |
 | That section or entry can be edited | `daoyuan.workshop.update_current_section` |
 | The draft can be edited | `daoyuan.workshop.manage_entries`, `daoyuan.workshop.manage_assets`, `daoyuan.workshop.manage_opening_presets` |

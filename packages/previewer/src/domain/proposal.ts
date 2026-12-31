@@ -582,23 +582,25 @@ function releaseFromProposedPackage(
   };
 }
 
+/** The switch an install has for an entry. One that could not be read is not editable. */
+export type LocalPreviewInstalledEntryV1 = Pick<
+  LocalPreviewProposedEntryV1,
+  'entryId' | 'kind' | 'enabled' | 'editable' | 'source'
+>;
+
 /**
- * Rebases one exact PackageRelease by stable entryId. Existing switches are
- * carried, new entries use release defaults, and removed entries disappear.
+ * Moves an install's switches to the entries of a release by stable entryId.
+ * Existing switches are carried, new entries use release defaults, and removed
+ * entries disappear.
  */
-export function rebaseLocalPreviewExactReleaseV1(
-  current: LocalPreviewProposedPackageV1 | null,
-  target: LocalPreviewExactReleaseV1,
+export function rebaseLocalPreviewEntriesV1(
+  current: readonly LocalPreviewInstalledEntryV1[],
+  target: LocalPreviewExactReleaseV1['entries'],
   execution: LocalExecutionGatesV1,
-): LocalPreviewProposedPackageV1 {
-  const currentEntries = new Map((current?.entries ?? []).map((entry) => (
-    [entry.entryId, entry] as const
-  )));
-  const exactCurrentRelease = current?.id === target.packageId
-    && current.packageType === target.packageType
-    && current.version === target.version
-    && current.artifactSha256 === target.artifactSha256;
-  const entries = Object.freeze([...target.entries]
+  exactCurrentRelease = false,
+): readonly LocalPreviewProposedEntryV1[] {
+  const currentEntries = new Map(current.map((entry) => [entry.entryId, entry] as const));
+  return Object.freeze([...target]
     .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
     .map((entry): LocalPreviewProposedEntryV1 => {
       const currentEntry = currentEntries.get(entry.entryId);
@@ -629,6 +631,19 @@ export function rebaseLocalPreviewExactReleaseV1(
           : 'release-default',
       });
     }));
+}
+
+/** Rebases one exact PackageRelease onto the package's current switches. */
+export function rebaseLocalPreviewExactReleaseV1(
+  current: LocalPreviewProposedPackageV1 | null,
+  target: LocalPreviewExactReleaseV1,
+  execution: LocalExecutionGatesV1,
+): LocalPreviewProposedPackageV1 {
+  const exactCurrentRelease = current?.id === target.packageId
+    && current.packageType === target.packageType
+    && current.version === target.version
+    && current.artifactSha256 === target.artifactSha256;
+  const entries = rebaseLocalPreviewEntriesV1(current?.entries ?? [], target.entries, execution, exactCurrentRelease);
   return Object.freeze({
     kind: 'package',
     id: target.packageId,

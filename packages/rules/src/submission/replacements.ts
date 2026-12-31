@@ -64,8 +64,21 @@ export type WorkshopValidationRuleInput = ValidationSnapshotDataV3 & Readonly<{
   replacementOriginals?: WorkshopReplacementOriginals;
 }>;
 
-type SnapshotEntry = ValidationSnapshotDataV3['draft']['data']['entries'][string];
-type OriginalSnapshot = StoredValidationSnapshotData | ValidationSnapshotDataV3;
+type SnapshotDraft = ValidationSnapshotDataV3['draft']['data'];
+type SnapshotEntry = SnapshotDraft['entries'][string];
+type OriginalSnapshot = Pick<StoredValidationSnapshotData | ValidationSnapshotDataV3, 'packageId' | 'trustedCatalog'> & Readonly<{
+  draft: Readonly<{ data: Pick<SnapshotDraft, 'dependencies' | 'version'> }>;
+}>;
+
+/**
+ * What the replacement analysis reads of a snapshot. The editor composes it
+ * from a saved Draft and the current catalog, so both evaluate replacements
+ * in the same way.
+ */
+export type WorkshopReplacementInput = OriginalSnapshot & Readonly<{
+  draft: Readonly<{ data: Pick<SnapshotDraft, 'dependencies' | 'version' | 'entries'> }>;
+  replacementOriginals?: WorkshopReplacementOriginals;
+}>;
 
 /** One successful evaluation of a replacement against one exact owner version. */
 export type WorkshopReplacementEvaluation = Readonly<{
@@ -254,7 +267,7 @@ function prepareReplacement<Entry extends ReplacementEntry | StoredReplacement>(
 }
 
 function evaluateReplacement(
-  input: WorkshopValidationRuleInput,
+  input: WorkshopReplacementInput,
   prepared: PreparedReplacement,
   bodyHashes: Map<string, string>,
 ): WorkshopReplacementAnalysis {
@@ -320,12 +333,12 @@ function prepareEntries<Entry extends SnapshotEntry | StoredValidationSnapshotDa
   };
 }
 
-export function prepareSubmissionReplacements(input: ValidationSnapshotDataV3) {
+export function prepareSubmissionReplacements(input: WorkshopReplacementInput) {
   return prepareEntries(input, input.draft.data.entries);
 }
 
-export function workshopReplacementOriginalRequests(input: OriginalSnapshot) {
-  return prepareEntries<OriginalSnapshot['draft']['data']['entries'][string]>(input, input.draft.data.entries).requests;
+export function workshopReplacementOriginalRequests(input: StoredValidationSnapshotData | ValidationSnapshotDataV3) {
+  return prepareEntries<(typeof input)['draft']['data']['entries'][string]>(input, input.draft.data.entries).requests;
 }
 
 /**
@@ -360,7 +373,7 @@ function contributorMessage(entryIds: readonly string[], message: (names: string
 }
 
 function mergeReplacements(
-  input: WorkshopValidationRuleInput,
+  input: WorkshopReplacementInput,
   replacements: readonly WorkshopReplacementAnalysis[],
 ): WorkshopSubmissionReplacementAnalysis['mergeFindings'] {
   const groups = groupReplacementDeclarations(replacements, ({ entryId }) => ({
@@ -419,7 +432,7 @@ const frozenAnalyses = new WeakMap<object, WorkshopSubmissionReplacementAnalysis
  * originals come only from the input's port.
  */
 export function analyzeSubmissionReplacements(
-  input: WorkshopValidationRuleInput,
+  input: WorkshopReplacementInput,
 ): WorkshopSubmissionReplacementAnalysis {
   const reusable = Object.isFrozen(input);
   const cached = reusable ? frozenAnalyses.get(input) : undefined;

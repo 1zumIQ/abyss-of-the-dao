@@ -51,6 +51,7 @@ const routes: readonly Readonly<{
   { path: 'authoring/entry-originals', load: () => import('../authoring/entry-originals/route'), methods: ['GET'] },
   { path: 'authoring/entry-targets', load: () => import('../authoring/entry-targets/route'), methods: ['GET'] },
   { path: 'drafts/[draftId]/resolution-preview', load: () => import('../drafts/[draftId]/resolution-preview/route'), methods: ['GET'] },
+  { path: 'drafts/[draftId]/update-preview', load: () => import('../drafts/[draftId]/update-preview/route'), methods: ['GET'] },
   { path: 'drafts/[draftId]/style-order', load: () => import('../drafts/[draftId]/style-order/route'), methods: ['PUT'] },
   { path: 'drafts/[draftId]/styles/[styleName]', load: () => import('../drafts/[draftId]/styles/[styleName]/route'), methods: ['DELETE', 'GET', 'PUT'] },
   { path: 'drafts/[draftId]/styles', load: () => import('../drafts/[draftId]/styles/route'), methods: ['GET', 'POST'] },

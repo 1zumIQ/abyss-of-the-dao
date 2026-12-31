@@ -47,6 +47,7 @@ import {
 import {
   getDraftDiff,
   getEntryDetails,
+  getUpdatePreview,
   getValidationRun,
   startValidation,
   submitDraft,
@@ -70,6 +71,7 @@ export const defaultWorkshopDraftToolApi = {
   getAssetReferences,
   getDraftDiff,
   getEntryDetails,
+  getUpdatePreview,
   getValidationRun,
   getValidationFindings,
   searchRegistryTargets,

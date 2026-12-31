@@ -58,6 +58,17 @@ function projectAuthoringDraftForReviewDiff(
   }
 }
 
+/** The verified content of the release a Draft builds on, or null before the first one. */
+export const readDraftBaseline = Effect.fn('editor.read-draft-baseline')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  { packageRecordId, baseReleaseId }: Pick<CurrentDraftSource, 'packageRecordId' | 'baseReleaseId'>,
+) {
+  if (baseReleaseId === null) return null;
+  const persisted = yield* readReleaseDiffBaseline(transaction, { packageRecordId, baseReleaseId });
+  if (persisted === null) throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
+  return persisted.content;
+});
+
 /** A Draft the actor may read beside the release it builds on, which is null before the first one. */
 export const readDraftComparison = Effect.fn('editor.read-draft-comparison')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -72,16 +83,9 @@ export const readDraftComparison = Effect.fn('editor.read-draft-comparison')(fun
   if (!source || !canReadCurrentDraft(actor, source)) return null;
 
   const current = projectAuthoringDraftForReviewDiff(source);
-  if (source.baseReleaseId === null) return { source, baseline: null, current };
-  const persisted = yield* readReleaseDiffBaseline(transaction, {
-    packageRecordId: source.packageRecordId,
-    baseReleaseId: source.baseReleaseId,
-  });
-  if (persisted === null) {
-    throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
-  }
+  const baseline = yield* readDraftBaseline(transaction, source);
   try {
-    return { source, baseline: projectSubmissionForReviewDiff(persisted.content), current };
+    return { source, baseline: baseline && projectSubmissionForReviewDiff(baseline), current };
   } catch (cause) {
     throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
   }

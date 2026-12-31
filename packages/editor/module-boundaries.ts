@@ -227,6 +227,7 @@ export default {
       'editor.domain.kinds',
       'editor.drafts',
       'monitoring.failure-phase',
+      'previewer.domain',
       'publication.domain',
       'publication.server',
       'registry.server',

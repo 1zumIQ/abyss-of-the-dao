@@ -1,10 +1,4 @@
 'use client';
-import { translate } from '@daoyuan/i18n/core';
-
-
-import { messages } from '../messages';
-
-
 import { useCallback, useRef, useState } from 'react';
 import useSWR from 'swr';
 import * as Effect from 'effect/Effect';
@@ -17,50 +11,30 @@ import {
   isRetryableWorkshopDataError,
   isWorkshopDataPaused,
   shouldWithdrawWorkshopData,
-  workshopDataMismatch,
 } from '@daoyuan/workshop-client/data';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getDraftDiff,
+  getUpdatePreview,
   getValidationRun,
 } from '../../api/release';
-import { authoring } from '../../api/request';
+import { useDraftView } from './draft-view';
 import {
   VALIDATION_POLL_MAX_ERRORS,
   validationPollDelay,
 } from './validation-polling';
 import { authoringDataKeys } from '../../data-keys';
 
-export function useDraftDiffProjection(
-  draftId: string,
-  revision: number | null,
-) {
-
-  const state = useSWR(
-    revision === null ? null : authoringDataKeys.draftDiff(draftId, revision),
-    () => runPromise(Effect.gen(function* () {
-      const diff = yield* awaitPort(getDraftDiff(draftId));
-      if (diff.revision !== revision) {
-        return yield* Effect.fail(workshopDataMismatch(
-          translate(messages, 'en', "usedraftdiffprojection.theDraftVersionForTheVersionDiffHasChanged"),
-          authoring('get_draft_diff'),
-        ));
-      }
-      return diff;
-    })),
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-    },
+export function useDraftDiffProjection(draftId: string, revision: number | null) {
+  return useDraftView(
+    'get_draft_diff', revision, (saved) => authoringDataKeys.draftDiff(draftId, saved), () => getDraftDiff(draftId),
   );
-  const error: unknown = state.error;
-  return {
-    ...state,
-    error,
-    data: shouldWithdrawWorkshopData(error) ? undefined : state.data,
-  };
+}
+
+export function useUpdatePreview(draftId: string, revision: number | null) {
+  return useDraftView(
+    'get_update_preview', revision, (saved) => authoringDataKeys.updatePreview(draftId, saved), () => getUpdatePreview(draftId),
+  );
 }
 
 export function useValidationRunPolling(

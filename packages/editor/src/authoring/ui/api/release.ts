@@ -2,8 +2,10 @@
 import {
   workshopAuthoringDraftDiffTransportCodec,
   workshopAuthoringEntryDetailsSchema,
+  workshopDraftUpdatePreviewSchema,
   type WorkshopAuthoringDraftDiffTransport,
   type WorkshopAuthoringEntryDetails,
+  type WorkshopDraftUpdatePreview,
   type WorkshopEntryDetailsRequest,
 } from '@daoyuan/editor/authoring/domain';
 import {
@@ -47,6 +49,15 @@ export function getEntryDetails(
     `${draftPath(draftId, '/entry-details')}?${query}`,
     workshopAuthoringEntryDetailsSchema,
     authoring('get_entry_details'),
+  );
+}
+
+/** What the saved Draft does to new and to existing installs. */
+export function getUpdatePreview(draftId: string): Promise<WorkshopDraftUpdatePreview> {
+  return requestData(
+    draftPath(draftId, '/update-preview'),
+    workshopDraftUpdatePreviewSchema,
+    authoring('get_update_preview'),
   );
 }
 

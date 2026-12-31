@@ -5,7 +5,6 @@ import { messages as editorMessages } from '../messages';
 export const messages = defineMessages({
   "en": {
     ...editorMessages.en,
-    "usedraftresolutionpreviewprojection.theDraftVersionForTheDependencyPreviewHasChanged": "Draft updated. Refresh the dependency preview.",
     "relations.title": "Dependencies and conflicts",
     "relations.help": "What this work needs, and what it cannot run with. Compatibility is checked after saving.",
     "relations.readOnly": "This draft is read-only.",
@@ -101,7 +100,6 @@ export const messages = defineMessages({
   },
   "zh": {
     ...editorMessages.zh,
-    "usedraftresolutionpreviewprojection.theDraftVersionForTheDependencyPreviewHasChanged": "草稿已更新，请刷新依赖预览。",
     "relations.title": "依赖与冲突",
     "relations.help": "本作品需要什么，以及不能与什么同时运行。保存后检查兼容性。",
     "relations.readOnly": "此草稿为只读。",

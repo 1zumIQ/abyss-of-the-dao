@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import * as Effect from 'effect/Effect';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -10,10 +8,8 @@ import {
   workshopEntryDetailsRequestSchema,
   type WorkshopAuthoringEntryDetails,
 } from '@daoyuan/editor/authoring/domain';
-import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 
-import type { CurrentDraftSource } from './current-draft-source';
+import { comparedDraft, entryId as id, entryIds as range, lore, otherAuthor, owner, type FixtureEntries } from './__fixtures__/compared-draft';
 import { readDraftEntryDetails } from './entry-details';
 
 const mocks = vi.hoisted(() => ({ source: vi.fn(), baseline: vi.fn() }));
@@ -25,18 +21,8 @@ vi.mock('@daoyuan/validation/server/release-baseline', () => ({
   readReleaseDiffBaseline: () => Effect.sync(mocks.baseline),
 }));
 
-const profileId = '01890d57-02d8-7cc1-98a1-123456789ab3';
-const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const owner: WorkshopActor = { profileId, publisherId, status: 'active', roles: [] };
-const id = (index: number) => `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`;
-const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => id(from + index));
 const body = '/content/worldbook/content';
 
-type Entries = Readonly<Record<string, unknown>>;
-const lore = (localId: number, content: string) => ({
-  type: 'worldbook', operation: 'add',
-  content: { displayName: `Lore ${localId}`, images: [], worldbook: { ...createDymodTestWorldbook(), id: localId, comment: `Lore ${localId}`, content } },
-});
 const regex = (name: string) => ({
   type: 'regex', operation: 'add', name, enabled: true, localId: '01890d57-02d8-4cc1-98a1-123456789abc',
   source: { kind: 'draft_private', privateObjectId: '01890d57-02d8-7cc1-98a1-123456789aff', blobId: `sha256:${'b'.repeat(64)}`, byteLength: 64 },
@@ -47,30 +33,10 @@ const replacement = {
 };
 const edits = [{ op: 'replace', path: body.slice('/content'.length), value: 'New snow' }];
 
-/** A Draft at revision 3 with `saved` entries, on a 1.0.0 release with `published` ones. */
-function arrange(saved: Entries, published: Entries | null) {
-  const blank = createBlankAuthoringDraft('Weather');
-  const ordered = (entries: Entries, type: string) => Object.entries(entries)
-    .filter(([, entry]) => (entry as { type: string }).type === type && (entry as { operation: string }).operation === 'add').map(([entryId]) => entryId);
-  const content = (entries: Entries) => ({
-    ...blank, summary: 'A test package', dependencies: { 'daoyuan.core': '^5.2.0' }, entries,
-    ordering: { ...blank.ordering, worldbookOrder: ordered(entries, 'worldbook'), regexOrder: ordered(entries, 'regex') },
-  });
-  const packageId = `mod:${publisherId}.weather`;
-  const source = {
-    draftId: '01890d57-02d8-7cc1-98a1-123456789ab1', revision: 3, packageRecordId: '01890d57-02d8-7cc1-98a1-123456789ab2',
-    packageId, packageType: 'mod', ownerProfileId: profileId,
-    baseReleaseId: published && '01890d57-02d8-7cc1-98a1-123456789ab7', draft: { ...content(saved), version: '1.1.0' },
-  } as CurrentDraftSource;
+function arrange(saved: FixtureEntries, published: FixtureEntries | null) {
+  const { source, baseline } = comparedDraft(saved, published);
   mocks.source.mockReset().mockReturnValue(source);
-  mocks.baseline.mockReset().mockImplementation(() => {
-    const { version: _, displayName, ...rest } = content(published!);
-    return {
-      content: storedSubmissionContentDataSchema.parse({
-        ...rest, package: { type: 'mod', id: packageId, name: packageId.slice(4), publisherId, version: '1.0.0', displayName },
-      }),
-    };
-  });
+  mocks.baseline.mockReset().mockImplementation(baseline);
   const readPatch = vi.fn(async () => ({ type: 'worldbook', operation: 'replace', target: replacement.target, patch: edits }));
   return {
     readPatch,
@@ -173,7 +139,7 @@ describe('entry details', () => {
   });
 
   it('is hidden from other authors', async () => {
-    await expect(arrange({ [id(1)]: lore(1, 'New') }, null).read({}, { ...owner, profileId: '01890d57-02d8-7cc1-98a1-123456789ab4' }))
+    await expect(arrange({ [id(1)]: lore(1, 'New') }, null).read({}, otherAuthor))
       .resolves.toBeNull();
   });
 });

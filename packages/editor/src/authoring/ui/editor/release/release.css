@@ -313,6 +313,33 @@
   background: color-mix(in srgb, var(--error) 14%, transparent);
 }
 
+/* Existing installs: how many entries end up on, then the entries behind the numbers. */
+.c-update {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.c-update > .c-hint:first-child {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.c-update__installs {
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-update__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
 .c-changes__more {
   padding: var(--space-2) var(--space-4) var(--space-4);
 }

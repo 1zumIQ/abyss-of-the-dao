@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 
 import type { SubmissionOriginalReader } from '@daoyuan/domain/submission/content';
 import type { SubmissionOriginalRequestsRead } from '@daoyuan/validation/server/drizzle-submission-lineage';
-import type { ValidationReplacementOriginalReader } from '@daoyuan/validation/server/runner';
+import type { ValidationReplacementOriginalReader } from '@daoyuan/validation/server/replacement-originals';
 import { workshopEntryPatchTargetKey, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';

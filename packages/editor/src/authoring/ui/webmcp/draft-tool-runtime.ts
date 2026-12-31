@@ -278,6 +278,23 @@ export function requireCurrentDraftRevision(
   );
 }
 
+/** Where a page starts, and the Draft revision that all pages of one read share. */
+export const draftPageSchema = z.strictObject({ revision: draftRevisionSchema, offset: nonnegativeSafeIntegerSchema });
+
+/** The revision a page was read at, which is the one its first page had. */
+export function requireDraftPageRevision(
+  runtime: DraftToolRuntime,
+  serverRevision: number,
+  page: z.output<typeof draftPageSchema> | undefined,
+): number {
+  const revision = requireCurrentDraftRevision(runtime, serverRevision);
+  if (!page || page.revision === revision) return revision;
+  throw new WorkshopWebMcpError(
+    'ENTRY_PAGES_CHANGED',
+    "The draft was saved after the first page, so this page would not belong to the same revision. Read again without page.",
+  );
+}
+
 export function bindingMatches(
   binding: CurrentDraftSectionBinding,
   getCurrentBinding: () => CurrentDraftSectionBinding | null,

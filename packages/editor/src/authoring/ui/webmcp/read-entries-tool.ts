@@ -9,16 +9,12 @@ import { workshopAuthoringEntryDetailsSchema, workshopEntryDetailsRequestSchema 
 import {
   abortableRead,
   createDraftTool,
-  draftRevisionSchema,
-  requireCurrentDraftRevision,
-  WorkshopWebMcpError,
+  draftPageSchema,
+  requireDraftPageRevision,
   type DraftToolRuntime,
 } from './draft-tool-runtime';
 
 const request = workshopEntryDetailsRequestSchema.shape;
-
-/** Where a page starts, and the Draft revision that all pages of one read share. */
-const pageSchema = z.strictObject({ revision: draftRevisionSchema, offset: request.offset.unwrap() });
 
 const readEntriesInputSchema = z.strictObject({
   entryIds: request.entryIds.describe(
@@ -27,12 +23,12 @@ const readEntriesInputSchema = z.strictObject({
   fields: request.fields.describe(
     "JSON Pointers of the values to return, such as /content/worldbook/content, /content/worldbook/keys, /content/name of a Regex or script, or /content/patch of a replacement. An empty pointer returns the whole entry. No values by default.",
   ),
-  page: pageSchema.optional().describe("The nextPage of the previous result, with the same entryIds and fields. Without it: the first page."),
+  page: draftPageSchema.optional().describe("The nextPage of the previous result, with the same entryIds and fields. Without it: the first page."),
 });
 
 const readEntriesResultSchema = z.object({
   ...workshopAuthoringEntryDetailsSchema.omit({ draftId: true, nextOffset: true }).shape,
-  nextPage: pageSchema.nullable().describe("Pass it as page to continue. Null on the last page."),
+  nextPage: draftPageSchema.nullable().describe("Pass it as page to continue. Null on the last page."),
   unsavedEntryIds: z.array(entryIdSchema).describe(
     "Entries of this page whose open editor has unsaved input, which is not in the values here. Read them with inspect_draft view=entry.",
   ),
@@ -59,13 +55,7 @@ export function createReadEntriesTool(runtime: DraftToolRuntime): WebMcpTool {
         runtime.api.getEntryDetails(runtime.draftId, { entryIds, fields, offset: page?.offset ?? 0 }),
         signal,
       );
-      const revision = requireCurrentDraftRevision(runtime, loaded.revision);
-      if (page && page.revision !== revision) {
-        throw new WorkshopWebMcpError(
-          'ENTRY_PAGES_CHANGED',
-          "The draft was saved after the first page, so this page would not belong to the same revision. Read the entries again without page.",
-        );
-      }
+      const revision = requireDraftPageRevision(runtime, loaded.revision, page);
       return {
         ...loaded,
         nextPage: nextOffset === null ? null : { revision, offset: nextOffset },

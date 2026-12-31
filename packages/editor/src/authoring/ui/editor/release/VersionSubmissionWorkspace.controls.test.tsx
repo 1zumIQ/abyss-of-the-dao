@@ -20,7 +20,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopAuthoringEditorReadModelV1, WorkshopDraftUpdatePreview } from '@daoyuan/editor/authoring/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { presentAuthoringValidationFailure } from '../../failures';
@@ -168,6 +168,24 @@ function frozenEditor(): Editor {
   });
 }
 
+const keptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789b01';
+/** One entry is now off by default, and it has the text of the draft's only replacement. */
+const updatePreview: WorkshopDraftUpdatePreview = {
+  draftId, revision: 7, version: '1.2.0', baselineVersion: '1.1.0', additions: 2,
+  enabled: { newInstall: 1, update: { publishedDefaults: 2, allOff: 0, unreadable: 1 } },
+  entries: [{
+    entryId: keptEntryId, type: 'worldbook', label: 'Old snow', outcome: 'stays-on', publishedDefault: true, draftDefault: false,
+  }],
+  owners: [{ ownerId: 'daoyuan.core', version: '5.2.0' }],
+  overlaps: [{
+    entryId: keptEntryId, label: 'Old snow', replacementId: 'entry_01890d57-02d8-7cc1-98a1-123456789b02', replacementLabel: 'New snow',
+    target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' },
+    fields: ['/content/worldbook/content', '/content/worldbook/keys'], sharedKeys: ['snow'],
+  }],
+  overlapsTruncated: false,
+  unchecked: [],
+};
+
 const summaryFinding: ValidationFindingV1 = {
   source: 'validation',
   ruleId: 'submission.schema',
@@ -198,6 +216,7 @@ function transportRun(validation: EditorValidation): Run {
 type RouteName =
   | 'editor'
   | 'diff'
+  | 'updatePreview'
   | 'findings'
   | 'run'
   | 'startValidation'
@@ -208,6 +227,7 @@ type RouteName =
 const routes: ReadonlyArray<readonly [RouteName, string, RegExp]> = [
   ['editor', 'GET', /^\/workshop\/api\/drafts\/[^/]+\/editor$/u],
   ['diff', 'GET', /^\/workshop\/api\/drafts\/[^/]+\/diff$/u],
+  ['updatePreview', 'GET', /^\/workshop\/api\/drafts\/[^/]+\/update-preview$/u],
   ['findings', 'GET', /^\/workshop\/api\/drafts\/[^/]+\/validation-findings$/u],
   ['run', 'GET', /^\/workshop\/api\/validation-runs\/[^/]+$/u],
   ['startValidation', 'POST', /^\/workshop\/api\/drafts\/[^/]+\/validation-runs$/u],
@@ -289,6 +309,8 @@ function createWorkshopServer(initial: Editor) {
         return envelope(editor);
       case 'diff':
         return envelope({ code: 'DRAFT_DIFF_UNAVAILABLE', message: 'not modelled' }, 404);
+      case 'updatePreview':
+        return envelope(updatePreview);
       case 'findings':
         return envelope({ validationRunId: currentRunId, findings, total: findings.length, nextOffset: null });
       case 'run': {
@@ -670,6 +692,37 @@ describe('VersionSubmissionWorkspace release gate', () => {
     await renderWorkspace();
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('VersionSubmissionWorkspace existing installs', () => {
+  const railEntry = () => screen.queryByRole('button', { name: t('updatechanges.title') });
+  const previewReads = () => server.fetch.mock.calls.filter(([input]) => String(input).includes('/update-preview')).length;
+
+  it('compares a new install with an update once the author opens it, and links to the entries behind it', async () => {
+    const baseRelease = { releaseId: nextDraftId, version: '1.1.0', publishedAt: submittedAt };
+    await renderWorkspace(editorModel({ baseRelease }));
+    expect(previewReads()).toBe(0);
+
+    await click(railEntry()!);
+
+    expect(previewReads()).toBe(1);
+    const counts = (label: string) => screen.getByText(label).nextElementSibling;
+    expect(counts(t('updatechanges.newInstall'))).toHaveTextContent(t('updatechanges.enabledOf', { value1: 1, value2: 2 }));
+    expect(counts(t('updatechanges.publishedDefaults', { value1: '1.1.0' })))
+      .toHaveTextContent(t('updatechanges.enabledOf', { value1: 2, value2: 2 }));
+    const switches = within(screen.getByRole('list', { name: t('updatechanges.entries') }));
+    expect(switches.getByRole('listitem')).toHaveTextContent(t('updatechanges.staysOn'));
+    expect(switches.getByRole('link', { name: 'Old snow' })).toHaveAttribute('href', expect.stringContaining(`entry=${keptEntryId}`));
+    const overlap = within(screen.getByRole('list', { name: t('updatechanges.overlaps') })).getByRole('listitem');
+    expect(overlap).toHaveTextContent(t('updatechanges.sameText', { value1: 'New snow' }));
+    expect(overlap).toHaveTextContent(t('updatechanges.sharedKeys', { value1: 'New snow', value2: 'snow' }));
+  });
+
+  it('is not offered before the first release', async () => {
+    await renderWorkspace();
+
+    expect(railEntry()).not.toBeInTheDocument();
   });
 });
 
