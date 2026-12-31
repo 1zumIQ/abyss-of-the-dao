@@ -182,9 +182,11 @@ catalog:
 overrides:
   # Vulnerable transitive releases that their dependents still pin: satori
   # (vinext's `@vercel/og`) fflate 0.7.3, webpack (Sentry's Next.js plugin)
-  # terser 5.49, and Zod 4 pins in Vercel CLI config, MCP and React Hooks.
+  # terser 5.49, Miniflare ws 8.23.1, and Zod 4 pins in Vercel CLI config, MCP
+  # and React Hooks.
   'fflate@>=0.7.0 <0.7.5': 0.7.5
   'terser@>=5.0.0 <5.51.3': 5.51.3
+  'ws@>=8.0.0 <8.23.4': 8.23.4
   'zod@>=4.0.0 <4.6.6': 4.6.6
   # The last @cloudflare/vite-plugin 1.x pins a Miniflare 5 beta; Wrangler
   # 4.173 runs the stable release. One Miniflare keeps every local Worker on the
