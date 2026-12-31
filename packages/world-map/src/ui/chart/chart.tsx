@@ -128,7 +128,10 @@ export function StarChart({ first, onClose }: Readonly<{
   return (
     <div ref={chart} className="c-star-chart" role="dialog" aria-modal="true" aria-label={t('encounters')} data-overlay="chart" tabIndex={-1} data-names={names} data-leaving={leaving || undefined}
       style={{ '--leaves': `${LEAVES_MS}ms` } as CSSProperties}>
-      <div ref={scroll} className="c-star-chart__scroll">
+      <div ref={scroll} className="c-star-chart__scroll" onBlur={({ relatedTarget }) => {
+        // A layout change can hide the focused button after the resize observer has run.
+        if (relatedTarget === null) chart.current?.focus({ preventScroll: true });
+      }}>
         <div className="c-star-chart__sky" onClick={touch}>
           <svg className="c-star-chart__rim" viewBox="-500 -500 1000 1000" aria-hidden="true">
             <circle r="496" strokeOpacity="0.55" strokeWidth="1.5" /><circle r="486" pathLength="720" strokeDasharray="0.35 1.65" strokeWidth="9" strokeOpacity="0.4" /><circle r="479" strokeOpacity="0.3" />
