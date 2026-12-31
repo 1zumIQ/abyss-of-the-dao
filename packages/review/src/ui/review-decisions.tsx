@@ -10,21 +10,17 @@ import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import type {
-  ListReviewDecisionsQueryV1,
   ReviewDecidedItemV1,
   ReviewDecisionsTransportV1,
 } from '@daoyuan/review/domain';
-import {
-  reviewDecisionsPagePath,
-  reviewSubmissionPagePath,
-} from '@daoyuan/review/ui/routes';
+import { reviewSubmissionPagePath } from '@daoyuan/review/ui/routes';
 
 import {
   AdministrationIdentity,
   AdministrationList,
   AdministrationStackRow,
 } from '@daoyuan/workshop-administration/ui/administration-list';
-import { DeskTypeFilter, DeskUnavailableRows } from './desk-list';
+import { DeskUnavailableRows } from './desk-list';
 import { reviewDecisionBadgeVariant } from './display/decision-badge';
 import { formatAbsoluteTime, formatRelativeTime } from '@daoyuan/release-presentation/domain/format-time';
 
@@ -34,11 +30,9 @@ import { formatAbsoluteTime, formatRelativeTime } from '@daoyuan/release-present
  */
 export function ReviewDecisions({
   decisions,
-  query,
   pager,
 }: Readonly<{
   decisions: ReviewDecisionsTransportV1;
-  query: ListReviewDecisionsQueryV1;
   pager?: ReactNode;
 }>) {
   const { locale } = useLocale();
@@ -53,18 +47,6 @@ export function ReviewDecisions({
   );
   return (
     <section aria-label={translateCopy('reviewdecisions.recentDecisions')} className="l-stack l-stack--lg">
-      <p className="c-review-desk__lead">{translateCopy('reviewdecisions.decisionsOfTheLastThirtyDaysNewestFirst')}</p>
-      <div className="c-toolbar">
-        <DeskTypeFilter
-          allowedPackageTypes={decisions.allowedPackageTypes}
-          hrefFor={(packageType) => reviewDecisionsPagePath({
-            schemaVersion: query.schemaVersion,
-            data: { ...query.data, packageType, cursor: null },
-          })}
-          packageType={query.data.packageType}
-        />
-        <span className="c-toolbar__spacer" />
-      </div>
       <DeskUnavailableRows
         rows={decisions.unavailable.map((row) => ({ id: row.submissionId, at: row.decidedAt }))}
       />

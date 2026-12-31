@@ -232,9 +232,10 @@ function opensAdministrationInNewWindow(
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
 
-/** Register management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
+/** Register the page's own rows, then the management destinations, in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
 function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
+  pageItems: readonly MobileShellMenuItem[] | undefined,
 ): MobileShellMenuRegistration {
   const translateCopy = useTranslations(messages);
   const router = usePageRouter();
@@ -270,7 +271,14 @@ function useManagementNavigationMenu(
 
   const label = translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings");
   // The ⋯ button takes the menu's own name, as the boards give it.
-  return { label, triggerLabel: () => label, items, variant: 'administration' };
+  return {
+    label,
+    triggerLabel: () => label,
+    items: pageItems && pageItems.length > 0
+      ? [...pageItems, ...(items.length > 0 ? [{ kind: 'separator', key: 'page' } as const] : []), ...items]
+      : items,
+    variant: 'administration',
+  };
 }
 
 /** Desktop rail: destinations grouped by job; the current one carries aria-current. */
@@ -358,6 +366,7 @@ export function ManagementPage({
   entityHead = false,
   actions,
   crumbs,
+  menuItems,
   children,
 }: Readonly<{
   title: string;
@@ -376,9 +385,11 @@ export function ManagementPage({
   actions?: ReactNode;
   /** The lists above this page, outermost first, shown over the title. */
   crumbs?: readonly AdministrationCrumb[];
+  /** The page's own rows, which lead the phone menu above the destinations. */
+  menuItems?: readonly MobileShellMenuItem[];
   children?: ReactNode;
 }>) {
-  const mobileMenu = useManagementNavigationMenu(section);
+  const mobileMenu = useManagementNavigationMenu(section, menuItems);
   const [entityChrome, setEntityChrome] = useState<ManagementEntityChromeRegistration>();
 
   return (

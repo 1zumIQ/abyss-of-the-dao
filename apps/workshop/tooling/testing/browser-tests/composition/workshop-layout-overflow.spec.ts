@@ -245,6 +245,7 @@ for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 128
   for (const [path, title, sections] of [
     ['/review-desk', data('reviewqueuedatapage.reviewQueue'), [
       { role: 'navigation', name: review('desktabs.reviewDesk') },
+      { role: 'group', name: review('reviewqueue.type') },
       { role: 'group', name: review('reviewqueue.triage') },
     ]],
     ['/works', 'Works', [{ role: 'search', name: 'Works search' }]],
@@ -265,9 +266,16 @@ for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 128
       }
       const stackGap = await main.evaluate((element) => parseFloat(getComputedStyle(element.firstElementChild!).rowGap));
       for (const { role, name } of sections) {
-        const section = await box(main.getByRole(role, { name, exact: true }));
+        const locator = main.getByRole(role, { name, exact: true });
+        // Phones carry the desk's tabs and type filter in the top bar's menu.
+        if (header === 'top bar' && name !== review('reviewqueue.triage') && path === '/review-desk') {
+          await expect(locator).toBeHidden();
+          continue;
+        }
+        const section = await box(locator);
         expect(section.y - reference, name).toBeLessThanOrEqual(stackGap + 1);
-        reference = section.y + section.height;
+        // The type filter shares the tabs' row on a wide page.
+        reference = Math.max(reference, section.y + section.height);
       }
       await expectNoPageScroll(page);
     });
@@ -290,24 +298,38 @@ test('review desk tabs fit without scrollbars on desktop', async ({ page }) => {
   await expectNoOverflow(page.getByRole('navigation', { name, exact: true }));
 });
 
-test('review desk tabs scroll only sideways on a narrow phone', async ({ page }) => {
-  await open(page, 320, '/review-desk');
-  const tabs = page.getByRole('navigation', { name: review('desktabs.reviewDesk'), exact: true });
-  const decided = tabs.getByRole('link', { name: startingWith(review('desktabs.decided')) });
-  const { scrollWidth, overflowY } = await tabs.evaluate((element) => ({
-    scrollWidth: element.scrollWidth,
-    overflowY: element.scrollHeight - element.clientHeight,
-  }));
-  expect(overflowY).toBe(0);
-  await expect(decided).not.toBeInViewport({ ratio: 0.99 });
-  await tabs.hover();
-  await page.mouse.wheel(scrollWidth, 0);
-  await expect(decided).toBeInViewport({ ratio: 0.99 });
+test('the review desk type filter ends the tab row on desktop', async ({ page }) => {
+  await open(page, 1280, '/review-desk');
+  const tabs = await box(page.getByRole('navigation', { name: review('desktabs.reviewDesk'), exact: true }));
+  const filter = await box(page.getByRole('group', { name: review('reviewqueue.type'), exact: true }));
+  const triage = await box(page.getByRole('group', { name: review('reviewqueue.triage'), exact: true }));
+  expect(filter.x).toBeGreaterThanOrEqual(tabs.x + tabs.width);
+  expect(filter.y).toBeGreaterThanOrEqual(tabs.y);
+  expect(filter.y + filter.height).toBeLessThanOrEqual(tabs.y + tabs.height);
+  expectAligned(filter, triage, 'right');
+});
+
+test('a phone keeps the review desk tabs and type filter in the top bar menu', async ({ page }) => {
+  await open(page, 390, '/review-desk');
+  const desk = review('desktabs.reviewDesk');
+  await expect(page.getByRole('navigation', { name: desk, exact: true })).toBeHidden();
+  await expect(page.getByRole('group', { name: review('reviewqueue.type'), exact: true })).toBeHidden();
+  const bar = page.getByRole('banner');
+  await bar.getByRole('button', { name: 'Administration navigation and settings', exact: true }).click();
+  const menu = page.getByRole('menu');
+  for (const name of [
+    review('desktabs.waiting'),
+    review('desktabs.publishing'),
+    review('desktabs.decided'),
+    review('reviewqueue.all'),
+    review('typelabels.communityMod'),
+    review('typelabels.officialDlc'),
+  ]) await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible();
   await expectNoPageScroll(page);
 });
 
-test('review type filter options respond across the whole track on a phone', async ({ page }) => {
-  await open(page, 320, '/review-desk');
+test('review type filter options respond across the whole track', async ({ page }) => {
+  await open(page, 1280, '/review-desk');
   const filters = page.getByRole('group', { name: review('reviewqueue.type'), exact: true });
   const track = await box(filters);
   const links = [review('reviewqueue.all'), review('typelabels.communityMod'), review('typelabels.officialDlc')]

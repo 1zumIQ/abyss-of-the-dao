@@ -71,7 +71,6 @@ export function PublicationOperations({
   );
   return (
     <section aria-label={translateCopy("publicationoperations.publicationTasks")} className="c-review-desk">
-      <p className="c-review-desk__lead">{translateCopy("publicationoperations.pendingRunningAndFailedPublicationsRemainHere")}</p>
       {operations.items.length === 0 ? (
         <div className="c-empty">
           <p className="c-empty__title">{translateCopy("publicationoperations.noPublicationTasksNeedAttention")}</p>

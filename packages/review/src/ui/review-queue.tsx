@@ -25,9 +25,8 @@ import {
   AdministrationIdentity,
   AdministrationList,
   AdministrationStackRow,
-  AdministrationToolbar,
 } from '@daoyuan/workshop-administration/ui/administration-list';
-import { DeskTypeFilter, DeskUnavailableRows } from './desk-list';
+import { DeskUnavailableRows } from './desk-list';
 import { formatAbsoluteTime } from '@daoyuan/release-presentation/domain/format-time';
 import { formatWaitingDuration } from './display/format';
 
@@ -50,12 +49,10 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const { packageType, lane, limit, cursor } = query.data;
-  const pathFor = (next: Readonly<{ packageType?: typeof packageType; lane?: ReviewQueueLaneV1 }>) => (
-    reviewQueuePagePath({
-      schemaVersion: query.schemaVersion,
-      data: { packageType, lane, limit, ...next, cursor: null },
-    })
-  );
+  const pathFor = (nextLane: ReviewQueueLaneV1) => reviewQueuePagePath({
+    schemaVersion: query.schemaVersion,
+    data: { packageType, lane: nextLane, limit, cursor: null },
+  });
   // Pages run oldest first, so the first page of the whole queue (or of its overdue lane, which
   // holds the oldest submission whenever it holds any) opens with the longest wait.
   // An unverifiable row still waits, so it counts when it is the oldest.
@@ -158,7 +155,7 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
             aria-current={lane === item.lane ? 'true' : undefined}
             className="c-review-lane"
             data-tone={laneTone(item)}
-            href={pathFor({ lane: item.lane })}
+            href={pathFor(item.lane)}
             key={item.lane}
             replace
           >
@@ -169,18 +166,12 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
         ))}
       </div>
 
-      <AdministrationToolbar>
-        <DeskTypeFilter
-          allowedPackageTypes={queue.allowedPackageTypes}
-          hrefFor={(type) => pathFor({ packageType: type })}
-          packageType={packageType}
-        />
-        <span className="c-admin-toolbar__count" role="status">
-          {filtered
-            ? translateCopy('reviewqueue.shownCount', { count: shownCount })
-            : translateCopy('reviewqueue.waitingCount', { count: queue.lanes.waiting })}
-        </span>
-      </AdministrationToolbar>
+      {/* The lanes show every count; this one tells a screen reader what a filter left. */}
+      <span className="sr-only" role="status">
+        {filtered
+          ? translateCopy('reviewqueue.shownCount', { count: shownCount })
+          : translateCopy('reviewqueue.waitingCount', { count: queue.lanes.waiting })}
+      </span>
 
       <DeskUnavailableRows
         rows={queue.unavailable.map((row) => ({ id: row.submissionId, at: row.submittedAt }))}
