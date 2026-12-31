@@ -3,6 +3,7 @@ import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import * as Effect from 'effect/Effect';
 import { stayResumed, type Stay } from '../life/stay';
+import { sendBitmap } from '../render/bitmap';
 import { carryOut, receiveReport, sending, type Beginning, type Call, type Choice, type Orders, type Reports, type WorkerBeginning } from './contract';
 import { listenToGestures } from './gestures';
 import { createLegend, type Sayings } from './legend';
@@ -37,7 +38,8 @@ function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime): Ord
   life.listen(worker, 'error', () => { if (!begun) reports.onBare([]); });
   worker.postMessage(start, [start.canvas]);
   return sending((call) => {
-    worker.postMessage(call, call[0] === 'letter' || call[0] === 'legend' ? [call[1].sheet] : []);
+    if (call[0] === 'letter' || call[0] === 'legend') sendBitmap(worker, call, call[1].sheet);
+    else worker.postMessage(call);
   });
 }
 

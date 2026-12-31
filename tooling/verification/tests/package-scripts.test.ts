@@ -220,12 +220,14 @@ describe('monorepo operational safety', () => {
 
   it('isolates the two long capability suites without dropping or repeating any target', () => {
     const jobs = fullWorkloads.filter((job) => job.tasks.some((task) => task.endsWith('#test:e2e')));
-    const targets = browserSuiteOwners.map((owner) => `@daoyuan/${owner}#test:e2e`);
+    // The world map's pictures cross threads differently in WebKit, so its suite needs both browsers.
+    const worldMap = '@daoyuan/world-map#test:e2e';
+    const targets = [...browserSuiteOwners.map((owner) => `@daoyuan/${owner}#test:e2e`), worldMap];
     expect(jobs.flatMap((job) => job.tasks).sort()).toEqual(targets.sort());
     const long = jobs.find((job) => job.tasks.includes('@daoyuan/editor#test:e2e'))!;
     expect([...long.tasks].sort()).toEqual(['@daoyuan/editor#test:e2e', '@daoyuan/previewer#test:e2e']);
     expect(long.concurrency).toBeGreaterThanOrEqual(long.tasks.length);
-    for (const job of jobs) expect(job.browsers).toBe('chromium');
+    for (const job of jobs) expect(job.browsers).toBe(job.tasks.includes(worldMap) ? 'chromium webkit' : 'chromium');
   });
 
   it('limits planner, report and profiler edits to the repository suites that read them', () => {
@@ -364,6 +366,8 @@ describe('monorepo operational safety', () => {
     ['tavern-runtime#test:e2e:transport', 'apps/workshop/tooling/testing/e2e/tavern-response-diagnostics.ts'],
     ['tavern-runtime#test:e2e:transport', 'apps/workshop/src/platform/observability/client/bootstrap.ts'],
     ['tavern-runtime#test:e2e:transport', 'packages/workshop-observability/src/failure/browser-reporter.ts'],
+    ['world-map#test:e2e', 'packages/world-map/src/ui/render/decoder.ts'],
+    ['world-map#test:e2e', 'packages/effect-kit/src/lifetime.ts'],
   ])('invalidates %s when its browser input %s changes', (task, file) => {
     expect(hashedFiles(browserSuiteTasks(), `@daoyuan/${task}`)).toContain(resolve(root, file));
   });

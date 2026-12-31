@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Semaphore from 'effect/Semaphore';
 import type { Picture } from '../art/index';
 import { TILE_PIXELS } from '../art/scroll';
-import { asked, type Answer } from './bitmap';
+import { asked, sendBitmap, type Answer } from './bitmap';
 
 /** Runs as a worker beside the map: the browser shrinks a picture on the thread that asks for it, which would hold up a frame. */
 const life = createLifetime(liveRunner);
@@ -19,7 +19,7 @@ const bring = (id: number, { url, width, tall = 1 }: Pick<Picture, 'url' | 'widt
   // How high it is shows only once it is decoded. Most are about as high as wide.
   yield* Semaphore.takeScoped(room, Math.min((width ?? TILE_PIXELS) ** 2 * tall, ROOM));
   const bitmap = yield* Effect.tryPromise(() => createImageBitmap(file, { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none', ...(width && { resizeWidth: width, resizeQuality: 'medium' }) }));
-  globalThis.postMessage({ id, bitmap } satisfies Answer, { transfer: [bitmap] });
+  sendBitmap(globalThis, { id, bitmap } satisfies Answer, bitmap);
   return yield* Effect.never;
 }));
 const end = (id: number) => {

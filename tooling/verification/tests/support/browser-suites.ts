@@ -38,7 +38,7 @@ export function browserSuiteTasks(): DryRunTask[] {
     'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition', 'test:e2e:transport',
     'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
     'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', ...wikiSuiteTasks, 'typecheck', 'lint', '--dry=json',
-    ...[...browserSuiteOwners, 'workshop', 'scripts', 'e2e', 'tavern-runtime'].map((owner) => `--filter=@daoyuan/${owner}`),
+    ...[...browserSuiteOwners, 'workshop', 'scripts', 'e2e', 'tavern-runtime', 'world-map'].map((owner) => `--filter=@daoyuan/${owner}`),
   ], {
     cwd: root,
     encoding: 'utf8',

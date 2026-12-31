@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Bitmap } from '../../../testing/map';
 import type { Answer, Asked } from './bitmap';
 
 /** The thread as the map sees it: what it is asked, what it decodes and what it answers. */
@@ -15,7 +16,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', (url: string) => Promise.resolve({ blob: () => Promise.resolve(url) }));
   vi.stubGlobal('createImageBitmap', (url: string) => {
     decoded.push(url);
-    return Promise.resolve({});
+    return Promise.resolve(new Bitmap(8));
   });
   vi.resetModules();
   await import('./decoder');
