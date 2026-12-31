@@ -69,6 +69,13 @@ describe('WorldMap', () => {
     expect(screen.queryByRole('button', { name: t('resetMap') })).not.toBeInTheDocument();
   });
 
+  it.each(['mini', 'full'] as const)('offers map details only in full screen (size %s)', (size) => {
+    setup({ size });
+    const button = screen.queryByRole('button', { name: t('details') });
+    if (size === 'full') expect(button).toBeInTheDocument();
+    else expect(button).not.toBeInTheDocument();
+  });
+
   it('lets go of the chosen place on the minimap', () => {
     const { onSelect } = setup({ selected: ['shushan'] });
     fireEvent.click(screen.getByRole('button', { name: t('resetMap') }));

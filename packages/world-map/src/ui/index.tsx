@@ -345,9 +345,11 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         <button type="button" aria-label={t('zoomOut')} title={t('zoomOut')} onClick={() => scene.current?.zoom(1 / ZOOM_STEP)}><Minus aria-hidden="true" /></button>
       </div>
 
-      <div className="c-world-map__tools c-world-map__tools--details" data-overlay="tools" inert={charting}>
-        <button ref={info} type="button" aria-label={t('details')} title={t('details')} aria-expanded={details} onClick={() => { setDetails(true); }}><Info aria-hidden="true" /></button>
-      </div>
+      {size === 'full' ? (
+        <div className="c-world-map__tools c-world-map__tools--details" data-overlay="tools" inert={charting}>
+          <button ref={info} type="button" aria-label={t('details')} title={t('details')} aria-expanded={details} onClick={() => { setDetails(true); }}><Info aria-hidden="true" /></button>
+        </div>
+      ) : null}
       {details ? (
         <dialog ref={dialog} className="c-map-details" data-overlay="details" aria-label={t('details')}
           onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}

@@ -109,6 +109,7 @@
 .c-world-map__range::-moz-range-thumb { width: 0.5625rem; height: 0.5625rem; border: 0; border-radius: 0; rotate: 45deg; background: var(--map-accent); }
 .c-world-map[data-size='full'] .c-world-map__tools { right: 1.25rem; padding: 0.25rem; border-radius: 0.875rem; }
 .c-world-map[data-size='full'] .c-world-map__tools--window { top: 1.25rem; }
+.c-world-map[data-size='full'] .c-world-map__tools--details { left: max(1.25rem, env(safe-area-inset-left)); right: auto; bottom: max(1.25rem, env(safe-area-inset-bottom)); }
 .c-world-map[data-size='full'] .c-world-map__tools--view { bottom: 1.25rem; }
 .c-world-map[data-size='full'] .c-world-map__tools button { width: 2.5rem; height: 2.5rem; border-radius: 0.625rem; }
 .c-world-map[data-size='full'] .c-world-map__tools svg { width: 1.125rem; height: 1.125rem; }

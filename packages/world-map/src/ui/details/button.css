@@ -1,7 +1,3 @@
-/* Keep details accessible even when the opening never completes. */
-.c-world-map .c-world-map__tools--details { background: rgb(var(--map-night)); box-shadow: 0 0 0 1px #3c4650; left: max(0.75rem, env(safe-area-inset-left)); right: auto; bottom: max(0.75rem, env(safe-area-inset-bottom)); border-radius: 50%; }
-.c-world-map[data-size='full'] .c-world-map__tools--details { left: max(1.25rem, env(safe-area-inset-left)); right: auto; bottom: max(1.25rem, env(safe-area-inset-bottom)); border-radius: 50%; }
-.c-world-map .c-world-map__tools--details button, .c-world-map[data-size='full'] .c-world-map__tools--details button { border-radius: 50%; color: #e3d5b9; }
 .c-map-details {
   --details-line: #303b45;
   --map-gold: #e3d5b9;
