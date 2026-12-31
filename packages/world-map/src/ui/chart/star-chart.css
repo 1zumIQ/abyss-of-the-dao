@@ -4,7 +4,7 @@
 .c-star-chart :where(h2, h3, p, ul) { margin: 0; padding: 0; list-style: none; }
 
 /* ── The chart ── */
-.c-star-chart { position: absolute; z-index: 45; inset: 0; background: rgb(6 10 20 / 0.95); color: var(--map-cream); animation: c-star-chart-appear 320ms linear both; }
+.c-star-chart { position: absolute; z-index: 45; inset: 0; background: rgb(var(--map-night) / 0.95); color: var(--map-cream); animation: c-star-chart-appear 320ms linear both; }
 .c-star-chart:focus { outline: 0; }
 /* What lies on the map does not show through it. The tools go at once: how they came still holds their opacity, so a second change of that could not be composited. */
 .c-world-map .c-world-map__tools[inert] { visibility: hidden; }

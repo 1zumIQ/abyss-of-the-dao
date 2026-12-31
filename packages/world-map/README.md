@@ -18,6 +18,19 @@ It has no Workshop counterpart, because Workshop characters carry nothing that p
 That element belongs to the page, which draws the folded button without loading the map. At full screen the
 chosen place is told on the picture; what the atlas records beyond that, such as distances, shows only as lines.
 
+## Map details
+
+The lower-left information button works on the minimap and the full map, including during opening.
+It requests a single snapshot from the active renderer. Refresh for new readings. The picture cache
+reports the map's estimate for loaded pictures, not total GPU memory. Browser API availability
+and the renderer actually in use are shown separately.
+
+**Run checks** starts a temporary worker. It decodes and transfers the two public overview tiles,
+uploads them, tests the active packing path where supported and reads back exact and filtered samples.
+On WebGPU it also compares encoded blocks with the bytes in the compressed texture.
+Stop or close the dialog to terminate the check. **Copy diagnostics** copies the browser, runtime
+and numerical results, including failures. It sends no image, page URL or account information.
+
 ## Switching it off
 
 The boolean `world-map` in the environment's Workshop Flagship app (the Wiki's `WIKI_FLAGS` binding) offers the map.
@@ -40,6 +53,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | --- | --- | --- |
 | Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the ids of started encounters handed back if the worker loses graphics and how the reader stands with the login, which goes to the map that takes over. What the login says comes from the page, with a sheet on which it is written. No call survives the map instance. |
 | Encounters found | independent browser Envelope v1 (`daoyuan_world_map_encounters`) | The ids in the order in which they were found, how many of those the reader has seen on the chart, and whether it shows every name. An id of another release is kept. Writes re-read storage first, so another tab's finds survive. Malformed or future bytes are preserved, and the page then goes on in its own memory. `ui/chart/finds.ts` |
+| Runtime snapshot and on-demand terrain checks | Same build | The stage replies on a one-shot port. The page loads the optional check worker by its bundler-generated URL. `details/contract.ts` validates the snapshot and worker messages. No port or worker survives the dialog. |
 | Picture requests, cancellations and bitmap replies | Same build | `render/decoding.ts` loads its dedicated decoder by a bundler-generated URL. Each receiver checks its messages with `render/bitmap.ts`. No message survives the session. |
 
 ## Where positions come from
@@ -84,7 +98,9 @@ Places that share one spot are drawn by height: 陨圣乱墟 above 蓬莱仙岛,
 水晶龙宫 and 琉璃净月宫 below the places they lie under. `src/ui/art/sites.ts` holds those offsets.
 
 Characters are placed by faction. Guardians are placed by the secret realm that names
-them, and a few others by a home their own entry states.
+them. Named characters can also match a region or place through family, teachers,
+travel, or past encounters. These links support gallery filtering and do not establish
+a current residence or change the character’s faction.
 
 ## How it was painted
 
@@ -1138,6 +1154,12 @@ thread, direct calls use the same types without repeating the message checks. A 
 active courses until their drawings are ready on the replacement. If the worker cannot recover graphics,
 `onBare` hands the ids of started encounters to the page once. The new renderer uses them to restore the
 camera history and replacement land. It cannot resume an animation. Shots still waiting to start have no effect.
+
+**A bitmap goes to another thread only through `sendBitmap`** (`render/bitmap.ts`), be it a decoded picture or a sheet with letters.
+WebKit may paint the next bitmap of the same size over one that was moved, and a tile then shows other land. There a copy goes instead, and everywhere
+else the bitmap is moved: a copy holds up the map's own thread in Chromium for about 2.5 ms with every tile and 15 with a sheet of 37 MB, and takes up
+to twice the memory. In WebKit on Linux it held the thread up no longer than a moved one, which comes to the graphics card more slowly.
+`e2e/bitmaps.spec.ts` checks both ways between the threads in both browsers.
 
 What the page keeps is what readers read or press beside the picture: the inscription, the tools, and **a button for every location, unseen, for
 the keyboard and for readers who hear the page**. The buttons come to their places when the map rests. What a pointer presses the map

@@ -10,3 +10,6 @@ export const requestGpu = Effect.tryPromise(async (): Promise<GPUDevice | undefi
   if (!adapter || adapter.info?.isFallbackAdapter) return undefined;
   return adapter.requestDevice({ requiredFeatures: PACKED.filter((feature) => adapter.features.has(feature)) });
 });
+
+/** A refused adapter at startup still leaves WebGL available. */
+export const tryGpu = Effect.orElseSucceed(requestGpu, () => undefined);

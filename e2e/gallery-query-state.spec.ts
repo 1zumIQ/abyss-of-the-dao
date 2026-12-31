@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { chrome, gallery, galleryState } from '@daoyuan/wiki/testing/messages';
-import { uiMessages } from '@daoyuan/ui/messages';
+import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
 import { wikiGalleryState } from './fixtures/app-copy';
 import { copy } from './fixtures/copy';
@@ -94,6 +94,29 @@ test.describe('at a desktop', () => {
     await map.getByRole('article', { name: '蜀山剑门' }).getByRole('button', { name: worldMapMessages.en.show.split('{p0}')[0] }).click();
     await expect(map.getByRole('button', { name: wikiGalleryState('openMapAt', { p0: '蜀山剑门' }) })).toBeFocused();
   });
+});
+
+test('copies a live map snapshot before terrain checks and returns focus without closing the map', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  await offerWorldMap(page);
+  await page.goto('/v57');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+  await page.getByRole('button', { name: ui('openSettings'), exact: true }).click();
+  await page.getByRole('menuitem', { name: ui('filters'), exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: wikiGalleryState('worldMapHint') }).click();
+
+  const details = page.getByRole('button', { name: worldMap('details') });
+  await details.click();
+  const dialog = page.getByRole('dialog', { name: worldMap('details') });
+  await expect(dialog.getByText(/^\d+ × \d+$/u)).toBeVisible();
+  await dialog.getByRole('button', { name: copy(diagnosticsMessages)('copyDiagnostics') }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const text = await navigator.clipboard.readText();
+    return text.startsWith('{') ? JSON.parse(text) as unknown : null;
+  })).toMatchObject({ source: 'world-map', runtime: { thread: expect.stringMatching(/^(page|worker)$/u) }, check: 'idle', results: [] });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(details).toBeFocused();
 });
 
 test('gives focus to the map on a phone, and back to the menu that led there', async ({ page }) => {

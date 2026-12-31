@@ -1,8 +1,9 @@
 import type { Device, Pixels } from '../device';
-import { blocksIn, FAMILIES, PACKED_BYTES, type Packed, type Way } from '../packing';
+import { blocksIn, FAMILIES, PACKED_BYTES, packersFor, type Packed, type Way } from '../packing';
 import { BLOCKS_ROW } from '../shaders/packing';
 import { compiled } from './program';
 import { BESIDE, PACKERS } from './shaders.generated';
+import type { TextureBindings } from './context';
 
 /** The extension that reads what is packed in each way, and its name for that. */
 const FORMATS = {
@@ -13,11 +14,9 @@ const FORMATS = {
 const HELD = 16;
 
 type Size = Pick<Pixels, 'width' | 'height'>;
-/** What of the device it works with. */
-type Hands = Readonly<{ /** Takes a texture up to change it. */ hold(texture: WebGLTexture): void; /** Makes a texture that is soft down to so many levels, and takes it up. */ make(levels: number): WebGLTexture; forget(texture: WebGLTexture): void; /** Makes a frame that draws onto a texture or reads it, and takes it up. */ frameOf(end: GLenum, texture: WebGLTexture): WebGLFramebuffer }>;
 
 /** Packs pictures on the graphics card itself as `webgpu/packing.ts` does. WebGL has no compute shaders, so the blocks are drawn, and a buffer that never leaves the card brings them into place. */
-export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget, frameOf }: Hands) {
+export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget, frameOf }: TextureBindings, only?: Packed) {
   const family = (['desktop', 'mobile'] as const).find((name) => Object.values(FAMILIES[name]).every(({ way }) => gl.getExtension(FORMATS[way][0])));
   /** What the graphics card calls each way of its family. */
   const formats = new Map(family && Object.values(FAMILIES[family]).map(({ way }) => {
@@ -25,8 +24,8 @@ export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget, 
     return [way, (gl.getExtension(extension) as Readonly<Record<string, GLenum>>)[name]];
   }));
   const programs = new Map(family
-    ? Object.entries(PACKERS[family]).map(([keeping, shaders]) => [keeping, compiled(gl, `packing ${keeping}`, shaders)])
-    : [['apart', compiled(gl, 'channels side by side', BESIDE)]]);
+    ? packersFor(PACKERS[family], only).map(([keeping, shaders]) => [keeping, compiled(gl, `packing ${keeping}`, shaders)])
+    : only && only !== 'apart' ? [] : [['apart', compiled(gl, 'channels side by side', BESIDE)]]);
 
   /** Draws one level of a picture onto a frame. A frame of the map may have been painted since the last one, so nothing is left as it was. */
   function draw(keeping: Packed, plain: WebGLTexture, level: number, frame: WebGLFramebuffer, width: number, height: number) {
@@ -42,6 +41,7 @@ export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget, 
   }
 
   return {
+    format: family ? FAMILIES[family].packed.way : 'rgba8',
     get ready() { return [...programs.values()].map((program) => program.ready()).every(Boolean); },
     /** Whether the driver refused what packs them, so that no picture can be taken. */
     get refused() { return [...programs.values()].some((program) => program.refused); },

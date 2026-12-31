@@ -42,10 +42,6 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import type { DymodArchiveContentFile } from '../dymod-archive/zip/read';
 import {
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
-  REGISTRY_INDEX_MAX_PACKAGES,
-  REGISTRY_INDEX_MAX_RELEASES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
 import type * as Effect from 'effect/Effect';
@@ -174,8 +170,7 @@ const registryIndexPackageSchema = z.looseObject({
   packageId: z.string().min(1).max(256),
   availability: z.enum(['available', 'withdrawn']),
   releases: z.array(z.unknown())
-    .min(1)
-    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    .min(1),
 });
 
 /**
@@ -185,9 +180,8 @@ const registryIndexPackageSchema = z.looseObject({
  */
 const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
   schemaVersion: z.literal(1),
-  cardManifests: z.array(z.unknown()).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
-  packages: z.array(registryIndexPackageSchema)
-    .max(REGISTRY_INDEX_MAX_PACKAGES),
+  cardManifests: z.array(z.unknown()),
+  packages: z.array(registryIndexPackageSchema),
 });
 
 // Installation authenticates the complete Index bytes. The opening locator
@@ -202,7 +196,7 @@ const registryIndexSelectedMembershipWireSchema = z.union([
     openingDirectory: z.unknown(),
     packages: z.array(registryIndexPackageSchema.extend({
       availability: z.enum(['available', 'withdrawn']).optional(),
-    })).max(REGISTRY_INDEX_MAX_PACKAGES),
+    })),
   }),
 ]);
 
@@ -323,12 +317,9 @@ export function selectRegistryMemberships(
   }
   const packageIds = new Set<string>();
   const available = index.schemaVersion >= 4 ? registryIndexCompactReleaseSchema : registryIndexAvailableReleaseSchema;
-  let releaseCount = 0;
   for (const pkg of index.packages) {
-    releaseCount += pkg.releases.length;
     if (reservedPackageRecord(pkg.packageId, pkg.availability === 'withdrawn') === 'colliding') failRegistry('package-identity-reserved');
     if (packageIds.has(pkg.packageId)) failRegistry('package-duplicated');
-    if (releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry('over-limit');
     packageIds.add(pkg.packageId);
     const versions = new Set<string>();
     for (const input of pkg.releases) {

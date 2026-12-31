@@ -18,7 +18,6 @@ import {
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
-import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistryReleasePublishedMutationV5,
@@ -105,7 +104,6 @@ function localReleaseMutation(
   const pkg = index.packages.find((candidate) => (
     candidate.availability === 'available'
     && candidate.type === 'mod'
-    && candidate.releases.length < REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE
     && candidate.releases[0]?.availability === 'available'
     && candidate.releases.every((release) => release.counts.openingPresets === 0)
   ));

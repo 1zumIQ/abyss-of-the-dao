@@ -14,6 +14,7 @@ import {
   registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceDataV5,
 } from '@daoyuan/registry/domain/snapshot-publication';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { identifyOpeningDirectory } from '@daoyuan/domain/registry/opening-directory';
 import {
   WorkshopBlobReadLimitError,
@@ -23,7 +24,7 @@ import {
 } from '@daoyuan/blob/workshop';
 
 import { memoryPointerStore, memoryPublicStore, publicationKeys, unsupported } from '../../../testing/publication-stores';
-import { createOpeningCatalog, type OpeningCatalog } from '../../../testing/opening-catalog-fixture';
+import { createOpeningCatalog, openingPackageId, type OpeningCatalog } from '../../../testing/opening-catalog-fixture';
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import { createRegistryCardManifestSetV1 } from './maintenance';
 import type {
@@ -65,7 +66,7 @@ async function createHarness(options: Readonly<{
   superseded?: boolean;
   finalizeFails?: boolean;
   /** Seeds the previous head with opening packages whose documents outweigh its directory. */
-  openingCatalog?: boolean;
+  openingCatalog?: boolean | Partial<Parameters<typeof createOpeningCatalog>[0]>;
   /** Records the previous head's opening directory object as written but not yet verified. */
   unverifiedOpeningDirectory?: boolean;
 }> = {}) {
@@ -74,7 +75,10 @@ async function createHarness(options: Readonly<{
     loadPublishedCardManifest('5.2.0'),
   ]);
   const catalog: OpeningCatalog | null = options.openingCatalog
-    ? await createOpeningCatalog({ packages: 3, readmeBytes: 4_096, cardManifests: [v51] })
+    ? await createOpeningCatalog({
+      packages: 3, readmeBytes: 4_096, cardManifests: [v51],
+      ...(options.openingCatalog === true ? {} : options.openingCatalog),
+    })
     : null;
   const base = catalog ?? await composeRegistryBootstrapBaseV1({
     cardManifests: [v51],
@@ -735,6 +739,62 @@ describe('Workshop Registry Queue writer', () => {
     expect(harness.getSnapshot()).toBeNull();
     expect(catalogDocumentReads(harness)).toEqual([]);
   });
+
+  it('fails a change whose opening directory exceeds its budget and keeps the current snapshot', async () => {
+    const harness = await createHarness({
+      // 600 openings of 16 KiB fit their ReleaseDocument but not the directory.
+      openingCatalog: { packages: 1, largePresetsBefore: 600 },
+      source: {
+        kind: 'release_yanked',
+        packageId: openingPackageId(0),
+        version: '2.0.0',
+        releaseId: '018f1000-0000-7000-8000-000000000008',
+        availabilityRevision: 1,
+        availabilityUpdatedAt: NOW,
+      },
+    });
+    const pointer = harness.getPointer();
+
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
+      status: 'failed',
+      failure: { code: 'REGISTRY_CONTENT_PROJECTION_INVALID', phase: 'compose', retryable: false },
+    });
+    expect(harness.getPointer()).toEqual(pointer);
+    expect(harness.put).not.toHaveBeenCalled();
+    expect(harness.compareAndSwap).not.toHaveBeenCalled();
+  });
+
+  it('fails a change that takes the Index over its byte budget and keeps the current snapshot', async () => {
+    // These releases leave less than the CardManifest the change adds.
+    const releaseCount = 21_950;
+    const publisherId = `pub_v1_${'a'.repeat(32)}`;
+    const harness = await createHarness({ basePackages: [{
+      packageId: `mod:${publisherId}.budget_fixture`, type: 'mod', availability: 'available',
+      publisher: { publisherId, currentDisplayName: 'Budget publisher', currentAvatarUrl: null },
+      releases: Array.from({ length: releaseCount }, (_, index) => {
+        const version = `${releaseCount - index}.0.0`;
+        return {
+          version, availability: 'available', displayName: 'Budget fixture', summary: '道'.repeat(120), tags: [],
+          publishedAt: NOW, dependencies: { 'daoyuan.core': '*' }, conflicts: {}, thumbnail: null,
+          counts: { dependencies: 1, conflicts: 0, worldbookEntries: 1, characterEntries: 0, regexEntries: 0, styles: 0, assets: 0 },
+          artifact: { sha256: 'b'.repeat(64), byteLength: 512, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+          releaseDocument: {
+            pathname: `packages/018f1000-0000-7000-8000-000000000010/releases/${version}/release-document.json`,
+            sha256: 'c'.repeat(64), byteLength: 256, mediaType: 'application/json',
+          },
+        };
+      }),
+    }] });
+    const pointer = harness.getPointer();
+
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
+      status: 'failed',
+      failure: { code: 'REGISTRY_CONTENT_PROJECTION_INVALID', phase: 'compose', retryable: false },
+    });
+    expect(harness.getPointer()).toEqual(pointer);
+    expect(harness.put).not.toHaveBeenCalled();
+    expect(harness.compareAndSwap).not.toHaveBeenCalled();
+  }, 30_000);
 
   it('settles a superseded availability revision without creating a snapshot', async () => {
     const harness = await createHarness({

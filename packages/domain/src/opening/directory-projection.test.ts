@@ -45,6 +45,23 @@ describe('opening publication and author-preview projection', () => {
     expect(directory.data.atoms.protagonist).toBeUndefined();
     expect(directory.data.atoms['protagonist.fortunes']).toEqual([{ presetIndex: 0, itemIndex: 0 }]);
   });
+  it('keeps preset order and field lookup for packages of more than 64 presets', () => {
+    const presetId = (index: number) => `entry_00000000-0000-7000-8000-${String(index).padStart(12, '0')}`;
+    const many = (id: string, count: number): OpeningDirectoryRelease => {
+      // Authored order differs from ID order.
+      const openingPresetOrder = Array.from({ length: count }, (_, index) => presetId(count - index));
+      return { packageId: id, version: '1.0.0', displayName: '合集', openingPresetOrder, openingPresets: Object.fromEntries(
+        openingPresetOrder.map((entryId, index) => [entryId, {
+          displayName: `预设${index}`, scope: 'partial', values: { protagonist: { identity: `身份${index}` } },
+        }]),
+      ) };
+    };
+    const releases = [many('dlc:daoyuan.a', 65), many('dlc:daoyuan.b', 200)];
+    const directory = buildOpeningDirectory(releases);
+    expect(directory.data.atoms['protagonist.identity']).toHaveLength(265);
+    expect(getOpeningAtomicValue(directory, 'protagonist.identity', 65 + 199)).toBe('身份199');
+    expect([...openingDirectoryReleasesOf(directory).values()]).toEqual(releases);
+  });
   it('normalizes JSON round trips and rejects wrong coordinate kind, unknown field, out-of-bounds, duplicates and missing refs', () => {
     const valid = buildOpeningDirectory([release()]);
     expect(openingDirectorySchemaV1.parse(JSON.parse(JSON.stringify(valid)))).toEqual(valid);

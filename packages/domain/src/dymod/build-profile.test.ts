@@ -4,6 +4,8 @@ import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V3,
+  DYMOD_ARCHIVE_READER_PROFILE,
   DYMOD_MAX_CSS_FILE_BYTES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
@@ -13,7 +15,6 @@ import {
   createDymodZipEpochLocalDate,
   dymodArchiveBuildProfileSchema,
   dymodArchiveBuildProfileSchemaV1,
-  dymodArchiveBuildProfileSchemaV2,
   getDymodEntryByteLimit,
 } from './build-profile';
 
@@ -29,7 +30,7 @@ describe('dymod deterministic ZIP profile', () => {
     }).success).toBe(false);
   });
 
-  it('keeps profile v1 and v2 limits frozen and the readers on profile v2', () => {
+  it('keeps the limits of every profile frozen and the readers on profile v3', () => {
     const MiB = 1024 * 1024;
     // Persisted and hashed in Publication plans and builds: never follow the live capacity.
     expect(DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits).toEqual({
@@ -55,8 +56,15 @@ describe('dymod deterministic ZIP profile', () => {
       maxTotalUncompressedBytes: 18 * MiB,
       maxEntryPathBytes: 240,
     });
-    // The reader bounds are profile v2; changing them needs a new profile version.
-    expect(DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits).toEqual({
+    expect(DYMOD_ARCHIVE_BUILD_PROFILE_V3.schemaVersion).toBe(3);
+    expect(DYMOD_ARCHIVE_BUILD_PROFILE_V3.limits).toEqual({
+      ...DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits,
+      maxArchiveEntries: 4_608,
+      maxManifestBytes: 4 * MiB,
+    });
+    // The reader bounds are profile v3; changing them needs a new profile version.
+    expect(DYMOD_ARCHIVE_READER_PROFILE).toBe(DYMOD_ARCHIVE_BUILD_PROFILE_V3);
+    expect(DYMOD_ARCHIVE_BUILD_PROFILE_V3.limits).toEqual({
       maxArtifactBytes: WORKSHOP_DYMOD_LIMITS.artifactBytes,
       maxArchiveEntries: WORKSHOP_DYMOD_LIMITS.archiveEntries,
       maxManifestBytes: WORKSHOP_DYMOD_LIMITS.manifestBytes,
@@ -67,19 +75,20 @@ describe('dymod deterministic ZIP profile', () => {
       maxTotalUncompressedBytes: WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes,
       maxEntryPathBytes: WORKSHOP_DYMOD_LIMITS.pathBytes,
     });
-    // Only the limits and the profile version differ; the ZIP layout is the same.
-    expect({ ...DYMOD_ARCHIVE_BUILD_PROFILE_V2, schemaVersion: 1, limits: DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits })
-      .toEqual(DYMOD_ARCHIVE_BUILD_PROFILE_V1);
+  });
 
-    expect(dymodArchiveBuildProfileSchemaV1.safeParse(DYMOD_ARCHIVE_BUILD_PROFILE_V1).success).toBe(true);
-    expect(dymodArchiveBuildProfileSchemaV2.safeParse(DYMOD_ARCHIVE_BUILD_PROFILE_V2).success).toBe(true);
-    expect(dymodArchiveBuildProfileSchemaV1.safeParse(DYMOD_ARCHIVE_BUILD_PROFILE_V2).success).toBe(false);
-    expect(dymodArchiveBuildProfileSchemaV2.safeParse(DYMOD_ARCHIVE_BUILD_PROFILE_V1).success).toBe(false);
-    expect(dymodArchiveBuildProfileSchema.parse(DYMOD_ARCHIVE_BUILD_PROFILE_V1)).toEqual(DYMOD_ARCHIVE_BUILD_PROFILE_V1);
-    expect(dymodArchiveBuildProfileSchema.parse(DYMOD_ARCHIVE_BUILD_PROFILE_V2)).toEqual(DYMOD_ARCHIVE_BUILD_PROFILE_V2);
+  it.each([
+    DYMOD_ARCHIVE_BUILD_PROFILE_V1, DYMOD_ARCHIVE_BUILD_PROFILE_V2, DYMOD_ARCHIVE_BUILD_PROFILE_V3,
+  ])('reads profile v$schemaVersion with its own limits only', (profile) => {
+    // Only the limits and the profile version differ; the ZIP layout is the same.
+    expect({ ...profile, schemaVersion: 1, limits: DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits })
+      .toEqual(DYMOD_ARCHIVE_BUILD_PROFILE_V1);
+    expect(dymodArchiveBuildProfileSchema.parse(profile)).toEqual(profile);
+    for (const schemaVersion of [1, 2, 3].filter(version => version !== profile.schemaVersion)) {
+      expect(dymodArchiveBuildProfileSchema.safeParse({ ...profile, schemaVersion }).success).toBe(false);
+    }
     expect(dymodArchiveBuildProfileSchema.safeParse({
-      ...DYMOD_ARCHIVE_BUILD_PROFILE_V2,
-      limits: { ...DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits, maxEntryDocumentBytes: 1 * MiB },
+      ...profile, limits: { ...profile.limits, maxReadmeBytes: profile.limits.maxReadmeBytes - 1 },
     }).success).toBe(false);
   });
 

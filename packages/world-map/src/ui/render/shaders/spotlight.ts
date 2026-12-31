@@ -16,6 +16,6 @@ ${LUMA}
   let paint = textureSampleLevel(scene, clamped, spot, finest + 3.).rgb;
   let bright = max(dot(paint, LUMA), dot(textureSampleLevel(scene, clamped, spot, finest + .8).rgb, LUMA));
   let hue = paint / max(max(paint.r, paint.g), max(paint.b, .05));
-  return vec4f(light * .7 * (1. - min(1.12 * bright, 1.)) * vec3f(1.08, 1., .86) * (.55 + .6 * hue), 0.);
+  return vec4f(light * .4 * (1. - min(1.12 * bright, 1.)) * vec3f(1.08, 1., .86) * (.55 + .6 * hue), 0.);
 }
 `;

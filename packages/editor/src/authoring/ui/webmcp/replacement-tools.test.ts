@@ -149,10 +149,31 @@ describe('replacement WebMCP tools', () => {
       });
   });
 
+  it('appends more keywords than one patch once allowed, beside other edits', async () => {
+    const h = harness();
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' };
+    const content = { displayName: 'Snow', images: [], worldbook: { ...createDymodTestWorldbook(), keys: ['snow'] } };
+    h.api.getReplacementOriginal.mockResolvedValue({ target, ownerVersion: '5.6.0', kind: 'worldbook', content });
+    const keys = ['snow', ...Array.from({ length: 513 }, (_, index) => `keyword ${index}`)];
+    const edited = { ...content, worldbook: { ...content.worldbook, keys, constant: true } };
+
+    await expect(h.manage.execute({
+      action: 'create_replacement', expectedRevision: 3, target, ownerVersion: '5.6.0', edited,
+    })).resolves.toMatchObject({ ok: true, data: { patchOperations: 514 } });
+    // The stored patch passes the same tool as an explicit one.
+    const { entry } = h.api.createEntry.mock.calls[0]![0];
+    await expect(h.manage.execute({
+      action: 'update_replacement', expectedRevision: 4, entryId: replacementId, ownerVersion: '5.6.0', patch: entry.patch,
+    })).resolves.toMatchObject({ ok: true });
+    await expect(h.inspect.execute({ view: 'replacement', entryId: replacementId, ownerVersion: '5.6.0' }))
+      .resolves.toMatchObject({ ok: true, data: { edited: { worldbook: { keys, constant: true } } } });
+  });
+
   it.each([
     { edited: { ...regexContent, scriptName: 'Renamed' } },
     { patch: [{ op: 'replace', path: '/scriptName', value: 'Renamed' }] },
-  ])('rejects an identity change before writing %j', async change => {
+    { patch: Array.from({ length: 32 }, (_, index) => ({ op: 'copy', from: '', path: `/copy${index}` })) },
+  ])('rejects an identity change or an unbounded copy before writing %j', async change => {
     const h = harness();
     await expect(h.manage.execute({
       action: 'create_replacement', expectedRevision: 3, target, ownerVersion: '5.6.0',

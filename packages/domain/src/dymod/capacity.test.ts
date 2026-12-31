@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { dymodArchiveContainerByteLength } from '@daoyuan/domain/dymod/archive-profile';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
+import { WORKSHOP_ENTRY_PATCH_LIMITS } from '@daoyuan/domain/entry-patch';
+import { WORKSHOP_LOCAL_JSON_MAX_ENTRIES } from '@daoyuan/domain/mod-content';
 import { REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
@@ -24,10 +27,23 @@ describe('script entry, package and installation capacity chain', () => {
   });
 
   it('keeps the uncompressed and compressed archive budgets above the payload', () => {
-    expect(limits.totalUncompressedBytes).toBe(limits.payloadBytes + limits.manifestBytes);
-    // A stored ZIP adds a local header, a directory record and two copies of each path.
-    const containerOverhead = limits.archiveEntries * (30 + 46 + 2 * limits.pathBytes) + 22;
-    expect(limits.artifactBytes).toBeGreaterThanOrEqual(limits.totalUncompressedBytes + containerOverhead);
+    // The manifest and the payload share the total; neither alone may exhaust it.
+    expect(limits.totalUncompressedBytes).toBeGreaterThan(limits.payloadBytes);
+    expect(limits.totalUncompressedBytes).toBeGreaterThan(limits.manifestBytes);
+    // An archive full of entry documents fits its container beside every content byte.
+    const paths = Array.from({ length: limits.archiveEntries }, () => (
+      'characters/entry_01890d57-02d8-7cc1-98a1-123456789abc.json'
+    ));
+    expect(limits.artifactBytes)
+      .toBeGreaterThanOrEqual(limits.totalUncompressedBytes + dymodArchiveContainerByteLength(paths));
+  });
+
+  it('holds the largest Tavern JSON import in one release', () => {
+    expect(limits.archiveEntries).toBeGreaterThan(WORKSHOP_LOCAL_JSON_MAX_ENTRIES);
+  });
+
+  it('lets a patch copy as much as the largest entry document holds', () => {
+    expect(WORKSHOP_ENTRY_PATCH_LIMITS.copiedBytes).toBe(limits.entryDocumentBytes);
   });
 
   it('lets the ReleaseDocument restate every payload file and still preview', () => {

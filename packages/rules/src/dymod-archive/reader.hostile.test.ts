@@ -16,6 +16,7 @@ import {
 
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
@@ -315,8 +316,8 @@ describe('hostile Dymod ZIP metadata', () => {
     const count = built.artifactBytes;
     const countView = new DataView(count.buffer);
     const end = count.byteLength - 22;
-    countView.setUint16(end + 8, 513, true);
-    countView.setUint16(end + 10, 513, true);
+    countView.setUint16(end + 8, DYMOD_MAX_ARCHIVE_ENTRIES + 1, true);
+    countView.setUint16(end + 10, DYMOD_MAX_ARCHIVE_ENTRIES + 1, true);
     await expect(readDymodArchive(count, acceptingReadOptions(fixture)))
       .rejects.toMatchObject({ code: 'ARCHIVE_ENTRY_LIMIT_EXCEEDED' });
 

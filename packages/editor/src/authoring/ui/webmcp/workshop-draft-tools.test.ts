@@ -1437,6 +1437,19 @@ describe('opening preset WebMCP management', () => {
     expect(h.coordinator.getSectionSnapshot('opening-presets')?.value).toEqual(persisted.value);
   });
 
+  it('creates and reorders presets beside 64 others', async () => {
+    const h = openingToolsHarness();
+    const ids = Array.from({ length: 64 }, (_, index) => `entry_01890f00-0000-7000-8001-${String(index).padStart(12, '0')}`);
+    await h.save({ openingPresets: Object.fromEntries(ids.map(id => [id, foxPreset])), openingPresetOrder: ids }, 3);
+    h.coordinator.register('opening-presets', await h.read(), { load: h.read, save: h.save });
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_opening_presets');
+    await expect(manage.execute({ action: 'create', expectedRevision: 4, value: foxPreset })).resolves.toMatchObject({ ok: true });
+    const reversed = [...(await h.read()).value.openingPresetOrder].reverse();
+    expect(reversed).toHaveLength(65);
+    await expect(manage.execute({ action: 'reorder', expectedRevision: 5, openingPresetOrder: reversed })).resolves.toMatchObject({ ok: true });
+    expect((await h.read()).value.openingPresetOrder).toEqual(reversed);
+  });
+
   it('updates, reorders and deletes only the selected preset', async () => {
     const h = openingToolsHarness();
     await h.save({ openingPresets: { [openingId]: foxPreset, [siblingOpeningId]: { ...foxPreset, displayName: '保留的预设' } }, openingPresetOrder: [openingId, siblingOpeningId] }, 3);

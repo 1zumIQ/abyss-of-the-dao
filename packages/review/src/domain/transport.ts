@@ -2,7 +2,7 @@ import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
-import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
+import { openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import * as z from 'zod';
 
@@ -396,7 +396,7 @@ const reviewSubmissionContentSummaryTransportSchemaV2 = z.object({
   dependencyCount: z.number().int().nonnegative().safe(),
   conflictCount: z.number().int().nonnegative().safe(),
   entryCount: z.number().int().nonnegative().safe(),
-  openingPresetCount: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE),
+  openingPresetCount: z.number().int().nonnegative().safe(),
   styleCount: z.number().int().nonnegative().safe(),
   assetCount: z.number().int().nonnegative().safe(),
   hasReadme: z.boolean(),
@@ -718,7 +718,7 @@ export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('ki
   }),
   z.object({ kind: z.literal('opening-presets'), items: z.array(z.object({
     entryId: entryIdSchema, displayName: workshopNormalizedLabelSchema, scope: z.enum(['complete', 'partial']), position: z.number().int().nonnegative(),
-  })).max(OPENING_PRESETS_PER_PACKAGE), ...reviewPaginationShapeV1 }),
+  })).max(WORKSHOP_REVIEW_SECTION_PAGE_SIZE), ...reviewPaginationShapeV1 }),
   z.object({ kind: z.literal('opening-preset'), entryId: entryIdSchema, preset: openingPresetContentSchema }),
   byWorkshopEntryContentVersion((version: WorkshopEntryContentVersion) => z.object({
     kind: z.literal('entries'),

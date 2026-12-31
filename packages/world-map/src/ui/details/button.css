@@ -1,0 +1,19 @@
+.c-map-details {
+  --details-line: #303b45;
+  --map-gold: #e3d5b9;
+  --map-accent: #d6c6a5;
+  --details-muted: #aab4bc;
+  --details-space: clamp(1.125rem, 5vw, 1.75rem);
+  position: fixed; inset: 0; margin: auto; padding: 0; width: min(27rem, 92vw); max-width: none; max-height: 92dvh;
+  border: 1px solid #3c4650; border-radius: 1.375rem;
+  color: var(--map-cream); background: rgb(var(--map-night)); color-scheme: dark;
+}
+.c-map-details::backdrop { background: rgb(var(--map-night) / 0.65); }
+.c-map-details__sheet { display: flex; flex-direction: column; max-height: 91dvh; font: 400 0.875rem / 1.5 var(--font-sans); }
+.c-map-details__sheet > header { display: flex; align-items: center; gap: 0.875rem; padding: 1rem var(--details-space) 0; }
+.c-map-details__sheet > header::before { content: ''; order: 1; flex: 1; height: 1px; background: var(--details-line); }
+.c-map-details__sheet h2 { display: flex; align-items: center; gap: 0.625rem; margin: 0; color: var(--map-gold); font: 600 1rem / 1.5 var(--font-serif); letter-spacing: 0.1em; }
+.c-map-details__sheet h2::before { content: ''; width: 0.5rem; height: 0.5rem; rotate: 45deg; border: 1px solid currentColor; }
+.c-map-details__sheet > header button { order: 2; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-right: -0.625rem; border-radius: 50%; color: #c0c6c9; }
+.c-map-details__sheet > header svg { width: 1.125rem; }
+.c-map-details__sheet > p { padding: var(--details-space); }

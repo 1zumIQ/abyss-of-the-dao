@@ -1,5 +1,4 @@
 import {
-  OPENING_PRESETS_PER_PACKAGE,
   openingPresetContentSchema,
   openingPresetDataSchema,
   type OpeningPresetContent,
@@ -39,7 +38,7 @@ export function buildOpeningDirectory(releases: readonly OpeningDirectoryRelease
     if (packageIds.has(release.packageId)) throw new Error('Cannot project multiple versions of the same package');
     packageIds.add(release.packageId);
     const keys = Object.keys(release.openingPresets);
-    if (keys.length > OPENING_PRESETS_PER_PACKAGE || !isExactWorkshopOrder(release.openingPresetOrder, keys)) {
+    if (!isExactWorkshopOrder(release.openingPresetOrder, keys)) {
       throw new Error('Opening preset order must be complete and unique');
     }
     if (keys.length === 0) continue;

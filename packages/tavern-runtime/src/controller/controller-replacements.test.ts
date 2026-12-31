@@ -394,6 +394,28 @@ describe('In-place replacement of package entries', () => {
     expect(managedLedger(adapter).replacements).toEqual([]);
   });
 
+  it('installs more than 512 appended keywords beside a body edit', async () => {
+    const harness = createHarness();
+    await apply(harness, plan((await capture(harness)).snapshotId), 'action_install_owner');
+    const original = { displayName: '示例世界书', images: [], worldbook: signedWorldbook() };
+    const added = Array.from({ length: 600 }, (_, index) => `keyword ${index}`);
+    const patched = { ...original, worldbook: {
+      ...original.worldbook, content: 'patched content', keys: [...original.worldbook.keys, ...added],
+    } };
+    const { patch } = generateWorkshopEntryEdits(original, patched);
+    expect(patch).toHaveLength(601);
+    const fix = signPatch(loreFix, 3, 'worldbook', characterTarget, patch!);
+    const snapshot = await capture(harness);
+    await apply(harness, replacementPlan(snapshot, [
+      { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
+      { release: loreFix },
+    ], [await planReplacement(characterTarget, 'worldbook', [fix], patched)]), 'action_install_keywords');
+
+    expect(managedEntry(harness.adapter)).toMatchObject({
+      content: 'patched content', strategy: { keys: patched.worldbook.keys },
+    });
+  });
+
   it('keeps a local edit on reconcile and restores the rebased text on restore', async () => {
     const harness = createHarness();
     const { adapter } = harness;

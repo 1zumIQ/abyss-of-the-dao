@@ -77,10 +77,7 @@ export function ValidationData({
                   <SeverityBadge severity={finding.severity} />
                   <code className="c-mono">{finding.code}</code>
                 </div>
-                <p>{presentFindingCode({
-                  code: finding.code,
-                  locator: finding.locator,
-                }, locale)}</p>
+                <p>{presentFindingCode(finding, locale)}</p>
                 <div className="c-review-locators">
                   <LocatorLink
                     locator={finding.locator}

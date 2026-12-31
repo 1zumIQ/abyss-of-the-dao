@@ -5,6 +5,7 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import { buildDymodArchive, rebuildSignedDymodArchive, type BuildDymodArchiveInput } from './builder';
 import { readDymodArchive } from './reader';
+import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
 import {
   createDymodTestBuild,
   dymodTestEntryId,
@@ -16,6 +17,12 @@ const replacementPath = `worldbooks/${replacementEntryId}.json` as const;
 const ownerPackageId = `mod:pub_v1_${'e'.repeat(32)}.owner` as const;
 const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' };
 const patch = [{ op: 'replace', path: '/worldbook/content', value: 'Patched snow.' }];
+
+/**
+ * A release signed on 86b335880, before patches had a copy budget. Its script
+ * patch moves `/data/pages/1` … `/data/pages/32` one place up, past the first page.
+ */
+const frozenReorderArchive = 'UEsDBAoAAAgAAAAAIQCs08sI0QMAANEDAAANAAAAbWFuaWZlc3QuanNvbnsicGF5bG9hZCI6eyJhc3NldHMiOnt9LCJibG9icyI6W10sImNvbmZsaWN0cyI6e30sImNvbnRlbnRWZXJzaW9uIjo1LCJkZXBlbmRlbmNpZXMiOnsiZGFveXVhbi5jb3JlIjoiXjUuMi4wIn0sImVudHJpZXMiOnsiZW50cnlfMDE4OTBkNTctMDJkOC03Y2MxLTk4YTEtMTIzNDU2Nzg5YWJlIjp7Im9wZXJhdGlvbiI6InJlcGxhY2UiLCJwYXRoIjoic2NyaXB0cy9lbnRyeV8wMTg5MGQ1Ny0wMmQ4LTdjYzEtOThhMS0xMjM0NTY3ODlhYmUuanNvbiIsInR5cGUiOiJzY3JpcHQifX0sImZpbGVzIjpbeyJieXRlTGVuZ3RoIjoyMDQ4LCJwYXRoIjoic2NyaXB0cy9lbnRyeV8wMTg5MGQ1Ny0wMmQ4LTdjYzEtOThhMS0xMjM0NTY3ODlhYmUuanNvbiIsInNoYTI1NiI6ImYwOTVhMTk4ZTkzOWQ0NTY3ZGYyNDIxNTQ5NDE2MmU1OTE3YjRmMTViNWZmNTVkODg1OTI4ZjJjNzg3NmI3ZTMifV0sIm9wZW5pbmdQcmVzZXRzIjp7fSwib3JkZXJpbmciOnsib3BlbmluZ1ByZXNldE9yZGVyIjpbXSwicmVnZXhPcmRlciI6W10sInNjcmlwdE9yZGVyIjpbXSwic3R5bGVPcmRlciI6W10sIndvcmxkYm9va09yZGVyIjpbXX0sInBhY2thZ2UiOnsiZGlzcGxheU5hbWUiOiJTbm93IiwiaWQiOiJtb2Q6cHViX3YxX2FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhLnNub3ciLCJuYW1lIjoicHViX3YxX2FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhLnNub3ciLCJwdWJsaXNoZXJJZCI6InB1Yl92MV9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInR5cGUiOiJtb2QiLCJ2ZXJzaW9uIjoiMS4wLjAifX0sInNjaGVtYVZlcnNpb24iOjQsInNpZ25hdHVyZSI6eyJhbGdvcml0aG0iOiJFZDI1NTE5Iiwia2V5SWQiOiJyZmM4MDMyLXRlc3QtdjEiLCJ2YWx1ZSI6IjVENTFwT3NYVWwtckEzbU1LalEtSGlYWHRhQ05IRjFxSHNtLUVOcFgtZnNmejFyRDZielN2cXl4RmVSQXc3bWNFdHhLQkh2anV2VEI2NUhlVW0ycURBIn19UEsDBAoAAAgAAAAAIQB3EcP7AAgAAAAIAAA3AAAAc2NyaXB0cy9lbnRyeV8wMTg5MGQ1Ny0wMmQ4LTdjYzEtOThhMS0xMjM0NTY3ODlhYmUuanNvbnsicGF0Y2giOlt7ImZyb20iOiIvZGF0YS9wYWdlcy8xIiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzAifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8yIiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzEifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8zIiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzIifSx7ImZyb20iOiIvZGF0YS9wYWdlcy80Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzMifSx7ImZyb20iOiIvZGF0YS9wYWdlcy81Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzQifSx7ImZyb20iOiIvZGF0YS9wYWdlcy82Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzUifSx7ImZyb20iOiIvZGF0YS9wYWdlcy83Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzYifSx7ImZyb20iOiIvZGF0YS9wYWdlcy84Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzcifSx7ImZyb20iOiIvZGF0YS9wYWdlcy85Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzgifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8xMCIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy85In0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMTEiLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMTAifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8xMiIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy8xMSJ9LHsiZnJvbSI6Ii9kYXRhL3BhZ2VzLzEzIiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzEyIn0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMTQiLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMTMifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8xNSIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy8xNCJ9LHsiZnJvbSI6Ii9kYXRhL3BhZ2VzLzE2Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzE1In0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMTciLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMTYifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8xOCIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy8xNyJ9LHsiZnJvbSI6Ii9kYXRhL3BhZ2VzLzE5Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzE4In0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMjAiLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMTkifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8yMSIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy8yMCJ9LHsiZnJvbSI6Ii9kYXRhL3BhZ2VzLzIyIiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzIxIn0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMjMiLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMjIifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8yNCIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy8yMyJ9LHsiZnJvbSI6Ii9kYXRhL3BhZ2VzLzI1Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzI0In0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMjYiLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMjUifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8yNyIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy8yNiJ9LHsiZnJvbSI6Ii9kYXRhL3BhZ2VzLzI4Iiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzI3In0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMjkiLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMjgifSx7ImZyb20iOiIvZGF0YS9wYWdlcy8zMCIsIm9wIjoibW92ZSIsInBhdGgiOiIvZGF0YS9wYWdlcy8yOSJ9LHsiZnJvbSI6Ii9kYXRhL3BhZ2VzLzMxIiwib3AiOiJtb3ZlIiwicGF0aCI6Ii9kYXRhL3BhZ2VzLzMwIn0seyJmcm9tIjoiL2RhdGEvcGFnZXMvMzIiLCJvcCI6Im1vdmUiLCJwYXRoIjoiL2RhdGEvcGFnZXMvMzEifV0sInRhcmdldCI6eyJlbnRyeUlkIjoiZGFveXVhbi5zY3JpcHQucmVhZGVyIiwicGFja2FnZUlkIjoiZGFveXVhbi5jb3JlIn19UEsBAhQDCgAACAAAAAAhAKzTywjRAwAA0QMAAA0AAAAAAAAAAAAAAKSBAAAAAG1hbmlmZXN0Lmpzb25QSwECFAMKAAAIAAAAACEAdxHD+wAIAAAACAAANwAAAAAAAAAAAAAApIH8AwAAc2NyaXB0cy9lbnRyeV8wMTg5MGQ1Ny0wMmQ4LTdjYzEtOThhMS0xMjM0NTY3ODlhYmUuanNvblBLBQYAAAAAAgACAKAAAABRDAAAAAA=';
 
 function bytes(value: unknown): Uint8Array {
   return new TextEncoder().encode(canonicalizeJson(value));
@@ -107,6 +114,22 @@ describe('replacement entries in signed Dymod archives', () => {
     await expect(readDymodArchive(built.artifactBytes, fixture.options)).resolves.toMatchObject({
       manifest: { payload: { ordering: { worldbookOrder: [] } } },
     });
+  });
+
+  it('installs a signed reorder of small pages past a large one', async () => {
+    const verified = await readDymodArchive(Buffer.from(frozenReorderArchive, 'base64'), createDymodTestBuild().options);
+    const signed = JSON.parse(new TextDecoder().decode(
+      verified.files.find(({ path }) => path === `scripts/${replacementEntryId}.json`)!.bytes,
+    ));
+    const appendix = { title: 'Appendix', text: 'x'.repeat(270_000) };
+    const sections = Array.from({ length: 32 }, (_, index) => ({ title: `Section ${index + 1}` }));
+    const reader = (pages: readonly Readonly<Record<string, string>>[]) => ({
+      name: 'Reader', enabled: true, content: 'void 0;', info: '',
+      button: { enabled: true, buttons: [] }, data: { pages: [...pages] }, export_with: { data: true, button: true },
+    });
+    const merge = createPublishedReplacementMerger('script', reader([appendix, ...sections]));
+    expect(merge([{ packageId: ownerPackageId, version: '1.0.0', entryId: replacementEntryId, loadOrder: 0, patch: signed.patch }]))
+      .toMatchObject({ status: 'merged', content: reader([...sections, appendix]) });
   });
 
   it.each([

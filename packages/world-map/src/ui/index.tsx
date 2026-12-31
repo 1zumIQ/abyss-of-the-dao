@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
-import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { Suspense, useEffect, useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { ArrowRight, ChevronsDown, ChevronsUp, Info, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { DocumentLink } from '@daoyuan/ui/document-link';
+import { lazyWithFallback } from '@daoyuan/ui/lazy-with-fallback';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { characterLocations, isPlace, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
 import type { EncounterId } from './art/encounters';
@@ -16,6 +17,12 @@ import { Seal } from './seal';
 import type { Reports } from './stage/contract';
 import { pointOn } from './stage/overlays';
 import { createScene, type Scene } from './stage/scene';
+import './details/button.css';
+
+const Details = lazyWithFallback(
+  () => import('./details/panel'), (module) => module.Panel,
+  () => function Unavailable() { return <p role="alert">{useTranslations(messages)('detailsFailed')}</p>; },
+);
 
 /** The map is one object that grows from a button, which its page draws, to a minimap to the whole screen. */
 export type MapSize = 'folded' | 'mini' | 'full';
@@ -132,6 +139,9 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
   /** The chart of the encounters while that lies over the map, with the one that it was opened for. */
   const [chart, setChart] = useState<Readonly<{ first: EncounterId | null }> | null>(null);
   const chartButton = useRef<HTMLButtonElement>(null);
+  const [details, setDetails] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const info = useRef<HTMLButtonElement>(null);
   const { locale } = useLocale();
 
   const [chosen = null] = selected;
@@ -182,6 +192,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     if (size === 'mini') onSizeChange('full');
     // It would wait under the chart, whose own way out steps aside for a login.
     setChart(null);
+    setDetails(false);
     // The rift had the focus if a key has touched it, and steps aside as well.
     stage.current?.focus({ preventScroll: true });
   });
@@ -198,7 +209,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
   };
   /** The page closes the map on Escape, but does not get to hear of it then. */
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || stayNow.current === 'free') return;
+    if (details || event.key !== 'Escape' || stayNow.current === 'free') return;
     event.stopPropagation();
     leave('folded');
   });
@@ -246,6 +257,24 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     if (wasCharting.current && !charting) (chartButton.current ?? stage.current)?.focus({ preventScroll: true });
     wasCharting.current = charting;
   }, [charting]);
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    const current = scene.current;
+    current?.arrange();
+    return () => {
+      element.close();
+      current?.arrange();
+    };
+  }, [details]);
+
+  const closeDetails = () => {
+    dialog.current?.close();
+    setDetails(false);
+    info.current?.focus({ preventScroll: true });
+  };
 
   const deselect = () => {
     onSelect(null);
@@ -316,12 +345,31 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         <button type="button" aria-label={t('zoomOut')} title={t('zoomOut')} onClick={() => scene.current?.zoom(1 / ZOOM_STEP)}><Minus aria-hidden="true" /></button>
       </div>
 
+      {size === 'full' ? (
+        <div className="c-world-map__tools c-world-map__tools--details" data-overlay="tools" inert={charting}>
+          <button ref={info} type="button" aria-label={t('details')} title={t('details')} aria-expanded={details} onClick={() => { setDetails(true); }}><Info aria-hidden="true" /></button>
+        </div>
+      ) : null}
+      {details ? (
+        <dialog ref={dialog} className="c-map-details" data-overlay="details" aria-label={t('details')}
+          onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}
+          onCancel={(event) => { event.preventDefault(); closeDetails(); }}
+          onClick={(event) => { if (event.target === event.currentTarget) closeDetails(); }}>
+          <div className="c-map-details__sheet">
+            <header><h2>{t('details')}</h2><button type="button" aria-label={t('closeDetails')} onClick={closeDetails}><X aria-hidden="true" /></button></header>
+            <Suspense fallback={<p role="status">{t('detailsLoading')}</p>}>
+              <Details scene={scene} />
+            </Suspense>
+          </div>
+        </dialog>
+      ) : null}
+
       {location ? (
         <Tale key={location.id} location={location} resultCount={resultCount} residents={residentsOf(location.id)} sealed={sealed} covered={charting} onDone={() => leave('folded')} onDeselect={deselect} />
       ) : null}
 
       {/* The minimap is to find the way by: nothing is found on it, and it has no chart. */}
-      <Slips ref={slips} waiting={size === 'mini'} charting={charting} onOpen={(first) => { setChart({ first }); }} />
+      <Slips ref={slips} waiting={size === 'mini' || details} charting={charting} onOpen={(first) => { setChart({ first }); }} />
       {chart ? (
         <StarChart first={chart.first} onClose={(to) => {
           setChart(null);

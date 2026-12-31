@@ -4,6 +4,7 @@ import type { EncounterId } from '../art/encounters';
 import { around, overlap } from '../art/ground';
 import { isRiftNear, LINK } from '../art/link';
 import { PAINTED, wandererAt } from '../art/sites';
+import type { Snapshot } from '../details/contract';
 import { mix } from '../math';
 import type { Device, Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
@@ -113,7 +114,7 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     camera.zoom(factor, about?.[0], about?.[1], eased && !still);
   };
   let layout: Layout | undefined;
-  /** Whether the reader has the map before them. A minimap is only to find the way by, and the star chart covers all of the map. No encounter answers a hand or begins there. A course that has begun before still comes to its end and counts. */
+  /** Whether the reader has the map before them. A minimap is only to find the way by, and the star chart or details cover the map. No encounter answers a hand or begins there. A course that has begun before still comes to its end and counts. */
   const isAttended = () => layout !== undefined && !layout.overlays.mini && !layout.overlays.chart;
   /** The painting for a hand that wakes what lies in it. */
   const inReach = () => (isAttended() ? painting : null);
@@ -311,6 +312,15 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     get view() { return camera.view; },
     get awake() { return runtime.awake; },
     get changed() { return runtime.changed; },
+    inspect(port) {
+      port.postMessage({
+        thread: typeof document === 'undefined' ? 'worker' : 'page',
+        ready, still, lost: device?.lost ?? false, software: device?.software ?? false,
+        width: canvas.width, height: canvas.height, ratio, ...shares, scale: camera.view.scale,
+        graphics: device?.describe() ?? null, pictures: painting?.pictures() ?? null,
+      } satisfies Snapshot);
+      port.close();
+    },
     arrange(next) {
       painting?.hands.lift();
       const { size, course } = next;

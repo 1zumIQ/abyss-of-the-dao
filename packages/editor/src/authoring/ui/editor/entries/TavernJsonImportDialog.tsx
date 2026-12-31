@@ -20,6 +20,9 @@ import {
 import type { TavernJsonImportModeV1 } from '@daoyuan/editor/domain/entry-mutations';
 import type { EditorImportCandidate } from '@daoyuan/editor/domain/kinds';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
+import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
+import { dymodArchiveFileCount } from '@daoyuan/domain/dymod/payload-limits';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
 import {
@@ -64,6 +67,8 @@ export type TavernJsonImportCommitInput = Readonly<{
 
 export interface TavernJsonImportDialogProps {
   existingEntries: readonly TavernJsonImportExistingEntry[];
+  /** The Draft's other content, which shares the release's file count. */
+  contentSummary: Pick<WorkshopAuthoringEditorReadModelV1['contentSummary'], 'styleCount' | 'hasReadme'> | undefined;
   /** The Editor's script availability; script import exists only while it is on. */
   scriptEditingEnabled?: boolean;
   importing: boolean;
@@ -88,6 +93,7 @@ const utf8Encoder = new TextEncoder();
 
 function TavernJsonImportSession({
   existingEntries,
+  contentSummary,
   scriptEditingEnabled = false,
   importing,
   onImport,
@@ -345,6 +351,7 @@ function TavernJsonImportSession({
           review={review}
           fileLabel={file?.name ?? translateCopy("tavernimport.pastedJson")}
           existingEntries={existingEntries}
+          contentSummary={contentSummary}
           mode={mode}
           filter={filter}
           busy={busy}
@@ -408,6 +415,7 @@ function TavernJsonImportReview({
   review: { preview, rows, sourceBytes },
   fileLabel,
   existingEntries,
+  contentSummary,
   mode,
   filter,
   busy,
@@ -421,6 +429,7 @@ function TavernJsonImportReview({
   review: ImportReview;
   fileLabel: string;
   existingEntries: readonly TavernJsonImportExistingEntry[];
+  contentSummary: TavernJsonImportDialogProps['contentSummary'];
   mode: TavernJsonImportModeV1;
   filter: RowFilter;
   busy: boolean;
@@ -432,6 +441,7 @@ function TavernJsonImportReview({
   onConfirm: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const counts = tavernImportRowCounts(rows);
   const shown = filter === 'all' ? rows : rows.filter(({ status }) => status === filter);
   const format = {
@@ -470,6 +480,11 @@ function TavernJsonImportReview({
         value2: String(existingEntries.length),
       });
   const danger = replace || !preview.canImport;
+  const fileLimit = WORKSHOP_DYMOD_LIMITS.archiveEntries;
+  const projectedFiles = contentSummary && dymodArchiveFileCount({
+    ...contentSummary,
+    entryCount: preview.counts.total + (replace ? 0 : existingEntries.length),
+  });
 
   return (
     <>
@@ -527,6 +542,15 @@ function TavernJsonImportReview({
           ) : null}
           <p role={preview.canImport ? undefined : 'alert'}>{modeText}</p>
         </div>
+        {preview.canImport && projectedFiles !== undefined ? (
+          <p className={projectedFiles > fileLimit ? 'c-tavern-import__hint is-error' : 'c-tavern-import__hint'}>
+            {translateCopy(projectedFiles > fileLimit ? "tavernimport.filesOver" : "tavernimport.filesLeft", {
+              value1: projectedFiles.toLocaleString(locale),
+              value2: fileLimit.toLocaleString(locale),
+              value3: Math.abs(fileLimit - projectedFiles).toLocaleString(locale),
+            })}
+          </p>
+        ) : null}
       </div>
       <div className="c-tavern-import__foot">
         <FooterFeedback message={submitError} details={submitFailureDetails} />
@@ -670,6 +694,7 @@ function TavernJsonImportDone({
 
 export function TavernJsonImportDialog({
   existingEntries,
+  contentSummary,
   scriptEditingEnabled = false,
   importing,
   open,
@@ -686,6 +711,7 @@ export function TavernJsonImportDialog({
       {open ? (
         <TavernJsonImportSession
           existingEntries={existingEntries}
+          contentSummary={contentSummary}
           scriptEditingEnabled={scriptEditingEnabled}
           importing={importing}
           onImport={onImport}

@@ -16,7 +16,7 @@ export function overlaysOf(stage: HTMLElement): Overlays {
     return { x: left - corner.left + width / 2, y: top - corner.top + height / 2, width, height };
   });
   const mini = host?.dataset.size === 'mini';
-  return { mini, tools: boxes('tools'), tale: mini ? null : boxes('tale').at(0) ?? null, chart: host?.querySelector("[data-overlay='chart']") != null };
+  return { mini, tools: boxes('tools'), tale: mini ? null : boxes('tale').at(0) ?? null, chart: host?.querySelector("[data-overlay='chart'], [data-overlay='details'][open]") != null };
 }
 
 /** Where a point of the screen is on the stage. */

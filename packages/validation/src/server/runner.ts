@@ -343,6 +343,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
         source: 'validation', ruleId: identity.ruleId, ruleVersion: identity.ruleVersion,
         code: finding.code, severity: identity.severity, message: finding.message,
         locator: finding.locator, relatedLocators: finding.relatedLocators,
+        ...(finding.measurement === undefined ? {} : { measurement: finding.measurement }),
       }));
     });
     const report = completedRunnerReport.parse({

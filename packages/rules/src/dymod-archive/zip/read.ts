@@ -2,7 +2,7 @@ import { Uint8ArrayReader, ZipReader, type Entry, type FileEntry } from '@zip.js
 import * as Effect from 'effect/Effect';
 
 import { declareFailures, portStep } from '@daoyuan/effect-kit/ports';
-import { DYMOD_ARCHIVE_BUILD_PROFILE_V2 } from '@daoyuan/domain/dymod/build-profile';
+import { DYMOD_ARCHIVE_READER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
 import {
   DymodArchiveError,
   inspectDymodRawZipProfile,
@@ -21,7 +21,7 @@ export function archiveCheck<A>(check: () => A): Effect.Effect<A, DymodArchiveEr
 }
 
 function assertFileEntries(entries: Entry[], directory: readonly DymodRawZipEntry[]): asserts entries is FileEntry[] {
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  const profile = DYMOD_ARCHIVE_READER_PROFILE;
   for (const [index, entry] of entries.entries()) {
     const raw = directory[index];
     if (
@@ -74,8 +74,8 @@ function extractStoredEntry(
       length !== raw.byteLength
       || local === undefined
       || local.rawExtraField.byteLength !== 0
-      || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
-      || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.compressionMethod
+      || local.version !== DYMOD_ARCHIVE_READER_PROFILE.versionNeededToExtract
+      || local.compressionMethod !== DYMOD_ARCHIVE_READER_PROFILE.compressionMethod
       || local.encrypted
       || local.bitFlag.dataDescriptor
       || !local.bitFlag.languageEncodingFlag

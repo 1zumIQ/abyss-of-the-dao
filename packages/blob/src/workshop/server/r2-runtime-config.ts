@@ -8,6 +8,7 @@ import {
   type WorkshopRuntimeEnvironmentVariable,
   type WorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import { WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES } from '@daoyuan/domain/assets';
 import { parseHttpsOrigin } from '@daoyuan/schema/origin';
 import {
   WorkshopBlobProviderConfigurationError,
@@ -38,7 +39,7 @@ type WorkshopR2ConfigurationVariable =
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
 const credentialSchema = z.string().min(16).max(4_096).regex(/^\S+$/u);
-const originSchema = z.string().max(2_048)
+const originSchema = z.string().max(WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES)
   .refine((value) => parseHttpsOrigin(value) !== null, 'Expected one canonical HTTPS origin');
 
 const workshopR2ConfigurationErrorIdentities = new WeakSet<object>();

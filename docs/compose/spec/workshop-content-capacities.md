@@ -2,7 +2,7 @@
 
 Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Domain owns the shared content contracts/constants, Rules owns deterministic scenario judgments, and complete Editor, Validation, Publication, Registry, Previewer and Tavern Runtime capabilities consume them. Database owns durable integrity checks and accounting triggers; feature repositories stay with their capabilities. This target ownership does not change the capacities or claim every package extraction is complete.
 
-Issue #250 raised content validation limits that rejected otherwise readable Tavern and Workshop content. One long Worldbook comment, such as AutoCardUpdater metadata appended to SillyTavern's `comment`, previously made a whole character snapshot unreadable. This document records the supported capacities and their owners. Package counts, Draft counts and rate limits are unchanged.
+Issue #250 raised content validation limits that rejected otherwise readable Tavern and Workshop content. One long Worldbook comment, such as AutoCardUpdater metadata appended to SillyTavern's `comment`, previously made a whole character snapshot unreadable. This document records the supported capacities and their owners. Draft counts and rate limits are unchanged. Issue #1556 then replaced count limits that no longer matched a resource with the budgets they stood for; see [release and Registry limits](#release-and-registry-limits).
 
 ## Supported capacities
 
@@ -80,7 +80,9 @@ validator's stack size. It is a parser-capacity bound, not a host limit, and it
 is part of the validation ruleset (`2026-10-27.v1`). Ruleset `2026-11-03.v1`
 adds `archive.payload-limits`, which measures the complete materialized payload
 with the content compiler's writer limits; see
-[Regex/script assets](./workshop-regex-script-assets.md).
+[Regex/script assets](./workshop-regex-script-assets.md). Ruleset `2026-12-31.v1`
+extends it to the manifest and the whole archive, and reports each exceeded
+budget with its measured size.
 
 ## Release images and private storage
 
@@ -92,6 +94,12 @@ documents must still fit their own budgets. A single source remains limited
 to 10 MiB and its normalized output to 8 MiB. Publication processes four
 images at a time. Each image can take a Workflow step, so a full release
 requires more than the Free plan's 1,024 steps including orchestration.
+
+The count keeps its value. Beyond the step, each image costs publication
+statements while it holds the Registry head lock, so images are the one
+release count whose cost does not shrink with their bytes. Two uploads with the
+same normalized bytes are one asset (`asset_blob_duplicate`), and repeated
+references to an asset add text to the documents that hold them, not images.
 
 The private account allowance is 512 MiB across unpublished images, Regex and
 script resources and outstanding reservations. Authors above the limit keep
@@ -124,6 +132,85 @@ invalidation, archive metadata, Workflow steps and statement sizes before
 raising admission. Preserve readers for earlier inventories if admission
 later shrinks.
 
+## Release and Registry limits
+
+A limit is a byte budget wherever bytes are what a stage runs out of. A count
+stays only where each item costs something its bytes do not show. Every
+measurement here ran in Node on synthetic content, except the rows marked
+Production, which read the published Registry of 2026-12-31. They compare
+growth, not Worker or browser timings.
+
+| Limit | Value | Why it holds | Measured |
+| --- | ---: | --- | --- |
+| Archive files | 4,608 | The largest Tavern JSON import (4,096 entries) with a manifest, README and 510 stylesheets. ReleaseDocument admits the same number of entries | 4,090 entries of 1 KB: build 1.7 s, verify 0.9 s, both within a 128 MiB heap; all validation rules together 0.8 s, where each may take 5 s; a simulated Tavern prepares, writes and reads 4,096 back in 1.0 s. All grow linearly |
+| Archive manifest | 4 MiB | It lists every file and stores the 2 MiB opening-preset collection. The 18 MiB total did not grow, so a larger manifest leaves less payload | 1.5 MB for 4,090 entries |
+| Patch operations | 4,096 | Every keyword of a full list edited one by one, beside the other fields. The operations themselves are cheap: a move clones nothing | 4,096 appends 2 ms, 4,096 replacements of a full list 5 ms, 4,096 moves past a 270 KB item 63 ms. fast-json-patch, which cloned the document for every move and copy, needed about 7 s for those moves and 3 minutes beside 100,000 rows |
+| Bytes one patch copies | 8 MiB | `copy` duplicates a value, so 20 copies of a document into itself reached 154 MiB. This, not the operation count, stops them. A patch signed earlier keeps its result unless its copies exceed this | 20 self-copies took 1.0 s without it. Production: 94 patches, none with a `copy` or `move` |
+| Opening presets | none | The 2 MiB Draft collection, 256 KiB per preset, the manifest and the 8 MiB directory bound them | Production: 13 presets, at most 5 in one release, about 1.5 KB each |
+| Registry Index | 16 MiB | One signed document, checked before parsing. It alone bounds packages, releases per package, releases and CardManifests | 13,398 releases in 15.1 MiB: compose 1.0 s, verify 0.6 s, 26 MiB retained; 10,001 releases of one package in 11.6 MiB cost less |
+| Index relations | 100,000 | One Previewer solve admits this many | Production: 1,374 in 970 releases |
+| Release images | 1,024 | One Workflow step and at least two statements under the Registry head lock each | See [release images](#release-images-and-private-storage) |
+
+Editing an array far beyond the content limits remains slow: 4,096 insertions at
+the head of a list of 2.9 million items took 4.2 s, and 4,096 moves there 7.6 s
+(about 5 minutes in fast-json-patch). The entry document budget bounds that
+list, and validation rejects a result with more than 1,024 keywords.
+
+### Validation measures the release
+
+`archive.payload-limits` compiles the submission with the publication compiler
+and `measureDymodContentExcess`, so it lists the complete manifest (inventory,
+hashes, relations, presets and signature envelope), counts every file and adds
+up the archive. Images are not published yet, so each link is measured at the
+longest origin a release store may be configured with
+(`WORKSHOP_PUBLIC_BLOB_ORIGIN_MAX_BYTES`, 267 bytes) and its fixed-length
+pathname. A measured release can therefore be slightly larger than the
+published one, never smaller. The archive builder keeps its own check before
+signing. A finding carries the measured size and the limit. The Tavern import
+review and the version check show the files a Draft still has room for; neither
+blocks an unfinished Draft or a partial import.
+
+One case stays with publication. A ReleaseDocument restates the payload as JSON
+with image previews, so a payload at its 16 MiB budget made of heavily escaped
+text can exceed the document's 18 MiB. Finalization rejects it before anything
+becomes public.
+
+### When to split Registry documents
+
+The directory and the Index stay single documents: every reader pins one
+snapshot, and splitting either adds requests and a consistency rule.
+
+- **Opening directory (8 MiB).** Production uses 20 KB. Load presets on demand
+  when the published directory passes 4 MiB.
+- **Registry Index (16 MiB).** Production uses 3.6 MB, of which 18
+  CardManifests take 2.7 MB (100–200 KB each); a release takes about 0.9 KB. The
+  publication Worker reaches its memory before the byte budget: one delivery
+  needs a 50 MiB heap at 3.6 MB, under 70 MiB at 7.4 MB, 100 MiB at 11 MB and
+  120 MiB at 15.8 MB, in an isolate of 128 MB. Move CardManifests and withdrawn or
+  yanked history out of the Index when it passes 8 MiB. Removed counts admitted
+  10,000 releases, about 12 MB, so they did not protect that Worker either.
+
+`index-composer.bench.ts` in Registry reads the published Index and prints its
+size. A change that takes either document over its budget fails as
+`REGISTRY_CONTENT_PROJECTION_INVALID` and leaves the current snapshot in place.
+
+### Release and Registry limit rollout
+
+Release Scripts before the Workshop Production deployment. Workshop then writes
+archive profile v3, patches of more than 512 operations, releases of more than
+64 presets and Indexes beyond the removed counts. Older Scripts reject a larger
+archive or patch when installing that release. They reject a whole Registry
+Index, and with it every installation, once it holds a release of more than 64
+presets, a package of more than 256 releases, more than 10,000 packages or
+releases, or more than 64 CardManifests. Workshop's own readers and writers
+deploy together. Ruleset `2026-12-31.v1` retires earlier validations, so a
+submission is measured again before approval.
+
+Rolling Scripts back restores those rejections and changes no stored content.
+An earlier Workshop cannot read plans and builds with archive profile v3,
+validation reports with a `measurement`, or an Index beyond the removed counts,
+so roll Workshop forward instead of back.
+
 ## Script, package and installation budgets
 
 Issue #313: Tavern Helper scripts are much larger than ordinary Worldbook entries,
@@ -138,7 +225,9 @@ releases.
 | Regex/script resource: authoring entry plus its 19-byte version tag | 6 MiB + 19 B | `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (Domain) |
 | Archive: one entry document, hard bound | 8 MiB | `WORKSHOP_DYMOD_LIMITS.entryDocumentBytes` |
 | Archive `payload.files` total | 16 MiB | `WORKSHOP_DYMOD_LIMITS.payloadBytes` |
-| Archive total uncompressed (payload + 2 MiB manifest) | 18 MiB | `WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes` |
+| Archive manifest | 4 MiB | `WORKSHOP_DYMOD_LIMITS.manifestBytes` |
+| Archive files, including the manifest | 4,608 | `WORKSHOP_DYMOD_LIMITS.archiveEntries` (`RELEASE_DOCUMENT_MAX_ENTRIES`) |
+| Archive total uncompressed (payload and manifest together) | 18 MiB | `WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes` |
 | Archive artifact (stored ZIP) | 20 MiB | `WORKSHOP_DYMOD_LIMITS.artifactBytes` |
 | ReleaseDocument canonical bytes (restates the payload) | 18 MiB | `RELEASE_DOCUMENT_MAX_CANONICAL_BYTES` |
 | Apply/preview artifact aggregate (declared and transferred) | 160 MiB | `WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes` |
@@ -146,10 +235,10 @@ releases.
 | Accumulated verified ReleaseDocuments in Preview | 160 MiB | `REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES` |
 
 `WORKSHOP_DYMOD_LIMITS` (Domain) owns the archive rows, recorded as archive
-profile v2, for every reader (archive reader, closure, Scripts transport verifier,
+profile v3, for every reader (archive reader, closure, Scripts transport verifier,
 container I/O and the archive builder's own checks); Registry readers, the
 Previewer worker protocol and the consumer session derive their ReleaseDocument
-bound from the single constant. The writer uses archive profile v2.
+bound from the single constant. The writer uses archive profile v3.
 The Tavern aggregate keeps the shipped multiplicity of eight maximal artifacts.
 The 6 MiB canonical entry budget includes metadata, JSON escaping, script
 `data`, buttons and `info`. Text fields admit 6,291,456 Unicode code points each.
@@ -214,12 +303,12 @@ writing or decoding it; that budget lives with the control-entry codecs.
 
 Frozen history: the shipped ZIP archive profile v1 recorded 16 MiB / 1 MiB /
 8 MiB / 10 MiB as literals, and its bytes are persisted and hashed inside
-Publication plans and builds. Profile v1 stays a frozen literal; the current
-limits are recorded as archive profile v2, also literals, which new Plan v3
-approvals freeze from the writer step. Plan v3 reads both, so no plan, build,
-release or signed artifact is rewritten, and no ZIP bytes change. Changing a frozen
-ZIP limit needs archive profile v3. Image counts and external bytes are
-admission limits outside the frozen ZIP profile.
+Publication plans and builds. Profiles v1 and v2 (512 files and a 2 MiB
+manifest) stay frozen literals; the current limits are recorded as archive
+profile v3, also literals, which new approvals freeze. Plan readers admit every
+profile, so no plan, build, release or signed artifact is rewritten, and no ZIP
+bytes change. Changing a frozen ZIP limit needs archive profile v4. Image counts
+and external bytes are admission limits outside the frozen ZIP profile.
 
 ### Script capacity rollout
 
@@ -264,7 +353,7 @@ instead.
 
 Fields bounded by database checks keep those checks and the Workshop schemas match them: package display name 120, package summary 120, review-queue summary display name 120 within 1,024 bytes, and release asset label 120 (`WORKSHOP_ASSET_LABEL_MAX_LENGTH`). The asset label editor and upload command enforce 120; drafts and historical readers keep accepting their existing labels.
 
-Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: 16 MiB local JSON documents, 6 MiB JSON strings and 4,096 local entries (`WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS` and `WORKSHOP_LOCAL_JSON_MAX_ENTRIES` in Domain, shared by the Previewer card admission and the Editor Tavern JSON import), 20 MiB import commands, the DYM manifest, README, CSS and path budgets, the 2 MiB opening-preset collection and 64 presets per package. The archive-expansion defenses stay: stored-only ZIP, 512 records, per-file and total byte counting before parsing, canonical metadata and signed file inventory. A single opening preset cannot fill every field at capacity; its byte budget still applies.
+Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: 16 MiB local JSON documents, 6 MiB JSON strings and 4,096 local entries (`WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS` and `WORKSHOP_LOCAL_JSON_MAX_ENTRIES` in Domain, shared by the Previewer card admission and the Editor Tavern JSON import), 20 MiB import commands, the README, CSS and path budgets and the 2 MiB opening-preset collection. The archive-expansion defenses stay: stored-only ZIP, a bounded record count, per-file and total byte counting before parsing, canonical metadata and signed file inventory. A single opening preset cannot fill every field at capacity; its byte budget still applies.
 
 ## Derived values
 

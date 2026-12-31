@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { workshopPublishedEntrySchemaAt } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
@@ -10,6 +11,7 @@ import {
   generateWorkshopEntryPatch,
   createWorkshopEntryPatchMerger,
   workshopEntryPatchSchema,
+  WORKSHOP_ENTRY_PATCH_LIMITS,
   type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
@@ -162,13 +164,37 @@ describe('evaluating one patch', () => {
     });
   });
 
-  it('rejects an operation on a location the target lacks', () => {
+  it('names the operation on a location the target lacks', () => {
     expect(evaluateWorkshopEntryPatch({
       identityPointers: characterIdentity,
       original: character(),
-      patch: [{ op: 'remove', path: '/images/4' }],
+      patch: [{ op: 'replace', path: '/worldbook/content', value: 'Edited.' }, { op: 'remove', path: '/images/4' }],
       contentSchema: characterSchema,
-    })).toMatchObject({ ok: false, failure: { reason: 'operation-failed', operationIndex: 0 } });
+    })).toMatchObject({ ok: false, failure: { reason: 'operation-failed', operationIndex: 1, pointer: '/images/4' } });
+  });
+
+  it('stops a small patch of copies that double the entry', () => {
+    const patch = Array.from({ length: 512 }, (_, index): WorkshopEntryPatchOperation => (
+      { op: 'copy', from: '/worldbook', path: `/worldbook/copy${index}` }
+    ));
+    expect(workshopEntryPatchSchema.safeParse(patch).success).toBe(true);
+    expect(evaluateWorkshopEntryPatch({
+      identityPointers: characterIdentity, original: character(), patch, contentSchema: characterSchema,
+    })).toMatchObject({
+      ok: false, failure: { reason: 'operation-failed', message: expect.stringContaining('duplicate too much') },
+    });
+  });
+
+  it('moves small items past a large one as often as a patch has operations', () => {
+    const large = { ...image('Large'), tags: Array.from({ length: 2_000 }, (_, index) => `tag ${index}`) };
+    const original = { ...(character() as object), images: [large, image('Spring')] } as WorkshopEntryPatchJson;
+    const patch = Array.from({ length: WORKSHOP_ENTRY_PATCH_LIMITS.operations }, (): WorkshopEntryPatchOperation => (
+      { op: 'move', from: '/images/1', path: '/images/0' }
+    ));
+    expect(workshopEntryPatchSchema.safeParse(patch).success).toBe(true);
+    expect(evaluateWorkshopEntryPatch({
+      identityPointers: characterIdentity, original, patch, contentSchema: characterSchema,
+    })).toEqual({ ok: true, content: original });
   });
 
   it.each([
@@ -410,6 +436,29 @@ describe('generating a patch from an edit', () => {
     expect(evaluateWorkshopEntryPatch({
       identityPointers: characterIdentity, original: character(), patch, contentSchema: characterSchema,
     })).toEqual({ ok: true, content: edited });
+  });
+
+  it('edits both keyword lists up to their content limit, by append and item by item', () => {
+    const words = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix} ${index}`);
+    const withWords = (keys: string[], secondary_keys: string[]) => {
+      const entry = character() as { worldbook: object };
+      return { ...entry, worldbook: { ...entry.worldbook, content: 'Edited.', keys, secondary_keys } } as WorkshopEntryPatchJson;
+    };
+    const evaluate = (original: WorkshopEntryPatchJson, edited: WorkshopEntryPatchJson) => {
+      const patch = generateWorkshopEntryPatch(original, edited);
+      expect(workshopEntryPatchSchema.safeParse(patch).success).toBe(true);
+      return { patch, evaluation: evaluateWorkshopEntryPatch({
+        identityPointers: characterIdentity, original, patch, contentSchema: characterSchema,
+      }) };
+    };
+    const limit = WORKSHOP_CONTENT_LIMITS.keywords;
+    const appended = withWords(['Lin', ...words('key', limit - 1)], words('second', limit));
+    const { patch, evaluation } = evaluate(character(), appended);
+    expect(patch.filter(({ op, path }) => op === 'add' && path.endsWith('/-'))).toHaveLength(2 * limit - 1);
+    expect(evaluation).toEqual({ ok: true, content: appended });
+
+    const rewritten = withWords(words('other', limit), words('another', limit));
+    expect(evaluate(appended, rewritten).evaluation).toEqual({ ok: true, content: rewritten });
   });
 
   it('keeps an appended item an append when the owner later publishes a longer array', () => {

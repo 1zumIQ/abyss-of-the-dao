@@ -76,7 +76,6 @@ import {
   registryArtifactIdentitySchemaV1,
   registryReleaseAvailabilitySchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
-import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import { registryContentBaseUrlSchema, registryContentUrl } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV6,
@@ -123,7 +122,7 @@ function releaseSummariesMatch(
 
 function addLatestReleaseHistoryIssues(
   latestRelease: ReleaseSummaryLike | null,
-  history: z.infer<typeof consumerReleaseHistorySchemaV1>,
+  history: z.infer<typeof publicReleaseHistorySchemaV1>,
   context: z.RefinementCtx,
   path: readonly PropertyKey[],
 ): void {
@@ -218,11 +217,6 @@ const consumerArtifactIdentitySchemaV1 = z.object({
   ...registryArtifactIdentitySchemaV1.shape,
 });
 
-const consumerReleaseHistorySchemaV1 = z.object({
-  ...publicReleaseHistorySchemaV1.shape,
-  releases: publicReleaseHistorySchemaV1.shape.releases.max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
-}).superRefine(validatePackageType);
-
 const consumerAvailableReleaseSummarySchemaV1 = z.object({
   ...publicReleaseSummarySchemaV1.shape,
   availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.available),
@@ -303,7 +297,7 @@ const consumerPackageDetailSchemaV1 = z.object({
 
 const consumerPackagePageSchemaV1 = z.object({
   detail: consumerPackageDetailSchemaV1,
-  history: consumerReleaseHistorySchemaV1,
+  history: publicReleaseHistorySchemaV1,
 }).superRefine((page, context) => {
   if (
     page.detail.packageId !== page.history.packageId
@@ -325,7 +319,7 @@ const consumerPackagePageSchemaV1 = z.object({
 const consumerExactReleasePageSchemaV1 = z.object({
   package: consumerPackageSummarySchemaV1,
   release: consumerExactReleaseSchemaV1,
-  history: consumerReleaseHistorySchemaV1,
+  history: publicReleaseHistorySchemaV1,
 }).superRefine((page, context) => {
   if (
     page.package.packageId !== page.release.packageId
@@ -1086,7 +1080,7 @@ export function createPublicIndexQuery(
 
     getReleaseHistory(rawPackageId) {
       // The public history route sends this value without another parse.
-      return consumerReleaseHistorySchemaV1.parse(history(requirePackage(rawPackageId)));
+      return publicReleaseHistorySchemaV1.parse(history(requirePackage(rawPackageId)));
     },
 
     getConsumerDirectoryPage: (query) => runPromise(Effect.suspend(() => {

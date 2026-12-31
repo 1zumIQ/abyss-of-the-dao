@@ -55,6 +55,24 @@ describe('atlas', () => {
     expect([...characterLocations({ name: '霜甄', affiliations: ['守护者'] })]).toEqual(['jianzhong', 'ximo']);
   });
 
+  it('places characters by region even when their faction has no seat', () => {
+    expect(characterLocations({ name: '古娜扎', affiliations: ['空娆谷'] })).toEqual(new Set(['ximo']));
+    expect(characterLocations({ name: '红莲', affiliations: ['散修'] })).toEqual(new Set(['nanli', 'zhongzhou']));
+  });
+
+  it('places 柳青螭 with 柳舞蝶 in the same household', () => {
+    const home = characterLocations({ name: '柳舞蝶', affiliations: ['大周仙朝'] });
+    expect(characterLocations({ name: '柳青螭', affiliations: ['散修'] })).toEqual(home);
+  });
+
+  it('keeps both places and counts their shared land once', () => {
+    expect([...characterLocations({ name: '卡斯蒂利亚·哈布斯堡', affiliations: ['散修'] })].sort()).toEqual(['jiankang', 'shushan', 'zhongzhou']);
+  });
+
+  it('keeps an immortal affiliation alongside a mortal residence', () => {
+    expect(characterLocations({ name: '檀虹羽', affiliations: ['云上瑶池'] })).toEqual(new Set(['yaochi', 'zhongzhou']));
+  });
+
   it('names each location once', () => {
     expect(new Set(LOCATION_IDS).size).toBe(LOCATION_IDS.length);
   });

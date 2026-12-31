@@ -7,11 +7,12 @@ import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical
 import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
 import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+  DYMOD_ARCHIVE_READER_PROFILE,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   parseDymodManifestSource,
+  provisionalDymodManifest,
   type DymodManifestWire,
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
@@ -69,7 +70,7 @@ function snapshotFiles(
   files: readonly DymodArchiveContentFile[],
   filesOwned = false,
 ): readonly DymodArchiveContentFile[] {
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  const { limits } = DYMOD_ARCHIVE_READER_PROFILE;
   if (files.length + 1 > limits.maxArchiveEntries) {
     throw new DymodArchiveError(
       'ARCHIVE_ENTRY_LIMIT_EXCEEDED',
@@ -124,7 +125,7 @@ function encodeAndAssertArchiveSize(
 ) {
   const canonical = canonicalizeJson(manifest);
   const manifestBytes = utf8Encoder.encode(canonical);
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  const { limits } = DYMOD_ARCHIVE_READER_PROFILE;
   const payloadBytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   if (
     manifestBytes.byteLength > limits.maxManifestBytes
@@ -193,14 +194,6 @@ export function buildDymodArchive(
         { cause: error },
       );
     }
-    const rawPayload = {
-      ...payloadSourceSnapshot,
-      files: files.map(({ path, bytes }) => ({
-        path,
-        sha256: sha256(bytes),
-        byteLength: bytes.byteLength,
-      })),
-    };
     const expectedSigningKeyId = dymodKeyIdSchema.parse(options.expectedSigningKeyId);
     if (options.manifestSigner.keyId !== expectedSigningKeyId) {
       throw new DymodArchiveError(
@@ -210,15 +203,16 @@ export function buildDymodArchive(
     }
     // The selected wire schema checks the whole payload, including the file
     // inventory, before the signer receives the frozen snapshot.
-    const provisional = dymodManifestWireSchema.safeParse({
-      schemaVersion: manifestVersion,
-      payload: rawPayload,
-      signature: {
-        algorithm: 'Ed25519',
-        keyId: expectedSigningKeyId,
-        value: 'A'.repeat(86),
-      },
-    });
+    const provisional = dymodManifestWireSchema.safeParse(provisionalDymodManifest(
+      manifestVersion,
+      payloadSourceSnapshot,
+      files.map(({ path, bytes }) => ({
+        path,
+        sha256: sha256(bytes),
+        byteLength: bytes.byteLength,
+      })),
+      expectedSigningKeyId,
+    ));
     if (!provisional.success) {
       throw new DymodArchiveError(
         'MANIFEST_INVALID',

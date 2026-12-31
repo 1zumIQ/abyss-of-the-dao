@@ -612,6 +612,14 @@ describe('VersionSubmissionWorkspace release gate', () => {
       .toBeInTheDocument();
   });
 
+  it('counts the files of the version against the release limit', async () => {
+    await renderWorkspace();
+
+    // The manifest and two entries.
+    expect(screen.getByText(t('releasestats.files')).nextElementSibling)
+      .toHaveTextContent(t('releasestats.filesOfLimit', { value1: '3', value2: '4,608' }));
+  });
+
   it('keeps submission closed but validation open while the evidence is unavailable', async () => {
     await renderWorkspace(editorModel({ validation: null, validationUnavailable: true }));
 

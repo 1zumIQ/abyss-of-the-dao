@@ -91,6 +91,14 @@ describe('deterministic finding presentation', () => {
       .toMatch(/4.*错误.*7.*警告/u);
   });
 
+  it('adds the measured size or count and its limit to the guidance', () => {
+    const files = { code: 'archive_file_count_exceeded', measurement: { unit: 'files' as const, used: 4_610, limit: 4_608 } };
+    expect(presentFindingCode(files, 'en')).toMatch(/4,610 of 4,608 files/u);
+    expect(presentFindingCode(files, 'zh')).toMatch(/4,610 个文件.*4,608/u);
+    const bytes = { code: 'archive_manifest_exceeded', measurement: { unit: 'bytes' as const, used: 4_194_305, limit: 4_194_304 } };
+    expect(presentFindingCode(bytes, 'en')).toMatch(/4,194,305 of 4,194,304 bytes/u);
+  });
+
   it('does not guess a reason from an unknown code’s prefix or substring', () => {
     for (const locale of ['en', 'zh'] as const) {
       const fallback = presentFindingCode(undefined, locale);

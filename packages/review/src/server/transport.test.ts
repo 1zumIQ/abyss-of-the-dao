@@ -206,6 +206,20 @@ describe('Workshop review server transport', () => {
     expect(projectReviewSubmissionSectionTransport(detail, { kind: 'opening-presets', offset: 0 })).toMatchObject({ kind: 'opening-presets', items: [{ entryId: presetId, displayName: '青丘开局', scope: 'complete', position: 0 }] });
     expect(projectReviewSubmissionSectionTransport(detail, { kind: 'opening-preset', entryId: presetId })).toEqual({ kind: 'opening-preset', entryId: presetId, preset });
   });
+  it('pages the opening presets of a submission that holds 200', () => {
+    const draft = createReviewTestDraft();
+    const order = Array.from({ length: 200 }, (_, index) => `entry_01890d57-02d8-7cc1-98a2-${String(index).padStart(12, '0')}`);
+    draft.openingPresets = Object.fromEntries(order.map(id => [id, { displayName: '青丘', scope: 'partial', values: { protagonist: { race: '狐族' } } }]));
+    draft.ordering.openingPresetOrder = order;
+    const detail = reviewDetail(draft);
+    const read = (offset: number) => {
+      const section = projectReviewSubmissionSectionTransport(detail, { kind: 'opening-presets', offset });
+      reviewSubmissionSectionTransportCodec.encode(section);
+      return section.kind === 'opening-presets' ? section.items.map(({ entryId }) => entryId) : [];
+    };
+    expect(projectReviewSubmissionDetailTransport(detail).contentSummary.openingPresetCount).toBe(200);
+    expect([...read(0), ...read(100)]).toEqual(order);
+  });
   it('derives dependency and conflict locator targets only from immutable submission content', () => {
     const draft = createReviewTestDraft();
     draft.conflicts = { 'dlc:daoyuan.rain': '^2.0.0' };
