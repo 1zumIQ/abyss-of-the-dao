@@ -2,39 +2,17 @@ import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopDraftReplacementEn
 import { testTextBody, createTestTextPatch, createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 
-import type {
-  WorkshopAuthoringEditorReadModelV1,
-  WorkshopReplacementOriginalV1,
-} from '@daoyuan/editor/authoring/domain';
+import type { WorkshopReplacementOriginalV1 } from '@daoyuan/editor/authoring/domain';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
+import { draftEditor } from './__fixtures__/draft-editor';
 import { createWorkshopDraftTools, type WorkshopDraftToolApi } from './workshop-draft-tools';
 
 const draftId = '01890f00-0000-7000-8000-000000000002';
 const replacementId = 'entry_01890f00-0000-7000-8000-0000000000aa';
 const { target, regexContent } = createTestReplacementRegex();
 const original: WorkshopReplacementOriginalV1 = { target, ownerVersion: '5.6.0', kind: 'regex', content: regexContent };
-
-function editor(): WorkshopAuthoringEditorReadModelV1 {
-  return {
-    package: { packageRecordId: '01890f00-0000-7000-8000-000000000001', packageId: 'mod:test', packageType: 'mod', slug: 'test_mod', removedAt: null },
-    stage: 'draft',
-    draft: { draftId, revision: 3, displayName: '测试作品', frozen: false, updatedAt: '2026-08-29T00:00:00+08:00' },
-    contentSummary: { dependencyCount: 0, conflictCount: 0, entryCount: 1, assetCount: 0, styleCount: 0, hasReadme: false },
-    baseRelease: null,
-    latestRelease: null,
-    validation: null,
-    validationUnavailable: false,
-    submission: null,
-    rejection: null,
-    publication: null,
-    permissions: {
-      canEdit: true, canValidate: true, canSubmit: false, canDeletePackage: true,
-      canCreateRejectedRevision: false, canCreateNextVersion: false, canViewPrivateAssets: true,
-    },
-  };
-}
 
 function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.0' }) {
   const server: { revision: number; entry: WorkshopDraftReplacementEntry } = {
@@ -73,7 +51,7 @@ function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.
   };
   const tools = createWorkshopDraftTools({
     coordinator,
-    editor: editor(),
+    editor: draftEditor(),
     currentBinding: null,
     getCurrentBinding: () => null,
     invalidateCurrentBinding: vi.fn(),

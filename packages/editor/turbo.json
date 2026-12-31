@@ -39,6 +39,7 @@
     "test:unit": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/workshop/public/workshop/authoring-guide.md",
         "!e2e/**",
         "!playwright*.config.*",
         "!src/authoring/domain/authoring-mode.test.ts",
@@ -379,6 +380,7 @@
         "src/authoring/ui/editor/release/*",
         "src/authoring/ui/state/*",
         "src/authoring/ui/webmcp/*",
+        "src/authoring/ui/webmcp/__fixtures__/*",
         "src/domain/*",
         "src/domain/kinds/*",
         "src/ui/*",

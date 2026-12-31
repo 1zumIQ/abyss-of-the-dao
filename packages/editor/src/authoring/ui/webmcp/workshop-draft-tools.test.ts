@@ -19,6 +19,7 @@ import {
   DraftMutationCoordinator,
   type DraftSectionAdapter,
 } from '../state/draft-mutation-coordinator';
+import { draftEditor } from './__fixtures__/draft-editor';
 import {
   createWorkshopDraftTools,
   type CreateWorkshopDraftToolsOptions,
@@ -31,54 +32,7 @@ type BasicValue = AuthoringDraftBasicValue;
 
 const basicValueSchema = authoringDraftBasicSliceValueSchemaV1;
 
-function editor(
-  overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
-): WorkshopAuthoringEditorReadModelV1 {
-  return {
-    package: {
-      packageRecordId: '01890f00-0000-7000-8000-000000000001',
-      packageId: 'mod:test',
-      packageType: 'mod',
-      slug: 'test_mod',
-      removedAt: null,
-    },
-    stage: 'draft',
-    draft: {
-      draftId: '01890f00-0000-7000-8000-000000000002',
-      revision: 3,
-      displayName: '测试作品',
-      frozen: false,
-      updatedAt: '2026-08-29T00:00:00+08:00',
-    },
-    contentSummary: {
-      dependencyCount: 0,
-      conflictCount: 0,
-      entryCount: 1,
-      assetCount: 0,
-      styleCount: 0,
-      hasReadme: false,
-    },
-    baseRelease: null,
-    latestRelease: null,
-    validation: null,
-    validationUnavailable: false,
-    submission: null,
-    rejection: null,
-    publication: null,
-    permissions: {
-      canEdit: true,
-      canValidate: true,
-      canSubmit: true,
-      canDeletePackage: true,
-      canCreateRejectedRevision: true,
-      canCreateNextVersion: true,
-      canViewPrivateAssets: true,
-    },
-    ...overrides,
-  };
-}
-
-const draftId = editor().draft.draftId;
+const draftId = draftEditor().draft.draftId;
 const entryId = 'entry_01890f00-0000-7000-8000-000000000003';
 const validationRunId = '01890f00-0000-7000-8000-000000000004';
 
@@ -147,7 +101,7 @@ function createTools(
   options: Partial<CreateWorkshopDraftToolsOptions> & Pick<CreateWorkshopDraftToolsOptions, 'coordinator'>,
 ) {
   return createWorkshopDraftTools({
-    editor: editor(),
+    editor: draftEditor(),
     currentBinding: null,
     getCurrentBinding: () => null,
     invalidateCurrentBinding: vi.fn(),
@@ -307,7 +261,7 @@ describe('createWorkshopDraftTools', () => {
     ) => {
       return createTools({
         coordinator: registeredBasicCoordinator(),
-        editor: editor({ permissions: { ...editor().permissions, ...permissions } }),
+        editor: draftEditor({ permissions: { ...draftEditor().permissions, ...permissions } }),
         ...pinnedBinding({ ...basicBinding, editable }),
       }).map(({ name }) => name);
     };
@@ -564,7 +518,7 @@ describe('createWorkshopDraftTools', () => {
   });
 
   it('reads one validation run through its owning identity schema', async () => {
-    const currentEditor = editor({
+    const currentEditor = draftEditor({
       validation: { ...queuedValidationRun(), queuedAt: '2026-08-29T00:00:30+08:00' },
     });
     const getEditorShell = vi.fn<WorkshopDraftToolApi['getEditorShell']>(
@@ -615,7 +569,7 @@ describe('createWorkshopDraftTools', () => {
   });
 
   it('reads editor context through an interaction-only host without exposing private identities', async () => {
-    const currentEditor = editor();
+    const currentEditor = draftEditor();
     const tools = createTools({
       coordinator: registeredBasicCoordinator(),
       editor: currentEditor,
@@ -653,7 +607,7 @@ describe('createWorkshopDraftTools', () => {
       view: 'editor',
       input: { view: 'editor' },
       apiName: 'getEditorShell',
-      apiResult: editor(),
+      apiResult: draftEditor(),
       expectedArgs: [draftId],
     },
     {
@@ -737,7 +691,7 @@ describe('createWorkshopDraftTools', () => {
       view: 'validation',
       input: { view: 'validation' },
       apiName: 'getEditorShell',
-      apiResult: editor(),
+      apiResult: draftEditor(),
       expectedArgs: [draftId],
     },
     {
@@ -756,7 +710,7 @@ describe('createWorkshopDraftTools', () => {
       view: 'submission',
       input: { view: 'submission' },
       apiName: 'getEditorShell',
-      apiResult: editor(),
+      apiResult: draftEditor(),
       expectedArgs: [draftId],
     },
   ] as const)(
@@ -1515,7 +1469,7 @@ function dependencyToolsHarness(editable = true, rejection: WorkshopAuthoringEdi
   };
   coordinator.register('relations', { revision, value: structuredClone(value) }, { load: read, save });
   const tools = createTools({
-    coordinator, getStructuralAnchor: () => 'relations', mutationToolsEnabled: editable, editor: editor({ rejection }),
+    coordinator, getStructuralAnchor: () => 'relations', mutationToolsEnabled: editable, editor: draftEditor({ rejection }),
     api: {
       getRelationsSection: async () => ({ draftId, revision, ...structuredClone(value) }),
       saveRelationsSection: async (_draftId, expectedRevision, next) => save(next, expectedRevision),

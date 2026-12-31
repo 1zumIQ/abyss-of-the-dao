@@ -22,7 +22,8 @@ export default defineDaoyuanVitestConfig({
       domain: ['src/authoring/domain/**', 'src/domain/**'],
       // It loads a module by a computed path, so it stays in `unit`.
       server: ['src/authoring/server/**', 'src/drafts/**', '!src/authoring/server/package-mutations.test.ts'],
-      ui: ['src/authoring/ui/**', 'src/ui/**'],
+      // The guide suite reads the document Workshop serves, so it stays in `unit`.
+      ui: ['src/authoring/ui/**', 'src/ui/**', '!src/authoring/ui/webmcp/authoring-guide.test.ts'],
     },
   },
 });

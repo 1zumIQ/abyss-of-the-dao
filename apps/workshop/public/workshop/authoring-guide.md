@@ -92,19 +92,51 @@ Use this section only when the user needs an opening preset; do not append one b
 
 A complete opening requires a mode and protagonist name. A partial combination supplies only fields to apply: omission means no change, while an explicit empty value clears a field that permits clearing.
 
+### Find the current tools
+
+Which tools exist depends on the page and the draft. After you open another page or section, and whenever a tool is missing or rejects its input, list the page's tools again and use the names and input schemas it returns now. Do not keep names or schemas from an earlier session.
+
+| Available when | Tools |
+| --- | --- |
+| Always, on a draft page | `daoyuan.workshop.read_authoring_guide`, `daoyuan.workshop.inspect_draft`, `daoyuan.workshop.read_entry_source`, `daoyuan.workshop.list_targets`, `daoyuan.workshop.manage_dependencies`, `daoyuan.wiki.search`, `daoyuan.wiki.read` |
+| A section or entry is open | `daoyuan.workshop.read_current_section` |
+| That section or entry can be edited | `daoyuan.workshop.update_current_section` |
+| The draft can be edited | `daoyuan.workshop.manage_entries`, `daoyuan.workshop.manage_assets`, `daoyuan.workshop.manage_opening_presets` |
+| The draft can be validated | `daoyuan.workshop.validate_draft` |
+| The draft can be submitted | `daoyuan.workshop.submit_draft` |
+
+While a submission is in review the draft is frozen: only the reading tools remain, and `manage_dependencies` offers only `preview`.
+
+**Existing scripts:** on 23 December 2026 `search_registry_targets` became `list_targets`, with the same input and result. The old name has no alias and none is planned, because tool names are discovered on each page and never stored. Replace the name in any script that still calls it.
+
 ### MOD dependencies
 
-Every MOD depends on the card core `daoyuan.core`, which owns all of the card's built-in entries. The card has no optional components: built-in entries are switched on or off individually, never selected as groups.
+Every MOD depends on the card core `daoyuan.core`. The card has no optional components: built-in entries are switched on or off individually, never selected as groups. Built-in DLCs, which come with the card, own some of its entries from 5.7.0.
 
-**A character entry that takes part in beauty rankings or automatic encounters, or a replacement that turns that on for its target, requires a direct dependency on the official DLC `dlc:daoyuan.workshop_character_pool`.** A missing participation switch counts as taking part. That DLC connects MOD characters to Tavern's Workshop character pool by patching the card's eight pool Regex in place. Protagonist information supplied only in an opening preset is not a content character entry and does not require that dependency on its own.
+Declare a direct dependency on:
 
-Verify published works and versions with `daoyuan.workshop.search_registry_targets`, then manage dependencies with `daoyuan.workshop.manage_dependencies`:
+- `daoyuan.core`, for the card versions that the MOD supports.
+- The owner of every entry that the MOD replaces. [Changing an existing entry](#changing-an-existing-entry) explains how to find it.
+- Any other work whose content the MOD cannot do without.
 
-- `set`: add or change one dependency's compatibility range. For a v5.3 character MOD, use `^5.3.0` for both `daoyuan.core` and the character-pool DLC after verifying that a DLC release exists for that card version.
-- `remove`: remove one dependency.
-- `preview`: check compatibility of saved dependencies and conflicts. See [Resolve dependency failures](#resolve-dependency-failures).
+Find a dependency before you declare it:
+
+1. Call `daoyuan.workshop.list_targets` with `{ "query": "..." }`, using at least two characters of its name or ID. Results include the core, the built-in DLCs and published works.
+2. Take `targetId` and choose a range from `availableVersions`. A built-in DLC has the version of the card that supplies it, so use the same range as for `daoyuan.core`.
+3. Call `daoyuan.workshop.manage_dependencies`:
+   - `set`: add or change one dependency's compatibility range.
+   - `remove`: remove one dependency.
+   - `preview`: check compatibility of saved dependencies and conflicts. See [Resolve dependency failures](#resolve-dependency-failures).
 
 Each addition, removal or change affects only its target dependency, preserving other dependencies and all conflicts. Read current dependencies/conflicts through `inspect_draft`'s `relations`.
+
+#### Workshop Injection
+
+Workshop Injection, `dlc:daoyuan.workshop_character_pool`, lets MOD characters take part in beauty rankings and automatic encounters. It is built into the card, so there is no release to check.
+
+Do not add it as a dependency only because a character takes part, which every character does unless its participation switch is off. When an installation changes the character pool or directories, its preview adds Workshop Injection automatically, and the player can decline it. Depend on it directly only when the MOD does not work without it: it then installs with the MOD.
+
+Workshop Injection owns no entries, so it is never the owner of a replaced entry. Depending on it does not replace the dependency on that owner.
 
 ### Resolve dependency failures
 
@@ -130,11 +162,14 @@ Keep three sources apart when you report a result:
 
 To change a built-in card entry or another package's entry, replace it in place instead of copying it:
 
-1. List candidates with `daoyuan.workshop.inspect_draft` `view=replacement_targets` for the owner (`daoyuan.core` or the package) and its exact version.
-2. Create the change with `daoyuan.workshop.manage_entries` `create_replacement`, passing either the edited entry content or an explicit JSON Patch. Revise it later with `update_replacement`.
-3. Check the result with `inspect_draft` `view=replacement`, which shows the original, the patch and the edited result or why it fails.
+1. Find the owner for each card version that the MOD supports, as described below, and declare a direct dependency on it.
+2. List its entries with `daoyuan.workshop.inspect_draft` `view=replacement_targets` for the owner and its exact version.
+3. Create the change with `daoyuan.workshop.manage_entries` `create_replacement`, passing either the edited entry content or an explicit JSON Patch. Revise it later with `update_replacement`.
+4. Check the result with `inspect_draft` `view=replacement`, which shows the original, the patch and the edited result or why it fails.
 
-Use the CardManifest for each supported card version to find the owner. The 70 Worldbook and 9 Character entries moved into built-in DLCs in 5.7.0 belong to `daoyuan.core` on 5.4.2 through 5.6.0. From 5.7.0, use the DLC whose `memberEntryIds` contains the entry ID. Entry groups do not establish ownership. Declare a direct dependency on that owner and use its exact package ID in the replacement target. Publish separate compatible versions when ownership changes across your supported range.
+The owner is the package whose `replacement_targets` list contains the entry ID at that exact version. For a published MOD or DLC, that is the work itself. For a built-in entry, it is `daoyuan.core` or a built-in DLC: the 70 Worldbook and 9 Character entries moved into built-in DLCs in 5.7.0 belong to `daoyuan.core` on 5.4.2 through 5.6.0. For a saved replacement, `manage_dependencies` `preview` names the owner in `currentOwnerId` when it has changed. Entry groups do not establish ownership.
+
+Use the owner's exact package ID in the replacement target. Publish separate compatible versions when ownership changes across your supported range.
 
 Identifying fields (names, Worldbook comments, MVU delivery, Regex and script names) stay fixed. New images must come from this Draft's own assets. Several MODs may change the same entry: changes to different fields combine, while different values for the same field block installation.
 

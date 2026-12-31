@@ -21,10 +21,7 @@ import { getProtagonistFields } from '@daoyuan/release-presentation/domain/openi
 import type {
   AuthoringDraftBasicValue,
 } from '@daoyuan/domain/mod-content/draft';
-import type {
-  WorkshopAuthoringEditorReadModelV1,
-  WorkshopAuthoringOpeningPresetsReadModelV1,
-} from '@daoyuan/editor/authoring/domain';
+import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
 import {
@@ -32,6 +29,7 @@ import {
   useAutosave,
   useDraftSection,
 } from '../state';
+import { draftEditor } from './__fixtures__/draft-editor';
 import {
   DraftWebMcpProvider,
   useDraftWebMcpSectionPort,
@@ -42,54 +40,6 @@ import {
 } from './draft-tool-contracts';
 import { messages as openingPresetMessages } from '../editor/opening-presets/messages';
 import { OpeningPresetsWorkspace } from '../editor/opening-presets/OpeningPresetsWorkspace';
-
-
-function editor(
-  overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
-): WorkshopAuthoringEditorReadModelV1 {
-  return {
-    package: {
-      packageRecordId: '01890f00-0000-7000-8000-000000000001',
-      packageId: 'mod:test',
-      packageType: 'mod',
-      slug: 'test_mod',
-      removedAt: null,
-    },
-    stage: 'draft',
-    draft: {
-      draftId: '01890f00-0000-7000-8000-000000000002',
-      revision: 3,
-      displayName: '测试作品',
-      frozen: false,
-      updatedAt: '2026-08-29T00:00:00+08:00',
-    },
-    contentSummary: {
-      dependencyCount: 0,
-      conflictCount: 0,
-      entryCount: 0,
-      assetCount: 0,
-      styleCount: 0,
-      hasReadme: false,
-    },
-    baseRelease: null,
-    latestRelease: null,
-    validation: null,
-    validationUnavailable: false,
-    submission: null,
-    rejection: null,
-    publication: null,
-    permissions: {
-      canEdit: true,
-      canValidate: true,
-      canSubmit: true,
-      canDeletePackage: true,
-      canCreateRejectedRevision: true,
-      canCreateNextVersion: true,
-      canViewPrivateAssets: true,
-    },
-    ...overrides,
-  };
-}
 
 function installModelContext(activeTools: Map<string, WebMcpTool>) {
   const listeners = new Set<() => void>();
@@ -130,7 +80,7 @@ function LifecycleWebMcpProvider({
   children: ReactNode;
   coordinator: DraftMutationCoordinator;
 }>) {
-  const [currentEditor, setCurrentEditor] = useState(editor());
+  const [currentEditor, setCurrentEditor] = useState(draftEditor());
   return (
     <DraftWebMcpProvider
       coordinator={coordinator}
@@ -298,7 +248,7 @@ describe('DraftWebMcpProvider', () => {
     async function mountOpeningPresets() {
       const activeTools = new Map<string, WebMcpTool>();
       const waitForTools = installModelContext(activeTools);
-      const currentEditor = editor();
+      const currentEditor = draftEditor();
       const server = {
         persisted: {
           draftId: currentEditor.draft.draftId, revision: 3, openingPresets: {}, openingPresetOrder: [],
@@ -388,7 +338,7 @@ describe('DraftWebMcpProvider', () => {
     async function mountWithLocalInput() {
       const activeTools = new Map<string, WebMcpTool>();
       const waitForTools = installModelContext(activeTools);
-      const currentEditor = editor();
+      const currentEditor = draftEditor();
       const save = vi.fn(async (_value: BasicValue, revision: number) => ({
         revision: revision + 1,
         changed: true,
@@ -472,7 +422,7 @@ describe('DraftWebMcpProvider', () => {
   });
 
   it('is a no-op without document.modelContext and leaves the ordinary editor working', () => {
-    const currentEditor = editor();
+    const currentEditor = draftEditor();
     const save = vi.fn(async (_value: BasicValue, revision: number) => ({
       revision,
       changed: false,
@@ -500,7 +450,7 @@ describe('DraftWebMcpProvider', () => {
       configurable: true,
       value: { registerTool: async () => { throw refusal; } },
     });
-    const currentEditor = editor();
+    const currentEditor = draftEditor();
     render(
       <DraftEditorProvider
         draftId={currentEditor.draft.draftId}
@@ -520,7 +470,7 @@ describe('DraftWebMcpProvider', () => {
   it('invalidates an old selected-section binding before advertising the new one', async () => {
     const activeTools = new Map<string, WebMcpTool>();
     const waitForTools = installModelContext(activeTools);
-    const currentEditor = editor();
+    const currentEditor = draftEditor();
     const view = render(
       <DraftEditorProvider
         draftId={currentEditor.draft.draftId}
@@ -563,7 +513,7 @@ describe('DraftWebMcpProvider', () => {
   it('rejects a structural call after its mounted anchor unmounts', async () => {
     const activeTools = new Map<string, WebMcpTool>();
     const waitForTools = installModelContext(activeTools);
-    const currentEditor = editor();
+    const currentEditor = draftEditor();
     const view = render(
       <DraftEditorProvider
         draftId={currentEditor.draft.draftId}
@@ -599,7 +549,7 @@ describe('DraftWebMcpProvider', () => {
     async function mountReleaseAnchor() {
       const activeTools = new Map<string, WebMcpTool>();
       const waitForTools = installModelContext(activeTools);
-      const currentEditor = editor();
+      const currentEditor = draftEditor();
       const coordinator = new DraftMutationCoordinator({
         draftId: currentEditor.draft.draftId,
         revision: 3,
@@ -694,8 +644,8 @@ describe('DraftWebMcpProvider', () => {
   it('keeps current-section reads but advertises no mutation tools for a frozen Draft', async () => {
     const activeTools = new Map<string, WebMcpTool>();
     const waitForTools = installModelContext(activeTools);
-    const frozenEditor = editor({
-      draft: { ...editor().draft, frozen: true },
+    const frozenEditor = draftEditor({
+      draft: { ...draftEditor().draft, frozen: true },
       stage: 'awaiting_review',
     });
     const coordinator = new DraftMutationCoordinator({
