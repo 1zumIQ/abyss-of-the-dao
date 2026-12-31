@@ -99,22 +99,6 @@ function tableRows(): HTMLElement[] {
 
 const phoneRows = () => within(screen.getByRole('list', { name: t('reviewqueue.waitingSubmissions') }));
 
-describe('ReviewQueue capability filters', () => {
-  it.each([
-    [['mod'], false],
-    [['mod', 'dlc'], true],
-  ] as const)('projects allowed package filters for %j', (allowedTypes, hasDlc) => {
-    render(<ReviewQueue now={now} query={query()} queue={queue([...allowedTypes])} />);
-
-    const filters = within(screen.getByRole('group', { name: t('reviewqueue.type') }));
-    expect(filters.getByRole('link', { name: t('typelabels.communityMod') }))
-      .toHaveAttribute('href', '/workshop/review?packageType=mod');
-    const dlc = filters.queryByRole('link', { name: t('typelabels.officialDlc') });
-    if (hasDlc) expect(dlc).toHaveAttribute('href', '/workshop/review?packageType=dlc');
-    else expect(dlc).not.toBeInTheDocument();
-  });
-});
-
 describe('ReviewQueue triage', () => {
   it('marks the current lane and counts it', () => {
     render(<ReviewQueue now={now} query={query({ packageType: 'mod', lane: 'overdue' })} queue={queue(['mod'])} />);

@@ -11,16 +11,33 @@
   gap: var(--space-5);
 }
 
-/* The toolbar keeps the height of a list toolbar with its search field. */
-.c-review-desk > .c-admin-toolbar {
-  min-height: 2.5rem;
+/* The tabs with the shown tab's filter at the row's end, on the tabs' own divider. */
+.c-review-desk__tabs {
+  display: flex;
+  min-width: 0;
 }
 
-/* The line under the tabs that says what the tab holds sits closer to the tabs than to the list. */
-.c-review-desk__lead {
-  margin: calc(-1 * var(--space-2)) 0 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
+.c-review-desk__tabs > .c-admin-detail-tabs {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.c-review-desk__tabs > .c-admin-filter {
+  flex: 0 0 auto;
+  box-shadow: inset 0 -0.0625rem var(--line);
+}
+
+/* A phone has no room beside the tabs, so the filter takes the row under them. */
+@media (max-width: 40rem) {
+  .c-review-desk__tabs {
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-review-desk__tabs > .c-admin-filter {
+    box-shadow: none;
+  }
 }
 
 .c-review-desk__version {

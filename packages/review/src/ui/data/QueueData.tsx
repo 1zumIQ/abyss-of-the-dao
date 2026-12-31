@@ -21,7 +21,7 @@ import {
   useWorkshopDataReload,
 } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
-import { DeskTabs } from '@daoyuan/review/ui/desk-list';
+import { DeskTabs, DeskTypeFilter } from '@daoyuan/review/ui/desk-list';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { ReviewDecisions } from '@daoyuan/review/ui/review-decisions';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
@@ -93,6 +93,7 @@ function DeskPage({
   busy,
   waitingCount,
   publishingFailures,
+  filter,
   children,
 }: Readonly<{
   view: 'waiting' | 'publishing' | 'decided';
@@ -100,6 +101,8 @@ function DeskPage({
   busy: boolean;
   waitingCount?: number;
   publishingFailures?: number;
+  /** The tab's own filter, once its read says which types the viewer reviews. */
+  filter?: ReactNode;
   children: ReactNode;
 }>) {
   const translateCopy = useTranslations(messages);
@@ -110,6 +113,7 @@ function DeskPage({
       title={translateCopy("reviewqueuedatapage.reviewQueue")}
     >
       <DeskTabs
+        filter={filter}
         packageType={packageType}
         publishingFailures={publishingFailures}
         view={view}
@@ -161,6 +165,16 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
   return (
     <DeskPage
       busy={isLoading}
+      filter={data ? (
+        <DeskTypeFilter
+          allowedPackageTypes={data.allowedPackageTypes}
+          hrefFor={(packageType) => reviewQueuePagePath({
+            schemaVersion: query.schemaVersion,
+            data: { ...query.data, packageType, cursor: null },
+          })}
+          packageType={query.data.packageType}
+        />
+      ) : null}
       packageType={query.data.packageType}
       publishingFailures={publishingFailures}
       view="waiting"
@@ -292,6 +306,16 @@ function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>)
   return (
     <DeskPage
       busy={isLoading}
+      filter={data ? (
+        <DeskTypeFilter
+          allowedPackageTypes={data.allowedPackageTypes}
+          hrefFor={(packageType) => reviewDecisionsPagePath({
+            schemaVersion: query.schemaVersion,
+            data: { ...query.data, packageType, cursor: null },
+          })}
+          packageType={query.data.packageType}
+        />
+      ) : null}
       packageType={query.data.packageType}
       publishingFailures={publishingFailures}
       view="decided"
@@ -304,7 +328,6 @@ function DecidedData({ query }: Readonly<{ query: ListReviewDecisionsQueryV1 }>)
               nextCursor: data.nextCursor,
               pending: isLoading,
             })}
-            query={decisionsQuery}
           />
         </ReviewStaleData>
       ) : error ? (

@@ -245,6 +245,7 @@ for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 128
   for (const [path, title, sections] of [
     ['/review-desk', data('reviewqueuedatapage.reviewQueue'), [
       { role: 'navigation', name: review('desktabs.reviewDesk') },
+      { role: 'group', name: review('reviewqueue.type') },
       { role: 'group', name: review('reviewqueue.triage') },
     ]],
     ['/works', 'Works', [{ role: 'search', name: 'Works search' }]],
@@ -267,7 +268,8 @@ for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 128
       for (const { role, name } of sections) {
         const section = await box(main.getByRole(role, { name, exact: true }));
         expect(section.y - reference, name).toBeLessThanOrEqual(stackGap + 1);
-        reference = section.y + section.height;
+        // The type filter shares the tabs' row on a wide page.
+        reference = Math.max(reference, section.y + section.height);
       }
       await expectNoPageScroll(page);
     });
@@ -288,6 +290,17 @@ test('review desk tabs fit without scrollbars on desktop', async ({ page }) => {
   await open(page, 1280, '/review-desk?locale=zh');
   const name = translate(reviewMessages, 'zh', 'desktabs.reviewDesk');
   await expectNoOverflow(page.getByRole('navigation', { name, exact: true }));
+});
+
+test('the review desk type filter ends the tab row on desktop', async ({ page }) => {
+  await open(page, 1280, '/review-desk');
+  const tabs = await box(page.getByRole('navigation', { name: review('desktabs.reviewDesk'), exact: true }));
+  const filter = await box(page.getByRole('group', { name: review('reviewqueue.type'), exact: true }));
+  const triage = await box(page.getByRole('group', { name: review('reviewqueue.triage'), exact: true }));
+  expect(filter.x).toBeGreaterThanOrEqual(tabs.x + tabs.width);
+  expect(filter.y).toBeGreaterThanOrEqual(tabs.y);
+  expect(filter.y + filter.height).toBeLessThanOrEqual(tabs.y + tabs.height);
+  expectAligned(filter, triage, 'right');
 });
 
 test('review desk tabs scroll only sideways on a narrow phone', async ({ page }) => {

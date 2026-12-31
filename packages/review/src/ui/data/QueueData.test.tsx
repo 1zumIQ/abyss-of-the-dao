@@ -66,9 +66,12 @@ const decided = {
   query: { schemaVersion: 1, data: { packageType: 'all', cursor: null, limit: 30 } },
 } as const satisfies ReviewDeskQuery;
 
-function queue(waitingCount = 0): ReviewQueueTransportV1 {
+function queue(
+  waitingCount = 0,
+  allowedPackageTypes: ReviewQueueTransportV1['allowedPackageTypes'] = ['mod'],
+): ReviewQueueTransportV1 {
   return {
-    allowedPackageTypes: ['mod'],
+    allowedPackageTypes,
     lanes: { waiting: waitingCount, overdue: 0, stale: 0, scripts: 0 },
     items: [],
     unavailable: [],
@@ -188,6 +191,22 @@ describe('Review desk tabs', () => {
       .toHaveAttribute('href', '/workshop/review?view=publishing&packageType=mod');
     expect(deskTabs().getByRole('link', { name: tabName(tu('desktabs.decided'), tu('desktabs.lastThirtyDays')) }))
       .toHaveAttribute('href', '/workshop/review?view=decided&packageType=mod');
+  });
+
+  it.each([
+    [['mod'], false],
+    [['mod', 'dlc'], true],
+  ] as const)('filters the current lane by the types the viewer reviews, for %j', async (allowedTypes, hasDlc) => {
+    serve({ [queuePath]: ok(queue(1, [...allowedTypes])), [operationsPath]: ok({ items: [], nextCursor: null }) });
+
+    renderDesk({ ...waiting, query: { ...waiting.query, data: { ...waiting.query.data, lane: 'scripts' } } });
+
+    const filters = within(await screen.findByRole('group', { name: tu('reviewqueue.type') }));
+    expect(filters.getByRole('link', { name: tu('typelabels.communityMod') }))
+      .toHaveAttribute('href', '/workshop/review?packageType=mod&lane=scripts');
+    const dlc = filters.queryByRole('link', { name: tu('typelabels.officialDlc') });
+    if (hasDlc) expect(dlc).toHaveAttribute('href', '/workshop/review?packageType=dlc&lane=scripts');
+    else expect(dlc).not.toBeInTheDocument();
   });
 
   it('counts failed publishing tasks on the Publishing tab from the other tabs', async () => {

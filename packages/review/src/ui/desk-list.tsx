@@ -2,6 +2,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { Route } from 'next';
+import type { ReactNode } from 'react';
 
 import { reviewDeskViewPath, type ReviewDeskView } from '@daoyuan/review/ui/routes';
 import { AdministrationDetailTabs } from '@daoyuan/workshop-administration/ui/administration-detail';
@@ -20,48 +21,54 @@ import { messages } from './messages';
 
 /**
  * The desk's tabs, as links so each is a page of its own; the current one is marked and a tab may
- * carry a count or a note beside its label. The type filter carries over between tabs.
+ * carry a count or a note beside its label. The type filter carries over between tabs. The shown
+ * tab's own filter sits at the row's end.
  */
 export function DeskTabs({
   view,
   packageType,
   publishingFailures,
   waitingCount,
+  filter,
 }: Readonly<{
   view: ReviewDeskView;
   packageType: 'all' | WorkshopPackageType;
   /** Failed publication tasks; the Publishing tab counts them in the attention tone. */
   publishingFailures?: number;
   waitingCount?: number;
+  filter?: ReactNode;
 }>) {
   const translateCopy = useTranslations(messages);
   // Off the Waiting tab, the rail's own read counts the queue.
   const navigation = useManagementNavigationAccess();
   const waiting = waitingCount ?? navigation?.counts.pendingReviews ?? undefined;
   return (
-    <AdministrationDetailTabs
-      label={translateCopy('desktabs.reviewDesk')}
-      tabs={[
-        {
-          view: 'waiting' as const,
-          label: translateCopy('desktabs.waiting'),
-          ...(waiting === undefined ? {} : { count: String(waiting), attention: waiting > 0 }),
-        },
-        {
-          view: 'publishing' as const,
-          label: translateCopy('desktabs.publishing'),
-          ...(publishingFailures ? {
-            count: translateCopy('desktabs.failedCount', { count: String(publishingFailures) }),
-            attention: true,
-          } : {}),
-        },
-        { view: 'decided' as const, label: translateCopy('desktabs.decided'), count: translateCopy('desktabs.lastThirtyDays') },
-      ].map(({ view: tabView, ...tab }) => ({
-        ...tab,
-        href: reviewDeskViewPath(tabView, packageType),
-        current: tabView === view,
-      }))}
-    />
+    <div className="c-review-desk__tabs">
+      <AdministrationDetailTabs
+        label={translateCopy('desktabs.reviewDesk')}
+        tabs={[
+          {
+            view: 'waiting' as const,
+            label: translateCopy('desktabs.waiting'),
+            ...(waiting === undefined ? {} : { count: String(waiting), attention: waiting > 0 }),
+          },
+          {
+            view: 'publishing' as const,
+            label: translateCopy('desktabs.publishing'),
+            ...(publishingFailures ? {
+              count: translateCopy('desktabs.failedCount', { count: String(publishingFailures) }),
+              attention: true,
+            } : {}),
+          },
+          { view: 'decided' as const, label: translateCopy('desktabs.decided'), count: translateCopy('desktabs.lastThirtyDays') },
+        ].map(({ view: tabView, ...tab }) => ({
+          ...tab,
+          href: reviewDeskViewPath(tabView, packageType),
+          current: tabView === view,
+        }))}
+      />
+      {filter}
+    </div>
   );
 }
 
