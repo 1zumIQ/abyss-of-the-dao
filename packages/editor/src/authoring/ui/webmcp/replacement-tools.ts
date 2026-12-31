@@ -1,13 +1,18 @@
 'use client';
 import * as z from 'zod';
 
-import { draftReplacementEntry, evaluateDraftReplacement } from '@daoyuan/editor/domain/entry-replacements';
+import {
+  workshopReplacementOriginalSchemaV1,
+  workshopReplacementTargetListSchemaV1,
+} from '@daoyuan/editor/authoring/domain';
+import { draftReplacementEntry, evaluateDraftReplacement, type DraftReplacementFailure } from '@daoyuan/editor/domain/entry-replacements';
 import type { ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import { replacementImagePatch } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   generateWorkshopEntryEdits,
   workshopEntryEdits,
+  workshopDraftEntryPatchSchema,
   workshopTextPatchSchema,
   workshopEntryPatchToolOperationSchema,
   workshopEntryPatchTargetSchema,
@@ -25,9 +30,11 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   abortableRead,
   currentBindingFor,
+  draftRevisionSchema,
   entryEditorPath,
   expectedDraftRevisionSchema,
   requireCurrentDraftRevision,
+  savedChange,
   structural,
   throwIfAborted,
   WorkshopWebMcpError,
@@ -54,6 +61,27 @@ export const replacementInspectViews = [
     ),
     entryId: entryIdSchema.describe("ID of the replacement entry, available from view=entries (operation=replace)."),
     ownerVersion: ownerVersionSchema,
+  }),
+] as const;
+
+const patchFailureSchema = z.custom<DraftReplacementFailure>().describe("Why the patch does not apply: a reason and where it points.");
+
+/** What the replacement views answer. */
+export const replacementInspectResults = [
+  z.object({ view: z.literal('replacement_targets'), ...workshopReplacementTargetListSchemaV1.shape }),
+  z.object({
+    view: z.literal('replacement'),
+    entryId: entryIdSchema,
+    revision: draftRevisionSchema,
+    type: workshopReplacementOriginalSchemaV1.shape.kind,
+    operation: z.literal('replace'),
+    target: workshopEntryPatchTargetSchema,
+    ownerVersion: packageVersionSchema,
+    original: workshopReplacementOriginalSchemaV1.shape.content,
+    patch: workshopDraftEntryPatchSchema.optional(),
+    textPatch: workshopTextPatchSchema.optional(),
+    edited: workshopReplacementOriginalSchemaV1.shape.content.optional(),
+    failure: patchFailureSchema.optional(),
   }),
 ] as const;
 
@@ -94,6 +122,17 @@ export const replacementManageActions = [
     ownerVersion: ownerVersionSchema,
   }),
 ] as const;
+
+/** What the replacement actions answer. */
+export const managedReplacementSchema = savedChange(['create_replacement', 'update_replacement'], {
+  entryId: entryIdSchema,
+  operation: z.literal('replace'),
+  target: workshopEntryPatchTargetSchema,
+  ownerVersion: packageVersionSchema,
+  patchOperations: z.number(),
+  hasTextPatch: z.boolean().optional(),
+  ownerDependencyMissing: z.boolean().describe("Whether the work still needs a direct dependency on the target's owner."),
+});
 
 export type ReplacementInspectInput = z.infer<typeof replacementInspectViews[number]>;
 export type ReplacementManageInput = z.infer<typeof replacementManageActions[number]>;

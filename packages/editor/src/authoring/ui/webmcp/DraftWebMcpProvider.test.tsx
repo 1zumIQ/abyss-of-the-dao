@@ -8,12 +8,9 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import type {
-  WebMcpRegisterToolOptions,
-  WebMcpTool,
-} from '@daoyuan/webmcp/registration';
+import { installWebMcpHost, removeWebMcpHosts, type HostedWebMcpTool } from '@daoyuan/webmcp/testing/browser-host';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { translate } from '@daoyuan/i18n/core';
 import { getProtagonistFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
@@ -24,12 +21,13 @@ import type {
 import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
+import type { DraftReleaseCommandResult } from '../state/release-command';
 import {
   DraftEditorProvider,
   useAutosave,
   useDraftSection,
 } from '../state';
-import { draftEditor } from './__fixtures__/draft-editor';
+import { draftEditor } from './__fixtures__/draft-tools';
 import {
   DraftWebMcpProvider,
   useDraftWebMcpSectionPort,
@@ -40,33 +38,6 @@ import {
 } from './draft-tool-contracts';
 import { messages as openingPresetMessages } from '../editor/opening-presets/messages';
 import { OpeningPresetsWorkspace } from '../editor/opening-presets/OpeningPresetsWorkspace';
-
-function installModelContext(activeTools: Map<string, WebMcpTool>) {
-  const listeners = new Set<() => void>();
-  Object.defineProperty(document, 'modelContext', {
-    configurable: true,
-    value: {
-      async registerTool(tool: WebMcpTool, { signal }: WebMcpRegisterToolOptions) {
-        activeTools.set(tool.name, tool);
-        for (const listener of listeners) listener();
-        signal.addEventListener('abort', () => {
-          if (activeTools.get(tool.name) === tool) activeTools.delete(tool.name);
-        }, { once: true });
-      },
-    },
-  });
-  return async (...names: readonly string[]) => {
-    while (!names.every((name) => activeTools.has(name))) {
-      await new Promise<void>((resolve) => {
-        const listener = () => {
-          listeners.delete(listener);
-          resolve();
-        };
-        listeners.add(listener);
-      });
-    }
-  };
-}
 
 function ReleaseAnchor() {
   useDraftWebMcpStructuralAnchor('release');
@@ -81,24 +52,25 @@ function LifecycleWebMcpProvider({
   coordinator: DraftMutationCoordinator;
 }>) {
   const [currentEditor, setCurrentEditor] = useState(draftEditor());
+  const applyReleaseCommand = useCallback((result: DraftReleaseCommandResult) => {
+    if (result.command !== 'submit_draft' || result.outcome.outcome !== 'submitted') return;
+    setCurrentEditor((current) => ({
+      ...current,
+      stage: 'awaiting_review',
+      draft: { ...current.draft, frozen: true },
+      permissions: {
+        ...current.permissions,
+        canEdit: false,
+        canValidate: false,
+        canSubmit: false,
+      },
+    }));
+  }, []);
   return (
     <DraftWebMcpProvider
       coordinator={coordinator}
       editor={currentEditor}
-      applyReleaseCommand={(result) => {
-        if (result.command !== 'submit_draft' || result.outcome.outcome !== 'submitted') return;
-        setCurrentEditor((current) => ({
-          ...current,
-          stage: 'awaiting_review',
-          draft: { ...current.draft, frozen: true },
-          permissions: {
-            ...current.permissions,
-            canEdit: false,
-            canValidate: false,
-            canSubmit: false,
-          },
-        }));
-      }}
+      applyReleaseCommand={applyReleaseCommand}
     >
       {children}
     </DraftWebMcpProvider>
@@ -233,7 +205,7 @@ function crossWindowSignal(): AbortSignal {
 describe('DraftWebMcpProvider', () => {
   afterEach(() => {
     cleanup();
-    Reflect.deleteProperty(document, 'modelContext');
+    removeWebMcpHosts();
     vi.unstubAllGlobals();
   });
 
@@ -246,8 +218,7 @@ describe('DraftWebMcpProvider', () => {
 
     /** Mounts the real page over an in-memory opening presets endpoint. */
     async function mountOpeningPresets() {
-      const activeTools = new Map<string, WebMcpTool>();
-      const waitForTools = installModelContext(activeTools);
+      const { registered: waitForTools, tools: activeTools } = installWebMcpHost();
       const currentEditor = draftEditor();
       const server = {
         persisted: {
@@ -281,7 +252,7 @@ describe('DraftWebMcpProvider', () => {
       return { activeTools, server };
     }
 
-    async function createPreset(activeTools: Map<string, WebMcpTool>) {
+    async function createPreset(activeTools: ReadonlyMap<string, HostedWebMcpTool>) {
       let result: unknown;
       await act(async () => {
         result = await activeTools.get('daoyuan.workshop.manage_opening_presets')!
@@ -336,8 +307,7 @@ describe('DraftWebMcpProvider', () => {
 
     /** Mounts an autosaved basic section and types a change that is not yet saved. */
     async function mountWithLocalInput() {
-      const activeTools = new Map<string, WebMcpTool>();
-      const waitForTools = installModelContext(activeTools);
+      const { registered: waitForTools, tools: activeTools } = installWebMcpHost();
       const currentEditor = draftEditor();
       const save = vi.fn(async (_value: BasicValue, revision: number) => ({
         revision: revision + 1,
@@ -421,7 +391,7 @@ describe('DraftWebMcpProvider', () => {
     });
   });
 
-  it('is a no-op without document.modelContext and leaves the ordinary editor working', () => {
+  it('offers nothing without a WebMCP host and leaves the ordinary editor working', () => {
     const currentEditor = draftEditor();
     const save = vi.fn(async (_value: BasicValue, revision: number) => ({
       revision,
@@ -446,10 +416,7 @@ describe('DraftWebMcpProvider', () => {
     const refusal = new DOMException('duplicate tool', 'InvalidStateError');
     const reportError = vi.fn();
     vi.stubGlobal('reportError', reportError);
-    Object.defineProperty(document, 'modelContext', {
-      configurable: true,
-      value: { registerTool: async () => { throw refusal; } },
-    });
+    installWebMcpHost({ beforeRegister: () => { throw refusal; } });
     const currentEditor = draftEditor();
     render(
       <DraftEditorProvider
@@ -468,8 +435,7 @@ describe('DraftWebMcpProvider', () => {
   });
 
   it('invalidates an old selected-section binding before advertising the new one', async () => {
-    const activeTools = new Map<string, WebMcpTool>();
-    const waitForTools = installModelContext(activeTools);
+    const { registered: waitForTools, tools: activeTools } = installWebMcpHost();
     const currentEditor = draftEditor();
     const view = render(
       <DraftEditorProvider
@@ -511,8 +477,7 @@ describe('DraftWebMcpProvider', () => {
   });
 
   it('rejects a structural call after its mounted anchor unmounts', async () => {
-    const activeTools = new Map<string, WebMcpTool>();
-    const waitForTools = installModelContext(activeTools);
+    const { registered: waitForTools, tools: activeTools } = installWebMcpHost();
     const currentEditor = draftEditor();
     const view = render(
       <DraftEditorProvider
@@ -547,8 +512,7 @@ describe('DraftWebMcpProvider', () => {
 
   describe('submitting through a mounted pseudo-section anchor', () => {
     async function mountReleaseAnchor() {
-      const activeTools = new Map<string, WebMcpTool>();
-      const waitForTools = installModelContext(activeTools);
+      const { registered: waitForTools, tools: activeTools } = installWebMcpHost();
       const currentEditor = draftEditor();
       const coordinator = new DraftMutationCoordinator({
         draftId: currentEditor.draft.draftId,
@@ -634,16 +598,15 @@ describe('DraftWebMcpProvider', () => {
         'daoyuan.workshop.inspect_draft',
         'daoyuan.workshop.read_entry_source',
         'daoyuan.workshop.list_targets',
-        'daoyuan.workshop.manage_dependencies',
         'daoyuan.wiki.search',
         'daoyuan.wiki.read',
+        'daoyuan.workshop.manage_dependencies',
       ]));
     });
   });
 
   it('keeps current-section reads but advertises no mutation tools for a frozen Draft', async () => {
-    const activeTools = new Map<string, WebMcpTool>();
-    const waitForTools = installModelContext(activeTools);
+    const { registered: waitForTools, tools: activeTools } = installWebMcpHost();
     const frozenEditor = draftEditor({
       draft: { ...draftEditor().draft, frozen: true },
       stage: 'awaiting_review',
@@ -666,8 +629,8 @@ describe('DraftWebMcpProvider', () => {
     );
 
     await waitForTools('daoyuan.workshop.read_current_section');
-    expect([...activeTools.values()].filter(({ annotations }) => (
-      annotations?.readOnlyHint === false
+    expect([...activeTools.values()].flatMap(({ descriptor, name }) => (
+      'naturalLanguageProperties' in descriptor && descriptor.naturalLanguageProperties.annotations.effectHint !== 'none' ? [name] : []
     ))).toEqual([]);
     expect(activeTools.has('daoyuan.workshop.update_current_section')).toBe(false);
   });

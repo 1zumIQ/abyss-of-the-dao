@@ -6,9 +6,11 @@ import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
 import {
   WikiAgentKnowledgeClientError,
 } from '@daoyuan/publishing/agent-knowledge/client';
-import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
+import type { WebMcpTool } from '@daoyuan/webmcp/registration';
+import { createWebMcpTool, type CreateWebMcpToolOptions } from '@daoyuan/webmcp/tool';
 import * as z from 'zod';
 
+import { savedAuthoringDraftSchemaV1 } from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringEntrySummarySchema,
   type WorkshopAuthoringEditorReadModelV1,
@@ -41,6 +43,7 @@ import type { WorkshopDraftToolApi } from './draft-tool-api';
 import {
   type CurrentDraftSectionBinding,
   type CurrentDraftSectionTarget,
+  type WorkshopDraftWebMcpValues,
 } from './draft-tool-contracts';
 
 export const nonnegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
@@ -54,41 +57,39 @@ export const entryCollectionSchema = z.strictObject({
   ...workshopEntryOrderingShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
 });
 
+/** What every Draft tool works on. It stays the same while the Draft page is open. */
 export interface DraftToolRuntime {
   api: WorkshopDraftToolApi;
   coordinator: DraftMutationCoordinator;
-  editor: WorkshopAuthoringEditorReadModelV1;
   draftId: string;
+  getEditor: () => WorkshopAuthoringEditorReadModelV1;
   getCurrentBinding: () => CurrentDraftSectionBinding | null;
   getStructuralAnchor: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
-  mutationToolsEnabled: boolean;
-  /** Editor availability of script creation, import and editing actions. */
-  scriptEditingEnabled: boolean;
   applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
 }
 
+/** What the Draft's state and the author's permissions let an agent change now. */
+export type DraftToolAccess = Readonly<{
+  canEdit: boolean;
+  canValidate: boolean;
+  canSubmit: boolean;
+  /** Editor availability of script creation, import and editing actions. */
+  scriptEditingEnabled: boolean;
+}>;
+
 export { WorkshopWebMcpError };
 
-type WorkshopToolSuccess = Readonly<{
-  schemaVersion: 1;
-  ok: true;
-  data: unknown;
-}>;
-
-type WorkshopToolFailure = Readonly<{
-  schemaVersion: 1;
-  ok: false;
-  error: Readonly<{
-    code: string;
-    message: string;
-    details?: unknown;
-  }>;
-}>;
-
-function success(data: unknown): WorkshopToolSuccess {
-  return { schemaVersion: 1, ok: true, data };
-}
+const toolFailureSchema = z.object({
+  schemaVersion: z.literal(1),
+  ok: z.literal(false),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional().describe("What failed, and how to recover where that is known."),
+  }),
+});
+type WorkshopToolFailure = Readonly<z.output<typeof toolFailureSchema>>;
 
 function failure(code: string, message: string, details?: unknown): WorkshopToolFailure {
   return details === undefined
@@ -180,20 +181,44 @@ function declareToolFailure(raised: unknown): Error | undefined {
   return raised instanceof WikiAgentKnowledgeClientError ? raised : declareAuthoringFailure(raised);
 }
 
+type DraftToolOptions<Input extends z.ZodType, Data extends z.ZodType> =
+  & Omit<CreateWebMcpToolOptions<Input, z.ZodType>, 'outputSchema' | 'output' | 'execute'>
+  & Readonly<{
+    output?: WebMcpTool['output'];
+    /** What the tool answers when it succeeds. */
+    dataSchema: Data;
+    /** The message of a failure that names no cause of its own. */
+    failureMessage: string;
+    run: (input: z.output<Input>, signal: AbortSignal) => Effect.Effect<z.output<Data>, unknown>;
+  }>;
+
 /**
- * Runs a tool's operation and answers with its result or its failure. Tool
- * bodies refuse by throwing, so the body runs as one port and each raised
- * value is told apart by its class. A bug is answered too, and also raised for
- * the page's reporter.
+ * A Draft tool, which answers with its result or its failure. Tool bodies
+ * refuse by throwing, so the body runs as one port and each raised value is
+ * told apart by its class. A bug is answered too, and also raised for the
+ * page's reporter. Results carry what authors wrote unless a tool says not.
  */
-export function safely(
-  fallback: string,
-  operation: Effect.Effect<unknown, unknown>,
-): Promise<WorkshopToolSuccess | WorkshopToolFailure> {
-  return runPromise(portStep(() => runPromise(operation), declareToolFailure).pipe(
-    failWithRaisedDefects,
-    Effect.match({ onSuccess: success, onFailure: (error) => safeFailure(error, fallback) }),
-  ));
+export function createDraftTool<Input extends z.ZodType, Data extends z.ZodType>({
+  dataSchema,
+  failureMessage,
+  run,
+  ...tool
+}: DraftToolOptions<Input, Data>): WebMcpTool {
+  return createWebMcpTool({
+    output: 'untrusted',
+    ...tool,
+    outputSchema: z.discriminatedUnion('ok', [
+      z.object({ schemaVersion: z.literal(1), ok: z.literal(true), data: dataSchema }),
+      toolFailureSchema,
+    ]),
+    execute: (input, { signal }) => runPromise(portStep(() => runPromise(run(input, signal)), declareToolFailure).pipe(
+      failWithRaisedDefects,
+      Effect.match({
+        onSuccess: (data) => ({ schemaVersion: 1 as const, ok: true as const, data }),
+        onFailure: (error) => safeFailure(error, failureMessage),
+      }),
+    )),
+  });
 }
 
 export function throwIfAborted(signal: AbortSignal): void {
@@ -213,17 +238,24 @@ function invocationAborted(): DOMException {
   return new DOMException('The WebMCP invocation was aborted', 'AbortError');
 }
 
-export function executeSignal(options: WebMcpExecutionOptions): AbortSignal {
-  return options.signal;
+/** The Draft revision a result was read at or saved as. */
+export const draftRevisionSchema = savedAuthoringDraftSchemaV1.shape.revision;
+
+/** What some actions that change the saved Draft answer, with the fields they add. */
+export function savedChange<const Action extends string, Extra extends z.ZodRawShape>(actions: readonly Action[], extra: Extra) {
+  return z.object({
+    action: z.literal(actions),
+    revision: draftRevisionSchema,
+    changed: savedAuthoringDraftSchemaV1.shape.changed,
+    editorPath: z.string(),
+    ...extra,
+  });
 }
 
-export function readToolAnnotations() {
-  return { readOnlyHint: true, untrustedContentHint: true } as const;
-}
-
-export function mutationToolAnnotations() {
-  return { readOnlyHint: false } as const;
-}
+export const publicTargetSchema = z.object({
+  kind: z.enum(['basic', 'relations', 'readme', 'entry', 'style'] satisfies CurrentDraftSectionTarget['kind'][]),
+  label: z.string(),
+});
 
 export function publicTarget(target: CurrentDraftSectionTarget) {
   return { kind: target.kind, label: target.label };
@@ -258,11 +290,11 @@ export function requireBinding(
   throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
 }
 
-export function currentBindingFor(
+export function currentBindingFor<Kind extends CurrentDraftSectionTarget['kind']>(
   runtime: DraftToolRuntime,
-  kind: CurrentDraftSectionTarget['kind'],
+  kind: Kind,
   identity?: string,
-): CurrentDraftSectionBinding | null {
+): CurrentDraftSectionBinding<WorkshopDraftWebMcpValues[Kind]> | null {
   const binding = runtime.getCurrentBinding();
   if (!binding || !bindingMatches(binding, runtime.getCurrentBinding)) return null;
   if (binding.target.kind !== kind) return null;
@@ -271,12 +303,13 @@ export function currentBindingFor(
     && 'identity' in binding.target
     && binding.target.identity !== identity
   ) return null;
-  return binding;
+  // Every section binds the value schema of its kind.
+  return binding as CurrentDraftSectionBinding<WorkshopDraftWebMcpValues[Kind]>;
 }
 
-export function liveBindingValue(
+export function liveBindingValue<Value>(
   runtime: DraftToolRuntime,
-  binding: CurrentDraftSectionBinding,
+  binding: CurrentDraftSectionBinding<Value>,
 ) {
   const snapshot = runtime.coordinator.getSectionSnapshot(binding.sectionId);
   if (!snapshot) throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');

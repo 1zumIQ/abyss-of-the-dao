@@ -3,9 +3,8 @@ import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
 import { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
-import { draftEditor } from './__fixtures__/draft-editor';
+import { draftEditor, draftTools } from './__fixtures__/draft-tools';
 import { workshopDraftWebMcpValueSchemas } from './draft-tool-contracts';
-import { createWorkshopDraftTools } from './workshop-draft-tools';
 
 // The document that read_authoring_guide returns.
 const guide = readFileSync(
@@ -14,7 +13,7 @@ const guide = readFileSync(
 );
 const toolNames = (text: string) => new Set(text.match(/daoyuan\.(?:workshop|wiki)\.[a-z_]+/gu));
 
-function draftTools({ permissions = {}, section }: Readonly<{
+function toolsOf({ permissions = {}, section }: Readonly<{
   permissions?: Partial<ReturnType<typeof draftEditor>['permissions']>;
   section?: Readonly<{ editable: boolean }>;
 }>) {
@@ -27,19 +26,11 @@ function draftTools({ permissions = {}, section }: Readonly<{
     editable: section.editable,
     isCurrent: () => true,
   } : null;
-  return createWorkshopDraftTools({
-    coordinator: new DraftMutationCoordinator(editor.draft),
-    editor,
-    currentBinding,
-    getCurrentBinding: () => currentBinding,
-    invalidateCurrentBinding: () => undefined,
-    mutationToolsEnabled: true,
-    applyReleaseCommand: () => undefined,
-  });
+  return draftTools({ coordinator: new DraftMutationCoordinator(editor.draft), editor, currentBinding });
 }
 
 const readOnly = { canEdit: false, canValidate: false, canSubmit: false };
-const names = (options: Parameters<typeof draftTools>[0]) => new Set(draftTools(options).map(({ name }) => name));
+const names = (options: Parameters<typeof toolsOf>[0]) => new Set(toolsOf(options).map(({ name }) => name));
 
 describe('MOD authoring guide', () => {
   it('names only tools that a draft page registers', () => {
@@ -50,7 +41,7 @@ describe('MOD authoring guide', () => {
 
   it('lists every tool under the draft state that offers it', () => {
     const always = names({ permissions: readOnly });
-    const added = (options: Parameters<typeof draftTools>[0], base = always) => [...names(options).difference(base)].sort();
+    const added = (options: Parameters<typeof toolsOf>[0], base = always) => [...names(options)].filter((name) => !base.has(name)).sort();
     const rows = [...guide.matchAll(/^\| (?<state>[^|]+) \| (?<tools>`daoyuan\.[^|]+) \|$/gmu)]
       .map(({ groups }) => [groups!.state, [...toolNames(groups!.tools!)].sort()]);
 
@@ -68,7 +59,7 @@ describe('MOD authoring guide', () => {
   });
 
   it('names only inspection views that inspect_draft accepts', () => {
-    const inspect = draftTools({}).find(({ name }) => name === 'daoyuan.workshop.inspect_draft')!;
+    const inspect = toolsOf({}).find(({ name }) => name === 'daoyuan.workshop.inspect_draft')!;
     const accepted = new Set(z.object({
       oneOf: z.array(z.object({ properties: z.object({ view: z.object({ const: z.string() }) }) })),
     }).parse(inspect.inputSchema).oneOf.map(({ properties }) => properties.view.const));

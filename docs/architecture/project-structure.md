@@ -336,7 +336,7 @@ The shared Workshop entry-index protocol contains only current controlled/enable
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and the iframe frame host, status view and lifecycle bridge over Embed's protocol. Concrete routes, data and authorization remain with their owners |
 | `packages/embed` | React-free iframe message and theme protocol and business-free host-embedding mechanisms. Depends on Schema alone |
-| `packages/webmcp` | Progressive browser WebMCP tool registration and cleanup with owning Zod input decoding |
+| `packages/webmcp` | Progressive browser WebMCP tool registration on one host per document and its cleanup. Decodes input and describes results with the owning Zod schemas |
 
 </details>
 

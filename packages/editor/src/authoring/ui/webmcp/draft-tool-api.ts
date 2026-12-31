@@ -84,10 +84,10 @@ export const defaultWorkshopDraftToolApi = {
   deleteCover,
   startValidation,
   submitDraft,
-  searchWikiKnowledge: (input: AgentKnowledgeSearchPageInput, signal: AbortSignal): Promise<unknown> => runPromise(
+  searchWikiKnowledge: (input: AgentKnowledgeSearchPageInput, signal: AbortSignal) => runPromise(
     awaitPort(searchWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
   ),
-  readWikiKnowledge: (input: Readonly<{ canonicalPath: string }>, signal: AbortSignal): Promise<unknown> => runPromise(
+  readWikiKnowledge: (input: Readonly<{ canonicalPath: string }>, signal: AbortSignal) => runPromise(
     awaitPort(readWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
   ),
 };

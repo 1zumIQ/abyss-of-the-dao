@@ -4,6 +4,6 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/webmcp-tsconfig.test.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["src/**/*.test.ts", "vitest.config.ts"],
+  "include": ["src/**/*.test.ts", "testing", "vitest.config.ts"],
   "exclude": []
 }

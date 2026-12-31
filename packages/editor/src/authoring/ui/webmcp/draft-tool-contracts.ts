@@ -48,6 +48,18 @@ export const workshopDraftWebMcpValueSchemas = {
   style: normalizedTextSchema,
 } as const;
 
+type ValueOf<Section extends keyof typeof workshopDraftWebMcpValueSchemas> =
+  z.output<(typeof workshopDraftWebMcpValueSchemas)[Section]>;
+
+/** The live value of each kind of section. */
+export type WorkshopDraftWebMcpValues = Readonly<{
+  basic: ValueOf<'basic'>;
+  relations: ValueOf<'relations'>;
+  readme: ValueOf<'readme'>;
+  entry: ValueOf<'entry' | 'entryResource' | 'entryReplacement'>;
+  style: ValueOf<'style'>;
+}>;
+
 export type CurrentDraftSectionTarget =
   | Readonly<{ kind: 'basic'; label: string }>
   | Readonly<{ kind: 'relations'; label: string }>

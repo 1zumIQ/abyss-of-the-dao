@@ -6,8 +6,8 @@ import type { WorkshopReplacementOriginalV1 } from '@daoyuan/editor/authoring/do
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
-import { draftEditor } from './__fixtures__/draft-editor';
-import { createWorkshopDraftTools, type WorkshopDraftToolApi } from './workshop-draft-tools';
+import { draftTools } from './__fixtures__/draft-tools';
+import type { WorkshopDraftToolApi } from './workshop-draft-tools';
 
 const draftId = '01890f00-0000-7000-8000-000000000002';
 const replacementId = 'entry_01890f00-0000-7000-8000-0000000000aa';
@@ -49,14 +49,8 @@ function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.
       return bump(input);
     }),
   };
-  const tools = createWorkshopDraftTools({
+  const tools = draftTools({
     coordinator,
-    editor: draftEditor(),
-    currentBinding: null,
-    getCurrentBinding: () => null,
-    invalidateCurrentBinding: vi.fn(),
-    mutationToolsEnabled: true,
-    applyReleaseCommand: vi.fn(),
     getStructuralAnchor: () => 'entries',
     api: api as unknown as Partial<WorkshopDraftToolApi>,
   });

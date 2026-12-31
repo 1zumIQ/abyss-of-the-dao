@@ -175,7 +175,7 @@ Identifying fields (names, Worldbook comments, MVU delivery, Regex and script na
 
 ## Validate and deliver
 
-Start validation with `daoyuan.workshop.validate_draft`, then inspect progress/issues with `daoyuan.workshop.inspect_draft`. Validate again after fixes and confirm the actual saved content matches the intended result.
+Start validation with `daoyuan.workshop.validate_draft`, then inspect progress/issues with `daoyuan.workshop.inspect_draft`. If a tool is missing while validation runs, list the tools again and read the existing run with `view=validation`; do not start another one. Validate again after fixes and confirm the actual saved content matches the intended result.
 
 For dynamic content, check each relevant condition's variable paths, missing records and output on both true and false branches. For affection conditions, check both sides of the threshold; for location conditions, check matching and nonmatching cases. For references, verify the target and duplicate injection. Inspect actual output in an available Tavern environment. Draft validation alone does not prove EJS execution or host activation behavior.
 

@@ -1,5 +1,5 @@
 'use client';
-import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
+import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 import * as z from 'zod';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
@@ -9,14 +9,14 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { assetReferenceSectionIds } from '../editor/asset-reference-sections';
 import {
+  createDraftTool,
   editorPath,
   expectedDraftRevisionSchema,
-  executeSignal,
-  mutationToolAnnotations,
-  safely,
+  savedChange,
   structural,
   throwIfAborted,
   WorkshopWebMcpError,
+  type DraftToolAccess,
   type DraftToolRuntime,
 } from './draft-tool-runtime';
 import { readAssets } from './inspect-current-tools';
@@ -38,6 +38,11 @@ const manageAssetsInputSchema = z.discriminatedUnion('action', [
     expectedRevision: expectedDraftRevisionSchema,
     assetId: assetIdSchema.describe("Current cover image ID, available from inspect_draft (view=assets)."),
   }),
+]);
+
+const managedAssetSchema = z.discriminatedUnion('action', [
+  savedChange(['rename'], { assetId: assetIdSchema, path: assetPathSchemaV1 }),
+  savedChange(['delete', 'delete_cover'], { assetId: assetIdSchema }),
 ]);
 
 const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
@@ -132,19 +137,16 @@ const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
   }
 });
 
-export function createAssetsTools(runtime: DraftToolRuntime): WebMcpTool[] {
-  if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return [];
-  return [
-    createWebMcpTool({
-      name: 'daoyuan.workshop.manage_assets',
-      title: "Manage existing draft images",
-      description: "Rename or delete existing draft images and update or remove their references. Covers support deletion only. Saves the user's unsaved edits before execution.",
-      inputSchema: manageAssetsInputSchema,
-      annotations: mutationToolAnnotations(),
-      execute: (input, invocation) => safely(
-        "The draft image action could not be completed.",
-        manageAssets(runtime, input, executeSignal(invocation)),
-      ),
-    }),
-  ];
+export function createAssetsTool(runtime: DraftToolRuntime, { canEdit }: DraftToolAccess): WebMcpTool | null {
+  if (!canEdit) return null;
+  return createDraftTool({
+    name: 'daoyuan.workshop.manage_assets',
+    title: "Manage existing draft images",
+    description: "Rename or delete existing draft images and update or remove their references. Covers support deletion only. Saves the user's unsaved edits before execution.",
+    inputSchema: manageAssetsInputSchema,
+    effect: 'consequential',
+    dataSchema: managedAssetSchema,
+    failureMessage: "The draft image action could not be completed.",
+    run: (input, signal) => manageAssets(runtime, input, signal),
+  });
 }

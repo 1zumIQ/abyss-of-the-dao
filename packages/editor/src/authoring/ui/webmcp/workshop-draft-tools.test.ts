@@ -19,13 +19,8 @@ import {
   DraftMutationCoordinator,
   type DraftSectionAdapter,
 } from '../state/draft-mutation-coordinator';
-import { draftEditor } from './__fixtures__/draft-editor';
-import {
-  createWorkshopDraftTools,
-  type CreateWorkshopDraftToolsOptions,
-  type CurrentDraftSectionBinding,
-  type WorkshopDraftToolApi,
-} from './workshop-draft-tools';
+import { draftEditor, draftTools, type DraftToolsOptions } from './__fixtures__/draft-tools';
+import type { CurrentDraftSectionBinding, WorkshopDraftToolApi } from './workshop-draft-tools';
 import { workshopDraftWebMcpValueSchemas } from './draft-tool-contracts';
 
 type BasicValue = AuthoringDraftBasicValue;
@@ -88,7 +83,7 @@ const basicBinding: UnboundSection<BasicValue> = {
 };
 
 function tool(
-  tools: ReturnType<typeof createWorkshopDraftTools>,
+  tools: ReturnType<typeof draftTools>,
   name: string,
 ) {
   const found = tools.find((candidate) => candidate.name === name);
@@ -96,29 +91,14 @@ function tool(
   return found;
 }
 
-/** Tools without a current section binding unless the options supply one. */
-function createTools(
-  options: Partial<CreateWorkshopDraftToolsOptions> & Pick<CreateWorkshopDraftToolsOptions, 'coordinator'>,
-) {
-  return createWorkshopDraftTools({
-    editor: draftEditor(),
-    currentBinding: null,
-    getCurrentBinding: () => null,
-    invalidateCurrentBinding: vi.fn(),
-    mutationToolsEnabled: true,
-    applyReleaseCommand: vi.fn(),
-    ...options,
-  });
-}
-
 /** Tools bound to one section until a tool invalidates the binding. */
 function createBoundTools<Value>(
   section: UnboundSection<Value>,
-  options: Partial<CreateWorkshopDraftToolsOptions> & Pick<CreateWorkshopDraftToolsOptions, 'coordinator'>,
+  options: DraftToolsOptions,
 ) {
   const binding = { active: true };
   const current: CurrentDraftSectionBinding<Value> = { ...section, isCurrent: () => binding.active };
-  const tools = createTools({
+  const tools = draftTools({
     currentBinding: current,
     getCurrentBinding: () => binding.active ? current : null,
     invalidateCurrentBinding: () => { binding.active = false; },
@@ -138,7 +118,7 @@ function toolsForCoordinator(
   api: Partial<WorkshopDraftToolApi>,
   structuralAnchor: string | null = null,
 ) {
-  return createTools({ coordinator, getStructuralAnchor: () => structuralAnchor, api });
+  return draftTools({ coordinator, getStructuralAnchor: () => structuralAnchor, api });
 }
 
 const invocation = () => ({ signal: new AbortController().signal });
@@ -211,7 +191,7 @@ function assetFixture() {
 const illustration = assetFixture();
 const cover = { ...assetFixture(), path: WORKSHOP_DYMOD_COVER_ASSET_PATH };
 
-describe('createWorkshopDraftTools', () => {
+describe('Workshop Draft tools', () => {
   it('advertises the complete Draft surface without package deletion or escape hatches', () => {
     const { tools } = createBoundTools(basicBinding, { coordinator: registeredBasicCoordinator() });
 
@@ -219,39 +199,42 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.read_entry_source',
+      'daoyuan.workshop.list_targets',
+      'daoyuan.wiki.search',
+      'daoyuan.wiki.read',
       'daoyuan.workshop.read_current_section',
       'daoyuan.workshop.update_current_section',
-      'daoyuan.workshop.list_targets',
       'daoyuan.workshop.manage_dependencies',
       'daoyuan.workshop.manage_opening_presets',
       'daoyuan.workshop.manage_entries',
       'daoyuan.workshop.manage_assets',
       'daoyuan.workshop.validate_draft',
       'daoyuan.workshop.submit_draft',
-      'daoyuan.wiki.search',
-      'daoyuan.wiki.read',
     ]);
     const inputContracts = JSON.stringify(tools.map(({ inputSchema }) => inputSchema));
     for (const forbiddenInput of ['draftId', 'sectionId', 'apiUrl', 'jsonPatch']) {
       expect(inputContracts).not.toContain(`"${forbiddenInput}"`);
     }
+  });
 
-    for (const readOnlyName of [
-      'daoyuan.workshop.inspect_draft',
-      'daoyuan.workshop.read_entry_source',
-      'daoyuan.workshop.read_current_section',
-      'daoyuan.workshop.list_targets',
-      'daoyuan.wiki.search',
-      'daoyuan.wiki.read',
-    ]) {
-      expect(tool(tools, readOnlyName).annotations).toMatchObject({
-        readOnlyHint: true,
-        untrustedContentHint: true,
-      });
-    }
-    expect(tool(tools, 'daoyuan.workshop.manage_assets').annotations).toMatchObject({
-      readOnlyHint: false,
+  it.each([
+    { access: 'an editable draft', overrides: {}, dependencies: 'modifies' },
+    { access: 'a frozen draft', overrides: { draft: { ...draftEditor().draft, frozen: true } }, dependencies: 'none' },
+  ] as const)('tells an agent what each tool of $access can change', ({ overrides, dependencies }) => {
+    const { tools } = createBoundTools(basicBinding, {
+      coordinator: registeredBasicCoordinator(), editor: draftEditor(overrides),
     });
+    const withEffect = (effect: string) => tools.filter((candidate) => candidate.effect === effect).map(({ name }) => name);
+
+    expect(tool(tools, 'daoyuan.workshop.manage_dependencies').effect).toBe(dependencies);
+    expect(withEffect('consequential')).toEqual(dependencies === 'none' ? [] : [
+      'daoyuan.workshop.manage_opening_presets',
+      'daoyuan.workshop.manage_entries',
+      'daoyuan.workshop.manage_assets',
+      'daoyuan.workshop.submit_draft',
+    ]);
+    // Only the guide is this site's own text; anything else may quote an author.
+    expect(tools.filter(({ output }) => output === 'trusted').map(({ name }) => name)).toEqual(['daoyuan.workshop.read_authoring_guide']);
   });
 
   it('scopes mutation discoverability to the owning Draft permissions', () => {
@@ -259,7 +242,7 @@ describe('createWorkshopDraftTools', () => {
       permissions: Partial<WorkshopAuthoringEditorReadModelV1['permissions']>,
       editable: boolean,
     ) => {
-      return createTools({
+      return draftTools({
         coordinator: registeredBasicCoordinator(),
         editor: draftEditor({ permissions: { ...draftEditor().permissions, ...permissions } }),
         ...pinnedBinding({ ...basicBinding, editable }),
@@ -315,7 +298,7 @@ describe('createWorkshopDraftTools', () => {
         maxDepth: null, markdownOnly: false, promptOnly: false,
       } },
     }));
-    const tools = createTools({
+    const tools = draftTools({
       coordinator,
       ...pinnedBinding<DraftRegexEntryReference>({
         token: 'resource-binding',
@@ -423,7 +406,7 @@ describe('createWorkshopDraftTools', () => {
 
   it('keeps the draft unchanged when the host cancels before a replacement', async () => {
     const save = vi.fn(unchangedSave);
-    const tools = createTools({
+    const tools = draftTools({
       coordinator: registeredBasicCoordinator({ save }),
       ...pinnedBinding(basicBinding),
     });
@@ -483,7 +466,7 @@ describe('createWorkshopDraftTools', () => {
       },
     }));
     const applyReleaseCommand = vi.fn();
-    const tools = createTools({
+    const tools = draftTools({
       coordinator,
       ...pinnedBinding(basicBinding),
       applyReleaseCommand,
@@ -527,7 +510,7 @@ describe('createWorkshopDraftTools', () => {
     const getValidationRun = vi.fn<WorkshopDraftToolApi['getValidationRun']>(
       async () => queuedValidationRun(),
     );
-    const inspect = tool(createTools({
+    const inspect = tool(draftTools({
       coordinator: registeredBasicCoordinator(),
       editor: currentEditor,
       getStructuralAnchor: () => 'basic',
@@ -570,7 +553,7 @@ describe('createWorkshopDraftTools', () => {
 
   it('reads editor context through an interaction-only host without exposing private identities', async () => {
     const currentEditor = draftEditor();
-    const tools = createTools({
+    const tools = draftTools({
       coordinator: registeredBasicCoordinator(),
       editor: currentEditor,
       getStructuralAnchor: () => 'basic',
@@ -629,7 +612,7 @@ describe('createWorkshopDraftTools', () => {
       view: 'relations',
       input: { view: 'relations' },
       apiName: 'getRelationsSection',
-      apiResult: { draftId, revision: 3, dependencies: [], conflicts: [] },
+      apiResult: { draftId, revision: 3, dependencies: {}, conflicts: {} },
       expectedArgs: [draftId],
     },
     {
@@ -805,8 +788,8 @@ describe('createWorkshopDraftTools', () => {
     }));
     const searchWikiKnowledge = vi.fn(async () => ({
       query: '林若悠',
-      scope: 'all',
-      version: 'v53',
+      scope: 'all' as const,
+      version: 'v53' as const,
       results: [],
       total: 0,
       nextCursor: null,
@@ -895,7 +878,7 @@ describe('createWorkshopDraftTools', () => {
       validation: { ...queuedRun, revision: 5 },
     }));
     const applyReleaseCommand = vi.fn();
-    const tools = createTools({
+    const tools = draftTools({
       coordinator,
       getStructuralAnchor: () => 'basic',
       applyReleaseCommand,
@@ -1267,7 +1250,7 @@ function scriptToolsHarness(scriptEditingEnabled?: boolean) {
     reorderEntries: vi.fn(bump),
     updateEntryMetadata: vi.fn(bump),
   };
-  const tools = createTools({
+  const tools = draftTools({
     coordinator,
     getStructuralAnchor: () => 'entries',
     ...(scriptEditingEnabled === undefined ? {} : { scriptEditingEnabled }),
@@ -1371,7 +1354,7 @@ function openingToolsHarness() {
     getOpeningPresets: async () => ({ draftId, revision, ...structuredClone(value) }),
     saveOpeningPresets: async (_draftId, expectedRevision, next) => ({ ...(await save(next, expectedRevision)), draftId, payloadBytes: 1024 }),
   };
-  const tools = createTools({ coordinator, getStructuralAnchor: () => 'opening-presets', api });
+  const tools = draftTools({ coordinator, getStructuralAnchor: () => 'opening-presets', api });
   return { coordinator, tools, api, read, save };
 }
 
@@ -1447,8 +1430,8 @@ describe('opening preset WebMCP management', () => {
 
   it('reads saved presets from other sections and rejects a stale server read', async () => {
     const h = openingToolsHarness();
-    const create = (api: Partial<WorkshopDraftToolApi>) => createTools({
-      coordinator: h.coordinator, getStructuralAnchor: () => null, mutationToolsEnabled: false, api,
+    const create = (api: Partial<WorkshopDraftToolApi>) => draftTools({
+      coordinator: h.coordinator, getStructuralAnchor: () => null, api,
     });
     const inspect = tool(create(h.api), 'daoyuan.workshop.inspect_draft');
     await expect(inspect.execute({ view: 'opening_presets' })).resolves.toMatchObject({ ok: true, data: { source: 'server', presets: [{ entryId: openingId, displayName: '原有预设', scope: 'complete' }] } });
@@ -1468,11 +1451,12 @@ function dependencyToolsHarness(editable = true, rejection: WorkshopAuthoringEdi
     value = structuredClone(next); revision += 1; return { revision, changed: true };
   };
   coordinator.register('relations', { revision, value: structuredClone(value) }, { load: read, save });
-  const tools = createTools({
-    coordinator, getStructuralAnchor: () => 'relations', mutationToolsEnabled: editable, editor: draftEditor({ rejection }),
+  const tools = draftTools({
+    coordinator, getStructuralAnchor: () => 'relations',
+    editor: draftEditor({ rejection, draft: { ...draftEditor().draft, frozen: !editable } }),
     api: {
       getRelationsSection: async () => ({ draftId, revision, ...structuredClone(value) }),
-      saveRelationsSection: async (_draftId, expectedRevision, next) => save(next, expectedRevision),
+      saveRelationsSection: async (_draftId, expectedRevision, next) => ({ draftId, payloadBytes: 1, ...await save(next, expectedRevision) }),
       getDraftResolutionPreview: async () => ({ draftId, revision, version: { status: 'valid', value: '1.0.0' }, resolvable: true, compatibleCoreVersions: [], attempts: [], findings: [], replacements: { owners: [], issues: [] } }),
     },
   });
@@ -1533,7 +1517,7 @@ describe('MOD dependency WebMCP management', () => {
   it('keeps compatibility preview available for a frozen draft while rejecting mutations', async () => {
     const h = dependencyToolsHarness(false);
     const manage = tool(h.tools, 'daoyuan.workshop.manage_dependencies');
-    expect(manage.annotations).toMatchObject({ readOnlyHint: true });
+    expect(manage.effect).toBe('none');
     await expect(manage.execute({ action: 'preview' })).resolves.toMatchObject({ ok: true });
     await expect(manage.execute({ action: 'remove', expectedRevision: 3, targetId: 'dlc:daoyuan.example' })).rejects.toThrow();
     expect((await h.read()).revision).toBe(3);

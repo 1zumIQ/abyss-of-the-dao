@@ -1,5 +1,5 @@
 'use client';
-import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
+import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 import * as z from 'zod';
 
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
@@ -23,21 +23,21 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { byOrdering, entryCollectionValue, importExistingEntries } from '../editor/entries/entry-collection';
 import {
+  createDraftTool,
   currentBindingFor,
   editorPath,
   entryEditorPath,
   expectedDraftRevisionSchema,
-  executeSignal,
   invalidateRemovedTarget,
-  mutationToolAnnotations,
-  safely,
+  savedChange,
   structural,
   throwIfAborted,
   WorkshopWebMcpError,
+  type DraftToolAccess,
   type DraftToolRuntime,
 } from './draft-tool-runtime';
 import { readEntries } from './inspect-current-tools';
-import { manageReplacement, replacementManageActions } from './replacement-tools';
+import { managedReplacementSchema, manageReplacement, replacementManageActions } from './replacement-tools';
 
 const createActionShape = {
   action: z.literal('create'),
@@ -127,11 +127,23 @@ function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
   ]);
 }
 
+const managedEntriesSchema = z.discriminatedUnion('action', [
+  savedChange(['create', 'update_metadata', 'delete'], { entryId: entryIdSchema }),
+  savedChange(['import'], { mode: tavernJsonImportModeSchemaV1, importedCount: z.number() }),
+  savedChange(['convert'], {
+    entryId: entryIdSchema,
+    targetType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  }),
+  savedChange(['reorder'], {}),
+  managedReplacementSchema,
+]);
+
 type ManageEntriesInput = z.infer<ReturnType<typeof manageEntriesInputSchema>>;
 
 const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
   runtime: DraftToolRuntime,
   input: ManageEntriesInput,
+  scriptEditingEnabled: boolean,
   signal: AbortSignal,
 ) {
   throwIfAborted(signal);
@@ -165,7 +177,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
       const preview = parseTavernJsonImport(input.tavernJson, {
         mode: input.mode,
         existingEntries: importExistingEntries(entries.entries),
-        scriptEditingEnabled: runtime.scriptEditingEnabled,
+        scriptEditingEnabled,
       });
       if (preview.entries.some((candidate) => isWorkshopEntryResourceKind(candidate.type))) {
         throw new WorkshopWebMcpError(
@@ -238,7 +250,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
           "Only Regex and script entries change metadata here; edit Worldbook and Character entries in their section.",
         );
       }
-      if (editorEntryKind(entry.type).requiresScriptEditing && !runtime.scriptEditingEnabled) {
+      if (editorEntryKind(entry.type).requiresScriptEditing && !scriptEditingEnabled) {
         throw new WorkshopWebMcpError('SCRIPT_AUTHORING_UNAVAILABLE', "Script editing is unavailable in this editor.");
       }
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
@@ -314,19 +326,21 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
   }
 });
 
-export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null {
-  if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return null;
-  return createWebMcpTool({
+export function createEntriesTool(
+  runtime: DraftToolRuntime,
+  { canEdit, scriptEditingEnabled }: DraftToolAccess,
+): WebMcpTool | null {
+  if (!canEdit) return null;
+  return createDraftTool({
     name: 'daoyuan.workshop.manage_entries',
     title: "Manage draft entries",
-    description: runtime.scriptEditingEnabled
+    description: scriptEditingEnabled
       ? "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex and Tavern Helper script entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex/script content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
       : "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
-    inputSchema: manageEntriesInputSchema(runtime.scriptEditingEnabled),
-    annotations: mutationToolAnnotations(),
-    execute: (input, invocation) => safely(
-      "The draft entry action could not be completed.",
-      manageEntries(runtime, input, executeSignal(invocation)),
-    ),
+    inputSchema: manageEntriesInputSchema(scriptEditingEnabled),
+    effect: 'consequential',
+    dataSchema: managedEntriesSchema,
+    failureMessage: "The draft entry action could not be completed.",
+    run: (input, signal) => manageEntries(runtime, input, scriptEditingEnabled, signal),
   });
 }

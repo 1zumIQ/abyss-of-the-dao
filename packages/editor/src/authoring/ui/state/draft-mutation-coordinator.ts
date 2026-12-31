@@ -30,13 +30,8 @@ export {
 
 type DraftMessageKey = keyof typeof messages.en;
 
-export type DraftSaveState =
-  | 'clean'
-  | 'dirty'
-  | 'saving'
-  | 'reconciling'
-  | 'conflict'
-  | 'error';
+export const DRAFT_SAVE_STATES = ['clean', 'dirty', 'saving', 'reconciling', 'conflict', 'error'] as const;
+export type DraftSaveState = (typeof DRAFT_SAVE_STATES)[number];
 
 export type DraftSectionRead<Value> = Readonly<{
   revision: number;

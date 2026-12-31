@@ -1,80 +1,49 @@
 'use client';
 import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { defaultWorkshopDraftToolApi, type WorkshopDraftToolApi } from './draft-tool-api';
-import type { DraftReleaseCommandResult } from '../state/release-command';
-import type { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
-import {
-  type CurrentDraftSectionBinding,
-  type DraftToolRuntime,
-} from './draft-tool-runtime';
+import type { DraftToolAccess, DraftToolRuntime } from './draft-tool-runtime';
 import { createEntriesTool } from './entries-tools';
 import { createAuthoringGuideTool } from './authoring-guide-tool';
-import { createCurrentSectionTools, createEntrySourceTool, createInspectTool } from './inspect-current-tools';
-import {
-  createReferenceReadTools,
-  createReleaseTools,
-  createWikiTools,
-} from './release-wiki-tools';
-import { createAssetsTools } from './assets-tools';
+import { createEntrySourceTool, createInspectTool } from './inspect-current-tools';
+import { createReleaseTools, createTargetSearchTool, createWikiTools } from './release-wiki-tools';
+import { createAssetsTool } from './assets-tools';
 import { createOpeningPresetsTool } from './opening-presets-tools';
 import { createDependenciesTool } from './dependencies-tool';
 
-export interface CreateWorkshopDraftToolsOptions {
-  coordinator: DraftMutationCoordinator;
-  editor: WorkshopAuthoringEditorReadModelV1;
-  currentBinding: CurrentDraftSectionBinding | null;
-  getCurrentBinding: () => CurrentDraftSectionBinding | null;
-  getStructuralAnchor?: () => string | null;
-  invalidateCurrentBinding: (token: string) => void;
-  mutationToolsEnabled: boolean;
-  /** Script-specific actions are advertised only when true. */
-  scriptEditingEnabled?: boolean;
-  applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
-  api?: Partial<WorkshopDraftToolApi>;
+/** The page's own operations unless a test supplies some of them. */
+export function createDraftToolRuntime(
+  { api, ...page }: Omit<DraftToolRuntime, 'api'> & Readonly<{ api?: Partial<WorkshopDraftToolApi> }>,
+): DraftToolRuntime {
+  return { ...page, api: { ...defaultWorkshopDraftToolApi, ...api } };
 }
 
-/**
- * The Draft provider is the single lifecycle owner. Domain files create tools,
- * while this composition decides which permission-scoped surface is advertised.
- */
-export function createWorkshopDraftTools(
-  options: CreateWorkshopDraftToolsOptions,
-): WebMcpTool[] {
-  const runtime: DraftToolRuntime = {
-    api: { ...defaultWorkshopDraftToolApi, ...options.api },
-    coordinator: options.coordinator,
-    editor: options.editor,
-    draftId: options.editor.draft.draftId,
-    getCurrentBinding: options.getCurrentBinding,
-    getStructuralAnchor: options.getStructuralAnchor
-      ?? (() => options.getCurrentBinding()?.sectionId ?? null),
-    invalidateCurrentBinding: options.invalidateCurrentBinding,
-    mutationToolsEnabled: options.mutationToolsEnabled,
-    scriptEditingEnabled: options.scriptEditingEnabled ?? false,
-    applyReleaseCommand: options.applyReleaseCommand,
-  };
+// The Draft provider owns three lifetimes, so that a refresh, a section change
+// or a lost permission withdraws only the tools it concerns.
 
-  const tools: WebMcpTool[] = [
+/** The tools that only read. They answer for as long as the Draft page is open. */
+export function createDraftReadTools(runtime: DraftToolRuntime): readonly WebMcpTool[] {
+  return [
     createAuthoringGuideTool(),
     createInspectTool(runtime),
     createEntrySourceTool(runtime),
-    ...createCurrentSectionTools(runtime, options.currentBinding),
-    ...createReferenceReadTools(runtime),
-  ];
-  tools.push(createDependenciesTool(runtime));
-  const openingPresets = createOpeningPresetsTool(runtime);
-  if (openingPresets) tools.push(openingPresets);
-  const entries = createEntriesTool(runtime);
-  if (entries) tools.push(entries);
-  tools.push(
-    ...createAssetsTools(runtime),
-    ...createReleaseTools(runtime),
+    createTargetSearchTool(runtime),
     ...createWikiTools(runtime),
-  );
-  return tools;
+  ];
 }
 
+/** The tools that change the Draft, as far as its state and the author's permissions allow. */
+export function createDraftChangeTools(runtime: DraftToolRuntime, access: DraftToolAccess): readonly WebMcpTool[] {
+  return [
+    createDependenciesTool(runtime, access),
+    createOpeningPresetsTool(runtime, access),
+    createEntriesTool(runtime, access),
+    createAssetsTool(runtime, access),
+    ...createReleaseTools(runtime, access),
+  ].filter((tool) => tool !== null);
+}
+
+export { createDraftSectionTools } from './inspect-current-tools';
+export type { DraftToolAccess, DraftToolRuntime } from './draft-tool-runtime';
 export type { CurrentDraftSectionBinding } from './draft-tool-contracts';
 export type { WorkshopDraftToolApi } from './draft-tool-api';
