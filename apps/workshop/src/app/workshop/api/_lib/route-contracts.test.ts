@@ -42,6 +42,7 @@ const routes: readonly Readonly<{
   { path: 'drafts/[draftId]/entries/import', load: () => import('../drafts/[draftId]/entries/import/route'), methods: ['POST'] },
   { path: 'drafts/[draftId]/entries/recursion', load: () => import('../drafts/[draftId]/entries/recursion/route'), methods: ['POST'] },
   { path: 'drafts/[draftId]/entries', load: () => import('../drafts/[draftId]/entries/route'), methods: ['DELETE', 'GET', 'PATCH', 'POST'] },
+  { path: 'drafts/[draftId]/entry-details', load: () => import('../drafts/[draftId]/entry-details/route'), methods: ['GET'] },
   { path: 'drafts/[draftId]/entry-order', load: () => import('../drafts/[draftId]/entry-order/route'), methods: ['PUT'] },
   { path: 'drafts/[draftId]/opening-presets', load: () => import('../drafts/[draftId]/opening-presets/route'), methods: ['GET', 'PUT'] },
   { path: 'drafts/[draftId]/readme', load: () => import('../drafts/[draftId]/readme/route'), methods: ['GET', 'PUT'] },

@@ -41,8 +41,8 @@ describe('editing several Draft entries together', () => {
   it('changes and deletes the named entries and leaves the rest', () => {
     const { draft: next, issues } = edit([
       replace(snow, '/content/worldbook/content', 'Snow falls.'),
-      replace(regex, '/enabled', false),
-      replace(script, '/name', 'Calendar'),
+      replace(regex, '/content/enabled', false),
+      replace(script, '/content/name', 'Calendar'),
     ], [rain]);
 
     expect(issues).toEqual([]);
@@ -62,7 +62,7 @@ describe('editing several Draft entries together', () => {
     ['a platform identity', replace(snow, '/content/worldbook/id', 9), { code: 'ENTRY_IDENTITY_CHANGED' }],
     ['an entry type', replace(snow, '/type', 'character'), { code: 'ENTRY_CONTENT_INVALID', pointer: '/type' }],
     ['a value of the wrong kind', replace(snow, '/content/worldbook/content', 5), { code: 'ENTRY_CONTENT_INVALID', pointer: '/content/worldbook/content' }],
-    ['uploaded content', replace(regex, '/source', 'x'), { code: 'ENTRY_PATCH_FAILED', pointer: '/source' }],
+    ['uploaded content', replace(regex, '/content/resource', 'x'), { code: 'ENTRY_PATCH_FAILED', pointer: '/content/resource' }],
     ['a value that is not there', replace(snow, '/content/worldbook/none', 'x'), { code: 'ENTRY_PATCH_FAILED', pointer: '/content/worldbook/none' }],
   ])('refuses to change %s', (_target, refused, issue) => {
     const { draft: next, issues } = edit([replace(rain, '/content/worldbook/content', 'Rain falls.'), refused]);
@@ -72,9 +72,9 @@ describe('editing several Draft entries together', () => {
   });
 
   it('refuses scripts while script authoring is off and still changes Regex entries', () => {
-    expect(edit([replace(script, '/enabled', false)], [], false).issues)
+    expect(edit([replace(script, '/content/enabled', false)], [], false).issues)
       .toEqual([expect.objectContaining({ entryId: script, code: 'SCRIPT_AUTHORING_UNAVAILABLE' })]);
-    expect(edit([replace(regex, '/enabled', false)], [], false).issues).toEqual([]);
+    expect(edit([replace(regex, '/content/enabled', false)], [], false).issues).toEqual([]);
   });
 
   it('names every entry that cannot change', () => {

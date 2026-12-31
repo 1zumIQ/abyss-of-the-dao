@@ -45,6 +45,7 @@ import {
 } from '../api/relations';
 import {
   getDraftDiff,
+  getEntryDetails,
   getValidationRun,
   startValidation,
   submitDraft,
@@ -66,6 +67,7 @@ export const defaultWorkshopDraftToolApi = {
   getStyle,
   getAssets,
   getDraftDiff,
+  getEntryDetails,
   getValidationRun,
   getValidationFindings,
   searchRegistryTargets,

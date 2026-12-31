@@ -50,7 +50,7 @@ export function checkDraftEntryEdits(
   }
 }
 
-/** `patch` holds JSON Patch operations on the entry as the entry read returns it. */
+/** `patch` holds JSON Patch operations on the entry as comparisons address it, with its body under `/content`. */
 export const editDraftEntriesBodySchema = createEnvelopeSchema(
   WorkshopAuthoringEntryCommandSchemaVersion,
   draftMutationBodySchemaV1.extend({
@@ -81,8 +81,12 @@ export type DraftEntryEdits = Readonly<{
   deletedEntryIds: readonly string[];
 }>;
 
-/** What a Regex or script entry changes without a new upload. */
-const draftEntryMetadataSchema = z.strictObject({ name: draftEntryMetadataNameSchema, enabled: z.boolean() });
+/** What a Regex or script entry changes without a new upload, addressed as comparisons do. */
+const draftEntryMetadataSchema = z.strictObject({
+  type: z.string(),
+  operation: z.literal('add'),
+  content: z.strictObject({ name: draftEntryMetadataNameSchema, enabled: z.boolean() }),
+});
 
 /**
  * One patched entry, or why it cannot change. The entry's own update rule
@@ -108,10 +112,9 @@ function editEntry(
   const apply = <Schema extends z.ZodType>(
     original: WorkshopEntryPatchJson,
     contentSchema: Schema,
-    identityPointers: readonly string[],
     update: (content: z.input<Schema>) => ReadonlyAuthoringDraftData,
   ) => {
-    const evaluated = evaluateWorkshopEntryPatch({ original, patch, identityPointers, contentSchema });
+    const evaluated = evaluateWorkshopEntryPatch({ original, patch, identityPointers: ['/type', '/operation'], contentSchema });
     if (evaluated.ok) {
       try {
         return { entry: update(evaluated.content).entries[entryId]! };
@@ -130,11 +133,13 @@ function editEntry(
     if (editorEntryKind(entry.type).requiresScriptEditing && !scriptAuthoringEnabled) {
       return refused('SCRIPT_AUTHORING_UNAVAILABLE', 'Script authoring is not available');
     }
-    const { name, enabled } = entry;
-    return apply({ name, enabled }, draftEntryMetadataSchema, [], (metadata) => updateDraftEntryMetadata(alone, entryId, metadata));
+    const { type, operation, name, enabled } = entry;
+    return apply({ type, operation, content: { name, enabled } }, draftEntryMetadataSchema, ({ content }) => (
+      updateDraftEntryMetadata(alone, entryId, content)
+    ));
   }
   // The operation cannot change, so the patched entry is still an addition.
-  return apply(entry, workshopDraftEntrySchema, ['/type', '/operation'], (next) => (
+  return apply(entry, workshopDraftEntrySchema, (next) => (
     updateDraftEntry(alone, entryId, withDerivedEntryFields(next as WorkshopDraftAddedEntry))
   ));
 }

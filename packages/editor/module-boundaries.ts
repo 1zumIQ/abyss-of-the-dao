@@ -211,6 +211,7 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.assets',
+      'domain.content-diff',
       'domain.content-diff.computation',
       'domain.dymod',
       'domain.entry-content',
@@ -241,6 +242,7 @@ export default {
       'workshop-client.server.browser-json',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
+      'schema.json-pointer',
     ],
     'editor.drafts': [
       'schema.text',

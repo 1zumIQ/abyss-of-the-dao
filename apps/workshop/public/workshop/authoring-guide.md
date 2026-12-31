@@ -84,12 +84,22 @@ Create a draft on the Workshop creation page or inspect an existing draft and en
 
 Create entries or import external Tavern JSON with `daoyuan.workshop.manage_entries`, then open the target entry and supply parameters according to the tool instructions. Before changing the current section, call `daoyuan.workshop.read_current_section`, then submit its complete content with `daoyuan.workshop.update_current_section`, including the section identifier, generation and revision from the read as required by the parameters. Preserve content outside the intended change. Reread after a section or version change.
 
+### Read many entries at once
+
+`daoyuan.workshop.read_entries` reads several saved entries in one call and compares each with the published version that the draft builds on.
+
+1. Read it without `fields`. The result names every changed entry and the fields that changed. Pass `entryIds` instead to read entries you already know, changed or not. The `diff` view of `inspect_draft` stops at 256 changed entries; this tool covers all of them.
+2. Read it again with `entryIds` and `fields` for the values you need. `saved` holds the draft's values, and `published` those of the published version where they differ.
+3. While `nextPage` is not null, pass it as `page` with the same `entryIds` and `fields`. `ENTRY_PAGES_CHANGED` means that the draft was saved in between: start again without `page`.
+
+The body of every entry is under `/content`: `/content/worldbook/content`, `/content/name` of a Regex or script, `/content/patch` of a replacement. `missingEntryIds` lists requested entries that do not exist. For an entry in `unsavedEntryIds`, read `inspect_draft` `view=entry` to see the author's unsaved input.
+
 ### Change many entries at once
 
 `daoyuan.workshop.manage_entries` `edit` changes and deletes up to 256 entries in one save, so the draft gains one revision instead of one for each entry. Use it instead of a series of single changes.
 
-- Each edit is a JSON Patch against the entry's saved `value` in `inspect_draft`, for example `/content/worldbook/content`. Start the patch with a `test` operation on the value you read, and the edit is refused when that value has changed.
-- Regex and script entries change `/name` and `/enabled`. Replacements change with `update_replacement`.
+- Each edit is a JSON Patch with the same pointers as `read_entries`, for example `/content/worldbook/content`. Start the patch with a `test` operation on the value you read, and the edit is refused when that value has changed.
+- Regex and script entries change `/content/name` and `/content/enabled`. Replacements change with `update_replacement`.
 - Put an entry in `deletedEntryIds` only when the user asked for its removal. Its content is deleted with it.
 - One save takes all of the changes or none. `ENTRY_EDITS_REJECTED` lists every refused entry with its reason: correct those and send the whole edit again.
 
@@ -107,7 +117,7 @@ Which tools exist depends on the page and the draft. After you open another page
 
 | Available when | Tools |
 | --- | --- |
-| Always, on a draft page | `daoyuan.workshop.read_authoring_guide`, `daoyuan.workshop.inspect_draft`, `daoyuan.workshop.read_entry_source`, `daoyuan.workshop.list_targets`, `daoyuan.workshop.manage_dependencies`, `daoyuan.wiki.search`, `daoyuan.wiki.read` |
+| Always, on a draft page | `daoyuan.workshop.read_authoring_guide`, `daoyuan.workshop.inspect_draft`, `daoyuan.workshop.read_entries`, `daoyuan.workshop.read_entry_source`, `daoyuan.workshop.list_targets`, `daoyuan.workshop.manage_dependencies`, `daoyuan.wiki.search`, `daoyuan.wiki.read` |
 | A section or entry is open | `daoyuan.workshop.read_current_section` |
 | That section or entry can be edited | `daoyuan.workshop.update_current_section` |
 | The draft can be edited | `daoyuan.workshop.manage_entries`, `daoyuan.workshop.manage_assets`, `daoyuan.workshop.manage_opening_presets` |

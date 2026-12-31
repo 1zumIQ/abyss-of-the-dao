@@ -58,33 +58,51 @@ function projectAuthoringDraftForReviewDiff(
   }
 }
 
+/** A Draft the actor may read beside the release it builds on, which is null before the first one. */
+export const readDraftComparison = Effect.fn('editor.read-draft-comparison')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  rawDraftId: string,
+): Effect.fn.Return<Readonly<{
+  source: CurrentDraftSource;
+  baseline: ReviewDiffProjectionV1 | null;
+  current: ReviewDiffProjectionV1;
+}> | null, unknown> {
+  const source = yield* readCurrentDraftSource(transaction, workshopDraftIdSchema.parse(rawDraftId));
+  if (!source || !canReadCurrentDraft(actor, source)) return null;
+
+  const current = projectAuthoringDraftForReviewDiff(source);
+  if (source.baseReleaseId === null) return { source, baseline: null, current };
+  const persisted = yield* readReleaseDiffBaseline(transaction, {
+    packageRecordId: source.packageRecordId,
+    baseReleaseId: source.baseReleaseId,
+  });
+  if (persisted === null) {
+    throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
+  }
+  try {
+    return { source, baseline: projectSubmissionForReviewDiff(persisted.content), current };
+  } catch (cause) {
+    throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
+  }
+});
+
+/** What a comparison calls a Draft entry: its own name, or the target it replaces. */
+export function draftEntryLabel(entry: CurrentDraftSource['draft']['entries'][string]): string {
+  return isWorkshopReplacementEntry(entry)
+    ? entry.target.entryId
+    : truncateCodePoints(workshopEntryLabel(entry), ENTRY_LIST_LABEL_LENGTH);
+}
+
 export function readDraftDiff(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   rawDraftId: string,
 ): Promise<WorkshopAuthoringDraftDiffReadModelV1 | null> {
   return runPromise(Effect.gen(function* () {
-    const draftId = workshopDraftIdSchema.parse(rawDraftId);
-    const source = yield* readCurrentDraftSource(transaction, draftId);
-    if (!source || !canReadCurrentDraft(actor, source)) return null;
-
-    const current = projectAuthoringDraftForReviewDiff(source);
-    let baseline = null;
-    if (source.baseReleaseId !== null) {
-      const persisted = yield* readReleaseDiffBaseline(transaction, {
-        packageRecordId: source.packageRecordId,
-        baseReleaseId: source.baseReleaseId,
-      });
-      if (persisted === null) {
-        throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
-      }
-      try {
-        baseline = projectSubmissionForReviewDiff(persisted.content);
-      } catch (cause) {
-        throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
-      }
-    }
-
+    const comparison = yield* readDraftComparison(transaction, actor, rawDraftId);
+    if (!comparison) return null;
+    const { source, baseline, current } = comparison;
     return {
       draftId: source.draftId,
       revision: source.revision,
@@ -92,10 +110,7 @@ export function readDraftDiff(
       diff: createReviewDiffFromProjections({ baseline, current }),
       entryLabel(entryId) {
         const entry = source.draft.entries[entryId];
-        if (!entry) return undefined;
-        return isWorkshopReplacementEntry(entry)
-          ? entry.target.entryId
-          : truncateCodePoints(workshopEntryLabel(entry), ENTRY_LIST_LABEL_LENGTH);
+        return entry && draftEntryLabel(entry);
       },
     };
   }));

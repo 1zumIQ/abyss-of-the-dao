@@ -953,6 +953,7 @@
         "src/app/workshop/api/drafts/\\[draftId\\]/entries/\\[entryId\\]/conversion/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/entries/import/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/entries/recursion/*",
+        "src/app/workshop/api/drafts/\\[draftId\\]/entry-details/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/entry-order/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/opening-presets/*",
         "src/app/workshop/api/drafts/\\[draftId\\]/readme/*",

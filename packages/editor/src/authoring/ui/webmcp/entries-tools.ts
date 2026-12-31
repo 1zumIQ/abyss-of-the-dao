@@ -123,9 +123,9 @@ const editActionSchema = z.strictObject({
   edits: z.array(z.strictObject({
     entryId: entryIdSchema,
     patch: z.array(workshopEntryPatchToolOperationSchema).min(1).max(WORKSHOP_ENTRY_PATCH_LIMITS.operations).describe(
-      "An RFC 6902 patch against the entry's saved value. A test operation first makes the edit depend on the value you read.",
+      "An RFC 6902 patch against the saved entry, with the pointers of read_entries. A test operation first makes the edit depend on the value you read.",
     ),
-  })).describe("Entries to change. Worldbook and Character entries change in full; Regex and script entries change /name and /enabled."),
+  })).describe("Entries to change. Worldbook and Character entries change in full; Regex and script entries change /content/name and /content/enabled."),
   deletedEntryIds: z.array(entryIdSchema).describe("Entries to delete with their content. Empty when nothing is deleted."),
 }).superRefine(checkDraftEntryEdits).describe(
   `Changes and deletes up to ${WORKSHOP_ENTRY_EDITS_MAX} entries in one save. If one of them cannot change, none does.`,
