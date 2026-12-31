@@ -171,14 +171,14 @@ describe('the star chart', () => {
     expect(chart().getByText(descriptions.kun[locale].hint)).toBeInTheDocument();
   });
 
-  it('tells only the name and the land of what is not found', async () => {
-    const { openChart, chart, nameOf, t } = await open();
+  it.each(['en', 'zh'] as const)('shows the hint before discovery but hides the summary and exact place (%s)', async (locale) => {
+    const { openChart, chart, nameOf, t } = await open({ locale });
     openChart();
     fireEvent.click(chart().getAllByRole('button', { name: t('unmetStar', { p0: nameOf('moons') }) })[0]);
     expect(chart().getByText(t('unmet'))).toBeInTheDocument();
-    expect(chart().queryByText(descriptions.moons.en.summary)).not.toBeInTheDocument();
-    expect(chart().queryByText(descriptions.moons.en.hint)).not.toBeInTheDocument();
-    expect(chart().queryByText(descriptions.moons.en.place)).not.toBeInTheDocument();
+    expect(chart().queryByText(descriptions.moons[locale].summary)).not.toBeInTheDocument();
+    expect(chart().getByText(descriptions.moons[locale].hint)).toBeInTheDocument();
+    expect(chart().queryByText(descriptions.moons[locale].place)).not.toBeInTheDocument();
     expect(chart().queryByRole('button', { name: t('go') })).not.toBeInTheDocument();
   });
 
