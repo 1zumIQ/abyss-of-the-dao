@@ -16,6 +16,11 @@ const familyOf = (colours: Way, channel: Way) => ({
 /** What desktops read, and phones. */
 export const FAMILIES = { desktop: familyOf('bc7', 'bc4'), mobile: familyOf('astc', 'eac') } as const;
 
+/** The map prepares every packing. A single-purpose worker asks only for the pictures it uses. */
+export function packersFor<T>(table: Readonly<Record<Packed, T>>, only?: Packed) {
+  return only ? [[only, table[only]] as const] : Object.entries<T>(table);
+}
+
 const bytesOf = ({ bytes, channels }: Packing) => (bytes * channels) / BLOCK ** 2;
 /** Bytes that a pixel takes in each way of keeping it. Both families take as many. */
 export const PACKED_BYTES: Readonly<Record<Keeping, number>> = { exact: 4, packed: bytesOf(FAMILIES.desktop.packed), apart: bytesOf(FAMILIES.desktop.apart), grey: bytesOf(FAMILIES.desktop.grey) };

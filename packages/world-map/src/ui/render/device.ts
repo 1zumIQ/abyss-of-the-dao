@@ -1,4 +1,5 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
+import type { GraphicsInfo } from '../details/contract';
 import type { Keeping } from '../art/index';
 import { TARGETS, type Pipeline, type PlaneName, type RowName, type TargetName } from './pipelines';
 
@@ -11,6 +12,8 @@ import { TARGETS, type Pipeline, type PlaneName, type RowName, type TargetName }
 export type Device = Readonly<{
   /** The driver took the graphics away, and nothing can be drawn until `begin` is called anew. */
   readonly lost: boolean;
+  /** Query the active driver only when the reader opens the details. */
+  describe(): GraphicsInfo;
   /** There is no graphics card, so the processor paints every pixel, far too slowly for a picture that moves. */
   readonly software: boolean;
   /** So many bytes apart the numbers of two draws have to begin. */

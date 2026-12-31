@@ -1,6 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
 import { createOnDemand } from '../on-demand';
 import { PACKED_BYTES } from '../packing';
 import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
@@ -11,7 +11,7 @@ import { createLevels, type Squares } from './levels';
 import { createMist } from './mist';
 import { createPacking } from './packing';
 import { requestGpu } from './request';
-import { createResizing } from './resizing';
+import { createResizing, FORMATS, LINEAR } from './resizing';
 import { createScreens } from './screens';
 import { createMaking } from './when-made';
 
@@ -37,7 +37,6 @@ type Easel = Readonly<{
 type Branch = { group?: GPUBindGroup; readonly next: WeakMap<Texture, Branch> };
 
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
-const FORMATS = { colour: 'rgba8unorm', grey: 'r8unorm', fine: 'rgba16float' } as const satisfies Record<Plane['format'], GPUTextureFormat>;
 const OVER: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
 const BRIGHTEST: GPUBlendComponent = { operation: 'max', srcFactor: 'one', dstFactor: 'one' };
 const LIFTS: GPUBlendComponent = { srcFactor: 'dst', dstFactor: 'one' };
@@ -70,8 +69,7 @@ function layoutOf(row: RowName, first: number, stepMode: GPUVertexStepMode): GPU
 function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanvas, context: GPUCanvasContext, life: Lifetime): Device {
   const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device: gpu, format: canvasFormat, alphaMode: 'opaque' });
-  const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
-  const [clamped, tiled] = [gpu.createSampler(linear), gpu.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat' })];
+  const [clamped, tiled] = [gpu.createSampler(LINEAR), gpu.createSampler({ ...LINEAR, addressModeU: 'repeat', addressModeV: 'repeat' })];
   const [resizing, levels] = [createResizing(gpu, clamped), createLevels(gpu, clamped)];
 
   const visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE;
@@ -246,6 +244,10 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   return {
     get lost() { return life.closed; },
     software: false,
+    describe: () => ({
+      api: 'WebGPU', renderer: [gpu.adapterInfo?.vendor, gpu.adapterInfo?.architecture].filter(Boolean).join(' '),
+      format: packing.format, maxTexture: gpu.limits.maxTextureDimension2D, features: [...gpu.features],
+    }),
     alignment: gpu.limits.minUniformBufferOffsetAlignment,
     planes,
     resize(width, height, { resting, moving }) {
@@ -261,23 +263,8 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     missing: (...names) => refused('packing') || names.some((name) => refused(name) || (wonders.missing && !stages[name])),
     bytes: PACKED_BYTES,
     *texture(source, keeping = 'exact') {
-      const { width, height } = source;
-      const plain = gpu.createTexture({
-        size: [width, height], format: keeping === 'pairs' ? 'rg8unorm' : FORMATS[keeping === 'grey' ? 'grey' : 'colour'], mipLevelCount: keeping === 'pairs' ? 1 : levelsOf(width, height),
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-      });
-      if ('data' in source) gpu.queue.writeTexture({ texture: plain }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
-      else {
-        for (let y = 0; y < height; y += STRIP) {
-          gpu.queue.copyExternalImageToTexture({ source, origin: [0, y] }, { texture: plain, origin: [0, y], premultipliedAlpha: true }, [width, Math.min(STRIP, height - y)]);
-          yield;
-        }
-      }
-      if (keeping === 'pairs') return textureOf(plain);
-      const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
-      resizing.fillLevels(encoder, plain);
-      gpu.queue.submit([encoder.finish()]);
-      if (keeping === 'exact') return textureOf(plain);
+      const plain = yield* resizing.upload(source, keeping);
+      if (keeping === 'pairs' || keeping === 'exact') return textureOf(plain);
       yield;
       const packed = yield* packing.pack(plain, keeping);
       plain.destroy();
