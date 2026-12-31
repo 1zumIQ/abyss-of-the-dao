@@ -33,11 +33,52 @@ export function copyPatchJson(value: WorkshopEntryPatchJson): WorkshopEntryPatch
   return copy;
 }
 
-/** The bytes `applyOperation` clones from the document: what `copy` reads and what `move` displaces. */
-function clonedByteLength(document: WorkshopEntryPatchJson, operation: WorkshopEntryPatchOperation): number {
-  if (operation.op !== 'copy' && operation.op !== 'move') return 0;
-  const cloned = readJsonPath(document, jsonPointerSegments(operation.op === 'copy' ? operation.from : operation.path));
-  return cloned === JSON_MISSING ? 0 : canonicalJsonByteLength(cloned);
+/** The bytes a `copy` duplicates. A missing source fails when the operation runs. */
+function copiedByteLength(document: WorkshopEntryPatchJson, operation: WorkshopEntryPatchOperation): number {
+  if (operation.op !== 'copy') return 0;
+  const source = readJsonPath(document, jsonPointerSegments(operation.from));
+  return source === JSON_MISSING ? 0 : canonicalJsonByteLength(source);
+}
+
+/**
+ * RFC 6902 defines a `move` as a `remove` and a `copy` as a read, each followed
+ * by an `add` of that value. fast-json-patch clones the whole document to check
+ * `from`, and a move also clones the value at its destination, so reordering
+ * small items would pay for every large one beside them. As in the library, an
+ * index past the end of a list appends, because signed patches may rely on it.
+ */
+function moveOrCopy(
+  document: WorkshopEntryPatchJson,
+  { op, from, path }: Extract<WorkshopEntryPatchOperation, { from: string }>,
+): WorkshopEntryPatchJson {
+  const source = readJsonPath(document, jsonPointerSegments(from));
+  if (source === JSON_MISSING) throw new JsonPatchError('Missing source', 'OPERATION_FROM_UNRESOLVABLE');
+  const value = op === 'copy' ? copyPatchJson(source) : source;
+  const target = op === 'copy' ? document : applyOperation(document, { op: 'remove', path: from }).newDocument;
+  if (path === '') return value;
+  const segments = jsonPointerSegments(path);
+  const member = segments.at(-1)!;
+  const parent = readJsonPath(target, segments.slice(0, -1));
+  if (parent === JSON_MISSING || parent === null || typeof parent !== 'object') {
+    throw new JsonPatchError('Missing destination', 'OPERATION_PATH_UNRESOLVABLE');
+  }
+  if (!Array.isArray(parent)) parent[member] = value;
+  else if (member === '-') parent.push(value);
+  else if (/^\d+$/u.test(member)) parent.splice(Number(member), 0, value);
+  else throw new JsonPatchError('Not an array index', 'OPERATION_PATH_ILLEGAL_ARRAY_INDEX');
+  return target;
+}
+
+function applyPatchOperation(
+  document: WorkshopEntryPatchJson,
+  operation: WorkshopEntryPatchOperation,
+): WorkshopEntryPatchJson {
+  if ('from' in operation) return moveOrCopy(document, operation);
+  return applyOperation(
+    document,
+    'value' in operation ? { ...operation, value: copyPatchJson(operation.value) } : operation,
+    true,
+  ).newDocument;
 }
 
 /** Whether two slots hold the same JSON value, or are both absent. */
@@ -167,25 +208,18 @@ export function evaluateWorkshopEntryPatch(
   const { patch = [], textPatch } = input;
   let content = input.original;
   if (patch.length) content = copyPatchJson(content);
-  let clonedBytes = 0;
+  let copiedBytes = 0;
   for (const [operationIndex, operation] of patch.entries()) {
     const failed = (message: string) => ({
       ok: false,
       failure: { reason: 'operation-failed', operationIndex, pointer: operation.path, message },
     } as const);
-    clonedBytes += clonedByteLength(content, operation);
-    if (clonedBytes > WORKSHOP_ENTRY_PATCH_LIMITS.copiedBytes) {
-      return failed('The copy and move operations duplicate too much of the entry');
+    copiedBytes += copiedByteLength(content, operation);
+    if (copiedBytes > WORKSHOP_ENTRY_PATCH_LIMITS.copiedBytes) {
+      return failed('The copy operations duplicate too much of the entry');
     }
     try {
-      content = applyOperation(
-        content,
-        'value' in operation ? { ...operation, value: copyPatchJson(operation.value) } : operation,
-        true,
-        true,
-        true,
-        operationIndex,
-      ).newDocument;
+      content = applyPatchOperation(content, operation);
     } catch (error) {
       if (!(error instanceof JsonPatchError)) throw error;
       return failed(operationFailureMessage(error));

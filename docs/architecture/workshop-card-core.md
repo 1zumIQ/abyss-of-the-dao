@@ -65,8 +65,8 @@ Registry counts include both operations. The
   replacement or move. Identity pointers come from the kind facts: the
   display name and worldbook ID and comment of Worldbook and Character
   entries, the Regex ID and script name, and the Script name. A patch may hold
-  4,096 operations; what its `copy` and `move` operations duplicate is bounded
-  apart from that, because only they cost more than their own bytes
+  4,096 operations; what its `copy` operations duplicate is bounded apart from
+  that, because only they cost more than their own bytes
   (`WORKSHOP_ENTRY_PATCH_LIMITS`).
 - `mergeWorkshopEntryPatches` implements the structured
   [merge rules](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry).

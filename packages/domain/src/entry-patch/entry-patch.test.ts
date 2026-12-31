@@ -11,6 +11,7 @@ import {
   generateWorkshopEntryPatch,
   createWorkshopEntryPatchMerger,
   workshopEntryPatchSchema,
+  WORKSHOP_ENTRY_PATCH_LIMITS,
   type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
@@ -172,22 +173,28 @@ describe('evaluating one patch', () => {
     })).toMatchObject({ ok: false, failure: { reason: 'operation-failed', operationIndex: 1, pointer: '/images/4' } });
   });
 
-  it.each<[string, (index: number) => WorkshopEntryPatchOperation]>([
-    ['copies that double the entry', index => ({ op: 'copy', from: '/worldbook', path: `/worldbook/copy${index}` })],
-    ['moves that displace a large value', () => ({ op: 'move', from: '/images/1', path: '/images/0' })],
-  ])('stops a small patch of %s', (_name, operation) => {
-    const large = { ...image('Large'), tags: Array.from({ length: 2_000 }, (_, index) => `tag ${index}`) };
-    const patch = Array.from({ length: 512 }, (_, index) => operation(index));
+  it('stops a small patch of copies that double the entry', () => {
+    const patch = Array.from({ length: 512 }, (_, index): WorkshopEntryPatchOperation => (
+      { op: 'copy', from: '/worldbook', path: `/worldbook/copy${index}` }
+    ));
     expect(workshopEntryPatchSchema.safeParse(patch).success).toBe(true);
-    const evaluation = evaluateWorkshopEntryPatch({
-      identityPointers: characterIdentity,
-      original: { ...(character() as object), images: [large, large] } as WorkshopEntryPatchJson,
-      patch,
-      contentSchema: characterSchema,
-    });
-    expect(evaluation).toMatchObject({
+    expect(evaluateWorkshopEntryPatch({
+      identityPointers: characterIdentity, original: character(), patch, contentSchema: characterSchema,
+    })).toMatchObject({
       ok: false, failure: { reason: 'operation-failed', message: expect.stringContaining('duplicate too much') },
     });
+  });
+
+  it('moves small items past a large one as often as a patch has operations', () => {
+    const large = { ...image('Large'), tags: Array.from({ length: 2_000 }, (_, index) => `tag ${index}`) };
+    const original = { ...(character() as object), images: [large, image('Spring')] } as WorkshopEntryPatchJson;
+    const patch = Array.from({ length: WORKSHOP_ENTRY_PATCH_LIMITS.operations }, (): WorkshopEntryPatchOperation => (
+      { op: 'move', from: '/images/1', path: '/images/0' }
+    ));
+    expect(workshopEntryPatchSchema.safeParse(patch).success).toBe(true);
+    expect(evaluateWorkshopEntryPatch({
+      identityPointers: characterIdentity, original, patch, contentSchema: characterSchema,
+    })).toEqual({ ok: true, content: original });
   });
 
   it.each([

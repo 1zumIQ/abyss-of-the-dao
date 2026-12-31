@@ -144,16 +144,17 @@ growth, not Worker or browser timings.
 | --- | ---: | --- | --- |
 | Archive files | 4,608 | The largest Tavern JSON import (4,096 entries) with a manifest, README and 510 stylesheets. ReleaseDocument admits the same number of entries | 4,090 entries of 1 KB: build 1.7 s, verify 0.9 s, both within a 128 MiB heap; all validation rules together 0.8 s, where each may take 5 s; a simulated Tavern prepares, writes and reads 4,096 back in 1.0 s. All grow linearly |
 | Archive manifest | 4 MiB | It lists every file and stores the 2 MiB opening-preset collection. The 18 MiB total did not grow, so a larger manifest leaves less payload | 1.5 MB for 4,090 entries |
-| Patch operations | 4,096 | Every keyword of a full list edited one by one, beside the other fields. The operations themselves are cheap | 4,096 appends 2 ms, 4,096 replacements of a full list 5 ms |
-| Bytes one patch copies | 8 MiB | `copy` and `move` duplicate values, so 20 copies of a document into itself reached 154 MiB. This, not the operation count, stops them | 20 self-copies took 1.0 s without it |
+| Patch operations | 4,096 | Every keyword of a full list edited one by one, beside the other fields. The operations themselves are cheap: a move clones nothing | 4,096 appends 2 ms, 4,096 replacements of a full list 5 ms, 4,096 moves past a 270 KB item 63 ms. fast-json-patch, which cloned the document for every move and copy, needed about 7 s for those moves and 3 minutes beside 100,000 rows |
+| Bytes one patch copies | 8 MiB | `copy` duplicates a value, so 20 copies of a document into itself reached 154 MiB. This, not the operation count, stops them. A patch signed earlier keeps its result unless its copies exceed this | 20 self-copies took 1.0 s without it. Production: 94 patches, none with a `copy` or `move` |
 | Opening presets | none | The 2 MiB Draft collection, 256 KiB per preset, the manifest and the 8 MiB directory bound them | Production: 13 presets, at most 5 in one release, about 1.5 KB each |
 | Registry Index | 16 MiB | One signed document, checked before parsing. It alone bounds packages, releases per package, releases and CardManifests | 13,398 releases in 15.1 MiB: compose 1.0 s, verify 0.6 s, 26 MiB retained; 10,001 releases of one package in 11.6 MiB cost less |
 | Index relations | 100,000 | One Previewer solve admits this many | Production: 1,374 in 970 releases |
 | Release images | 1,024 | One Workflow step and at least two statements under the Registry head lock each | See [release images](#release-images-and-private-storage) |
 
 Editing an array far beyond the content limits remains slow: 4,096 insertions at
-the head of a list of 2.9 million items took 4.2 s. The entry document budget
-bounds that list, and validation rejects a result with more than 1,024 keywords.
+the head of a list of 2.9 million items took 4.2 s, and 4,096 moves there 7.6 s
+(about 5 minutes in fast-json-patch). The entry document budget bounds that
+list, and validation rejects a result with more than 1,024 keywords.
 
 ### Validation measures the release
 

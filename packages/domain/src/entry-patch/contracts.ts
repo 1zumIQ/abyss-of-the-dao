@@ -19,10 +19,10 @@ export { DAOYUAN_CORE_ID };
  * Bounds of one signed patch, whose bytes the entry document limit bounds.
  * `operations` covers an item-by-item edit of every full keyword list beside
  * the other fields; the content limits decide how many items a result keeps.
- * Only `copy` and `move` cost more than their own bytes, because evaluation
- * clones values of the document for them: a few copies of the document into
- * itself double it each time. `copiedBytes` bounds the clones of one patch by
- * the largest entry document.
+ * Only `copy` costs more than its own bytes, because it duplicates a value of
+ * the document: a few copies of the document into itself double it each time.
+ * `copiedBytes` bounds what the copies of one patch duplicate by the largest
+ * entry document.
  */
 export const WORKSHOP_ENTRY_PATCH_LIMITS = Object.freeze({
   operations: 4_096,
