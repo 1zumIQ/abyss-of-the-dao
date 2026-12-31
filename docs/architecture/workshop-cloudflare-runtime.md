@@ -31,9 +31,10 @@ fails, resolve that same instance; a terminal instance is never restarted. A
 manual retry uses a new execution ID.
 The [Cloudflare API](https://developers.cloudflare.com/workflows/build/workers-api/)
 retains instance IDs only within its retention window, so start requires a
-current pending execution in PostgreSQL. The ten-minute maintenance redrives
+current pending execution in PostgreSQL. Workshop checks for unsettled Workflows
+every 30 minutes in Preview and every 10 minutes in Production. It redrives
 committed pending starts and records a failure when a terminal Workflow left
-no result: Workshop reads each listed execution's Workflow status, and each
+no result. Workshop reads each listed execution's Workflow status, and each
 capability owns its listing, settlement and start. PostgreSQL changes the
 result only if the execution is still current. Validation's three-minute
 deadline is a rule of the validation run: Validation settles a run past it

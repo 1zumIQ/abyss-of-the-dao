@@ -328,17 +328,20 @@ it('uses Cloudflare environment and Flagship admission before database-consuming
   }
 });
 
-it('routes ten-minute recovery separately from two-hour maintenance', async () => {
+it.each([
+  ['preview', '10,40 * * * *'],
+  ['production', '*/10 * * * *'],
+] as const)('routes %s recovery separately from two-hour maintenance', async (target, cron) => {
   if (worker.scheduled === undefined) throw new Error('Worker schedule unavailable');
   const environment = {
-    DAOYUAN_ENVIRONMENT: 'preview',
+    DAOYUAN_ENVIRONMENT: target,
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
   } as CloudflareEnv;
   const context = {
     waitUntil(_promise: Promise<unknown>) {},
   } as ExecutionContext;
   await worker.scheduled({
-    cron: '*/10 * * * *',
+    cron,
     scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
   } as ScheduledController, environment, context);
   expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment, expect.objectContaining({ aborted: false }));
@@ -350,6 +353,16 @@ it('routes ten-minute recovery separately from two-hour maintenance', async () =
   } as ScheduledController, environment, context);
   expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
   expect(mocks.recoverWorkflows).toHaveBeenCalledOnce();
+});
+
+it('rejects the ten-minute trigger in Preview without querying the database', async () => {
+  await expect(createWorkshopScheduledPass()({
+    cron: '*/10 * * * *',
+    scheduledTime: Date.parse('2026-09-25T03:20:00Z'),
+  } as ScheduledController, { DAOYUAN_ENVIRONMENT: 'preview' } as CloudflareEnv))
+    .rejects.toMatchObject({ reason: 'cron_not_configured' });
+  expect(mocks.recoverWorkflows).not.toHaveBeenCalled();
+  expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
 });
 
 it.each([

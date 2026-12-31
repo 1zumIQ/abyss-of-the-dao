@@ -578,7 +578,8 @@
         }
       ],
       "triggers": {
-        "crons": ["10 */2 * * *", "*/10 * * * *"]
+        // Share the :10 wake-up with maintenance so Preview Neon can suspend between passes.
+        "crons": ["10 */2 * * *", "10,40 * * * *"]
       },
       "vars": {
         "DAOYUAN_ENVIRONMENT": "preview",
