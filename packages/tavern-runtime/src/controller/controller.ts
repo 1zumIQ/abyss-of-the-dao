@@ -110,6 +110,7 @@ import {
   inspectInstallationInventory,
   nameHolderEvidence,
   createSnapshotProjection,
+  type capturedContentStatus,
   type Source,
   type CaptureRecord,
 } from './inventory';
@@ -284,7 +285,7 @@ type ControllerOptions = Readonly<{
     capture: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'inventory'>,
   ) => Effect.Effect<void, unknown>;
   /** The page has the snapshot it asked for; the host can be read again. */
-  onSnapshotCaptured?: (capture: Pick<CaptureRecord, 'state' | 'blocked' | 'snapshot'>) => void;
+  onSnapshotCaptured?: (capture: Parameters<typeof capturedContentStatus>[0]) => void;
   /** Receives each failed operation once; tests observe reports through it. */
   reporter?: HostFailureReporter;
   /** Runs the controller's Effects; tests pass one with a virtual clock. */

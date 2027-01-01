@@ -70,16 +70,26 @@ arrives during or after that readback, a session or deferred-bridge change, or a
 failure starts a fresh read. Starting the readback clears invalidations that
 predate it; later ones stay pending.
 
-A content read that times out or loses its transfer gets one more read in the
-same attempt, through a fresh scope, so every waiting directory shares it. Any
-other failure, and a second one, keeps its outcome and notice. No host event
-follows a host that merely recovers. After the page receives a snapshot, the
-host therefore compares it with the chat content of that session, once a content
-read still running has settled. It requests one ordinary refresh of the same
-target when the content read failed, when the snapshot passes the ownership and
-installation checks that refused the content, or when the snapshot holds a
-Worldbook the content read did not find. Content that lacks nothing starts no
-read, and a newer attempt ends the comparison.
+An ordinary content read that times out or loses its transfer gets one more read
+in the same attempt, through a fresh scope. All waiting directories share it.
+Any other failure, or a second failure, keeps its outcome and notice.
+
+The host may recover without sending an event. After a snapshot reaches the page,
+chat compares its content with the latest snapshot for that read. A pending read
+keeps one comparison, replacing the evidence on each Reread. A newer chat read
+ends the comparison. Chat requests a fresh session read after a host read failure,
+when the snapshot passes the checks that refused the installation, or when it
+finds a previously missing Worldbook. A snapshot that passes those checks also
+triggers a refresh if directory text, isolation or diagnostics changed, even
+when both books have the same names. Matching results start no read.
+
+Before a signed template falls back to the original directory, a missing result
+gets one fresh session read. A read already in progress counts as that read.
+Concurrent calls share it, as do sequential calls within a known live generation.
+The recovery read has no further transfer retry. The next generation can try
+again. A lookup cannot interrupt an apply, restore missing event subscriptions
+or retry an unclassified defect. A filtered empty string is valid. A null result
+lets the template warn and use the original.
 
 ## Host operations entry
 
