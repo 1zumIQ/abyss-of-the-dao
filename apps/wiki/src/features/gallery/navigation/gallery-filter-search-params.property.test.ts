@@ -1,9 +1,9 @@
 import fc from 'fast-check';
 import { createLoader, createSerializer } from 'nuqs';
 import { describe, expect, it } from 'vitest';
-import { AFFILIATIONS } from '@daoyuan/content/character/domain';
 import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
+import { BUILTIN_GALLERY_AFFILIATIONS } from '@/features/gallery/filter-characters';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
 import { GALLERY_SEARCH_MODE_VALUES } from '@/features/gallery/gallery-search-modes';
 import {
@@ -34,7 +34,7 @@ const filterValues: fc.Arbitrary<GalleryFilterValues> = fc.record({
   gender: selection(GENDERS, commaFree),
   world: fc.option(selection(WORLDS, nonEmpty), { nil: null }),
   realm: selection(REALM_TIERS, commaFree),
-  affiliation: selection(AFFILIATIONS, commaFree),
+  affiliation: selection(BUILTIN_GALLERY_AFFILIATIONS, commaFree),
   [WORKSHOP_LIST_PACKAGE_PARAM]: fc.option(fc.array(commaFree, { maxLength: 4 }), { nil: null }),
   favorites: fc.boolean(),
   sort: fc.constantFrom(...GALLERY_ORDER_MODES),

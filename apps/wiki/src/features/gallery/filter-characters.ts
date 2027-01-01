@@ -12,7 +12,8 @@ import {
 } from '@daoyuan/content/character/domain/contracts';
 import { builtinWikiCharacterFacetValues, WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import type { GalleryCharacter } from '@/features/gallery/gallery';
+import { builtinDlcs } from '@daoyuan/content/workshop-identity';
+import { isBuiltinGalleryCharacter, type GalleryCharacter } from '@/features/gallery/gallery';
 
 /**
  * How a gallery filters its characters, in three steps that every gallery
@@ -53,6 +54,17 @@ type GalleryFilterSection = Readonly<{
 /** The options each facet offers. A facet with no option is not filtered by. */
 export type GalleryFilterOptions = Readonly<Record<GalleryFacet, readonly GalleryFilterSection[]>>;
 
+const TRAVELER = '穿越者';
+const TRAVELER_IDS = new Set([
+  // The DLCs identify characters by permanent ID, even in versions before the split.
+  ...builtinDlcs
+    .filter(({ packageId }) => packageId === 'dlc:daoyuan.zhutianguren' || packageId === 'dlc:daoyuan.jiewaixinke')
+    .flatMap(({ uids }) => uids),
+  // Additional Wiki selections outside the two DLCs.
+  282, // 海伊
+  335, // 檀虹羽
+]);
+
 /** The game's own values: realms and factions by world, the unknown value never an option. */
 export const BUILTIN_GALLERY_FILTER_OPTIONS: GalleryFilterOptions = {
   gender: [{ values: builtinWikiCharacterFacetValues('gender') }],
@@ -62,10 +74,12 @@ export const BUILTIN_GALLERY_FILTER_OPTIONS: GalleryFilterOptions = {
     { title: 'immortalRealms', world: '仙界', boundToWorld: true, values: IMMORTAL_REALM_TIERS },
   ],
   affiliation: [
-    { title: 'xuantianFactions', world: '玄天界', boundToWorld: true, values: XUANTIAN_AFFILIATIONS },
+    { title: 'xuantianFactions', world: '玄天界', boundToWorld: true, values: [...XUANTIAN_AFFILIATIONS, TRAVELER] },
     { title: 'immortalFactions', world: '仙界', boundToWorld: true, values: IMMORTAL_AFFILIATIONS },
   ],
 };
+
+export const BUILTIN_GALLERY_AFFILIATIONS = filterSectionValues(BUILTIN_GALLERY_FILTER_OPTIONS.affiliation);
 
 /** The values of a character that each facet filters by. */
 const FACET_VALUES: Readonly<Record<GalleryFacet, (character: GalleryCharacter) => readonly string[]>> = {
@@ -74,6 +88,7 @@ const FACET_VALUES: Readonly<Record<GalleryFacet, (character: GalleryCharacter) 
   realm: (character) => [character.realmTier],
   affiliation: (character) => {
     const affiliations = characterAffiliations(character);
+    if (isBuiltinGalleryCharacter(character) && TRAVELER_IDS.has(character.id)) return [...affiliations, TRAVELER];
     return affiliations.length > 0 ? affiliations : [WIKI_CHARACTER_FACET_UNKNOWN];
   },
 };
