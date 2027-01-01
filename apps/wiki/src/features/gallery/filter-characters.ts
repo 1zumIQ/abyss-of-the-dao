@@ -55,15 +55,12 @@ type GalleryFilterSection = Readonly<{
 export type GalleryFilterOptions = Readonly<Record<GalleryFacet, readonly GalleryFilterSection[]>>;
 
 const TRAVELER = '穿越者';
-const TRAVELER_IDS = new Set([
+const TRAVELER_IDS = new Set(
   // The DLCs identify characters by permanent ID, even in versions before the split.
-  ...builtinDlcs
+  builtinDlcs
     .filter(({ packageId }) => packageId === 'dlc:daoyuan.zhutianguren' || packageId === 'dlc:daoyuan.jiewaixinke')
     .flatMap(({ uids }) => uids),
-  // Additional Wiki selections outside the two DLCs.
-  282, // 海伊
-  335, // 檀虹羽
-]);
+);
 
 /** The game's own values: realms and factions by world, the unknown value never an option. */
 export const BUILTIN_GALLERY_FILTER_OPTIONS: GalleryFilterOptions = {

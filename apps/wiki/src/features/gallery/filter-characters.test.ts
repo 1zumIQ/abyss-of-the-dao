@@ -233,15 +233,16 @@ describe('filterCharacters shown', () => {
     expect(result.map((character) => character.name)).toEqual(['苏媚']);
   });
 
-  it.each([['v51', 16], ['v57', 25]] as const)('finds the traveler DLCs and additional Wiki selections in %s', async (version, count) => {
+  it.each([['v51', 15], ['v57', 23]] as const)('selects only travelers from the two built-in DLCs in %s', async (version, count) => {
     const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
     const cards = (await catalog.getGalleryCharacters(version)).map(projectGalleryCharacter);
     const travelers = shownBy(cards, filters({ affiliation: ['穿越者'] }));
     const names = travelers.map(({ name }) => name);
 
     expect(names).toHaveLength(count);
-    expect(names).toEqual(expect.arrayContaining(['韩立', '小显示', '海伊', '苏辰']));
-    expect(names.includes('檀虹羽')).toBe(version === 'v57');
+    expect(names).toEqual(expect.arrayContaining(['韩立', '小显示', '苏辰']));
+    expect(names).not.toContain('海伊');
+    expect(names).not.toContain('檀虹羽');
     expect(names).not.toContain('苏灿灿');
     expect(shownBy(travelers, filters({ affiliation: ['符韵门'] })).map(({ name }) => name)).toEqual(['黑姬结灯']);
   });
