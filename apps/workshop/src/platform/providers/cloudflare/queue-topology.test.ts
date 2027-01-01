@@ -73,6 +73,6 @@ describe('Workshop Queue topology', () => {
 describe('Workshop Cron topology', () => {
   it.each(['preview', 'production'] as const)('triggers exactly the passes the %s Worker runs', async (environment) => {
     const { triggers } = await workerConfiguration(environment);
-    expect([...triggers.crons].sort()).toEqual([RECONCILIATION_CRON, MAINTENANCE_CRON].sort());
+    expect([...triggers.crons].sort()).toEqual([RECONCILIATION_CRON[environment], MAINTENANCE_CRON].sort());
   });
 });

@@ -1,7 +1,12 @@
 'use client';
 import {
   workshopAuthoringDraftDiffTransportCodec,
+  workshopAuthoringEntryDetailsSchema,
+  workshopDraftUpdatePreviewSchema,
   type WorkshopAuthoringDraftDiffTransport,
+  type WorkshopAuthoringEntryDetails,
+  type WorkshopDraftUpdatePreview,
+  type WorkshopEntryDetailsRequest,
 } from '@daoyuan/editor/authoring/domain';
 import {
   workshopAuthorSubmitDraftTransportResponseSchemaV1,
@@ -18,6 +23,7 @@ import {
   draftPath,
   encoded,
   jsonRequest,
+  requestData,
   requestEnvelope,
 } from './request';
 
@@ -28,6 +34,30 @@ export function getDraftDiff(
     draftPath(draftId, '/diff'),
     workshopAuthoringDraftDiffTransportCodec.decodedSchema.transform(({ data }) => data),
     authoring('get_draft_diff'),
+  );
+}
+
+/** One page of the requested entries, or of every entry the Draft changed since its base release. */
+export function getEntryDetails(
+  draftId: string,
+  { entryIds, fields, offset }: WorkshopEntryDetailsRequest,
+): Promise<WorkshopAuthoringEntryDetails> {
+  const query = new URLSearchParams({ offset: String(offset) });
+  if (entryIds) query.set('entryIds', entryIds.join(','));
+  if (fields.length > 0) query.set('fields', fields.join(','));
+  return requestData(
+    `${draftPath(draftId, '/entry-details')}?${query}`,
+    workshopAuthoringEntryDetailsSchema,
+    authoring('get_entry_details'),
+  );
+}
+
+/** What the saved Draft does to new and to existing installs. */
+export function getUpdatePreview(draftId: string): Promise<WorkshopDraftUpdatePreview> {
+  return requestData(
+    draftPath(draftId, '/update-preview'),
+    workshopDraftUpdatePreviewSchema,
+    authoring('get_update_preview'),
   );
 }
 

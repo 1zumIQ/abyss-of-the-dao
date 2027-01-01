@@ -206,6 +206,7 @@
     "packages/domain/src/resolution/historical-relations.ts",
     "packages/domain/src/resolution/index.ts",
     "packages/domain/src/resolution/pre-publication-candidate.ts",
+    "packages/domain/src/resolution/replacement-owners.ts",
     "packages/domain/src/resolution/replacement-targets.ts",
     "packages/domain/src/resolution/solver.ts",
     "packages/domain/src/tavern/apply-status.ts",

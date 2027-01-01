@@ -1,5 +1,5 @@
 import { declaresInjection } from '@daoyuan/content/workshop-identity';
-import { compileDirectory, directoryControllerUids, directoryRowIssues, directoryUids } from '@daoyuan/card-data/bundles';
+import { compileDirectoryWithIssues, directoryControllerUids, directoryUids } from '@daoyuan/card-data/bundles';
 import {
   directoryControllersFor, directoryControllerState, readsWorkshopDirectories, workshopDirectoryController,
   type DirectoryControllerState, type WorkshopDirectory,
@@ -12,7 +12,7 @@ type ControllerReason = typeof directoryControllerReasons[number];
 type DirectoryReason = Exclude<DirectoryInjectionReason, ControllerReason>;
 
 type DirectoryState =
-  | Readonly<{ status: 'filtered'; filter: NonNullable<ReturnType<typeof compileDirectory>> }>
+  | Readonly<{ status: 'filtered'; filter: NonNullable<ReturnType<typeof compileDirectoryWithIssues>['filter']> }>
   /** Its controller reads the runtime, which has only the original text to give. */
   | Readonly<{ status: 'unfiltered'; reason: Exclude<DirectoryReason, 'rows-invalid'> }>
   /** Controlled names that no row of the directory lists, or that several do. */
@@ -80,11 +80,10 @@ export function assessDirectoryInjection({ coreVersion, workshopBook, replacemen
     const entry = entries.get(directoryUids[kind]);
     if (!entry) return { status: 'unfiltered', reason: entry === null ? 'entry-repeated' : 'entry-missing' };
     if (workshopWorldbookTitle(entry.name) !== names[kind]) return { status: 'unfiltered', reason: 'entry-retitled' };
-    const filter = compileDirectory(kind, entry.content);
+    const { filter, issues } = compileDirectoryWithIssues(kind, entry.content);
     if (filter) return { status: 'filtered', filter };
-    const rows = directoryRowIssues(kind, entry.content);
-    const missingRows = rows.filter(({ lines }) => lines.length === 0).length;
-    return { status: 'unfiltered', reason: 'rows-invalid', missingRows, repeatedRows: rows.length - missingRows };
+    const missingRows = issues.filter(({ lines }) => lines.length === 0).length;
+    return { status: 'unfiltered', reason: 'rows-invalid', missingRows, repeatedRows: issues.length - missingRows };
   }
   const directories = {
     factions: assess('factions'), characters: assess('characters'), immortalCharacters: assess('immortalCharacters'),

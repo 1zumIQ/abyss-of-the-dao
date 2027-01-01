@@ -797,6 +797,19 @@
   text-overflow: ellipsis;
 }
 
+.c-kv dd + dd {
+  grid-column: 2;
+}
+
+.c-kv__link {
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+
 /* Tooltip body for a file: name, path, then details. */
 .c-picker__tip {
   display: grid;

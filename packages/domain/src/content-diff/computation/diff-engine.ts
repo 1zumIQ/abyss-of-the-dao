@@ -494,6 +494,14 @@ export function createReviewPackageDiff(input: Readonly<{
   ));
 }
 
+/** The entry changes of the same comparison, alone. */
+export function createReviewEntryDiffs(input: Readonly<{
+  baseline: ReviewDiffProjectionV1 | null;
+  current: ReviewDiffProjectionV1;
+}>): ReviewEntryDiffV1[] {
+  return entryChanges(compareEntries(input.baseline, input.current, structuredDiffer));
+}
+
 /**
  * One entry of the same comparison, with every changed value. Null when the
  * entry is unchanged or in neither content.

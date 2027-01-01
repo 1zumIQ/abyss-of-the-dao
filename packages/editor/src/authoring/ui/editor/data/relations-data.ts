@@ -1,8 +1,5 @@
 'use client';
-import { translate } from '@daoyuan/i18n/core';
 import { registryTargetSearchQuerySchemaV1 } from '@daoyuan/registry/domain/contracts';
-
-import { messages } from '../relations/messages';
 
 import { useMemo, useState } from 'react';
 import useSWR from 'swr';
@@ -10,47 +7,22 @@ import * as Effect from 'effect/Effect';
 
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
-import { shouldWithdrawWorkshopData, workshopDataMismatch } from '@daoyuan/workshop-client/data';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
 
 import {
   getDraftResolutionPreview,
   searchRegistryTargets,
 } from '../../api/relations';
-import { authoring } from '../../api/request';
 import { authoringDataKeys } from '../../data-keys';
+import { useDraftView } from './draft-view';
 
-export function useDraftResolutionPreviewProjection(
-  draftId: string,
-  revision: number | null,
-) {
-
-  const state = useSWR(
-    revision === null
-      ? null
-      : authoringDataKeys.draftResolutionPreview(draftId, revision),
-    () => runPromise(Effect.gen(function* () {
-      const preview = yield* awaitPort(getDraftResolutionPreview(draftId));
-      if (preview.revision !== revision) {
-        return yield* Effect.fail(workshopDataMismatch(
-          translate(messages, 'en', "usedraftresolutionpreviewprojection.theDraftVersionForTheDependencyPreviewHasChanged"),
-          authoring('get_resolution_preview'),
-        ));
-      }
-      return preview;
-    })),
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-    },
+export function useDraftResolutionPreviewProjection(draftId: string, revision: number | null) {
+  return useDraftView(
+    'get_resolution_preview',
+    revision,
+    (saved) => authoringDataKeys.draftResolutionPreview(draftId, saved),
+    () => getDraftResolutionPreview(draftId),
   );
-  const error: unknown = state.error;
-  return {
-    ...state,
-    error,
-    data: shouldWithdrawWorkshopData(error) ? undefined : state.data,
-  };
 }
 
 const SEARCH_DEBOUNCE = '280 millis';

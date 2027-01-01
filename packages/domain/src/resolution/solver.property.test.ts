@@ -7,6 +7,11 @@ import {
   resolverRequestDataSchema,
   trustedCatalogSnapshotDataSchemaV2,
 } from './contracts';
+import {
+  explainParsedPrePublicationCandidate,
+  prePublicationPackageCandidateSchemaV1,
+  resolveParsedPrePublicationCandidate,
+} from './pre-publication-candidate';
 import { prepareWorkshopCatalog } from './solver';
 
 const CORE = 'daoyuan.core';
@@ -81,38 +86,39 @@ function isSatisfiable(catalog: Catalog, roots: readonly string[]): boolean {
 // A card component no current card lists; a conflict with it makes a release ineligible.
 const HISTORICAL_COMPONENT = 'daoyuan.unknown.immortal';
 
-function resolve(
+function snapshotOf(
   catalog: Catalog,
-  roots: readonly string[],
   yanked: ReadonlySet<string> = new Set(),
   ineligible: ReadonlySet<string> = new Set(),
 ) {
-  return prepareWorkshopCatalog(
-    trustedCatalogSnapshotDataSchemaV2.parse({
-      cardManifests: [{
-        coreVersion: '5.2.0',
-        cardManifestHash: registeredCardHash('5.2.0')!,
-        components: [{ id: CORE, required: true, dependencies: {}, conflicts: {}, entries: [] }],
-      }],
-      packages: [...catalog].filter(([, releases]) => releases.length > 0).map(([id, releases]) => ({
-        id,
-        type: 'dlc',
-        availability: 'available',
-        releases: releases.map((release) => ({
-          version: release.version,
-          availability: yanked.has(`${id}@${release.version}`) ? 'yanked' : 'available',
-          dependencies: { [CORE]: '^5.2.0', ...release.dependencies },
-          conflicts: ineligible.has(`${id}@${release.version}`)
-            ? { ...release.conflicts, [HISTORICAL_COMPONENT]: '<5.0.0' }
-            : release.conflicts,
-          artifactSha256: HASH,
-          blobIds: [],
-          contentVersion: 1,
-          entries: [{ entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'worldbook', defaultEnabled: true }],
-        })),
+  return trustedCatalogSnapshotDataSchemaV2.parse({
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      cardManifestHash: registeredCardHash('5.2.0')!,
+      components: [{ id: CORE, required: true, dependencies: {}, conflicts: {}, entries: [] }],
+    }],
+    packages: [...catalog].filter(([, releases]) => releases.length > 0).map(([id, releases]) => ({
+      id,
+      type: 'dlc',
+      availability: 'available',
+      releases: releases.map((release) => ({
+        version: release.version,
+        availability: yanked.has(`${id}@${release.version}`) ? 'yanked' : 'available',
+        dependencies: { [CORE]: '^5.2.0', ...release.dependencies },
+        conflicts: ineligible.has(`${id}@${release.version}`)
+          ? { ...release.conflicts, [HISTORICAL_COMPONENT]: '<5.0.0' }
+          : release.conflicts,
+        artifactSha256: HASH,
+        blobIds: [],
+        contentVersion: 1,
+        entries: [{ entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'worldbook', defaultEnabled: true }],
       })),
-    }),
-  ).resolve(
+    })),
+  });
+}
+
+function resolve(catalog: Catalog, roots: readonly string[], yanked?: ReadonlySet<string>, ineligible?: ReadonlySet<string>) {
+  return prepareWorkshopCatalog(snapshotOf(catalog, yanked, ineligible)).resolve(
     resolverRequestDataSchema.parse({
       coreVersion: '5.2.0',
       packages: roots.map((id) => ({ id, selection: { kind: 'solve' } })),
@@ -138,6 +144,25 @@ describe('Workshop configuration solver', () => {
         expect(isValidSelection(selection)).toBe(true);
       }),
       { numRuns: 300, seed: 20261242 },
+    );
+  });
+});
+
+describe('explanation of a candidate', () => {
+  it('accepts exactly the cores the full resolver accepts, and otherwise names a constraint', () => {
+    fc.assert(
+      fc.property(catalogArb, fc.dictionary(fc.constantFrom(...PACKAGES), fc.constantFrom(...RANGES), { minKeys: 1 }), (catalog, dependencies) => {
+        const snapshot = snapshotOf(catalog);
+        const candidate = prePublicationPackageCandidateSchemaV1.parse({
+          id: 'dlc:daoyuan.candidate', type: 'dlc', version: '1.0.0', dependencies, conflicts: {}, entries: [],
+        });
+        const { attempts, findings } = explainParsedPrePublicationCandidate(candidate, snapshot);
+
+        expect(attempts).toEqual(resolveParsedPrePublicationCandidate(candidate, snapshot).attempts
+          .filter(({ status }) => status === 'resolved'));
+        expect(findings.length > 0).toBe(attempts.length === 0);
+      }),
+      { numRuns: 300, seed: 20261231 },
     );
   });
 });

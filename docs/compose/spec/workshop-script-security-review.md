@@ -273,7 +273,8 @@ analysis step marks the attempt `running`.
   committed while Script Review was unavailable also needs a submit replay
   after it is enabled.
 - If startup fails after admission, the attempt remains `pending`. The
-  `*/10` recovery Cron checks a random batch of 32 pending or running attempts.
+  [recovery Cron](../../architecture/workshop-cloudflare-runtime.md#durable-execution-and-database)
+  checks a random batch of 32 pending or running attempts.
   If a pending attempt's instance is missing or its status is unknown, the
   Cron rechecks that the attempt is still pending and requests the same ID.
   An active instance keeps its current state.

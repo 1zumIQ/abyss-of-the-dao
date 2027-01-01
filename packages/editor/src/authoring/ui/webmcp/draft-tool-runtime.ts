@@ -6,9 +6,11 @@ import { failWithRaisedDefects, runPromise } from '@daoyuan/effect-kit/run';
 import {
   WikiAgentKnowledgeClientError,
 } from '@daoyuan/publishing/agent-knowledge/client';
-import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
+import type { WebMcpTool } from '@daoyuan/webmcp/registration';
+import { createWebMcpTool, type CreateWebMcpToolOptions } from '@daoyuan/webmcp/tool';
 import * as z from 'zod';
 
+import { savedAuthoringDraftSchemaV1 } from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringEntrySummarySchema,
   type WorkshopAuthoringEditorReadModelV1,
@@ -26,7 +28,7 @@ import {
   WorkshopAuthoringApiError,
   WorkshopAuthoringValidationError,
 } from '../api/request';
-import { declareAuthoringFailure, isAbort, isAuthoringRequestFailure, WorkshopWebMcpError } from '../failures';
+import { declareAuthoringFailure, invocationAborted, isAbort, isAuthoringRequestFailure, WorkshopWebMcpError } from '../failures';
 import { draftEditorPath, type DraftEditorSection } from '../routes';
 import type { DraftReleaseCommandResult } from '../state/release-command';
 import {
@@ -35,12 +37,14 @@ import {
   DraftRevisionConflictError,
   DraftStructuralReloadError,
   type DraftMutationCoordinator,
+  type DraftReloadSections,
   type DraftStructuralOperation,
 } from '../state/draft-mutation-coordinator';
 import type { WorkshopDraftToolApi } from './draft-tool-api';
 import {
   type CurrentDraftSectionBinding,
   type CurrentDraftSectionTarget,
+  type WorkshopDraftWebMcpValues,
 } from './draft-tool-contracts';
 
 export const nonnegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
@@ -54,41 +58,39 @@ export const entryCollectionSchema = z.strictObject({
   ...workshopEntryOrderingShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
 });
 
+/** What every Draft tool works on. It stays the same while the Draft page is open. */
 export interface DraftToolRuntime {
   api: WorkshopDraftToolApi;
   coordinator: DraftMutationCoordinator;
-  editor: WorkshopAuthoringEditorReadModelV1;
   draftId: string;
+  getEditor: () => WorkshopAuthoringEditorReadModelV1;
   getCurrentBinding: () => CurrentDraftSectionBinding | null;
   getStructuralAnchor: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
-  mutationToolsEnabled: boolean;
-  /** Editor availability of script creation, import and editing actions. */
-  scriptEditingEnabled: boolean;
   applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
 }
 
+/** What the Draft's state and the author's permissions let an agent change now. */
+export type DraftToolAccess = Readonly<{
+  canEdit: boolean;
+  canValidate: boolean;
+  canSubmit: boolean;
+  /** Editor availability of script creation, import and editing actions. */
+  scriptEditingEnabled: boolean;
+}>;
+
 export { WorkshopWebMcpError };
 
-type WorkshopToolSuccess = Readonly<{
-  schemaVersion: 1;
-  ok: true;
-  data: unknown;
-}>;
-
-type WorkshopToolFailure = Readonly<{
-  schemaVersion: 1;
-  ok: false;
-  error: Readonly<{
-    code: string;
-    message: string;
-    details?: unknown;
-  }>;
-}>;
-
-function success(data: unknown): WorkshopToolSuccess {
-  return { schemaVersion: 1, ok: true, data };
-}
+const toolFailureSchema = z.object({
+  schemaVersion: z.literal(1),
+  ok: z.literal(false),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional().describe("What failed, and how to recover where that is known."),
+  }),
+});
+type WorkshopToolFailure = Readonly<z.output<typeof toolFailureSchema>>;
 
 function failure(code: string, message: string, details?: unknown): WorkshopToolFailure {
   return details === undefined
@@ -142,17 +144,19 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
       ...(details === undefined ? {} : { request: details }),
     });
   }
+  // A Draft that could not confirm its own request is blocked by a conflict that keeps the request as its cause.
+  const request = error instanceof DraftRevisionConflictError ? error.cause : error;
+  if (request instanceof DraftMutationRequestError && request.uncertain) {
+    return failure(
+      'MUTATION_OUTCOME_UNCERTAIN',
+      "The action outcome is unconfirmed. Reload the latest state before continuing.",
+      { committed: 'unknown', action: 'reload_draft', ...requestDetails(request) },
+    );
+  }
   if (error instanceof DraftRevisionConflictError) {
     return failure(
       'DRAFT_REVISION_CHANGED',
       "The draft was updated on another page. Reload the latest version.",
-      details,
-    );
-  }
-  if (error instanceof DraftMutationRequestError && error.uncertain) {
-    return failure(
-      'MUTATION_OUTCOME_UNCERTAIN',
-      "The action outcome is unconfirmed. Reload the latest state before continuing.",
       details,
     );
   }
@@ -180,20 +184,44 @@ function declareToolFailure(raised: unknown): Error | undefined {
   return raised instanceof WikiAgentKnowledgeClientError ? raised : declareAuthoringFailure(raised);
 }
 
+type DraftToolOptions<Input extends z.ZodType, Data extends z.ZodType> =
+  & Omit<CreateWebMcpToolOptions<Input, z.ZodType>, 'outputSchema' | 'output' | 'execute'>
+  & Readonly<{
+    output?: WebMcpTool['output'];
+    /** What the tool answers when it succeeds. */
+    dataSchema: Data;
+    /** The message of a failure that names no cause of its own. */
+    failureMessage: string;
+    run: (input: z.output<Input>, signal: AbortSignal) => Effect.Effect<z.output<Data>, unknown>;
+  }>;
+
 /**
- * Runs a tool's operation and answers with its result or its failure. Tool
- * bodies refuse by throwing, so the body runs as one port and each raised
- * value is told apart by its class. A bug is answered too, and also raised for
- * the page's reporter.
+ * A Draft tool, which answers with its result or its failure. Tool bodies
+ * refuse by throwing, so the body runs as one port and each raised value is
+ * told apart by its class. A bug is answered too, and also raised for the
+ * page's reporter. Results carry what authors wrote unless a tool says not.
  */
-export function safely(
-  fallback: string,
-  operation: Effect.Effect<unknown, unknown>,
-): Promise<WorkshopToolSuccess | WorkshopToolFailure> {
-  return runPromise(portStep(() => runPromise(operation), declareToolFailure).pipe(
-    failWithRaisedDefects,
-    Effect.match({ onSuccess: success, onFailure: (error) => safeFailure(error, fallback) }),
-  ));
+export function createDraftTool<Input extends z.ZodType, Data extends z.ZodType>({
+  dataSchema,
+  failureMessage,
+  run,
+  ...tool
+}: DraftToolOptions<Input, Data>): WebMcpTool {
+  return createWebMcpTool({
+    output: 'untrusted',
+    ...tool,
+    outputSchema: z.discriminatedUnion('ok', [
+      z.object({ schemaVersion: z.literal(1), ok: z.literal(true), data: dataSchema }),
+      toolFailureSchema,
+    ]),
+    execute: (input, { signal }) => runPromise(portStep(() => runPromise(run(input, signal)), declareToolFailure).pipe(
+      failWithRaisedDefects,
+      Effect.match({
+        onSuccess: (data) => ({ schemaVersion: 1 as const, ok: true as const, data }),
+        onFailure: (error) => safeFailure(error, failureMessage),
+      }),
+    )),
+  });
 }
 
 export function throwIfAborted(signal: AbortSignal): void {
@@ -209,21 +237,24 @@ export function abortableRead<Value>(
   return untilAborted(awaitPort(read), signal, invocationAborted);
 }
 
-function invocationAborted(): DOMException {
-  return new DOMException('The WebMCP invocation was aborted', 'AbortError');
+/** The Draft revision a result was read at or saved as. */
+export const draftRevisionSchema = savedAuthoringDraftSchemaV1.shape.revision;
+
+/** What some actions that change the saved Draft answer, with the fields they add. */
+export function savedChange<const Action extends string, Extra extends z.ZodRawShape>(actions: readonly Action[], extra: Extra) {
+  return z.object({
+    action: z.literal(actions),
+    revision: draftRevisionSchema,
+    changed: savedAuthoringDraftSchemaV1.shape.changed,
+    editorPath: z.string(),
+    ...extra,
+  });
 }
 
-export function executeSignal(options: WebMcpExecutionOptions): AbortSignal {
-  return options.signal;
-}
-
-export function readToolAnnotations() {
-  return { readOnlyHint: true, untrustedContentHint: true } as const;
-}
-
-export function mutationToolAnnotations() {
-  return { readOnlyHint: false } as const;
-}
+export const publicTargetSchema = z.object({
+  kind: z.enum(['basic', 'relations', 'readme', 'entry', 'style'] satisfies CurrentDraftSectionTarget['kind'][]),
+  label: z.string(),
+});
 
 export function publicTarget(target: CurrentDraftSectionTarget) {
   return { kind: target.kind, label: target.label };
@@ -243,6 +274,23 @@ export function requireCurrentDraftRevision(
   );
 }
 
+/** Where a page starts, and the Draft revision that all pages of one read share. */
+export const draftPageSchema = z.strictObject({ revision: draftRevisionSchema, offset: nonnegativeSafeIntegerSchema });
+
+/** The revision a page was read at, which is the one its first page had. */
+export function requireDraftPageRevision(
+  runtime: DraftToolRuntime,
+  serverRevision: number,
+  page: z.output<typeof draftPageSchema> | undefined,
+): number {
+  const revision = requireCurrentDraftRevision(runtime, serverRevision);
+  if (!page || page.revision === revision) return revision;
+  throw new WorkshopWebMcpError(
+    'ENTRY_PAGES_CHANGED',
+    "The draft was saved after the first page, so this page would not belong to the same revision. Read again without page.",
+  );
+}
+
 export function bindingMatches(
   binding: CurrentDraftSectionBinding,
   getCurrentBinding: () => CurrentDraftSectionBinding | null,
@@ -258,11 +306,11 @@ export function requireBinding(
   throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
 }
 
-export function currentBindingFor(
+export function currentBindingFor<Kind extends CurrentDraftSectionTarget['kind']>(
   runtime: DraftToolRuntime,
-  kind: CurrentDraftSectionTarget['kind'],
+  kind: Kind,
   identity?: string,
-): CurrentDraftSectionBinding | null {
+): CurrentDraftSectionBinding<WorkshopDraftWebMcpValues[Kind]> | null {
   const binding = runtime.getCurrentBinding();
   if (!binding || !bindingMatches(binding, runtime.getCurrentBinding)) return null;
   if (binding.target.kind !== kind) return null;
@@ -271,12 +319,13 @@ export function currentBindingFor(
     && 'identity' in binding.target
     && binding.target.identity !== identity
   ) return null;
-  return binding;
+  // Every section binds the value schema of its kind.
+  return binding as CurrentDraftSectionBinding<WorkshopDraftWebMcpValues[Kind]>;
 }
 
-export function liveBindingValue(
+export function liveBindingValue<Value>(
   runtime: DraftToolRuntime,
-  binding: CurrentDraftSectionBinding,
+  binding: CurrentDraftSectionBinding<Value>,
 ) {
   const snapshot = runtime.coordinator.getSectionSnapshot(binding.sectionId);
   if (!snapshot) throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
@@ -295,12 +344,19 @@ export function entryEditorPath(draftId: string, entryId: string): string {
   return `${editorPath(draftId, 'entries')}?${search.toString()}`;
 }
 
+/** The section that holds the open editor of an entry. */
+export function entrySectionId(entryId: string): string {
+  return `entry:${entryId}`;
+}
+
 export function structural<Result extends Readonly<{ revision: number }>>(
   runtime: DraftToolRuntime,
   operation: DraftStructuralOperation,
   expectedRevision: number,
   mutate: (revision: number) => Promise<Result>,
-  reloadSectionIds: readonly string[],
+  reloadSectionIds: DraftReloadSections,
+  signal: AbortSignal,
+  overwrites?: (sectionId: string) => boolean,
 ): Promise<Result> {
   const current = runtime.getCurrentBinding();
   const sectionId = current && bindingMatches(current, runtime.getCurrentBinding)
@@ -318,6 +374,8 @@ export function structural<Result extends Readonly<{ revision: number }>>(
     expectedRevision,
     mutate,
     reloadSectionIds,
+    signal,
+    overwrites,
   });
 }
 

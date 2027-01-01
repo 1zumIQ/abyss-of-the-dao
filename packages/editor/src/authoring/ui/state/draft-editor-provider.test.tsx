@@ -18,15 +18,17 @@ import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
-import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/validation/domain';
+import type { WorkshopAuthorSubmitDraftOutcomeTransportV1, WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { installWebMcpHost, removeWebMcpHosts, type InstallWebMcpHostOptions } from '@daoyuan/webmcp/testing/browser-host';
 import { withSessionHistoryMarker, type SessionHistoryMarker } from '@daoyuan/workshop-client/browser/session-history';
 import { installWorkshopHistoryTracker } from '@daoyuan/workshop-client/browser/session-history-tracker';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
+import { useDraftWebMcpSectionPort, useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
+import { workshopDraftWebMcpValueSchemas } from '../webmcp/draft-tool-contracts';
 import {
   DraftEditorProvider,
   useDraftEditorLifecycle,
@@ -165,28 +167,6 @@ function renderLifecycle(initial: Editor) {
   return renderHook(() => useDraftEditorLifecycle(), { wrapper: lifecycleWrapper(initial) });
 }
 
-type RegisteredTool = Readonly<{ name: string }>;
-
-/** The browser's WebMCP registry: tools stay active until their registration signal aborts. */
-function installModelContext() {
-  const activeTools = new Map<string, RegisteredTool>();
-  Object.defineProperty(document, 'modelContext', {
-    configurable: true,
-    value: {
-      async registerTool(
-        tool: RegisteredTool,
-        { signal }: Readonly<{ signal: AbortSignal }>,
-      ) {
-        activeTools.set(tool.name, tool);
-        signal.addEventListener('abort', () => {
-          if (activeTools.get(tool.name) === tool) activeTools.delete(tool.name);
-        }, { once: true });
-      },
-    },
-  });
-  return activeTools;
-}
-
 /** The history state the Workshop tracker writes for an entry at `marker`. */
 function sessionStateAt(marker: SessionHistoryMarker): unknown {
   return withSessionHistoryMarker(null, marker);
@@ -199,7 +179,7 @@ const sectionAdapter = (text: string): DraftSectionAdapter<Value> => ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  Reflect.deleteProperty(document, 'modelContext');
+  removeWebMcpHosts();
 });
 
 describe('DraftEditorProvider navigation saves', () => {
@@ -347,16 +327,13 @@ describe('DraftEditorProvider editor lifecycle', () => {
       const initial = editor();
       server = createEditorServer(initial);
       vi.stubGlobal('fetch', server.fetch);
-      const activeTools = installModelContext();
+      const { registered, tools: activeTools } = installWebMcpHost();
       const { result } = renderHook(() => {
         const lifecycle = useDraftEditorLifecycle();
         useDraftWebMcpStructuralAnchor('release');
         return lifecycle;
       }, { wrapper: lifecycleWrapper(initial) });
-      await act(async () => {
-        await vi.dynamicImportSettled();
-      });
-      await waitFor(() => expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(true));
+      await registered('daoyuan.workshop.submit_draft');
 
       const releaseOldRefresh = server.hold();
       window.dispatchEvent(new Event('focus'));
@@ -388,6 +365,96 @@ describe('DraftEditorProvider editor lifecycle', () => {
 
       expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
       expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
+    });
+  });
+
+  // An agent reads a queued run with inspect_draft while the editor refreshes
+  // around it. A gap in the tool list reads as a missing tool.
+  describe.each(['release', 'basic'] as const)('WebMCP tools of the %s page after a queued validation', (page) => {
+    const run: Extract<WorkshopAuthorValidationRunTransportV1, { status: 'queued' }> = {
+      purpose: 'draft_gate',
+      validationRunId: '01890f00-0000-7000-8000-000000000004',
+      revision: 1,
+      rulesetVersion: 'rules-v1',
+      matchesDraftRevision: true,
+      staleReasons: [],
+      isStale: false,
+      status: 'queued',
+      canSubmit: false,
+    };
+    const pages = {
+      release: function ReleasePage() {
+        useDraftWebMcpStructuralAnchor('release');
+        return null;
+      },
+      basic: function BasicPage() {
+        useDraftWebMcpSectionPort({
+          sectionId: 'basic', target: { kind: 'basic', label: 'Basic' }, valueSchema: workshopDraftWebMcpValueSchemas.basic, editable: true,
+        });
+        return null;
+      },
+    };
+
+    async function queueValidation(options: InstallWebMcpHostOptions = {}) {
+      const initial = editor();
+      server = createEditorServer(initial);
+      vi.stubGlobal('fetch', server.fetch);
+      const host = installWebMcpHost(options);
+      let lifecycle!: ReturnType<typeof useDraftEditorLifecycle>;
+      function Draft({ shown }: Readonly<{ shown: keyof typeof pages }>) {
+        lifecycle = useDraftEditorLifecycle();
+        const Page = pages[shown];
+        return <Page />;
+      }
+      const { rerender } = render(<Draft shown={page} />, { wrapper: lifecycleWrapper(initial) });
+      await act(host.settled);
+      const before = host.changes.length;
+      act(() => lifecycle.applyReleaseCommand({ command: 'validate_draft', run }));
+      const refresh = async (next: Editor) => {
+        server.serve(next);
+        window.dispatchEvent(new Event('focus'));
+        await waitFor(() => expect(lifecycle.editor).toEqual(next));
+      };
+      return {
+        host, initial, refresh,
+        open: (shown: keyof typeof pages) => rerender(<Draft shown={shown} />),
+        changes: () => host.changes.slice(before),
+      };
+    }
+
+    it.each([
+      ['at once', {}],
+      ['late', { beforeRegister: () => new Promise((resolve) => { setTimeout(resolve); }) }],
+    ])('stay as they are through an editor refresh when the host registers %s', async (_timing, options) => {
+      const { changes, host, initial, refresh } = await queueValidation(options);
+
+      await refresh(editor({ validation: { ...run, queuedAt: '2026-08-29T00:00:30+08:00' }, draft: { ...initial.draft, displayName: 'Refreshed' } }));
+      await act(host.settled);
+
+      expect(changes()).toEqual([]);
+      await expect(host.tools.get('daoyuan.workshop.inspect_draft')!.execute({ view: 'validation' }))
+        .resolves.toMatchObject({ ok: true, data: { validation: { validationRunId: run.validationRunId } } });
+    });
+
+    it('keep the read tools when another section opens', async () => {
+      const { changes, host, open } = await queueValidation();
+
+      open(page === 'basic' ? 'release' : 'basic');
+      await act(host.settled);
+
+      expect(changes().filter((change) => !change.endsWith('_current_section'))).toEqual([]);
+    });
+
+    it('lose every write in the commit that freezes the draft', async () => {
+      const { changes, host, initial, refresh } = await queueValidation();
+
+      await refresh(editor({
+        stage: 'awaiting_review', draft: { ...initial.draft, frozen: true }, permissions: { ...initial.permissions, ...lockedPermissions },
+      }));
+
+      expect(changes()).toEqual(expect.arrayContaining(['-daoyuan.workshop.manage_entries', '-daoyuan.workshop.submit_draft']));
+      expect(host.tools.has('daoyuan.workshop.inspect_draft')).toBe(true);
+      expect(changes()).not.toContain('-daoyuan.workshop.inspect_draft');
     });
   });
 

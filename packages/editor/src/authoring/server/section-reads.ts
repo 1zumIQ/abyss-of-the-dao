@@ -44,7 +44,7 @@ export type WorkshopDraftSectionRead<Locator = unknown, Result = unknown> = Read
     transaction: WorkshopDatabaseTransaction,
     actor: WorkshopActor,
     locator: Locator,
-    resolve?: DraftEntryResolver,
+    resolve: DraftEntryResolver,
   ): Promise<Result | (() => Promise<Result>) | null>;
 }>;
 

@@ -8,9 +8,9 @@ import {
   type inferParserType,
   type Nullable,
 } from 'nuqs';
-import { AFFILIATIONS } from '@daoyuan/content/character/domain';
 import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
+import { BUILTIN_GALLERY_AFFILIATIONS } from '@/features/gallery/filter-characters';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
 import { GALLERY_SEARCH_MODE_VALUES } from '@/features/gallery/gallery-search-modes';
 import { commaSeparatedStrings, commaSeparatedWorlds } from '@/shared/character/facet-filter-values';
@@ -48,7 +48,7 @@ export const galleryFilterSearchParams = {
   gender: filterSet.withDefault([...GENDERS]),
   world: parseAsFilterSet(commaSeparatedWorlds),
   realm: filterSet.withDefault([...REALM_TIERS]),
-  affiliation: filterSet.withDefault([...AFFILIATIONS]),
+  affiliation: filterSet.withDefault(BUILTIN_GALLERY_AFFILIATIONS),
   [WORKSHOP_LIST_PACKAGE_PARAM]: commaSeparatedStrings,
   place: commaSeparatedStrings,
   favorites: parseAsBoolean.withDefault(false),
@@ -92,7 +92,7 @@ const galleryBackgroundSearchParams = {
   gender: parseAsBackgroundFilterSet(GENDERS, false).withDefault(galleryFilterSearchParams.gender.defaultValue),
   world: parseAsBackgroundFilterSet(WORLDS, true, commaSeparatedWorlds),
   realm: parseAsBackgroundFilterSet(REALM_TIERS, false).withDefault(galleryFilterSearchParams.realm.defaultValue),
-  affiliation: parseAsBackgroundFilterSet(AFFILIATIONS, true).withDefault(galleryFilterSearchParams.affiliation.defaultValue),
+  affiliation: parseAsBackgroundFilterSet(BUILTIN_GALLERY_AFFILIATIONS, true).withDefault(galleryFilterSearchParams.affiliation.defaultValue),
 };
 
 const serializeGalleryBackgroundSearch = createSerializer(galleryBackgroundSearchParams);

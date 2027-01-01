@@ -1,6 +1,5 @@
 'use client';
-import { hasWebMcpModelContext, reportWebMcpRegistrationFailure } from '@daoyuan/webmcp/model-context';
-import { registerWebMcpTools } from '@daoyuan/webmcp/registration';
+import { offerWebMcpTools, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import {
   createContext,
   useCallback,
@@ -13,9 +12,8 @@ import {
 } from 'react';
 import * as Effect from 'effect/Effect';
 
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import { fork } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
@@ -42,6 +40,21 @@ const DraftWebMcpBindingContext = createContext<DraftWebMcpBindingContextValue |
 
 function ignoreReleaseCommand(): void {}
 
+type DraftTools = typeof import('./workshop-draft-tools');
+
+/** Offers the tools `create` answers while its identity is unchanged, or none for `null`. */
+function useDraftTools(create: ((tools: DraftTools) => readonly WebMcpTool[]) | null): void {
+  const runner = useEffectRunner();
+  useEffect(() => {
+    if (create === null) return undefined;
+    return offerWebMcpTools(
+      'Workshop Draft',
+      portStep(() => import('./workshop-draft-tools')).pipe(Effect.map(create)),
+      { runner },
+    );
+  }, [create, runner]);
+}
+
 export interface DraftWebMcpProviderProps extends PropsWithChildren {
   coordinator: DraftMutationCoordinator;
   editor?: WorkshopAuthoringEditorReadModelV1;
@@ -59,7 +72,6 @@ export function DraftWebMcpProvider({
   applyReleaseCommand = ignoreReleaseCommand,
   scriptEditingEnabled = false,
 }: DraftWebMcpProviderProps) {
-  const runner = useEffectRunner();
   const bindingSequence = useRef(0);
   const bindingRef = useRef<CurrentDraftSectionBinding | null>(null);
   const structuralAnchorSequence = useRef(0);
@@ -104,47 +116,36 @@ export function DraftWebMcpProvider({
     bindingRef.current = null;
     setCurrentBinding(null);
   }, []);
-  const mutationToolsEnabled = editor !== undefined
-    && !editor.draft.frozen;
 
-  useEffect(() => {
-    if (!editor || !hasWebMcpModelContext(document)) return undefined;
-    const controller = new AbortController();
-    fork(Effect.gen(function* () {
-      const loaded = yield* awaitPort(import('./workshop-draft-tools')).pipe(
-        Effect.catch((error) => (controller.signal.aborted ? Effect.succeed(null) : Effect.fail(error))),
-      );
-      if (loaded === null) return;
-      const tools = loaded.createWorkshopDraftTools({
-        coordinator,
-        editor,
-        currentBinding,
-        getCurrentBinding,
-        getStructuralAnchor,
-        invalidateCurrentBinding,
-        mutationToolsEnabled,
-        scriptEditingEnabled,
-        applyReleaseCommand,
-        api,
-      });
-      yield* awaitPort(registerWebMcpTools(document, tools, controller));
-    }).pipe(Effect.catch((error: unknown) => Effect.sync(() => {
-      reportWebMcpRegistrationFailure('Workshop Draft', error);
-    }))), { runner });
-    return () => controller.abort();
-  }, [
-    runner,
+  const editorRef = useRef(editor);
+  useEffect(() => { editorRef.current = editor; }, [editor]);
+  const draftId = editor?.draft.draftId;
+  // A tool keeps its registration while nothing it depends on changes, so the
+  // lifetimes below name facts of the editor, never the editor a refresh replaces.
+  const runtime = useMemo(() => (draftId === undefined ? null : {
     api,
     coordinator,
-    currentBinding,
-    editor,
+    draftId,
+    getEditor: () => editorRef.current!,
     getCurrentBinding,
     getStructuralAnchor,
     invalidateCurrentBinding,
-    mutationToolsEnabled,
-    scriptEditingEnabled,
     applyReleaseCommand,
-  ]);
+  }), [api, applyReleaseCommand, coordinator, draftId, getCurrentBinding, getStructuralAnchor, invalidateCurrentBinding]);
+  const editing = editor !== undefined && !editor.draft.frozen;
+  const canEdit = editing && editor.permissions.canEdit;
+  const canValidate = editing && editor.permissions.canValidate;
+  const canSubmit = editing && editor.permissions.canSubmit;
+
+  useDraftTools(useMemo(() => runtime && ((tools) => (
+    tools.createDraftReadTools(tools.createDraftToolRuntime(runtime))
+  )), [runtime]));
+  useDraftTools(useMemo(() => runtime && currentBinding && ((tools) => (
+    tools.createDraftSectionTools(tools.createDraftToolRuntime(runtime), currentBinding, editing)
+  )), [currentBinding, editing, runtime]));
+  useDraftTools(useMemo(() => runtime && ((tools) => (
+    tools.createDraftChangeTools(tools.createDraftToolRuntime(runtime), { canEdit, canValidate, canSubmit, scriptEditingEnabled })
+  )), [canEdit, canSubmit, canValidate, runtime, scriptEditingEnabled]));
 
   const bindingContext = useMemo(() => ({
     registerCurrentSection,

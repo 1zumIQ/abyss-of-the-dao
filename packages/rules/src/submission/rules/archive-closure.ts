@@ -71,7 +71,7 @@ export const archiveClosureRule = defineRule<WorkshopValidationRuleInput, Valida
     const resources = analyzeSnapshotResourceReferences(snapshot);
     if (resources.complete) {
       const blobOwners = new Map<string, string>();
-      [...resources.referencedAssetIds].sort(compareBinaryText).forEach((assetId) => {
+      [...resources.references.keys()].sort(compareBinaryText).forEach((assetId) => {
         const source = snapshot.assetSources[assetId];
         if (!source) return;
         const previousAssetId = blobOwners.get(source.blobId);

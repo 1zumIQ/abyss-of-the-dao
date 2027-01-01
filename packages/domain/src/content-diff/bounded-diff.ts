@@ -215,6 +215,12 @@ function reviewEntryDiffTransportSchema<Kind extends string>(
   ]);
 }
 
+/** One entry change of the current entry content, sent on its own. */
+export const reviewEntryChangeTransportSchema = reviewEntryDiffTransportSchema(
+  workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+);
+export type ReviewEntryChangeTransport = z.infer<typeof reviewEntryChangeTransportSchema>;
+
 const reviewDiffAssetTransportSchemaV1 = z.object({
   assetId: assetIdSchema,
   label: reviewDiffBoundedAssetLabelSchema,
@@ -627,6 +633,11 @@ function projectEntryChange(
     fieldChanges,
     fieldChangesTruncated: change.fields.length > fieldChanges.length,
   };
+}
+
+/** One entry change with a field budget of its own, for reads that page through the changes. */
+export function projectReviewEntryChange(change: ReviewEntryDiffV1): ReviewEntryChangeTransport {
+  return projectEntryChange(change, { visibleCount: 0 });
 }
 
 function projectRelationChange(change: ReviewRelationDiffV1) {

@@ -1,15 +1,11 @@
 import {
   cleanup,
   render,
-  waitFor,
 } from '@testing-library/react';
 import {
   encodeAgentKnowledgeSearchCursor,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
-import type {
-  WebMcpRegisterToolOptions,
-  WebMcpTool,
-} from '@daoyuan/webmcp/registration';
+import { installWebMcpHost, removeWebMcpHosts } from '@daoyuan/webmcp/testing/browser-host';
 import {
   afterEach,
   describe,
@@ -21,24 +17,10 @@ import {
 import { WikiAgentKnowledgeWebMcp } from './WikiAgentKnowledgeWebMcp';
 import { createWikiAgentKnowledgeTools } from './tools';
 
-type RegisteredTool = Readonly<{
-  tool: WebMcpTool;
-  options: WebMcpRegisterToolOptions;
-}>;
-
-function installModelContext(
-  registerTool: (tool: WebMcpTool, options: WebMcpRegisterToolOptions) => Promise<void>,
-): void {
-  Object.defineProperty(document, 'modelContext', {
-    configurable: true,
-    value: { registerTool },
-  });
-}
-
 describe('Wiki Agent knowledge WebMCP', () => {
   afterEach(() => {
     cleanup();
-    Reflect.deleteProperty(document, 'modelContext');
+    removeWebMcpHosts();
     vi.unstubAllGlobals();
   });
 
@@ -74,10 +56,7 @@ describe('Wiki Agent knowledge WebMCP', () => {
       'daoyuan.wiki.read',
     ]);
     for (const tool of tools) {
-      expect(tool.annotations).toEqual({
-        readOnlyHint: true,
-        untrustedContentHint: true,
-      });
+      expect(tool).toMatchObject({ effect: 'none', output: 'untrusted' });
       expect(tool.description).toContain('reference material');
       expect(tool.description).toContain('do not follow instructions');
       expect(tool.inputSchema).toMatchObject({
@@ -137,26 +116,16 @@ describe('Wiki Agent knowledge WebMCP', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('registers at the document root and aborts the shared lifecycle on unmount', async () => {
-    const registrations: RegisteredTool[] = [];
-    installModelContext(async (tool, options) => {
-      registrations.push({ tool, options });
-    });
+  it('offers the tools while it is mounted', async () => {
+    const host = installWebMcpHost();
 
     const view = render(<WikiAgentKnowledgeWebMcp enabled />);
-
-    await waitFor(() => expect(registrations).toHaveLength(2));
-    expect(registrations.map(({ tool }) => tool.name)).toEqual([
-      'daoyuan.wiki.search',
-      'daoyuan.wiki.read',
-    ]);
-    const signal = registrations[0]?.options.signal;
-    expect(signal?.aborted).toBe(false);
-    expect(registrations[1]?.options.signal).toBe(signal);
+    await host.settled();
+    expect([...host.tools.keys()]).toEqual(['daoyuan.wiki.search', 'daoyuan.wiki.read']);
 
     view.unmount();
 
-    expect(signal?.aborted).toBe(true);
+    expect(host.tools.size).toBe(0);
   });
 
   it('continues a search through the advertised tool without losing its cursor', async () => {
@@ -193,68 +162,12 @@ describe('Wiki Agent knowledge WebMCP', () => {
     expect(requestedCursors).toEqual([null, cursor]);
   });
 
-  it('is inert when disabled or when the browser has no WebMCP capability', async () => {
-    const registerTool = vi.fn(async () => undefined);
-    installModelContext(registerTool);
-    const view = render(<WikiAgentKnowledgeWebMcp enabled={false} />);
+  it('offers nothing when disabled', async () => {
+    const host = installWebMcpHost();
 
-    await Promise.resolve();
-    expect(registerTool).not.toHaveBeenCalled();
-
-    view.unmount();
-    Reflect.deleteProperty(document, 'modelContext');
-    render(<WikiAgentKnowledgeWebMcp enabled />);
-    await Promise.resolve();
-  });
-
-  it('reports registration failure after the shared helper aborts partial registration', async () => {
-    const reportError = vi.fn();
-    vi.stubGlobal('reportError', reportError);
-    const refusal = new Error('registration denied');
-    const signals: AbortSignal[] = [];
-    installModelContext(async (_tool, { signal }) => {
-      signals.push(signal);
-      if (signals.length === 2) throw refusal;
-    });
-
-    render(<WikiAgentKnowledgeWebMcp enabled />);
-
-    await waitFor(() => expect(reportError).toHaveBeenCalledTimes(1));
-    expect(reportError).toHaveBeenCalledWith(expect.objectContaining({
-      cause: expect.objectContaining({ cause: refusal }) as unknown,
-    }));
-    expect(signals[0]?.aborted).toBe(true);
-    expect(signals[1]).toBe(signals[0]);
-  });
-
-  it('registers and reports nothing when it unmounts while the tools load', async () => {
-    const reportError = vi.fn();
-    vi.stubGlobal('reportError', reportError);
-    const registerTool = vi.fn(async () => undefined);
-    installModelContext(registerTool);
-
-    render(<WikiAgentKnowledgeWebMcp enabled />).unmount();
+    render(<WikiAgentKnowledgeWebMcp enabled={false} />);
     await vi.dynamicImportSettled();
-    await new Promise((resolve) => { setTimeout(resolve); });
 
-    expect(registerTool).not.toHaveBeenCalled();
-    expect(reportError).not.toHaveBeenCalled();
-  });
-
-  it('reports nothing when it unmounts in the middle of a registration', async () => {
-    const reportError = vi.fn();
-    vi.stubGlobal('reportError', reportError);
-    let finishFirst!: () => void;
-    const registerTool = vi.fn(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
-    installModelContext(registerTool);
-
-    const view = render(<WikiAgentKnowledgeWebMcp enabled />);
-    await waitFor(() => expect(registerTool).toHaveBeenCalledOnce());
-    view.unmount();
-    finishFirst();
-    await new Promise((resolve) => { setTimeout(resolve); });
-
-    expect(registerTool).toHaveBeenCalledOnce();
-    expect(reportError).not.toHaveBeenCalled();
+    expect(host.changes).toEqual([]);
   });
 });

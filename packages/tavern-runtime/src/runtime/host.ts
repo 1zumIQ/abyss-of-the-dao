@@ -5,6 +5,7 @@ import { connectTavernFrame } from '../host-operations/tavern-frame';
 import * as Data from 'effect/Data';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import * as Result from 'effect/Result';
 
 import { reportDefect } from '@daoyuan/effect-kit/defect';
@@ -47,7 +48,7 @@ import {
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { getHostLocale } from '@daoyuan/i18n/browser';
-import { passesInstallationChecks, projectWorkshopTavernRuntimeContent } from '../controller/inventory';
+import { capturedContentStatus, projectWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
@@ -124,7 +125,7 @@ import {
   type WorkshopTavernFailurePresentation,
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
-import { isTransientHostReadFailure } from '../host-operations/errors';
+import { isTransientHostReadFailure, readStatedFailureReason } from '../host-operations/errors';
 import { readHostFailureReason } from '../host-operations/report';
 import { createHostOperationScope, createRandomHexToken, type HostOperationScope } from '../host-operations/scope';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
@@ -218,16 +219,16 @@ type ContentRuntimeAttemptResult =
   | Readonly<{ status: 'invalid' | 'read-failed'; error: unknown }>
   | Readonly<{ status: 'superseded' | 'api-stale' }>;
 
-type ContentRuntimeAttempt = Readonly<{
+type ContentRuntimeAttempt = {
   /** Waits for the attempt's result; never fails. */
-  completion: Effect.Effect<ContentRuntimeAttemptResult>;
+  readonly completion: Deferred.Deferred<ContentRuntimeAttemptResult>;
   /** Owns the attempt's reads; superseding the attempt ends it. */
-  operation: HostOperationScope;
+  readonly operation: HostOperationScope;
   /** An attempt that reads content; an invalidation placeholder does not. */
-  reads: boolean;
-  readonly settled: boolean;
-  settle(result: ContentRuntimeAttemptResult): void;
-}>;
+  readonly reads: boolean;
+  /** One comparison per pending read. Each Reread replaces the previous evidence. */
+  pendingCapture?: ReturnType<typeof capturedContentStatus>;
+};
 
 type ModalElements = Readonly<{
   root: HTMLDivElement;
@@ -1022,22 +1023,14 @@ function enterSessionRecovery(
 }
 
 function createContentRuntimeAttempt(reads = false): ContentRuntimeAttempt {
-  const completion = Deferred.makeUnsafe<ContentRuntimeAttemptResult>();
-  let settled = false;
-  return Object.freeze({
-    completion: Deferred.await(completion),
+  return {
+    completion: Deferred.makeUnsafe<ContentRuntimeAttemptResult>(),
     operation: createHostOperationScope({
       operation: 'content runtime refresh',
       reporter: workshopTavernFailureReporter,
     }),
     reads,
-    get settled() { return settled; },
-    settle: (result: ContentRuntimeAttemptResult) => {
-      settled = true;
-      // The first result stands.
-      Deferred.doneUnsafe(completion, Effect.succeed(result));
-    },
-  });
+  };
 }
 
 function entryIndexStateKey(result: ContentRuntimeAttemptResult): string | null {
@@ -1059,7 +1052,7 @@ function settleContentRuntimeAttempt(
   attempt: ContentRuntimeAttempt,
   result: ContentRuntimeAttemptResult,
 ): void {
-  attempt.settle(result);
+  if (!Deferred.doneUnsafe(attempt.completion, Effect.succeed(result))) return;
   if (attempt !== state.contentRuntimeAttempt) return;
   const nextKey = entryIndexStateKey(result);
   if (nextKey === null || nextKey === state.entryIndexStateKey) return;
@@ -1074,14 +1067,14 @@ function beginContentRuntimeAttempt(state: HostState, reads = false): ContentRun
   state.contentRuntime.clear();
   // A superseded read must not keep its HTTP requests alive beside the new one.
   previous.operation.end('superseded');
-  previous.settle(Object.freeze({ status: 'superseded' }));
+  settleContentRuntimeAttempt(state, previous, { status: 'superseded' });
   return attempt;
 }
 
 /** The attempt whose read is still running, which a refresh for the same target joins. */
 function runningContentRead(state: HostState): ContentRuntimeAttempt | null {
   const attempt = state.contentRuntimeAttempt;
-  return attempt.reads && !attempt.settled && !attempt.operation.ended ? attempt : null;
+  return attempt.reads && !Deferred.isDoneUnsafe(attempt.completion) && !attempt.operation.ended ? attempt : null;
 }
 
 function stopContentRuntimeRefresh(state: HostState): void {
@@ -1116,39 +1109,39 @@ function requestContentRefresh(state: HostState, target: ContentRefreshTarget): 
     refreshContentRuntimeInBackground(state, target);
     return;
   }
-  if (state.contentRefreshPending) return;
+  // A template lookup must never invalidate the verified result of an apply.
+  if (target === 'directory' || state.contentRefreshPending) return;
   state.contentRefreshPending = true;
   if ((mutation.terminal !== null || mutation.contentSeeded) && state.deferredBridge === null) {
     invalidateContentRuntimeSnapshot(state);
   }
 }
 
-/** What a capture for the page shows chat can have. A wait keeps these facts, not the captured books. */
-type CapturedContent = Readonly<{ passesChecks: boolean; worldbookNames: readonly string[] }>;
-
-function lacksCapturedContent(result: ContentRuntimeAttemptResult, captured: CapturedContent): boolean {
+/** Reading the books can repair a content failure, never a broken subscription or a defect. */
+function canRecheckContent(attempt: ContentRuntimeAttempt, result: ContentRuntimeAttemptResult): boolean {
   switch (result.status) {
-    case 'read-failed': return true;
-    case 'invalid': return captured.passesChecks;
-    // The Worldbook list did not name every book yet, such as the bound primary one.
-    case 'available': return captured.worldbookNames.some((name) => !result.worldbookNames.includes(name));
+    case 'available': return true;
+    case 'read-failed': return attempt.reads && readStatedFailureReason(result.error) !== null;
+    case 'invalid': return result.error instanceof WorkshopTavernRuntimeEntitiesInvalidError;
     default: return false;
   }
 }
 
-/**
- * Refreshes chat content that settles without what a capture found. No host
- * event follows a host that merely recovers, so the content would keep the
- * outcome of its own read, also of one that began before the capture and
- * stalls after it. A newer attempt reads for itself and ends the comparison.
- */
+/** Compare the latest snapshot after this read settles. A newer attempt reads for itself. */
 const restoreCapturedContent = Effect.fn('tavern.runtime.restore-captured-content')(function* (
   state: HostState,
-  captured: CapturedContent,
+  attempt: ContentRuntimeAttempt,
 ): Effect.fn.Return<void> {
-  const attempt = state.contentRuntimeAttempt;
-  const result = yield* attempt.completion;
-  if (attempt === state.contentRuntimeAttempt && lacksCapturedContent(result, captured)) requestContentRefresh(state, 'same');
+  const result = yield* Deferred.await(attempt.completion);
+  const captured = attempt.pendingCapture!;
+  attempt.pendingCapture = undefined;
+  if (attempt !== state.contentRuntimeAttempt || !canRecheckContent(attempt, result)) return;
+  if (result.status === 'invalid' && !captured.passesChecks) return;
+  // Isolation and diagnostics can change even when both templates still fall back.
+  if (result.status === 'available'
+    && captured.worldbookNames.every(name => result.worldbookNames.includes(name))
+    && (!captured.passesChecks || Equal.equals(captured.directories, result.directories))) return;
+  requestContentRefresh(state, 'same');
 });
 
 function activateBridge(state: HostState, bridge: unknown): void {
@@ -1249,16 +1242,17 @@ function failHostOperation(operation: WorkshopTavernFailureOperation, error: unk
  * `same` asks for fresh content of the current chat; it joins a read already
  * running, which settles with what the host held when it read, and schedules
  * no follow-up. `changed` means the chat or bridge changed, which makes any
- * running read obsolete, so it is superseded.
+ * running read obsolete, so it is superseded. A directory fallback gets one
+ * fresh read of the same chat without a second transfer retry.
  */
-type ContentRefreshTarget = 'same' | 'changed';
+type ContentRefreshTarget = 'same' | 'changed' | 'directory';
 
 const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(function* (
   state: HostState,
   target: ContentRefreshTarget,
 ): Effect.fn.Return<void> {
   if (state.disposed || state.bridge === undefined) return;
-  if (target === 'same' && runningContentRead(state) !== null) return;
+  if (target !== 'changed' && runningContentRead(state) !== null) return;
   const attempt = beginContentRuntimeAttempt(state, true);
   const { operation } = attempt;
   const { bridge } = state;
@@ -1270,7 +1264,7 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
   ))));
   const first = yield* readContent;
   // Without an event after the host recovers, a passing stall would keep chat on this outcome.
-  const stall = Result.isFailure(first) && isTransientHostReadFailure(first.failure) ? first.failure : null;
+  const stall = target !== 'directory' && Result.isFailure(first) && isTransientHostReadFailure(first.failure) ? first.failure : null;
   const read = stall === null ? first : yield* readContent;
   // A superseded attempt ended its operation; its interrupted reads are expected.
   if (attempt !== state.contentRuntimeAttempt) return;
@@ -1432,7 +1426,7 @@ function selectCharacters<T>(
     for (;;) {
       if (state.disposed) return null;
       const attempt = state.contentRuntimeAttempt;
-      const result = yield* attempt.completion;
+      const result = yield* Deferred.await(attempt.completion);
       if (attempt !== state.contentRuntimeAttempt) continue;
       if (result.status !== 'available') {
         if (result.status === 'invalid' || result.status === 'read-failed') {
@@ -1454,11 +1448,31 @@ const awaitCurrentContentRuntimeResult = Effect.fn('tavern.runtime.current-conte
   for (;;) {
     if (state.disposed) return Object.freeze({ status: 'api-stale' });
     const attempt = state.contentRuntimeAttempt;
-    const result = yield* attempt.completion;
+    const result = yield* Deferred.await(attempt.completion);
     if (attempt !== state.contentRuntimeAttempt) continue;
     if (result.status === 'superseded') continue;
     return result;
   }
+});
+
+function directoryText(result: ContentRuntimeAttemptResult, kind: WorkshopDirectory): string | null {
+  const resolution = result.status === 'available' ? result.directories?.resolutions[kind] : undefined;
+  return resolution?.status === 'filtered' ? resolution.text : null;
+}
+
+const readDirectory = Effect.fn('tavern.runtime.read-directory')(function* (
+  state: HostState,
+  kind: WorkshopDirectory,
+): Effect.fn.Return<string | null> {
+  const attempt = state.contentRuntimeAttempt;
+  const cached = Deferred.isDoneUnsafe(attempt.completion);
+  const result = yield* awaitCurrentContentRuntimeResult(state);
+  const text = directoryText(result, kind);
+  if (text !== null || attempt !== state.contentRuntimeAttempt || !canRecheckContent(attempt, result)) return text;
+  // A running read already gave this generation a fresh answer, even if it failed.
+  if (state.characterPoolPreparation?.claimDirectoryRefresh() === false || !cached) return null;
+  requestContentRefresh(state, 'directory');
+  return directoryText(yield* awaitCurrentContentRuntimeResult(state), kind);
 });
 
 function removeOwnedGlobal(key: PropertyKey, ownedValue: unknown): void {
@@ -2074,10 +2088,10 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       }),
       onSnapshotCaptured: (capture) => {
         if (!ownsContent()) return;
-        fork(restoreCapturedContent(state, {
-          passesChecks: passesInstallationChecks(capture),
-          worldbookNames: capture.state.worldbooks.map(({ name }) => name),
-        }), { runner: state.runner });
+        const attempt = state.contentRuntimeAttempt;
+        const waiting = attempt.pendingCapture !== undefined;
+        attempt.pendingCapture = capturedContentStatus(capture);
+        if (!waiting) fork(restoreCapturedContent(state, attempt), { runner: state.runner });
       },
     });
   } catch (error) {
@@ -2497,12 +2511,7 @@ function createRuntime(
       failureCause(result),
     ));
   })));
-  // Signed templates read the original directory for null, so why it is null stays on this side.
-  const directory = (kind: WorkshopDirectory) =>
-    run(Effect.map(awaitCurrentContentRuntimeResult(state), (result) => {
-      const resolution = result.status === 'available' ? result.directories?.resolutions[kind] : undefined;
-      return resolution?.status === 'filtered' ? resolution.text : null;
-    }));
+  const directory = (kind: WorkshopDirectory) => run(readDirectory(state, kind));
   const characters: WorkshopCharacters = Object.freeze({
     rand: (seed) => run(selectCharacters(state, () => contentRuntime.characters.rand(seed))),
     // A prepared generation keeps the names its World Info scan already saw,

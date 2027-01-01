@@ -168,8 +168,12 @@ export function StarChart({ first, onClose }: Readonly<{
         <article key={chosen} className="c-star-chart__tale" style={{ '--letters': title.length } as CSSProperties} data-index={chosen === null || undefined}>
           {chosen === null ? null : <p className="c-star-chart__seat">{isMet ? told?.place : t(seatOf(chosen))}</p>}
           <h2>{title}</h2>
-          {isMet ? <p className="c-star-chart__summary">{told?.summary}</p> : null}
-          {chosen === null ? null : <p className="c-star-chart__hint" data-met={isMet}>{isMet ? told?.hint : t('unmet')}</p>}
+          {told && (
+            <>
+              <p className="c-star-chart__summary">{isMet ? told.summary : t('unmet')}</p>
+              <p className="c-star-chart__hint" data-met={isMet}>{told.hint}</p>
+            </>
+          )}
           {isMet ? <button type="button" className="c-star-chart__go" onClick={() => { close(chosen); }}><span>{t('go')}</span><ArrowRight aria-hidden="true" /></button> : null}
         </article>
       </div>

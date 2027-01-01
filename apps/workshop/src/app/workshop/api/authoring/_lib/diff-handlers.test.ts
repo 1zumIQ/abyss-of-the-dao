@@ -25,12 +25,14 @@ const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 
-const mocks = vi.hoisted(() => ({ read: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), readDetails: vi.fn() }));
 
 vi.mock('@daoyuan/editor/authoring/server/draft-diff', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/draft-diff')>(),
   readDraftDiff: mocks.read,
 }));
+
+vi.mock('@daoyuan/editor/authoring/server/entry-details', () => ({ readDraftEntryDetails: mocks.readDetails }));
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
@@ -824,5 +826,52 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     expect(baseline.status).toBe(503);
     await expect(current.text()).resolves.not.toContain('projected');
     await expect(baseline.text()).resolves.not.toContain('baseline');
+  });
+});
+
+describe('Workshop entry details HTTP handler', () => {
+  const details = {
+    draftId, revision: 7, baselineVersion: '1.0.0', total: 0, entries: [], nextOffset: null, missingEntryIds: [],
+  };
+  const get = (query: string, handlerEnvironment: Readonly<Record<string, string>> = environment) => handlersFor(async () => null, handlerEnvironment).getEntryDetails(
+    new Request(`${origin}/workshop/api/drafts/${draftId}/entry-details${query}`), Promise.resolve({ draftId }),
+  );
+
+  beforeEach(() => { mocks.readDetails.mockReset().mockResolvedValue(async () => details); });
+
+  it('reads the named entries and fields, and finishes after the transaction', async () => {
+    const response = await get(`?entryIds=${entryIds.added},${entryIds.changed}&fields=/content/name,/content/worldbook/content&offset=2`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: details });
+    expect(mocks.readDetails).toHaveBeenCalledExactlyOnceWith(transaction, actor, draftId, {
+      entryIds: [entryIds.added, entryIds.changed], fields: ['/content/name', '/content/worldbook/content'], offset: 2,
+    }, expect.any(Function));
+  });
+
+  it.each([
+    ['every changed entry', '', { fields: [], offset: 0 }],
+    ['the whole of each entry', '?fields=', { fields: [''], offset: 0 }],
+  ])('reads %s', async (_case, query, request) => {
+    expect((await get(query)).status).toBe(200);
+    expect(mocks.readDetails).toHaveBeenCalledExactlyOnceWith(transaction, actor, draftId, request, expect.any(Function));
+  });
+
+  it.each([
+    'entryIds=', 'entryIds=entry', `entryIds=${entryIds.added},${entryIds.added}`, 'fields=name', 'offset=-1', 'offset=x', 'limit=5',
+  ])('refuses ?%s before it reads', async (query) => {
+    expect((await get(`?${query}`)).status).toBe(400);
+    expect(mocks.readDetails).not.toHaveBeenCalled();
+  });
+
+  it('answers nothing about its query while the zone is off', async () => {
+    expect((await get('?limit=5', { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' })).status).toBe(404);
+  });
+
+  it('tells a draft that cannot be compared from an outage', async () => {
+    mocks.readDetails.mockRejectedValueOnce(new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_CURRENT_INVALID'));
+    await expect((await get('')).json()).resolves.toMatchObject({ data: { code: 'DRAFT_DIFF_UNAVAILABLE' } });
+    mocks.readDetails.mockRejectedValueOnce(new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID'));
+    await expect((await get('')).json()).resolves.toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
   });
 });

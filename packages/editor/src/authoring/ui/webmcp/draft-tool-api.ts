@@ -11,6 +11,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   deleteAsset,
   deleteCover,
+  getAssetReferences,
   getAssets,
   getStyle,
   getStyleList,
@@ -21,6 +22,7 @@ import {
   convertEntry,
   createEntry,
   deleteEntry,
+  editEntries,
   getEntry,
   getEntryList,
   getEntrySource,
@@ -44,6 +46,8 @@ import {
 } from '../api/relations';
 import {
   getDraftDiff,
+  getEntryDetails,
+  getUpdatePreview,
   getValidationRun,
   startValidation,
   submitDraft,
@@ -64,7 +68,10 @@ export const defaultWorkshopDraftToolApi = {
   getStyleList,
   getStyle,
   getAssets,
+  getAssetReferences,
   getDraftDiff,
+  getEntryDetails,
+  getUpdatePreview,
   getValidationRun,
   getValidationFindings,
   searchRegistryTargets,
@@ -76,6 +83,7 @@ export const defaultWorkshopDraftToolApi = {
   getEntrySource,
   convertEntry,
   deleteEntry,
+  editEntries,
   reorderEntries,
   getReplacementOriginal,
   listReplacementTargets,
@@ -84,10 +92,10 @@ export const defaultWorkshopDraftToolApi = {
   deleteCover,
   startValidation,
   submitDraft,
-  searchWikiKnowledge: (input: AgentKnowledgeSearchPageInput, signal: AbortSignal): Promise<unknown> => runPromise(
+  searchWikiKnowledge: (input: AgentKnowledgeSearchPageInput, signal: AbortSignal) => runPromise(
     awaitPort(searchWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
   ),
-  readWikiKnowledge: (input: Readonly<{ canonicalPath: string }>, signal: AbortSignal): Promise<unknown> => runPromise(
+  readWikiKnowledge: (input: Readonly<{ canonicalPath: string }>, signal: AbortSignal) => runPromise(
     awaitPort(readWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
   ),
 };

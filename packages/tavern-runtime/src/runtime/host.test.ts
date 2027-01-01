@@ -7,11 +7,9 @@ import {
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
-import { directoryControllerUids } from '@daoyuan/card-data/bundles';
+import { directoryControllerUids, directoryUids } from '@daoyuan/card-data/bundles';
 import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
-import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
-import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import {
   DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability,
@@ -45,6 +43,7 @@ import {
   type DaoyuanWorkshopRuntime,
 } from './contracts';
 import * as workshopController from '../controller';
+import { registeredCard } from '../controller/__fixtures__/registered-card';
 import { inspectManagedWorldbook, inventoryMaps } from '../controller/inventory';
 import type { CapturedWorkshopTavernState } from '../adapters';
 import {
@@ -398,46 +397,64 @@ async function injectedCard() {
   const installationId = '123e4567-e89b-42d3-a456-426614174000';
   const managedName = workshopTavernWorldbookName(installationId);
   const sha256 = 'a'.repeat(64);
-  const cardName = getCardManifestRegistration(version)!.formalName;
+  const { name: cardName, entries } = await registeredCard(version);
   const host = createOwnerHost();
   host.page.characterName = cardName;
   host.page.bindings = { primary: 'Primary', additional: [managedName] };
   host.page.listedWorldbooks = ['Primary', managedName];
   host.context.extensionSettings = { disabledExtensions: [], character_allowed_regex: [], preset_allowed_regex: {}, regex: [] };
   host.context.characterId = 0;
+  host.context.chat = [];
+  host.context.getCurrentChatId = () => 'injected-card';
+  host.context.extensionPrompts = {};
   host.context.characters = [{ avatar: 'character.png', name: cardName, data: { extensions: { world: 'Primary', regex_scripts: [] } } }];
 
   const { controllers } = workshopDirectoryController;
-  const source = await readRegisteredCardSourceFile(version) as Readonly<{ data: { character_book: { entries: readonly Readonly<{
-    id: number; comment: string; content: string; enabled: boolean; keys: readonly string[];
-  }>[] } } }>;
-  const injectedReads = new Map(controllers.map(({ entryId, reads }) => [directoryControllerUids[entryId] as number, reads]));
-  host.server.worldbooks.set('Primary', {
-    entries: Object.fromEntries(source.data.character_book.entries.map(({ id: uid, comment, content, enabled, keys }) => [uid, persistedWorldbookEntry({
-      uid, comment, key: keys, disable: !enabled || comment === '人物详情：桃幽',
-      content: (injectedReads.get(uid) ?? []).reduce((text, { before, after }) => text.replace(before, () => after), content),
-    })])),
-  });
-  const controls = [
-    createWorkshopTavernControlEntry('binding', 1, { kind: 'character-binding', installationId, characterId: 'character.png' }),
-    createWorkshopTavernControlEntry('ledger', 2, {
-      kind: 'installation-ledger', installationId, revision: 1, planHash: sha256, packages: [],
-      registry: { trustDomain: 'preview', generation: '1', indexSha256: sha256 },
-      replacements: controllers.map(({ entryId }) => ({
-        target: { packageId: 'daoyuan.core', entryId }, kind: 'worldbook', ownerVersion: version,
-        declarations: [{ packageId: injectionId, version: '1.0.0', entryId }],
+  const injectedReads = new Map<number, typeof controllers[number]['reads']>(
+    controllers.map(({ entryId, reads }) => [directoryControllerUids[entryId], reads]),
+  );
+  /** Change what the same two books hold, without a World Info event. */
+  function setBooks(change: {
+    damaged?: readonly number[];
+    originalController?: boolean;
+    missingRecord?: boolean;
+    taoyouEnabled?: boolean;
+  } = {}) {
+    host.server.worldbooks.set('Primary', {
+      entries: Object.fromEntries(entries.map(({ uid, name: comment, content, enabled, strategy: { keys } }) => {
+        const reads = change.originalController && uid === directoryControllerUids[controllers[0].entryId]
+          ? [] : injectedReads.get(uid) ?? [];
+        return [uid, persistedWorldbookEntry({
+          uid, comment, key: keys, disable: comment === '人物详情：桃幽' ? !change.taoyouEnabled : !enabled,
+          content: change.damaged?.includes(uid) ? 'Local edit'
+            : reads.reduce((text, { before, after }) => text.replace(before, () => after), content),
+        })];
       })),
-    }),
-  ];
-  host.server.worldbooks.set(managedName, {
-    entries: Object.fromEntries(controls.map(({ uid, name, extra }) => [uid, persistedWorldbookEntry({
-      uid, comment: name, disable: true, content: '', extra,
-    })])),
-  });
+    });
+    const recorded = change.missingRecord ? controllers.slice(0, 1) : controllers;
+    const controls = [
+      createWorkshopTavernControlEntry('binding', 1, { kind: 'character-binding', installationId, characterId: 'character.png' }),
+      createWorkshopTavernControlEntry('ledger', 2, {
+        kind: 'installation-ledger', installationId, revision: 1, planHash: sha256, packages: [],
+        registry: { trustDomain: 'preview', generation: '1', indexSha256: sha256 },
+        replacements: recorded.map(({ entryId }) => ({
+          target: { packageId: 'daoyuan.core', entryId }, kind: 'worldbook', ownerVersion: version,
+          declarations: [{ packageId: injectionId, version: '1.0.0', entryId }],
+        })),
+      }),
+    ];
+    host.server.worldbooks.set(managedName, {
+      entries: Object.fromEntries(controls.map(({ uid, name, extra }) => [uid, persistedWorldbookEntry({
+        uid, comment: name, disable: true, content: '', extra,
+      })])),
+    });
+  }
+  setBooks();
 
   return {
     host,
     managedName,
+    setBooks,
     install: () => {
       Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
       return installWorkshopTavernHost(registration('release-1'));
@@ -2539,6 +2556,154 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(3);
   });
 
+  it.each([
+    { reason: 'rows-invalid', change: { damaged: [directoryUids.characters] } },
+    { reason: 'controller-original', change: { originalController: true } },
+    { reason: 'injection-unrecorded', change: { missingRecord: true } },
+  ])(
+    'restores filtering on Reread when the same books no longer have $reason',
+    async ({ reason, change }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { managedName, install, setBooks, worldbookReads, directories } = await injectedCard();
+      setBooks(change);
+      const runtime = install();
+      await runtime.api.getEntry();
+      expect(warn.mock.calls.map(([, detail]) => detail)).toMatchObject([{ reason }]);
+
+      const reread = await openSnapshots(runtime);
+      setBooks();
+      await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+      // The page must have refreshed chat before a template asks for a directory.
+      await runtime.api.getEntry();
+      const pair = [managedName, 'Primary'];
+      expect(worldbookReads()).toEqual([...pair, ...pair, ...pair]);
+      const { characters } = await directories(runtime);
+      expect(characters).toContain('圣女·林雪');
+      expect(characters).not.toContain('桃幽');
+      expect(worldbookReads()).toHaveLength(6);
+    },
+  );
+
+  it('compares only the latest Reread when two snapshots arrive during a chat read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { host, managedName, install, setBooks, worldbookReads } = await injectedCard();
+    const damaged = { damaged: [directoryUids.characters] };
+    setBooks(damaged);
+    const initial = jsonResponse(host.server.worldbooks.get('Primary'));
+    let finish!: (response: typeof initial) => void;
+    const pending = new Promise<typeof initial>((resolve) => { finish = resolve; });
+    host.hooks.respond = () => {
+      if (worldbookReads().at(-1) !== 'Primary') return;
+      host.hooks.respond = undefined;
+      return pending;
+    };
+    const runtime = install();
+    await vi.waitFor(() => expect(worldbookReads()).toEqual([managedName, 'Primary']));
+    const reread = await openSnapshots(runtime);
+    setBooks();
+    await reread();
+    setBooks(damaged);
+    await reread();
+    host.requests.length = 0;
+    finish(initial);
+    await runtime.api.getEntry();
+    expect(worldbookReads()).toEqual([]);
+  });
+
+  it('syncs a switch change on Reread even when the directory was already filtered', async () => {
+    const { install, setBooks, directories } = await injectedCard();
+    const runtime = install();
+    expect((await directories(runtime)).characters).not.toContain('桃幽');
+    const reread = await openSnapshots(runtime);
+    setBooks({ taoyouEnabled: true });
+    await reread();
+    expect((await directories(runtime)).characters).toContain('桃幽');
+  });
+
+  it('isolates the originals after controllers recover even when all directory rows still need repair', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { host, install, setBooks, worldbookReads, managedName } = await injectedCard();
+    host.context.eventTypes = { WORLDINFO_ENTRIES_LOADED: 'worldinfo_entries_loaded' };
+    setBooks({ missingRecord: true });
+    const runtime = install();
+    const scan = async () => {
+      const lore = { characterLore: [{
+        world: 'Primary', uid: directoryUids.characters, comment: '玄天界关键人物', disable: false,
+      }] };
+      await host.events.emit('worldinfo_entries_loaded', lore);
+      return lore.characterLore[0]!.disable;
+    };
+    expect(await scan()).toBe(false);
+    const reread = await openSnapshots(runtime);
+    setBooks({ damaged: Object.values(directoryUids) });
+    await reread();
+    expect(await scan()).toBe(true);
+
+    // Unchanged degraded results need no extra session read on another Reread.
+    host.requests.length = 0;
+    await reread();
+    expect(await scan()).toBe(true);
+    expect(worldbookReads()).toEqual([managedName, 'Primary']);
+  });
+
+  it('rechecks only a missing directory result and returns the recovered text to the waiting template', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { managedName, install, setBooks, worldbookReads } = await injectedCard();
+    setBooks({ damaged: [directoryUids.characters] });
+    const runtime = install();
+    await runtime.api.getEntry();
+    setBooks();
+    expect(await runtime.directories!.factions()).toBeTypeOf('string');
+    expect(worldbookReads()).toEqual([managedName, 'Primary']);
+
+    const characters = await runtime.directories!.characters();
+    expect(characters).toContain('圣女·林雪');
+    expect(characters).not.toContain('桃幽');
+    expect(await runtime.directories!.characters()).toBe(characters);
+    expect(worldbookReads()).toEqual([managedName, 'Primary', managedName, 'Primary']);
+  });
+
+  it('cancels a template recovery and follows the new chat when the chat changes during it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { host, managedName, install, setBooks, worldbookReads } = await injectedCard();
+    setBooks({ damaged: [directoryUids.characters] });
+    const runtime = install();
+    await runtime.api.getEntry();
+    host.requests.length = 0;
+    host.hooks.respond = ({ signal }) => {
+      host.hooks.respond = undefined;
+      return new Promise((_, reject) => { signal!.addEventListener('abort', () => { reject(signal!.reason as Error); }); });
+    };
+    const pending = runtime.directories!.characters();
+    await vi.waitFor(() => expect(worldbookReads()).toEqual([managedName]));
+    setBooks();
+    await host.events.emit('chat_id_changed');
+    expect(await pending).toContain('圣女·林雪');
+    expect(host.requests[0]!.signal!.aborted).toBe(true);
+    expect(worldbookReads()).toEqual([managedName, managedName, 'Primary']);
+  });
+
+  it('shares a fallback read across consecutive template calls and tries again on the next generation', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { host, managedName, install, setBooks, worldbookReads } = await injectedCard();
+    setBooks({ missingRecord: true });
+    const runtime = install();
+    await runtime.api.getEntry();
+    host.requests.length = 0;
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, false);
+    expect(await runtime.directories!.factions()).toBeNull();
+    expect(await runtime.directories!.characters()).toBeNull();
+    expect(await runtime.directories!.immortalCharacters()).toBeNull();
+    expect(worldbookReads()).toEqual([managedName, 'Primary']);
+    expect(warn).toHaveBeenCalledOnce();
+
+    await host.events.emit('generation_ended');
+    setBooks();
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, false);
+    expect(await runtime.directories!.characters()).toContain('圣女·林雪');
+    expect(worldbookReads()).toEqual([managedName, 'Primary', managedName, 'Primary']);
+  });
+
   it('filters directories in chat after a Reread once the host recovers from a lasting failure', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { host, managedName, install, worldbookReads, directories } = await injectedCard();
@@ -2546,14 +2711,19 @@ describe('Workshop Tavern parent host', () => {
     const runtime = install();
     const original = { factions: null, characters: null, immortalCharacters: null };
     expect(await directories(runtime)).toEqual(original);
-    expect(await directories(runtime)).toEqual(original);
     expect(worldbookReads()).toEqual([managedName, managedName]);
     expect(consoleError).toHaveBeenCalledOnce();
+
+    // All three calls share one new attempt, with no further retry on a failed transfer.
+    expect(await directories(runtime)).toEqual(original);
+    expect(worldbookReads()).toEqual([managedName, managedName, managedName]);
+    expect(consoleError).toHaveBeenCalledTimes(2);
 
     host.hooks.respond = undefined;
     host.requests.length = 0;
     const reread = await openSnapshots(runtime);
     await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+    await runtime.api.getEntry();
     const { characters } = await directories(runtime);
     expect(characters).toContain('圣女·林雪');
     expect(characters).not.toContain('桃幽');
@@ -2609,7 +2779,7 @@ describe('Workshop Tavern parent host', () => {
     expect((await directories(runtime)).characters).toContain('圣女·林雪');
   });
 
-  it('reads nothing more for chat when a Reread finds the Workshop Worldbook still unlinked', async () => {
+  it('waits for the next template to recheck a Workshop Worldbook that Reread still finds unlinked', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { host, install, worldbookReads, directories } = await injectedCard();
@@ -2620,8 +2790,10 @@ describe('Workshop Tavern parent host', () => {
     const reread = await openSnapshots(runtime);
     host.requests.length = 0;
     await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
-    expect((await directories(runtime)).characters).toBeNull();
+    await expect(runtime.api.getEntry()).rejects.toMatchObject({ code: 'WORKSHOP_ENTRIES_INVALID' });
     expect(worldbookReads().filter((name) => name === 'Primary')).toHaveLength(1);
+    expect((await directories(runtime)).characters).toBeNull();
+    expect(worldbookReads().filter((name) => name === 'Primary')).toHaveLength(2);
     expect(consoleError).toHaveBeenCalledOnce();
   });
 
@@ -2672,6 +2844,7 @@ describe('Workshop Tavern parent host', () => {
     expect(lore.globalLore).toEqual([{ ...faction, disable: true }, { ...immortal, disable: true }]);
     expect(await runtime.directories?.immortalCharacters()).toBe('玖柒');
     expect(await runtime.directories?.characters()).toBe('');
+    expect(reader).toHaveBeenCalledOnce();
     reader.mockReturnValue(Effect.succeed(content));
     await host.events.emit('worldinfo_updated', 'Managed');
     const standalone = { characterLore: [characters, faction] };
@@ -3019,8 +3192,10 @@ describe('Workshop Tavern parent host', () => {
     await expect(publicApi.getEntry()).rejects.toMatchObject({
       code: 'WORKSHOP_ENTRIES_READ_FAILED',
     });
+    // An unclassified failure stays visible without a retry from a template.
+    expect(await runtime.directories!.characters()).toBeNull();
     await expect(publicApi.getImages()).rejects.toMatchObject({
-      code: 'WORKSHOP_IMAGES_READ_FAILED',
+      code: 'WORKSHOP_IMAGES_READ_FAILED', cause: refreshError,
     });
     await expect(publicApi.getImages()).rejects.toMatchObject({
       code: 'WORKSHOP_IMAGES_READ_FAILED',
@@ -3102,6 +3277,9 @@ describe('Workshop Tavern parent host', () => {
     await expect(runtime.api.getImages()).rejects.toMatchObject({
       code: 'WORKSHOP_IMAGES_READ_FAILED',
     });
+    // A template cannot restore missing lifecycle listeners by reading the books.
+    expect(await runtime.directories!.characters()).toBeNull();
+    await expect(runtime.api.getEntry()).rejects.toMatchObject({ cause: subscriptionError });
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('content runtime lifecycle subscription'),
       subscriptionError,
@@ -3134,6 +3312,8 @@ describe('Workshop Tavern parent host', () => {
       await runPromise(readback.succeed(captured));
       expect((await entries).data.entries[0]?.displayName).toBe(character.displayName);
       expect(Object.keys((await images).data.entities)).toEqual([character.displayName]);
+      // A missing directory must leave the verified result in place until ACK.
+      expect(await runtime.directories!.characters()).toBeNull();
       await findInstalledLegacySeed(runtime.characters, character.displayName);
       expect(reader).toHaveBeenCalledOnce();
 

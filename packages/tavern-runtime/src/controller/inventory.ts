@@ -577,7 +577,7 @@ const readRuntimeContent = Effect.fn('tavern.runtime-content.read')(function* (
     return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError(
       unusable,
       ownershipFacts(ownership.diagnostics),
-      resolveDirectories(registeredCardByName(scan.cardName)?.coreVersion, primary, ownership, new Map()),
+      resolveDirectories(registeredCardByName(scan.cardName)?.coreVersion, primary, ownership),
     ));
   }
   const worldbook = managed === null ? null : yield* reader.readWorldbook(managed.name, { observationOnly: true });
@@ -588,20 +588,50 @@ const readRuntimeContent = Effect.fn('tavern.runtime-content.read')(function* (
   return projectRuntimeContent(scan, primary, managed, worldbook, inventory);
 }, thrownAsFailure);
 
-/** Whether a capture passes the ownership and installation checks, so a refusal of the runtime content no longer holds. */
-export function passesInstallationChecks({ blocked, snapshot }: Pick<CaptureRecord, 'blocked' | 'snapshot'>): boolean {
-  return !blocked && !snapshot.diagnostics.some(({ code }) => code === 'installation-recovery-required');
+function capturedPrimary(state: CapturedWorkshopTavernState, managed: ManagedWorldbook | null) {
+  const name = state.bindings.primary;
+  return name === null || isPrimaryWorldbookMissing(state, managed?.name) ? null : findWorldbook(state, name) ?? null;
+}
+
+/** Evidence for a fresh session read only. The page may have read durable books instead of the live session. */
+export function capturedContentStatus(
+  { state, managedWorldbook: managed, blocked, snapshot }: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'blocked' | 'snapshot'>,
+) {
+  const passesChecks = !blocked && !snapshot.diagnostics.some(({ code }) => code === 'installation-recovery-required');
+  return {
+    passesChecks,
+    worldbookNames: state.worldbooks.map(({ name }) => name),
+    directories: passesChecks
+      ? resolveDirectories(registeredCardByName(state.cardName)?.coreVersion, capturedPrimary(state, managed), { managed, ownershipBlocked: false })
+      : undefined,
+  };
 }
 
 /** Projects verified captured bytes without opening another host read scope. */
 export function projectWorkshopTavernRuntimeContent(
   { state, managedWorldbook: managed, inventory }: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'inventory'>,
 ): WorkshopTavernRuntimeContent {
-  const primaryName = state.bindings.primary;
-  const primary = primaryName === null || isPrimaryWorldbookMissing(state, managed?.name)
-    ? null : findWorldbook(state, primaryName);
   const worldbook = managed === null ? null : findWorldbook(state, managed.name);
-  return projectRuntimeContent(state, primary ?? null, managed, worldbook ?? null, inventory);
+  return projectRuntimeContent(state, capturedPrimary(state, managed), managed, worldbook ?? null, inventory);
+}
+
+/** Directory filters need only membership. Chat also needs the enabled entries' scan keys. */
+function collectEnabledBuiltins(
+  enabled: Map<number, BuiltinCharacter> | Set<number>,
+  coreVersion: string | undefined,
+  primary: WorkshopTavernWorldbookProjection | null,
+  managed: ManagedWorldbook | null,
+): void {
+  for (const entry of primary?.entries ?? []) {
+    if (!entry.enabled) continue;
+    if (enabled instanceof Set) enabled.add(entry.uid);
+    else enabled.set(entry.uid, { primaryKeys: entry.strategy.keys });
+  }
+  if (coreVersion === undefined) return;
+  const installed = new Set(effectiveBuiltinDlcs(coreVersion, managed?.ledger));
+  for (const bundle of cardBundles(coreVersion)) {
+    if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) enabled.delete(uid);
+  }
 }
 
 function projectRuntimeContent(
@@ -612,18 +642,18 @@ function projectRuntimeContent(
   inventoryIndex: ReturnType<typeof inventoryMaps> | null,
 ): WorkshopTavernRuntimeContent {
   const binding = { characterId, ...bindings };
+  const coreVersion = registeredCardByName(cardName)?.coreVersion;
   const builtins = new Map<number, BuiltinCharacter>();
-  for (const entry of primary?.entries ?? []) {
-    if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
+  collectEnabledBuiltins(builtins, coreVersion, primary, managed);
+  const directories = resolveDirectories(coreVersion, primary, { managed, ownershipBlocked: false }, builtins);
+  const worldbookNames = [
+    ...(primary === null ? [] : [primary.name]),
+    ...(managed === null ? [] : [managed.name]),
+  ];
+  if (!managed) {
+    return { binding, entities: [], ...(directories && { directories }), builtins, worldbookNames };
   }
-  const card = registeredCardByName(cardName);
-  if (card) {
-    const installed = new Set(effectiveBuiltinDlcs(card.coreVersion, managed?.ledger));
-    for (const bundle of cardBundles(card.coreVersion)) {
-      if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
-    }
-  }
-  for (const { builtinCharacter, target, kind, images } of managed?.ledger.replacements ?? []) {
+  for (const { builtinCharacter, target, kind, images } of managed.ledger.replacements ?? []) {
     const uid = builtinCharacter?.uid ?? bundleUid(target.packageId, target.entryId);
     if (uid === undefined) continue;
     const enabled = builtins.get(uid);
@@ -635,14 +665,6 @@ function projectRuntimeContent(
       ...(displayName && images && (kind === 'worldbook' || kind === 'character')
         && { replacementImages: { kind, displayName: workshopWorldbookTitle(displayName), images } }),
     });
-  }
-  const worldbookNames = [
-    ...(primary === null ? [] : [primary.name]),
-    ...(managed === null ? [] : [managed.name]),
-  ];
-  const directories = resolveDirectories(card?.coreVersion, primary, { managed, ownershipBlocked: false }, builtins);
-  if (!managed) {
-    return { binding, entities: [], ...(directories && { directories }), builtins, worldbookNames };
   }
   // The runtime reader validates these; successful apply already verified its capture.
   const { entries, releases } = inventoryIndex!;
@@ -691,7 +713,7 @@ function resolveDirectories(
   coreVersion: string | undefined,
   primary: WorkshopTavernWorldbookProjection | null,
   { managed, ownershipBlocked }: Pick<ReturnType<typeof inspectManagedWorldbook>, 'managed' | 'ownershipBlocked'>,
-  builtins: ReadonlyMap<number, BuiltinCharacter>,
+  builtins?: ReadonlyMap<number, BuiltinCharacter>,
 ): WorkshopDirectories | undefined {
   const injection = assessDirectoryInjection({
     coreVersion, primary,
@@ -700,9 +722,15 @@ function resolveDirectories(
   });
   if (!injection) return undefined;
   const { reason, recovery, directories } = injection;
+  let enabled: ReadonlyMap<number, BuiltinCharacter> | Set<number> | undefined = builtins;
   const resolve = (kind: WorkshopDirectory) => {
     const directory = directories[kind];
-    return directory.status === 'filtered' ? { status: directory.status, text: directory.filter(builtins) } : directory;
+    if (directory.status !== 'filtered') return directory;
+    if (!enabled) {
+      enabled = new Set<number>();
+      collectEnabledBuiltins(enabled, coreVersion, primary, managed);
+    }
+    return { status: directory.status, text: directory.filter(enabled) };
   };
   return { reason, recovery, resolutions: {
     factions: resolve('factions'), characters: resolve('characters'), immortalCharacters: resolve('immortalCharacters'),

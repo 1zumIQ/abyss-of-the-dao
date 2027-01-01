@@ -1,7 +1,7 @@
 'use client';
 import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
-import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
+import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 import { v7 as uuidV7 } from 'uuid';
 import * as z from 'zod';
 
@@ -13,9 +13,9 @@ import { isExactWorkshopOrder } from '@daoyuan/domain/entry-content';
 
 import { openingPresetsSectionValue, openingPresetsValueSchema, type OpeningPresetsValue } from '../api/opening-presets';
 import {
-  abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,
-  mutationToolAnnotations, requireCurrentDraftRevision, safely, structural,
-  throwIfAborted, WorkshopWebMcpError, type DraftToolRuntime,
+  abortableRead, createDraftTool, editorPath, expectedDraftRevisionSchema,
+  requireCurrentDraftRevision, savedChange, structural, throwIfAborted,
+  WorkshopWebMcpError, type DraftToolAccess, type DraftToolRuntime,
 } from './draft-tool-runtime';
 
 const presetIdSchema = entryIdSchema.describe("Preset ID, available from inspect_draft (view=opening_presets).");
@@ -55,16 +55,21 @@ export function requireOpeningPreset(presets: OpeningPresetsValue['openingPreset
   return presets[entryId]!;
 }
 
-export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool | null {
-  if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return null;
-  return createWebMcpTool({
+const managedPresetSchema = savedChange(['create', 'update', 'delete', 'reorder'], {
+  entryId: entryIdSchema.optional().describe("The preset the action concerned. A reorder concerns them all."),
+});
+
+export function createOpeningPresetsTool(runtime: DraftToolRuntime, { canEdit }: DraftToolAccess): WebMcpTool | null {
+  if (!canEdit) return null;
+  return createDraftTool({
     name: 'daoyuan.workshop.manage_opening_presets',
     title: "Manage opening presets",
     description: "Create, update, reorder, or delete complete-opening and partial-combination presets. Creation may include full content; updates replace only the selected preset, and deletion removes it. Read presets with inspect_draft first. Saves unsaved edits before execution.",
     inputSchema,
-    annotations: mutationToolAnnotations(),
-    execute: (input, invocation) => safely("The opening preset action could not be completed.", Effect.gen(function* () {
-      const signal = executeSignal(invocation);
+    effect: 'consequential',
+    dataSchema: managedPresetSchema,
+    failureMessage: "The opening preset action could not be completed.",
+    run: (input, signal) => Effect.gen(function* () {
       throwIfAborted(signal);
       return yield* awaitPort(structural(runtime, 'save_opening_presets', input.expectedRevision, (revision) => runPromise(Effect.gen(function* () {
         // Read after the coordinator has flushed human edits, then CAS the
@@ -101,7 +106,7 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
           editorPath: entryId && input.action !== 'delete'
             ? `${path}?${new URLSearchParams({ preset: entryId })}` : path,
         };
-      })), ['opening-presets']));
-    })),
+      })), ['opening-presets'], signal, input.action === 'create' ? undefined : (sectionId) => sectionId === 'opening-presets'));
+    }),
   });
 }

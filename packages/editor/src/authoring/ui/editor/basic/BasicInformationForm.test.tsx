@@ -50,6 +50,7 @@ const initialAssets = {
 } satisfies WorkshopAuthoringAssetsReadModelV1;
 const editor = {
   draft: { draftId },
+  permissions: { canEdit: true },
   validation: null,
   rejection: null,
 } as unknown as WorkshopAuthoringEditorReadModelV1;

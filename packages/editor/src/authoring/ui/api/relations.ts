@@ -1,6 +1,7 @@
 'use client';
 import {
   savedAuthoringDraftSchemaV1,
+  type SavedAuthoringDraft,
 } from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringEditorRelationsSchemaV1,
@@ -20,7 +21,6 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
   authoring,
   draftPath,
@@ -60,7 +60,7 @@ export function saveRelationsSection(
   draftId: string,
   expectedRevision: number,
   value: AuthoringDraftRelationsValue,
-): Promise<DraftSectionSaveResult> {
+): Promise<SavedAuthoringDraft> {
   return requestData(
     draftPath(draftId, '/relations'),
     savedAuthoringDraftSchemaV1,

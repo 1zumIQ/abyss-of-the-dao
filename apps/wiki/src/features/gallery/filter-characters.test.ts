@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { inPlaces } from './components/WorldMapFilter';
 import { normalizeRealmTier } from '@daoyuan/content/character/domain';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import type { BuiltinGalleryCharacter } from '@/features/gallery/gallery';
+import { createCatalogReader } from '@/shared/catalog/reader';
+import { projectGalleryCharacter } from './gallery-data';
 import {
   BUILTIN_GALLERY_FILTER_OPTIONS,
   carriedGalleryFilterOptions,
@@ -40,8 +43,8 @@ const characters: BuiltinGalleryCharacter[] = [
     cardSummary: '阵天宗宗主',
   },
   {
-    id: 3,
-    entryId: 'wiki:3',
+    id: 8,
+    entryId: 'wiki:8',
     name: '未知人',
     aliases: [],
     affiliation: '',
@@ -143,6 +146,7 @@ describe('facetsWithinWorlds', () => {
 
   it('lets go of the options of a world that is left', () => {
     expect(within({ affiliation: ['玉灵宫', '阵天宗'] }, '玄天界')).toEqual({ affiliation: new Set(['阵天宗']) });
+    expect(within({ affiliation: ['玉灵宫', '穿越者'] }, '仙界')).toEqual({ affiliation: new Set(['玉灵宫']) });
   });
 
   it('selects every option again when none is left', () => {
@@ -227,6 +231,20 @@ describe('filterCharacters shown', () => {
   it('matches any affiliation when a character belongs to multiple factions', () => {
     const result = shownBy(characters, filters({ affiliation: ['南梁古国'] }));
     expect(result.map((character) => character.name)).toEqual(['苏媚']);
+  });
+
+  it.each([['v51', 15], ['v57', 23]] as const)('selects only travelers from the two built-in DLCs in %s', async (version, count) => {
+    const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
+    const cards = (await catalog.getGalleryCharacters(version)).map(projectGalleryCharacter);
+    const travelers = shownBy(cards, filters({ affiliation: ['穿越者'] }));
+    const names = travelers.map(({ name }) => name);
+
+    expect(names).toHaveLength(count);
+    expect(names).toEqual(expect.arrayContaining(['韩立', '小显示', '苏辰']));
+    expect(names).not.toContain('海伊');
+    expect(names).not.toContain('檀虹羽');
+    expect(names).not.toContain('苏灿灿');
+    expect(shownBy(travelers, filters({ affiliation: ['符韵门'] })).map(({ name }) => name)).toEqual(['黑姬结灯']);
   });
 
   it('keeps specific real-data factions visible under the default affiliation filter', () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canResolveParsedPrePublicationCandidate,
+  explainParsedPrePublicationCandidate,
   freezePrePublicationCandidateCatalog,
   prePublicationPackageCandidateSchemaV1,
   resolveParsedPrePublicationCandidate,
@@ -47,6 +48,28 @@ function candidate(
     conflicts: {},
     entries,
   });
+}
+
+function workshopPackage(
+  slug: string,
+  dependencies: Readonly<Record<string, string>> = { 'daoyuan.core': '^5.2.0' },
+  version = '1.0.0',
+): TrustedCatalogSnapshotDataV2['packages'][number] {
+  return {
+    availability: 'available',
+    id: `mod:${publisherId}.${slug}`,
+    type: 'mod',
+    releases: [{
+      contentVersion: 1,
+      availability: 'available',
+      version,
+      artifactSha256: 'b'.repeat(64),
+      blobIds: [],
+      dependencies,
+      conflicts: {},
+      entries: [],
+    }],
+  };
 }
 
 describe('pre-publication package resolution', () => {
@@ -356,28 +379,127 @@ describe('pre-publication package resolution', () => {
   });
 });
 
-describe('approval catalog of a pre-publication candidate', () => {
-  function workshopPackage(
-    slug: string,
-    dependencies: Readonly<Record<string, string>> = { 'daoyuan.core': '^5.2.0' },
-  ): TrustedCatalogSnapshotDataV2['packages'][number] {
+describe('explanation of a pre-publication candidate', () => {
+  // `child` is optional content whose only release needs a parent version nobody published.
+  const child = workshopPackage('child', { 'daoyuan.core': '^5.2.0', [`mod:${publisherId}.parent`]: '^2.0.0' });
+  const parent = workshopPackage('parent');
+  const pool = { ...workshopPackage('pool'), id: dependencyId, type: 'dlc' as const };
+  const releasedParent = {
+    ...parent, releases: [...parent.releases, ...workshopPackage('parent', undefined, '2.0.0').releases],
+  };
+  const wanting = (poolRange: string) => candidate({
+    'daoyuan.core': '>=5.3.0', [dependencyId]: poolRange, [child.id]: '^1.0.0',
+  });
+  const snapshotOf = (...packages: TrustedCatalogSnapshotDataV2['packages']) => {
+    const base = catalog(packages);
     return {
-      availability: 'available',
-      id: `mod:${publisherId}.${slug}`,
-      type: 'mod',
-      releases: [{
-        contentVersion: 1,
-        availability: 'available',
-        version: '1.0.0',
-        artifactSha256: 'b'.repeat(64),
-        blobIds: [],
-        dependencies,
-        conflicts: {},
-        entries: [],
-      }],
+      ...base,
+      cardManifests: ['5.2.0', '5.3.0', '5.4.0'].map((coreVersion) => ({
+        ...base.cardManifests[0]!, coreVersion, cardManifestHash: registeredCardHash(coreVersion)!,
+      })),
     };
-  }
+  };
+  const missingParent = {
+    coreVersions: ['5.3.0', '5.4.0'],
+    issue: {
+      code: 'DEPENDENCY_RANGE_UNSATISFIED',
+      declaration: { declaredById: child.id, targetId: parent.id, range: '^2.0.0' },
+      availableVersions: ['1.0.0'],
+      dependencyPath: [
+        { declaredById: candidateId, targetId: child.id, range: '^1.0.0' },
+        { declaredById: child.id, targetId: parent.id, range: '^2.0.0' },
+      ],
+    },
+  };
+  const poolMismatch = {
+    coreVersions: ['5.3.0', '5.4.0'],
+    issue: {
+      code: 'DEPENDENCY_RANGE_UNSATISFIED',
+      declaration: { declaredById: candidateId, targetId: dependencyId, range: '^9.0.0' },
+      availableVersions: ['1.0.0'],
+    },
+  };
 
+  it('names a missing parent version once with its path and the intended cores it blocks', () => {
+    const { attempts, findings } = explainParsedPrePublicationCandidate(
+      wanting('^1.0.0'), snapshotOf(child, parent, pool),
+    );
+
+    expect(attempts).toEqual([]);
+    expect(findings).toMatchObject([missingParent]);
+    expect(findings).toHaveLength(1);
+  });
+
+  it('keeps a missing parent visible behind another dependency that fails on its own', () => {
+    const candidateWithBoth = wanting('^9.0.0');
+    const before = explainParsedPrePublicationCandidate(candidateWithBoth, snapshotOf(child, parent, pool));
+    const after = explainParsedPrePublicationCandidate(candidateWithBoth, snapshotOf(child, releasedParent, pool));
+
+    expect(before.findings).toMatchObject([poolMismatch, missingParent]);
+    expect(before.findings).toHaveLength(2);
+    expect(after.findings).toMatchObject([poolMismatch]);
+    expect(after.findings).toHaveLength(1);
+  });
+
+  it('resolves once the parent is published and names the exact versions it selects', () => {
+    const snapshot = snapshotOf(child, releasedParent, pool);
+    const { attempts, findings, selectedVersions } = explainParsedPrePublicationCandidate(wanting('^1.0.0'), snapshot);
+
+    expect(findings).toEqual([]);
+    expect(attempts.map(({ coreVersion }) => coreVersion)).toEqual(['5.3.0', '5.4.0']);
+    expect(attempts).toEqual(resolveParsedPrePublicationCandidate(wanting('^1.0.0'), snapshot).attempts
+      .filter(({ status }) => status === 'resolved'));
+    expect(Object.fromEntries(selectedVersions)).toEqual({
+      'daoyuan.core': ['5.4.0', '5.3.0'], [child.id]: ['1.0.0'], [parent.id]: ['2.0.0'], [dependencyId]: ['1.0.0'],
+    });
+  });
+
+  it('reports the core range itself when it admits no card', () => {
+    const { findings } = explainParsedPrePublicationCandidate(candidate({ 'daoyuan.core': '^9.0.0' }), snapshotOf());
+
+    expect(findings).toMatchObject([{
+      coreVersions: ['5.2.0', '5.3.0', '5.4.0'],
+      issue: { code: 'DEPENDENCY_RANGE_UNSATISFIED', availableVersions: ['5.2.0', '5.3.0', '5.4.0'] },
+    }]);
+  });
+
+  it('keeps a package without an available release as the cause of its own failure', () => {
+    const yanked = { ...parent, releases: [{ ...parent.releases[0]!, availability: 'yanked' as const }] };
+    const { findings } = explainParsedPrePublicationCandidate(
+      candidate({ 'daoyuan.core': '^5.4.0', [parent.id]: '^1.0.0' }), snapshotOf(yanked),
+    );
+
+    expect(findings).toMatchObject([{ coreVersions: ['5.4.0'], issue: { code: 'NO_COMPATIBLE_RELEASE', packageId: parent.id } }]);
+  });
+
+  it('names both declarations that no single version of a shared dependency meets', () => {
+    const other = workshopPackage('other', { [parent.id]: '^1.0.0' });
+    const { findings } = explainParsedPrePublicationCandidate(
+      candidate({ 'daoyuan.core': '^5.4.0', [child.id]: '^1.0.0', [other.id]: '^1.0.0' }),
+      snapshotOf(child, other, releasedParent),
+    );
+
+    const onParent = { targetId: parent.id };
+    expect(findings).toHaveLength(2);
+    expect(findings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ issue: expect.objectContaining({ declaration: { ...onParent, declaredById: child.id, range: '^2.0.0' } }) }),
+      expect.objectContaining({ issue: expect.objectContaining({ declaration: { ...onParent, declaredById: other.id, range: '^1.0.0' } }) }),
+    ]));
+  });
+
+  it('keeps both sides of a declared conflict as one finding', () => {
+    const conflicting = prePublicationPackageCandidateSchemaV1.parse({
+      ...candidate({ 'daoyuan.core': '^5.4.0', [child.id]: '^1.0.0' }), conflicts: { [parent.id]: '*' },
+    });
+    const { findings } = explainParsedPrePublicationCandidate(conflicting, snapshotOf(child, releasedParent));
+
+    expect(findings).toMatchObject([{ coreVersions: ['5.4.0'], issue: {
+      code: 'NODE_CONFLICT', declarations: [{ declaredById: candidateId, targetId: parent.id, range: '*' }],
+    } }]);
+  });
+});
+
+describe('approval catalog of a pre-publication candidate', () => {
   const owner = workshopPackage('owner');
   const middle = workshopPackage('middle', { [owner.id]: '^1.0.0' });
   const conflicting = workshopPackage('conflicting', { [`mod:${publisherId}.unrelated`]: '^1.0.0' });

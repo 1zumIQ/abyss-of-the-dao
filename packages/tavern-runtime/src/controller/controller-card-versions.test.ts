@@ -1,11 +1,6 @@
 import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/character-pool-dlc';
 import { directoryInjectionVectors } from '@daoyuan/card-data/directory-injection/testing/vectors';
-import { loadVerifiedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
-import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-originals';
-import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
-import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { cardBundles, injectionId } from '@daoyuan/content/workshop-identity';
-import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/originals';
 import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { evaluateWorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
@@ -13,7 +8,6 @@ import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/d
 import { directoryControllersFor, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { projectWorkshopDymodRegexToTavernV2, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
@@ -23,6 +17,7 @@ import {
   resetControllerFixtures, upgradedArtifactSha256, upgradedReleaseDocumentSha256,
 } from './__fixtures__/controller';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
+import { registeredCard, type Card } from './__fixtures__/registered-card';
 import type { WorkshopTavernPinnedCard } from './bundle-bindings';
 import { readWorkshopTavernRuntimeContent, type WorkshopDirectories } from './inventory';
 import { createWorkshopTavernControlEntry, WORKSHOP_TAVERN_LEDGER_ENTRY_NAME } from '../domain/durable-state';
@@ -33,36 +28,6 @@ type PlanTarget = WorkshopTavernApplyPlan['target'];
 type PlanReplacement = PlanTarget['replacements'][number];
 
 const primaryBook = 'Card Book';
-
-/** A registered card as its source ships it: the pinned card and the book and Regex the host shows. */
-async function loadCard(version: string) {
-  const name = getCardManifestRegistration(version)!.formalName;
-  const core = await loadVerifiedCardCoreSnapshot(version);
-  const published = await buildRegisteredCardOriginalsDocument(version, await readRegisteredCardSourceFile(version));
-  const originals = new Map(Object.entries(decodeCardOriginalsDocument(published.json).originals).flatMap(([id, entry]) =>
-    entry.status === 'available' ? [[id, entry.content] as const] : []));
-  const card = { ...core.card, originals: { status: 'loaded', originals } } satisfies WorkshopTavernPinnedCard;
-  const entries = core.card.entries.flatMap(({ entryId, kind, sourceBinding, defaultEnabled }) => {
-    if (sourceBinding.sourceType !== 'worldbook' || (kind !== 'worldbook' && kind !== 'character') || !originals.has(entryId)) return [];
-    const { worldbook } = workshopPatchedEntryContentSchema(kind, 'published').parse(originals.get(entryId));
-    return [{ ...projectWorkshopDymodWorldbookToTavernV2(worldbook, sourceBinding.sourceName, defaultEnabled), uid: sourceBinding.sourceId }];
-  });
-  const regexes = core.card.entries.flatMap(({ entryId, sourceBinding }) => {
-    if (sourceBinding.sourceType !== 'regex' || !originals.has(entryId)) return [];
-    const original = workshopPatchedEntryContentSchema('regex', 'published').parse(originals.get(entryId));
-    return [projectWorkshopDymodRegexToTavernV2(original, original.scriptName, original.id, !original.disabled)];
-  });
-  return { version, name, card, originals, entries, regexes };
-}
-
-type Card = Awaited<ReturnType<typeof loadCard>>;
-
-const loadedCards = new Map<string, Promise<Card>>();
-function registeredCard(version: string): Promise<Card> {
-  const loaded = loadedCards.get(version) ?? loadCard(version);
-  loadedCards.set(version, loaded);
-  return loaded;
-}
 
 /**
  * A session on a registered card. `show` replaces the card in place: the

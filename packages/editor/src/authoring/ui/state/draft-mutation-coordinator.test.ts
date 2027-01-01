@@ -16,6 +16,8 @@ import { draftNavigationBlockReason } from './navigation-guard';
 
 type SectionValue = Readonly<{ title: string }>;
 
+const { signal } = new AbortController();
+
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
   let reject!: (reason?: unknown) => void;
@@ -293,6 +295,7 @@ describe('DraftMutationCoordinator', () => {
       sectionId: 'basic',
       expectedGeneration,
       expectedRevision,
+      signal,
       value: { title: 'Agent 标题' },
       isBindingCurrent,
     });
@@ -319,6 +322,7 @@ describe('DraftMutationCoordinator', () => {
       sectionId: 'basic',
       expectedGeneration: 0,
       expectedRevision: 3,
+      signal,
       value: { title: 'Agent 标题' },
       isBindingCurrent: () => true,
     });
@@ -354,6 +358,7 @@ describe('DraftMutationCoordinator', () => {
       sectionId: 'basic',
       expectedGeneration: 0,
       expectedRevision: 3,
+      signal,
       value: { title: '尚未保存的 Agent 标题' },
       isBindingCurrent: () => true,
     })).rejects.toBe(saveFailure);
@@ -369,6 +374,7 @@ describe('DraftMutationCoordinator', () => {
       operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
+      signal,
       mutate,
       reloadSectionIds: ['basic'],
     });
@@ -398,6 +404,7 @@ describe('DraftMutationCoordinator', () => {
       sectionId: 'basic',
       expectedGeneration: 0,
       expectedRevision: 3,
+      signal,
       value: { title: 'Agent 标题' },
       isBindingCurrent: () => true,
     });
@@ -459,6 +466,7 @@ describe('DraftMutationCoordinator', () => {
       operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 2,
+      signal,
       mutate,
       reloadSectionIds: ['basic'],
     });
@@ -513,6 +521,7 @@ describe('DraftMutationCoordinator', () => {
       operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
+      signal,
       mutate: async (revision) => {
         order.push(`mutation:${revision}`);
         return { revision: revision + 1, createdId: 'entry-1' } as const;
@@ -545,6 +554,7 @@ describe('DraftMutationCoordinator', () => {
       operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
+      signal,
       mutate: async (revision) => ({ revision: revision + 1, createdId: 'entry-1' }),
       reloadSectionIds: ['basic'],
     });
@@ -580,6 +590,7 @@ describe('DraftMutationCoordinator', () => {
       operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
+      signal,
       mutate: async (revision) => ({ revision: revision + 1 }),
       reloadSectionIds: ['basic', 'readme'],
     })).rejects.toMatchObject({ code: 'DRAFT_RELOAD_REQUIRED', committed: true, cause: readFailure });
@@ -625,6 +636,7 @@ describe('DraftMutationCoordinator', () => {
       operation: 'validate_draft',
       sectionId: 'basic',
       expectedRevision: 3,
+      signal,
       mutate: async (revision) => ({ revision: revision + 1 }),
       reloadSectionIds: ['readme'],
     });

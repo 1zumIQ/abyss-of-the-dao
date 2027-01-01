@@ -113,18 +113,17 @@ states Free minimum three minutes and paid minimum 30 seconds. The recorded Neon
 idle suspension delay was five minutes. Considering monitors alone, aligned
 30-minute checks would allow up to about 83.3% suspended wall time before probe
 duration, user traffic or retries. That is not a current estimate for all runtime
-activity. Three-minute browsing/healthz do not access Neon. Checked-in Preview
-and Production Wrangler configuration has two scheduled triggers:
+activity. Three-minute browsing/healthz do not access Neon. The Workshop
+[Wrangler configuration](../../apps/workshop/wrangler.jsonc) schedules two passes:
 
-- `10 */2 * * *` combines bounded asset, publication-cleanup, Script Review
-  report cleanup and Registry maintenance at even-hour `:10` UTC.
-- `*/10 * * * *` checks expired publication and validation Workflows using Neon
-  state and recovers eligible failed executors, and fails Script Review attempts
-  whose Workflow run finished unsettled.
+- Both environments run maintenance at `10 */2 * * *` (even hours at `:10` UTC).
+- Workflow recovery reads PostgreSQL to find unsettled publication, validation,
+  Script Review and Wiki generation work. Preview runs at `10,40 * * * *`
+  and Production keeps `*/10 * * * *`.
 
-The ten-minute recovery reads also affect database idle time. Verify deployed
-triggers and database suspension settings before estimating cost; aligning
-maintenance with probes does not remove the recovery reads.
+Preview schedules 48 recovery passes per day. The 12 maintenance passes share
+the `:10` slots so they need no additional scheduled wake-up times for Neon.
+Verify deployed triggers and actual database activity before estimating cost.
 
 See [status-page resources](https://betterstack.com/docs/uptime/api/create-a-new-status-page-resource/)
 and [widget types](https://betterstack.com/docs/uptime/working-with-status-pages/widget-types/).
@@ -217,7 +216,7 @@ error can follow the actual reported 503.
 ## Migration and remaining work
 
 For a monitoring rollout, verify the implementation, two-hour maintenance Cron
-and separate ten-minute Workflow recovery trigger in Preview with authorization;
+and separate half-hourly Workflow recovery trigger in Preview with authorization.
 L1 is public and Production-only readiness remains `404`. Separately authorize
 Production, smoke L1/L2/L3, create/reuse the public three-minute API monitor, then
 switch the browsing resource. Keep old L3, rename it for internal integrity,
@@ -229,7 +228,7 @@ Future access testing needs a dedicated authenticated browser account: log in,
 visit `/workshop`, reject preparing/denied redirects, and check stable directory
 content. Associate it with browsing or a separate access resource. Its credentials
 must not reuse the readiness bearer. Do not create separate monitors/heartbeats
-for the two-hour maintenance Cron, its three services or the ten-minute Workflow
+for the two-hour maintenance Cron, its three services or the Workflow
 recovery trigger. If periodic task heartbeats are added
 later, report only after successful completion; use the
 [heartbeat contract](https://betterstack.com/docs/uptime/cron-and-heartbeat-monitor/).

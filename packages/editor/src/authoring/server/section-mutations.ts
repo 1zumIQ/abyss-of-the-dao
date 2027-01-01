@@ -22,6 +22,7 @@ import {
   type UpdateDraftEntryCommand,
   type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
+import { editDraftEntries, type EditDraftEntriesCommand, type EditedDraftEntries } from '@daoyuan/editor/domain/entry-edits';
 import { createDraftReplacement, updateDraftReplacement } from '@daoyuan/editor/domain/entry-replacements';
 import type { ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import {
@@ -591,6 +592,35 @@ const removeDraftEntries = Effect.fn('editor.delete-workshop-draft-entries')(fun
 });
 
 export const deleteWorkshopDraftEntries = promiseFunction(removeDraftEntries);
+
+/** Changes and deletes entries in one revision, or answers why each refused entry keeps all of them unchanged. */
+export const editWorkshopDraftEntries = Effect.fn('editor.edit-workshop-draft-entries')(function* (
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  command: EditDraftEntriesCommand,
+  options: WorkshopSectionMutationOptions & Readonly<{ scriptAuthoringEnabled: boolean }>,
+): Effect.fn.Return<EditedDraftEntries, unknown> {
+  requireWorkshopCapability(actor, 'edit_owned_mod');
+  const { draftId, expectedRevision, edits, deletedEntryIds } = command.data;
+  const { savedDraft, result } = yield* mutate(transaction, {
+    actor,
+    draftId,
+    expectedRevision,
+    reduce: (currentDraft) => {
+      const { draft, issues } = editDraftEntries(currentDraft, { edits, deletedEntryIds }, options);
+      const saved = issues.length === 0;
+      return {
+        draft,
+        changedSlices: saved
+          ? entrySlices([...edits.map(({ entryId }) => entryId), ...deletedEntryIds], deletedEntryIds.length > 0)
+          : [],
+        identityDelta: { ...EMPTY_IDENTITY_DELTA, deletedEntryIds: saved ? deletedEntryIds : [] },
+        result: { issues: [...issues] },
+      };
+    },
+  }, options.profile);
+  return { ...savedDraft, ...result };
+});
 
 export const disableWorkshopDraftEntryRecursion = promiseFunction(Effect.fn('editor.disable-workshop-draft-entry-recursion')(function* (
   actor: WorkshopActor,

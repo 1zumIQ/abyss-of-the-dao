@@ -43,8 +43,8 @@ export default {
       'schema.versioned-envelope',
     ],
     'publishing.agent-knowledge-paths': ['content.character.routes', 'content.lore.domain', 'content.lore.routes', 'content.versioning'],
-    'publishing.agent-knowledge-ui': ['effect-kit.ports', 'effect-kit.run', 'webmcp.model-context', 'publishing.agent-knowledge-ui-tools'],
-    'publishing.agent-knowledge-ui-tools': ['webmcp.registration', 'publishing.agent-knowledge-client', 'publishing.agent-knowledge-contracts'],
+    'publishing.agent-knowledge-ui': ['effect-kit.ports', 'webmcp.registration', 'publishing.agent-knowledge-ui-tools'],
+    'publishing.agent-knowledge-ui-tools': ['webmcp.registration', 'webmcp.tool', 'publishing.agent-knowledge-client', 'publishing.agent-knowledge-contracts'],
     'publishing.agent-knowledge-server': [
       'effect-kit.ports',
       'effect-kit.run',

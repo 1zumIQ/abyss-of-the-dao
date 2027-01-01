@@ -89,7 +89,10 @@ export type WorkshopDraftViewHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
 }>;
 
-/** Reads one derived Draft view; failures outside its own errors are unavailable, never identity-specific. */
+/**
+ * Reads one derived Draft view; failures outside its own errors are unavailable, never identity-specific.
+ * A read may answer with work that finishes after its transaction.
+ */
 export function readDraftView<Result>(
   request: Request,
   params: Promise<DynamicParameters>,
@@ -97,17 +100,19 @@ export function readDraftView<Result>(
   options: Readonly<{
     operation: string;
     parametersOperation: string;
+    /** The view has query parameters, which its handler has checked. */
+    allowQuery?: boolean;
     read: (
       transaction: WorkshopDatabaseTransaction,
       actor: WorkshopActor,
       draftId: string,
-    ) => Promise<Result | null>;
+    ) => Promise<Result | (() => Promise<Result>) | null>;
     respond: (result: Result) => Response;
     mapError: (error: unknown) => WorkshopHttpFailureOutcome;
   }>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
-    const rejected = preflightAuthoringRead(request, dependencies.environment);
+    const rejected = preflightAuthoringRead(request, dependencies.environment, options.allowQuery);
     if (rejected) return rejected;
     const rawParameters = yield* Effect.result(portStep(() => params));
     if (Result.isFailure(rawParameters)) {
@@ -128,7 +133,8 @@ export function readDraftView<Result>(
         (actor, transaction) => options.read(transaction, actor, parsed.data.draftId),
         dependencies.environment,
       ));
-      const result = outcome?.result ?? null;
+      const opened = outcome?.result ?? null;
+      const result = typeof opened === 'function' ? yield* portStep(opened as () => Promise<Result>) : opened;
       return result === null
         ? workshopAuthoringHttpError('NOT_FOUND')
         : options.respond(result);

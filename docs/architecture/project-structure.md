@@ -336,7 +336,7 @@ The shared Workshop entry-index protocol contains only current controlled/enable
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and the iframe frame host, status view and lifecycle bridge over Embed's protocol. Concrete routes, data and authorization remain with their owners |
 | `packages/embed` | React-free iframe message and theme protocol and business-free host-embedding mechanisms. Depends on Schema alone |
-| `packages/webmcp` | Progressive browser WebMCP tool registration and cleanup with owning Zod input decoding |
+| `packages/webmcp` | Progressive browser WebMCP tool registration on one host per document and its cleanup. Decodes input and describes results with the owning Zod schemas |
 
 </details>
 
@@ -417,7 +417,7 @@ The root `turbo.json` defines a task only when its definition applies to every w
 
 Registry commits publication and metadata inputs before Queue wake-up. One environment-local Queue consumer owns the pointer switch and PostgreSQL finalization. The existing two-hour maintenance repairs missing wake-ups and requests descriptor renewal through the same Queue. Rebaseline alone initializes an empty Registry under persistent read-only fence, verifies Worker/Queue configuration, waits for a signed exact snapshot and probes before releasing. Standalone reset/rebuild commands are retired.
 
-Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, Script Review report cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow reconciliation redrives committed pending starts and settles executions whose Workflow ended without a result, through each capability's own listing, settlement and start. Local config never proves remote Queue/hook/Registry availability.
+Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, Script Review report cleanup, and Registry metadata queues. The two-hour Cron repairs pending outbox deliveries and schedules Registry reconciliation. [Workflow reconciliation](./workshop-cloudflare-runtime.md#durable-execution-and-database) redrives committed pending starts and settles executions whose Workflow ended without a result, through each capability's own listing, settlement and start. Local config never proves remote Queue/hook/Registry availability.
 
 Environment files use dotenv-compatible parsing and explicit precedence, never shell source/eval. Workshop database maintenance selects its target explicitly, isolates parent credentials, and keeps secrets out of logs and artifacts. The [database maintenance environment contract](./workshop-postgres-supabase-migration-spec.md#a4-database-maintenance-environments) owns configuration sources, supported commands, and failure behavior. Build/dev/request/CI/local verification never invoke this maintenance runner.
 

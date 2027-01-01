@@ -90,6 +90,8 @@ const readModel = Object.freeze({
       range: '^5.2.0',
     }],
   }],
+  findings: [],
+  replacements: { owners: [], issues: [] },
 });
 
 describe('Workshop authoring resolution preview HTTP handler', () => {
@@ -153,16 +155,16 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
     });
   });
 
-  it('projects an ineligible historical release as a failed attempt', async () => {
+  it('projects an ineligible historical release as a finding', async () => {
     const snowId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
     const ineligibleReadModel = {
       ...readModel,
       resolvable: false,
       compatibleCoreVersions: [],
-      attempts: [{
-        coreVersion: '5.2.0',
-        status: 'failed' as const,
-        issues: [{
+      attempts: [],
+      findings: [{
+        coreVersions: ['5.2.0'],
+        issue: {
           code: 'RELEASE_INELIGIBLE' as const,
           message: 'The release conflicts with a card component',
           decisionTrail: [],
@@ -170,7 +172,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
           packageId: snowId,
           version: '1.0.0',
           componentIds: ['daoyuan.character_creator'],
-        }],
+        },
       }],
     };
     const handlers = handlersFor(async () => ineligibleReadModel);

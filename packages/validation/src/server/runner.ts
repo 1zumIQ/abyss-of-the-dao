@@ -35,8 +35,6 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import type {
-  WorkshopReplacementOriginal,
-  WorkshopReplacementOriginalRequest,
   WorkshopReplacementOriginals,
   WorkshopValidationRuleInput,
 } from '@daoyuan/rules/submission';
@@ -48,6 +46,7 @@ import {
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import type { LegacyValidationSnapshot } from './persistence';
+import { readReplacementOriginals, type ValidationReplacementOriginalReader } from './replacement-originals';
 import {
   EntryContentIntegrityError,
   EntryContentUnavailableError,
@@ -73,18 +72,6 @@ const completedRunnerReport = completedValidationExecutionReportSchemaV1.safeExt
 });
 
 const VALIDATION_RULE_TIMEOUT_MS = 5_000;
-/** Concurrent reads of the originals that replacements patch. */
-const REPLACEMENT_ORIGINAL_READ_CONCURRENCY = 4;
-
-/**
- * Reads the exact original one replacement patches: registered card source
- * for `daoyuan.core`, verified release content for a package. It answers
- * `{ unavailable }` for an original it can never supply; a thrown error is
- * transient and retries the run.
- */
-export type ValidationReplacementOriginalReader = (
-  request: WorkshopReplacementOriginalRequest,
-) => Promise<WorkshopReplacementOriginal>;
 
 /** Inject the rules' baseline selection and original lookup with the ruleset. */
 export type ValidationReplacementOriginalSource = Readonly<{
@@ -449,13 +436,7 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   let replacementOriginals: WorkshopReplacementOriginals | undefined;
   if (source && prepared?.requests.length) {
     const reader = source.createReader();
-    const originals = yield* Effect.result(Effect.forEach(
-      prepared.requests,
-      (request) => portStep(() => reader(request)).pipe(
-        Effect.map((original) => [request, deepFreeze(original)] as const),
-      ),
-      { concurrency: REPLACEMENT_ORIGINAL_READ_CONCURRENCY },
-    ));
+    const originals = yield* Effect.result(readReplacementOriginals(prepared.requests, reader));
     if (Result.isFailure(originals)) {
       reportRunnerFailure(input, options.onFailure, originals.failure, 'runner_input_invalid', ruleTimeoutMs);
       return failedReport(input, snapshot, {

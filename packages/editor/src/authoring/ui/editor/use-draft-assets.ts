@@ -32,24 +32,26 @@ export function useDraftAssets(initial: WorkshopAuthoringAssetsReadModelV1) {
   }, adapter);
   const { structural } = controller;
 
-  /** Resolve each path as its turn arrives, after all earlier attachments have committed. */
+  /** Resolve each path as its turn arrives, after all earlier attachments have committed. Returns the asset IDs in file order. */
   const attachImages = useCallback((
     files: readonly File[],
     prepare: (file: File, index: number) => Omit<ImageAttachment, 'file'>,
-  ): Promise<string> => runPromise(Effect.gen(function* () {
-    let assetId = '';
+  ): Promise<readonly string[]> => runPromise(Effect.gen(function* () {
+    const assetIds: string[] = [];
     const writes = files.map((file, index) => (expectedRevision: number) => runPromise(Effect.gen(function* () {
       const { attached } = yield* awaitPort(uploadAndAttachImage({
         ...prepare(file, index), file, draftId: initial.draftId, expectedRevision,
       }));
-      ({ assetId } = attached);
+      assetIds.push(attached.assetId);
       return attached;
     })));
     yield* awaitPort(structural('attach_image', writes));
-    return assetId;
+    return assetIds;
   })), [initial.draftId, structural]);
 
-  const attachImage = useCallback((input: ImageAttachment) => attachImages([input.file], () => input), [attachImages]);
+  const attachImage = useCallback((input: ImageAttachment): Promise<string> => runPromise(
+    awaitPort(attachImages([input.file], () => input)).pipe(Effect.map(([assetId]) => assetId!)),
+  ), [attachImages]);
 
   /** Renames or deletes an image, then reloads every mounted section whose references it rewrote. */
   const changeImage = useCallback((

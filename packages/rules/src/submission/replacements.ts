@@ -1,13 +1,9 @@
 import 'server-only';
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 
 import { authoredPatchImageFailure, replacementImagePatch, replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
-import {
-  workshopReplacementEntries,
-  workshopEntriesById,
-} from '@daoyuan/domain/entry-content/facts';
+import { workshopReplacementEntries } from '@daoyuan/domain/entry-content/facts';
 
 import {
   mergeEvaluatedEntryPatches,
@@ -17,14 +13,10 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import { replacementOwnerNeedsPin, replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
+import { replacementOwnerNeedsPin } from '@daoyuan/domain/mod-content/manifest';
 import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
-import {
-  trustedCardOwnerEntries,
-  trustedCardOwnerIds,
-  trustedCatalogSnapshotCodec,
-  type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution/contracts';
+import { replacementOwnerBaseline } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotCodec, type TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import { groupReplacementDeclarations, replacementTargetIssue, type ReplacementOwnerEntry } from '@daoyuan/domain/resolution/replacement-targets';
 import { evaluateSubmissionReplacement, type ReplacementOriginal } from '@daoyuan/domain/submission/content';
 import type { StoredValidationSnapshotData, ValidationSnapshotDataV3 } from '@daoyuan/domain/submission/validation-snapshot';
@@ -72,8 +64,21 @@ export type WorkshopValidationRuleInput = ValidationSnapshotDataV3 & Readonly<{
   replacementOriginals?: WorkshopReplacementOriginals;
 }>;
 
-type SnapshotEntry = ValidationSnapshotDataV3['draft']['data']['entries'][string];
-type OriginalSnapshot = StoredValidationSnapshotData | ValidationSnapshotDataV3;
+type SnapshotDraft = ValidationSnapshotDataV3['draft']['data'];
+type SnapshotEntry = SnapshotDraft['entries'][string];
+type OriginalSnapshot = Pick<StoredValidationSnapshotData | ValidationSnapshotDataV3, 'packageId' | 'trustedCatalog'> & Readonly<{
+  draft: Readonly<{ data: Pick<SnapshotDraft, 'dependencies' | 'version'> }>;
+}>;
+
+/**
+ * What the replacement analysis reads of a snapshot. The editor composes it
+ * from a saved Draft and the current catalog, so both evaluate replacements
+ * in the same way.
+ */
+export type WorkshopReplacementInput = OriginalSnapshot & Readonly<{
+  draft: Readonly<{ data: Pick<SnapshotDraft, 'dependencies' | 'version' | 'entries'> }>;
+  replacementOriginals?: WorkshopReplacementOriginals;
+}>;
 
 /** One successful evaluation of a replacement against one exact owner version. */
 export type WorkshopReplacementEvaluation = Readonly<{
@@ -102,25 +107,6 @@ export function snapshotTrustedCatalog(snapshot: OriginalSnapshot): TrustedCatal
   return snapshot.trustedCatalog.schemaVersion === 2
     ? snapshot.trustedCatalog.data
     : trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data;
-}
-
-/** Review and validation use the highest available match in the same frozen catalog. */
-function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, range: string) {
-  if (isCardOwner(ownerId)) {
-    const version = replacementOwnerVersion(catalog.cardManifests
-      .filter(card => trustedCardOwnerIds(card).includes(ownerId))
-      .map(card => card.coreVersion), range);
-    const card = catalog.cardManifests.find(candidate => candidate.coreVersion === version);
-    if (!card) return undefined;
-    return { version: card.coreVersion, entries: workshopEntriesById(trustedCardOwnerEntries(card, ownerId)) };
-  }
-  const owner = catalog.packages.find(candidate => candidate.id === ownerId);
-  if (owner?.availability !== 'available') return undefined;
-  const available = owner.releases.filter(release => release.availability === 'available');
-  const version = replacementOwnerVersion(available.map(release => release.version), range);
-  const release = available.find(candidate => candidate.version === version);
-  if (!release) return undefined;
-  return { version: release.version, entries: workshopEntriesById(release.entries) };
 }
 
 function targetName(target: WorkshopEntryPatchTarget): string {
@@ -176,7 +162,7 @@ type ReplacementEntry = Extract<SnapshotEntry, Readonly<{ operation: 'replace' }
 
 type OwnerSelection =
   | Readonly<{ status: 'self-target' | 'dependency-missing' | 'range-invalid' }>
-  | Readonly<{ status: 'selected'; range: string; owner: ReturnType<typeof ownerBaseline> }>;
+  | Readonly<{ status: 'selected'; range: string; owner: ReturnType<typeof replacementOwnerBaseline> }>;
 
 /**
  * Which exact owner versions one replacement is evaluated against, or why it
@@ -193,7 +179,7 @@ function selectOwnerBaseline(
   if (issue) return { status: issue };
   const parsed = semverRangeSchema.safeParse(range);
   if (!parsed.success) return { status: 'range-invalid' };
-  return { status: 'selected', range: parsed.data, owner: ownerBaseline(catalog, ownerId, parsed.data) };
+  return { status: 'selected', range: parsed.data, owner: replacementOwnerBaseline(catalog, ownerId, parsed.data) };
 }
 
 type TargetIssue = NonNullable<ReturnType<typeof replacementTargetIssue>>;
@@ -281,7 +267,7 @@ function prepareReplacement<Entry extends ReplacementEntry | StoredReplacement>(
 }
 
 function evaluateReplacement(
-  input: WorkshopValidationRuleInput,
+  input: WorkshopReplacementInput,
   prepared: PreparedReplacement,
   bodyHashes: Map<string, string>,
 ): WorkshopReplacementAnalysis {
@@ -347,12 +333,12 @@ function prepareEntries<Entry extends SnapshotEntry | StoredValidationSnapshotDa
   };
 }
 
-export function prepareSubmissionReplacements(input: ValidationSnapshotDataV3) {
+export function prepareSubmissionReplacements(input: WorkshopReplacementInput) {
   return prepareEntries(input, input.draft.data.entries);
 }
 
-export function workshopReplacementOriginalRequests(input: OriginalSnapshot) {
-  return prepareEntries<OriginalSnapshot['draft']['data']['entries'][string]>(input, input.draft.data.entries).requests;
+export function workshopReplacementOriginalRequests(input: StoredValidationSnapshotData | ValidationSnapshotDataV3) {
+  return prepareEntries<(typeof input)['draft']['data']['entries'][string]>(input, input.draft.data.entries).requests;
 }
 
 /**
@@ -387,7 +373,7 @@ function contributorMessage(entryIds: readonly string[], message: (names: string
 }
 
 function mergeReplacements(
-  input: WorkshopValidationRuleInput,
+  input: WorkshopReplacementInput,
   replacements: readonly WorkshopReplacementAnalysis[],
 ): WorkshopSubmissionReplacementAnalysis['mergeFindings'] {
   const groups = groupReplacementDeclarations(replacements, ({ entryId }) => ({
@@ -446,7 +432,7 @@ const frozenAnalyses = new WeakMap<object, WorkshopSubmissionReplacementAnalysis
  * originals come only from the input's port.
  */
 export function analyzeSubmissionReplacements(
-  input: WorkshopValidationRuleInput,
+  input: WorkshopReplacementInput,
 ): WorkshopSubmissionReplacementAnalysis {
   const reusable = Object.isFrozen(input);
   const cached = reusable ? frozenAnalyses.get(input) : undefined;

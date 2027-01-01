@@ -38,7 +38,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 import { isTypingTarget, useSearchShortcut } from '@daoyuan/ui/search-shortcut';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
-import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
+import { identicalAssetGroups, type WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import type { AuthoringIssue } from '../AuthoringIssues';
@@ -149,6 +149,10 @@ export function ImageLibrary({
   const shownGroups = groups.slice(0, groupLimit);
   const fold = useFolderFold(shownGroups.map((group) => group.key));
   const current = assets.find((asset) => asset.assetId === currentId) ?? list[0] ?? null;
+  const identical = useMemo(() => (
+    identicalAssetGroups(assets).find((group) => group.some(({ assetId }) => assetId === current?.assetId))
+      ?.filter(({ assetId }) => assetId !== current?.assetId) ?? []
+  ), [assets, current?.assetId]);
   const canAct = editable && !busy;
   const uploadFolder = isViewScope(scope) ? 'assets' : scope;
 
@@ -772,7 +776,20 @@ export function ImageLibrary({
             <dd>{current.width} × {current.height} · {formatBytes(current.byteLength)} · {imageFormat(current)}</dd>
             <dt>{translateCopy('imagelibrary.status')}</dt>
             <dd>{translateCopy(current.source === 'draft_private' ? 'imagelibrary.newInThisDraft' : 'imagelibrary.published')}</dd>
+            {identical.length > 0 ? (
+              <>
+                <dt>{translateCopy('imagelibrary.sameFile')}</dt>
+                {identical.map((asset) => (
+                  <dd key={asset.assetId}>
+                    <Button type="button" variant="link" size="sm" className="c-kv__link" title={asset.path} onClick={() => setCurrentId(asset.assetId)}>
+                      {asset.path}
+                    </Button>
+                  </dd>
+                ))}
+              </>
+            ) : null}
           </dl>
+          {identical.length > 0 ? <p className="c-hint">{translateCopy('imagelibrary.sameFileHint')}</p> : null}
           {currentIssues.length > 0 ? (
             <FieldIssueList className="c-assets-issues" id={`asset-issues-${current.assetId}`} issues={currentIssues} />
           ) : null}

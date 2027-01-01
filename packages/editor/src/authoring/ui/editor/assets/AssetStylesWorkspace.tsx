@@ -63,7 +63,7 @@ import {
   styleNameError,
   stylePathForName,
 } from './asset-files';
-import { uploadTarget } from './image-library';
+import { pathsWithSameFile, uploadTarget } from './image-library';
 import { ImageLibrary } from './ImageLibrary';
 import type { StyleEditor as StyleEditorView } from './StyleEditor';
 import {
@@ -153,8 +153,17 @@ export function AssetStylesWorkspace({
     selectedStyle || assetRegionIdForPointer(assetFocusPointer) === 'style-order-list' ? 'css' : 'images'
   ));
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
-  const [uploadOutcome, setUploadOutcome] = useState<Readonly<{ kind: 'ok' | 'error'; text: FailureMessage }> | null>(null);
-  const uploadMessage = presentAuthoringFailureNotice(uploadOutcome?.text ?? null, messages, locale);
+  const [uploadOutcome, setUploadOutcome] = useState<
+    | Readonly<{ kind: 'ok'; text: FailureMessage; identicalPaths: readonly string[] }>
+    | Readonly<{ kind: 'error'; text: FailureMessage }>
+    | null
+  >(null);
+  const uploadMessage = [
+    presentAuthoringFailureNotice(uploadOutcome?.text ?? null, messages, locale),
+    uploadOutcome?.kind === 'ok' && uploadOutcome.identicalPaths.length > 0
+      ? translateCopy("assetstylesworkspace.sameFileInDraft", { paths: uploadOutcome.identicalPaths.join(', ') })
+      : null,
+  ].filter((part) => part !== null).join(' ') || null;
   const uploadFailureDetails = authoringNoticeDetails(uploadOutcome?.text ?? null, 'attach_image');
   const [createStyleOpen, setCreateStyleOpen] = useState(false);
   // The page opens on its images, so the CSS editor loads when a file is first
@@ -253,12 +262,16 @@ export function AssetStylesWorkspace({
   }
 
   /** Runs one upload action with its pending, progress and outcome state. */
-  function runUpload(upload: Effect.Effect<void, unknown>, uploaded: keyof typeof messages.en) {
+  function runUpload(upload: Effect.Effect<readonly string[], unknown>, uploaded: keyof typeof messages.en) {
     return runPromise(Effect.gen(function* () {
       setPendingAction('upload');
       setUploadOutcome(null);
       yield* upload.pipe(
-        Effect.andThen(Effect.sync(() => { setUploadOutcome({ kind: 'ok', text: { messageKey: uploaded } }); })),
+        Effect.map((assetIds) => setUploadOutcome({
+          kind: 'ok',
+          text: { messageKey: uploaded },
+          identicalPaths: pathsWithSameFile(assetController.readSnapshot().value, assetIds),
+        })),
         settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
           setUploadOutcome({
@@ -281,7 +294,7 @@ export function AssetStylesWorkspace({
     const total = images.length;
     return runUpload(Effect.gen(function* () {
       let paths: string[] | undefined;
-      yield* awaitPort(assetController.attachImages(images, (file, index) => {
+      return yield* awaitPort(assetController.attachImages(images, (file, index) => {
         setUploadProgress({ index, total, percent: 0 });
         paths ??= assetController.readSnapshot().value.map((asset) => asset.path);
         const target = uploadTarget(file.name, folder, paths);
@@ -298,11 +311,11 @@ export function AssetStylesWorkspace({
     if (pendingAction) return;
     return runUpload(Effect.gen(function* () {
       setUploadProgress({ index: 0, total: 1, percent: 0 });
-      yield* awaitPort(assetController.attachImage({
+      return [yield* awaitPort(assetController.attachImage({
         file,
         operation: { kind: 'replace', assetId: asset.assetId },
         onProgress: (percent) => setUploadProgress({ index: 0, total: 1, percent }),
-      }));
+      }))];
     }), "assetstylesworkspace.imageReplaced");
   }
 

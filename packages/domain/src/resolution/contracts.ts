@@ -730,6 +730,13 @@ export function trustedCardOwnerEntries(manifest: TrustedCardManifestV1, ownerId
     entries.filter(({ entryId }) => cardEntryOwner(card, entryId) === ownerId));
 }
 
+/** Who holds a built-in entry on this exact card, or undefined when the card has no such entry. */
+export function trustedCardEntryOwnerId(manifest: TrustedCardManifestV1, entryId: string): string | undefined {
+  return manifest.components.some(({ entries }) => entries.some((entry) => entry.entryId === entryId))
+    ? cardEntryOwner({ preinstalledDlcs: builtinDlcsForManifest(manifest.coreVersion, manifest.cardManifestHash) }, entryId)
+    : undefined;
+}
+
 /** A single card inventory keeps the existing frozen catalog shape. */
 export function trustedCardManifestOfCore(card: Readonly<{
   coreVersion: TrustedCardManifestV1['coreVersion'];

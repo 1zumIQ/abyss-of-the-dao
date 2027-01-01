@@ -1,6 +1,6 @@
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
-import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
+import { identicalAssetGroups, type WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 
 import { uniqueAssetPath } from './asset-files';
 
@@ -200,6 +200,15 @@ export function uploadTarget(
     label: label.trim() || 'image',
     path: uniqueAssetPath([...takenPaths, WORKSHOP_DYMOD_COVER_ASSET_PATH], `${folder}/${slug}.webp`),
   };
+}
+
+/** The images that already held the file of a new upload. Files that only the upload repeats keep its first one. */
+export function pathsWithSameFile(assets: readonly Asset[], uploadedIds: readonly string[]): string[] {
+  return identicalAssetGroups(assets).flatMap((group) => {
+    const earlier = group.filter(({ assetId }) => !uploadedIds.includes(assetId));
+    if (earlier.length === group.length) return [];
+    return (earlier.length > 0 ? earlier : group.slice(0, 1)).map(({ path }) => path);
+  });
 }
 
 export function imageFormat(asset: Asset): string {
