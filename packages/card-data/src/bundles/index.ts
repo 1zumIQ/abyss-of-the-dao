@@ -12,7 +12,11 @@ function matchDirectoryRows(kind: WorkshopDirectory, lines: readonly string[]) {
   const rules = new Map<number, number[]>();
   const issues: DirectoryRowIssue[] = [];
   for (const [name, uid] of directoryRows[kind]) {
-    const found = labels.flatMap((label, index) => label && matchesDirectoryName(label, name) ? [index] : []);
+    const found: number[] = [];
+    for (let index = 0; index < labels.length; index++) {
+      const label = labels[index];
+      if (label && matchesDirectoryName(label, name)) found.push(index);
+    }
     if (found.length === 1 && !rules.has(found[0]!)) rules.set(found[0]!, [uid]);
     else issues.push({ name, lines: found.map(index => index + 1) });
   }
@@ -26,9 +30,14 @@ export function directoryRowIssues(kind: WorkshopDirectory, body: string): reado
 
 /** Null when any row is missing or repeated. */
 export function compileDirectory(kind: WorkshopDirectory, body: string) {
+  return compileDirectoryWithIssues(kind, body).filter;
+}
+
+/** A failed compilation already identified the rows the caller needs to explain. */
+export function compileDirectoryWithIssues(kind: WorkshopDirectory, body: string) {
   const lines = body.split('\n');
   const { rules, issues } = matchDirectoryRows(kind, lines);
-  if (issues.length) return null;
+  if (issues.length) return { filter: null, issues };
 
   // A heading disappears only when all nonblank content below it is controlled.
   // Include nested sections, stopping at the next heading of equal or higher rank.
@@ -60,9 +69,10 @@ export function compileDirectory(kind: WorkshopDirectory, body: string) {
     cursor = i + 1;
   }
   if (cursor < lines.length) segments.push({ text: lines.slice(cursor).join('\n') });
-  return (enabled: ReadonlySet<number> | ReadonlyMap<number, unknown>) => segments
+  const filter = (enabled: ReadonlySet<number> | ReadonlyMap<number, unknown>) => segments
     .filter(({ any }) => !any || any.some(uid => enabled.has(uid)))
     .map(({ text }) => text).join('\n');
+  return { filter, issues };
 }
 
 const listed = new Set<number>(Object.values(directoryRows).flat().map(([, uid]) => uid));

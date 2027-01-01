@@ -40,6 +40,8 @@ type CharacterPoolGenerationBridge = Readonly<{
 }>;
 
 export type CharacterPoolPreparation = Readonly<{
+  /** Sequential signed template calls share one directory refresh per live generation. */
+  claimDirectoryRefresh(): boolean;
   /** The selection prepared for this generation, when the seed belongs to it. */
   retained(seed: unknown): LegacyCharacterSelection | undefined;
   stop(): void;
@@ -195,9 +197,11 @@ export function connectCharacterPoolPreparation(
   } | null = null;
   // Every start and clear supersedes a preparation that is still selecting.
   let epoch = 0;
+  let directoryRefresh: 'available' | 'used' | undefined;
   let stopped = false;
 
   const discard = (): void => {
+    directoryRefresh = undefined;
     retained = null;
     host.setCharacterPoolScanInput(null);
   };
@@ -284,6 +288,7 @@ export function connectCharacterPoolPreparation(
     }
     // A failed request may never end, so each generation starts clean.
     reset();
+    directoryRefresh = 'available';
     const current = epoch;
     const state = generationStateSchema.parse(host.readCharacterPoolGeneration());
     if (state === null || !state.regexExecutionAllowed) return;
@@ -349,6 +354,11 @@ export function connectCharacterPoolPreparation(
   }
 
   return Object.freeze({
+    claimDirectoryRefresh() {
+      if (directoryRefresh === 'used') return false;
+      if (directoryRefresh === 'available') directoryRefresh = 'used';
+      return true;
+    },
     retained(seed: unknown): LegacyCharacterSelection | undefined {
       if (retained === null || typeof seed !== 'object' || seed === null) {
         return undefined;
@@ -361,8 +371,6 @@ export function connectCharacterPoolPreparation(
     stop(): void {
       if (stopped) return;
       stopped = true;
-      epoch += 1;
-      retained = null;
       helperGenerations.clear();
       for (const subscription of subscriptions) {
         try {
@@ -373,7 +381,7 @@ export function connectCharacterPoolPreparation(
         }
       }
       try {
-        host.setCharacterPoolScanInput(null);
+        reset();
         // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host without extension prompts has no scan input to clear, and a replaced bridge that is already gone leaves its key for the next one to clear at start.
       } catch {
         // The preparation is stopped either way.
