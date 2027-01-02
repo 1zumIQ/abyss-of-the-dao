@@ -1346,7 +1346,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Fold feedback and share first, then the star if the leading controls need the space. */
+/* Feedback and share fold into ⋯ when the leading controls need the space. */
 .c-pub-card-utilities {
   display: inline-flex;
   flex: 0 1 auto;
@@ -1365,18 +1365,13 @@
   transition: inline-size 220ms var(--ease-standard), opacity 160ms ease;
 }
 
-.c-pub-card-foldable--favorite {
-  inline-size: var(--card-utility-size);
-}
-
 .c-pub-card-foldable[data-collapsed="true"] {
   inline-size: 0;
   opacity: 0;
   pointer-events: none;
 }
 
-.c-pub-card-placeholder-items,
-.c-pub-card-favorite-slot {
+.c-pub-card-placeholder-items {
   display: inline-flex;
   flex: none;
   width: max-content;
@@ -1396,7 +1391,6 @@
 }
 
 :is(.c-pub-card-foldable, .c-pub-card-utility-menu) .c-pub-card-placeholder,
-.c-pub-card-favorite-slot .c-pub-favorite,
 .c-pub-card-utilities .c-pub-card-utility-toggle {
   width: 1.875rem;
   height: 1.875rem;
@@ -1409,7 +1403,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .c-pub-card-favorite-slot .c-pub-favorite:hover:not(:disabled),
   .c-pub-card-utilities .c-pub-card-utility-toggle:hover:not(:disabled) {
     color: var(--text);
     background: var(--accent);
@@ -1427,17 +1420,10 @@
 }
 
 .c-pub-card-placeholder svg,
-.c-pub-favorite svg,
 .c-pub-card-utility-toggle svg {
   flex: none;
   width: 1rem;
   height: 1rem;
-}
-
-/* A favorited package keeps its filled star gold wherever it is placed. */
-.c-pub-favorite[aria-pressed='true'],
-.c-pub-favorite[aria-pressed='true']:hover:not(:disabled) {
-  color: var(--gold-bright);
 }
 
 .c-pub-card-utilities .c-pub-card-utility-toggle[data-state="open"] {
@@ -1491,7 +1477,7 @@
   to { opacity: 0; transform: translateX(0.375rem); }
 }
 
-/* Phones: a 2rem primary control, and the star and ⋯ reach a 44px hit area without growing the row. */
+/* Phones: a 2rem primary control, and ⋯ reaches a 44px hit area without growing the row. */
 @media (width <= 40rem) {
   .c-pub-card--gallery .c-pub-split-action.c-pub-card-action-row {
     --card-utility-size: 2rem;
@@ -1505,7 +1491,7 @@
     padding-inline: var(--card-action-padding);
   }
 
-  .c-pub-card--gallery .c-pub-card-utilities :is(.c-pub-card-favorite-slot .c-pub-favorite, .c-pub-card-utility-toggle) {
+  .c-pub-card--gallery .c-pub-card-utilities .c-pub-card-utility-toggle {
     position: relative;
     width: var(--card-utility-size);
     height: var(--card-utility-size);
@@ -1514,11 +1500,7 @@
     min-inline-size: var(--card-utility-size);
   }
 
-  .c-pub-card-foldable--favorite:not([data-collapsed]) {
-    overflow-clip-margin: 0.375rem;
-  }
-
-  .c-pub-card-utilities :is(.c-pub-card-favorite-slot .c-pub-favorite, .c-pub-card-utility-toggle)::after {
+  .c-pub-card-utilities .c-pub-card-utility-toggle::after {
     content: "";
     position: absolute;
     inset: -0.375rem;

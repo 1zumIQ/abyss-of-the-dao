@@ -8,7 +8,7 @@ import {
   displayRealmLabel,
 } from '@daoyuan/content/character/domain';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { FavoriteButton } from '@/features/preferences/FavoriteButton';
+import { CharacterFavoriteButton } from '@/features/preferences/CharacterFavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import type { CharacterCardApplausePill } from '@daoyuan/applause/ui';
@@ -164,14 +164,12 @@ function CharacterCardComponent({
         </div>
       </IntentLink>
       {CardApplause && isBuiltinGalleryCharacter(character) ? <CardApplause character={character} /> : null}
-      <FavoriteButton
+      <CharacterFavoriteButton
+        appearance="bookmark"
         characterName={character.name}
         favoriteId={character.entryId}
         favorite={favorite}
         onToggleFavorite={onToggleFavorite}
-        size="compact"
-        appearance="bookmark"
-        className="c-character-card__favorite"
       />
     </article>
   );

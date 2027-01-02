@@ -1,10 +1,8 @@
 'use client';
 
-import { Star } from 'lucide-react';
-
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
-import { Button } from '@daoyuan/ui/button';
+import { FavoriteButton, type FavoriteButtonProps } from '@daoyuan/ui/favorite-button';
 import { useToast } from '@daoyuan/ui/toast';
 
 import {
@@ -14,42 +12,30 @@ import {
   useIsFavoritePackage,
 } from './use-favorite-packages';
 
-/**
- * Toggles one package in this browser's favorites. Cards place it among their
- * utilities; the package page places it beside its actions.
- */
+/** Toggles one package in this browser's favorites: the ribbon on a directory card, the star on a package page. */
 export function PackageFavoriteButton({
   packageId,
   displayName,
+  appearance,
 }: Readonly<{
   packageId: string;
   displayName: string;
-}>) {
+}> & Pick<FavoriteButtonProps, 'appearance'>) {
   const t = useTranslations(registryMessages);
   const { showToast } = useToast();
-  const status = useFavoritePackagesStatus();
   const favorite = useIsFavoritePackage(packageId);
-  const label = favorite
-    ? t("remove_value_from_favorites", { value1: displayName })
-    : t("add_value_to_favorites", { value1: displayName });
-  const blocked = favoritesBlockedMessage(status);
+  const blocked = favoritesBlockedMessage(useFavoritePackagesStatus());
   return (
-    <Button
-      className="c-pub-favorite"
-      size="icon-sm"
-      variant="ghost"
-      type="button"
-      aria-pressed={favorite}
-      aria-label={label}
-      title={blocked === null ? label : t(blocked)}
-      disabled={status !== 'ready'}
-      onClick={() => {
-        if (!setFavoritePackage(packageId, !favorite)) {
+    <FavoriteButton
+      appearance={appearance}
+      favorite={favorite}
+      label={t(favorite ? "remove_value_from_favorites" : "add_value_to_favorites", { value1: displayName })}
+      disabledReason={blocked === null ? undefined : t(blocked)}
+      onFavoriteChange={(next) => {
+        if (!setFavoritePackage(packageId, next)) {
           showToast({ message: t("favorite_could_not_be_saved"), description: t("favoritesStayInThisBrowser"), tone: 'error' });
         }
       }}
-    >
-      <Star aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
-    </Button>
+    />
   );
 }

@@ -9,7 +9,7 @@ import { packageInstallMessages } from './package-install-messages';
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
 import { ArrowUpCircle, Check, CircleCheck, Clock3, CircleAlert, MoreHorizontal, Pin, PinOff, Share2 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import {
@@ -238,12 +238,9 @@ function PinVersionSelect({
 export function DirectoryPackageIntentAction({
   item,
   interactive,
-  favorite = null,
 }: Readonly<{
   item: PackageIntentItem;
   interactive: boolean;
-  /** Favorites do not depend on Tavern, so the control stays usable when installation is not interactive. */
-  favorite?: ReactNode;
 }>) {
   const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
@@ -267,23 +264,17 @@ export function DirectoryPackageIntentAction({
   const actionBarRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
   const fullUtilitiesRef = useRef<HTMLSpanElement>(null);
-  const favoriteRef = useRef<HTMLSpanElement>(null);
-  const menuFavoriteRef = useRef<HTMLSpanElement>(null);
   const pinRef = useRef<HTMLSpanElement>(null);
   const utilityToggleRef = useRef<HTMLButtonElement>(null);
   const utilityMenuRef = useRef<HTMLDivElement>(null);
-  const [utilityLayout, setUtilityLayout] = useState<'full' | 'compact' | 'menu'>('full');
-  const utilitiesCollapsed = utilityLayout !== 'full';
-  const favoriteCollapsed = utilityLayout === 'menu';
+  const [utilitiesCollapsed, setUtilitiesCollapsed] = useState(false);
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
-  const hasFavorite = Boolean(favorite);
   const actionLayoutKey = [primary?.label, cancelInstall?.label, ...otherActions.map((action) => action.label)].join('|');
 
   useEffect(() => {
     const bar = actionBarRef.current;
     const leading = leadingRef.current;
     const full = fullUtilitiesRef.current;
-    const star = favoriteRef.current;
     const trigger = utilityToggleRef.current;
     if (!bar || !leading || !full || !trigger || typeof ResizeObserver === 'undefined') return;
     const desktop = window.matchMedia('(width > 40rem)');
@@ -302,34 +293,30 @@ export function DirectoryPackageIntentAction({
       const fullWidth = layoutWidth(full);
       // Measure the contents, never the animated wrappers. The pin and ⋯ share a slot.
       const remaining = availableWidth - leadingWidth - barGap - layoutWidth(trigger);
-      const starWidth = star ? layoutWidth(star) : 0;
       full.parentElement!.style.setProperty('--card-utility-items-width', `${fullWidth}px`);
-      const layout = star && starWidth > remaining ? 'menu'
-        : !desktop.matches || fullWidth + starWidth > remaining ? 'compact' : 'full';
+      const collapsed = !desktop.matches || fullWidth > remaining;
       // Move focus before its control becomes inert or leaves the DOM.
       const active = document.activeElement;
-      const hidingUtility = layout === 'full'
-        ? active === trigger || utilityMenuRef.current?.contains(active)
-        : full.contains(active) || pinRef.current?.contains(active);
-      const hidingStar = layout === 'menu' ? star?.contains(active) : menuFavoriteRef.current?.contains(active);
-      if (hidingUtility || hidingStar) {
-        const target = layout !== 'full' && !trigger.disabled ? trigger
+      const hidingUtility = collapsed
+        ? full.contains(active) || pinRef.current?.contains(active)
+        : active === trigger || utilityMenuRef.current?.contains(active);
+      if (hidingUtility) {
+        const target = collapsed && !trigger.disabled ? trigger
           : leading.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? bar;
         target.focus({ preventScroll: true });
       }
-      setUtilityLayout(layout);
-      if (layout === 'full') setUtilitiesOpen(false);
+      setUtilitiesCollapsed(collapsed);
+      if (!collapsed) setUtilitiesOpen(false);
     };
     const observer = new ResizeObserver(measure);
     [bar, leading, full, trigger, ...Array.from(leading.children)].forEach((element) => observer.observe(element));
-    if (star) observer.observe(star);
     desktop.addEventListener('change', measure);
     measure();
     return () => {
       observer.disconnect();
       desktop.removeEventListener('change', measure);
     };
-  }, [actionLayoutKey, hasFavorite]);
+  }, [actionLayoutKey]);
 
   const pinSelect = (
     <PinVersionSelect
@@ -408,13 +395,6 @@ export function DirectoryPackageIntentAction({
             inert={utilitiesCollapsed || undefined}>
             <span className="c-pub-card-placeholder-items" ref={fullUtilitiesRef}><CardUtilityButtons /></span>
           </span>
-          {hasFavorite ? (
-            <span className="c-pub-card-foldable c-pub-card-foldable--favorite"
-              data-collapsed={favoriteCollapsed || undefined} aria-hidden={favoriteCollapsed || undefined}
-              inert={favoriteCollapsed || undefined}>
-              <span className="c-pub-card-favorite-slot" ref={favoriteRef}>{favorite}</span>
-            </span>
-          ) : null}
           <span className="c-pub-card-utility-slot">
             {!utilitiesCollapsed ? <span className="c-pub-card-pin" ref={pinRef}>{pinSelect}</span> : null}
             <Popover open={utilitiesCollapsed && utilitiesOpen} onOpenChange={setUtilitiesOpen}>
@@ -435,7 +415,6 @@ export function DirectoryPackageIntentAction({
                 }}
                 className="c-pub-card-utility-menu" aria-label={t("additional_card_actions")}>
                 <CardUtilityButtons />
-                {favoriteCollapsed ? <span className="c-pub-card-favorite-slot" ref={menuFavoriteRef}>{favorite}</span> : null}
                 <span className="c-pub-card-pin">{pinSelect}</span>
               </PopoverContent>
             </Popover>

@@ -618,6 +618,12 @@ button.c-version-track__node:focus-visible,
   height: var(--icon-button-icon-size);
 }
 
+/* The outline star reads a touch larger than the stroked glyphs beside it, so it draws at 90%. */
+.c-icon-button.c-character-modal__control-btn.c-favorite-button--star svg {
+  width: calc(var(--icon-button-icon-size) * 0.9);
+  height: calc(var(--icon-button-icon-size) * 0.9);
+}
+
 .c-character-modal__absolute-controls {
   position: absolute;
   top: var(--modal-header-controls-offset, 1.125rem);

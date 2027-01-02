@@ -20,7 +20,6 @@ import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
 } from './directory/DirectoryScopeFilters';
-import { PackageFavoriteButton } from './favorites/PackageFavoriteButton';
 import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
@@ -63,11 +62,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   } = useDirectoryResults(items, query.query, pinned);
   // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
-    <DirectoryPackageAction
-      item={item}
-      interactive={pinned.interactive}
-      favorite={<PackageFavoriteButton packageId={item.packageId} displayName={item.latestRelease.displayName} />}
-    />
+    <DirectoryPackageAction item={item} interactive={pinned.interactive} />
   ), [DirectoryPackageAction, pinned.interactive]);
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageStatus item={item} interactive={pinned.interactive} />

@@ -388,7 +388,7 @@ describe('ApplauseStatsPopover', () => {
           <ApplauseStatsPopover character={{ id: character.characterId, name: character.name }} />
           <button
             type="button"
-            className="c-character-card__favorite"
+            className="c-favorite-button"
             onPointerDown={favoritePointerDown}
             onClick={favoriteAction}
           >

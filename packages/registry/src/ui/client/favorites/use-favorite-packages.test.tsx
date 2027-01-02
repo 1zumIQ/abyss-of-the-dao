@@ -89,7 +89,7 @@ describe('useFavoritePackages', () => {
 
 describe('PackageFavoriteButton', () => {
   async function renderReadyButton() {
-    render(<PackageFavoriteButton packageId={ALPHA} displayName="Alpha" />);
+    render(<PackageFavoriteButton appearance="bookmark" packageId={ALPHA} displayName="Alpha" />);
     const add = await screen.findByRole('button', { name: addAlpha() });
     await waitFor(() => expect(add).toBeEnabled());
     return add;
@@ -121,7 +121,7 @@ describe('PackageFavoriteButton', () => {
 
   it('explains why favorites are unavailable when stored bytes cannot be read', async () => {
     window.localStorage.setItem(FAVORITE_PACKAGES_STORAGE_KEY, 'not json');
-    render(<PackageFavoriteButton packageId={ALPHA} displayName="Alpha" />);
+    render(<PackageFavoriteButton appearance="bookmark" packageId={ALPHA} displayName="Alpha" />);
     const button = screen.getByRole('button', { name: addAlpha() });
 
     await waitFor(() => expect(button).toHaveAccessibleDescription(t('saved_favorites_in_this_browser_could_not_be_read')));
@@ -132,7 +132,7 @@ describe('PackageFavoriteButton', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Storage is disabled', 'SecurityError');
     });
-    render(<PackageFavoriteButton packageId={ALPHA} displayName="Alpha" />);
+    render(<PackageFavoriteButton appearance="bookmark" packageId={ALPHA} displayName="Alpha" />);
     const button = screen.getByRole('button', { name: addAlpha() });
 
     await waitFor(() => expect(button).toHaveAccessibleDescription(t('favorites_need_browser_storage_which_is_unavailable_here')));

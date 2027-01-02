@@ -18,7 +18,6 @@ export function PackageShareButton({ packageId, version, title }: PackageShareBu
       path={version === undefined
         ? workshopPackagePagePath(packageId)
         : workshopExactReleasePagePath(packageId, version)}
-      triggerClassName="c-pub-favorite"
     >
       <Share2 aria-hidden="true" />
     </ShareButton>

@@ -35,7 +35,7 @@ function readRaw(): string | null | undefined {
   try {
     return window.localStorage.getItem(FAVORITE_PACKAGES_STORAGE_KEY);
   } catch {
-    // The browser refuses its storage here; the star says so and stays off.
+    // The browser refuses its storage here; the favorite button says so and stays off.
     return undefined;
   }
 }

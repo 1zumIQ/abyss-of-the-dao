@@ -630,9 +630,7 @@
 
 .c-character-card {
   transform-origin: top left;
-  --character-card-action-inline-shift: -0.25rem;
-  --character-card-applause-inline-end: calc(0.5rem + var(--character-card-action-inline-shift));
-  --character-card-favorite-inline-center: calc(1.4375rem + var(--character-card-action-inline-shift));
+  --character-card-applause-inline-end: 0.25rem;
   position: relative;
   overflow: visible;
   border: 0.0625rem solid var(--border-content-card);

@@ -32,7 +32,7 @@ import {
   type CharacterEntry,
 } from './character-entry';
 import { EmbedWikiLink } from '../EmbedWikiLink';
-import { FavoriteButton } from '@/features/preferences/FavoriteButton';
+import { CharacterFavoriteButton } from '@/features/preferences/CharacterFavoriteButton';
 import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { requestedModalSearch } from '@/features/modal/navigation/modal-history';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
@@ -739,13 +739,14 @@ function CharacterModalShellContent({
               }}
             />
           )] : []),
-          <FavoriteButton
+          <CharacterFavoriteButton
             key="favorite"
+            appearance="star"
             characterName={view.name}
             favoriteId={favoriteId}
             favorite={favorite}
             onToggleFavorite={toggleFavorite}
-            className="c-character-modal__control-btn"
+            className="c-icon-button c-character-modal__control-btn"
           />,
         ]}
       />
@@ -805,12 +806,13 @@ function CharacterModalShellContent({
             </span>
           ) : null}
           <span className="c-desktop-only" aria-hidden={isMobileViewport} inert={isMobileViewport ? true : undefined}>
-            <FavoriteButton
+            <CharacterFavoriteButton
+              appearance="star"
               characterName={view.name}
               favoriteId={favoriteId}
               favorite={favorite}
               onToggleFavorite={toggleFavorite}
-              className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-character-modal__control-btn`}
+              className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn`}
             />
           </span>
         </>
