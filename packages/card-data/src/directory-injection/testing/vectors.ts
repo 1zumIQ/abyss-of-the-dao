@@ -46,6 +46,11 @@ export const directoryInjectionVectors: readonly Readonly<{
     expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
   },
   {
+    name: 'an inline original beside an indented signed read', records: 'all',
+    bodies: { 155: body => `${indented(body)}\n目录：${workshopDirectoryController.controllers[1].reads[0]!.before}` },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['factions', 'characters'] },
+  },
+  {
     name: 'an indented duplicate read', records: 'all', bodies: { 93: body => indented(repeated(body)) },
     expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
   },

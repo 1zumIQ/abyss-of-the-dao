@@ -1473,6 +1473,8 @@ describe('Workshop preview Worker runtime', () => {
     if (expected?.reason === null) {
       expect(checked.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
       expect(checked.card?.injection?.resets).toEqual([]);
+    } else if (expected?.reason === 'controller-incomplete') {
+      expect(checked.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
     }
     harness.runtime.dispose();
   });

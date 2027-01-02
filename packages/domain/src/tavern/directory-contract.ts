@@ -55,13 +55,14 @@ export function readsWorkshopDirectories(content: string): boolean {
 }
 
 function hasDirectoryReads(body: string, reads: DirectoryController['reads']) {
-  // Indentation around the EJS tag does not change a read. Keep the tag itself
-  // exact, and still hash the unmodified body when proving publication below.
-  const lines = body.split('\n');
-  for (let i = 0; i < lines.length; i++) lines[i] = lines[i]!.trim();
+  // EJS also runs inline tags. Count reads across the whole body, then allow
+  // only whitespace around the single signed tag on its line.
   return reads.every(({ before, after }) => {
-    const index = lines.indexOf(after);
-    return index !== -1 && lines.lastIndexOf(after) === index && !lines.includes(before);
+    const start = body.indexOf(after);
+    if (start === -1 || body.includes(before) || body.includes(after, start + after.length)) return false;
+    const lineStart = body.lastIndexOf('\n', start) + 1;
+    const lineEnd = body.indexOf('\n', start + after.length);
+    return body.slice(lineStart, lineEnd === -1 ? undefined : lineEnd).trim() === after;
   });
 }
 

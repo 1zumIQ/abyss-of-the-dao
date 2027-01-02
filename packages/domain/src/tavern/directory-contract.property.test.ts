@@ -12,8 +12,12 @@ it('accepts whitespace around signed reads without accepting extra or mixed read
       const body = ['Local note', ...controller.reads.map(read => line(read.after))].join(end);
       expect(directoryControllerState(body, controller)).toBe('edited');
       for (const { before, after } of controller.reads) {
-        expect(directoryControllerState(body + end + line(before), controller)).toBe('incomplete');
-        expect(directoryControllerState(body + end + line(after), controller)).toBe('incomplete');
+        expect(directoryControllerState(body.replace(after, () => 'Text' + after), controller)).toBe('incomplete');
+        for (const extra of [before, after]) {
+          expect(directoryControllerState(body + end + line(extra), controller)).toBe('incomplete');
+          expect(directoryControllerState(body + end + 'Text' + extra, controller)).toBe('incomplete');
+          expect(directoryControllerState(extra + 'Text' + end + body, controller)).toBe('incomplete');
+        }
       }
     }
   }), { seed: 571, numRuns: 60 });
