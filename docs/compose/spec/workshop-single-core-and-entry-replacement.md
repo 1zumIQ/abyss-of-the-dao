@@ -30,9 +30,11 @@ multiple groups shares one switch. Show enabled and total counts and
 identify unavailable members.
 
 Use the ordinary switch preview and confirmation flow. **Turn all on**
-and **Turn all off** affect every editable member. **Restore defaults**
-applies each editable member's effective default. For example, a group
-can restore an enabled controller and disabled resources in one action.
+skips the [static directories](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
+that controllers read. It preserves their current switches and enables
+every other editable member, including ordinary default-off resources.
+**Turn all off** and **Restore defaults** still cover every editable member.
+The latter applies each member's effective default.
 
 ## Historical releases
 

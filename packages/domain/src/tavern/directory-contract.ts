@@ -55,8 +55,15 @@ export function readsWorkshopDirectories(content: string): boolean {
 }
 
 function hasDirectoryReads(body: string, reads: DirectoryController['reads']) {
-  const lines = body.split(/\r?\n/u);
-  return reads.every(({ before, after }) => !lines.includes(before) && lines.filter(line => line === after).length === 1);
+  // EJS also runs inline tags. Count reads across the whole body, then allow
+  // only whitespace around the single signed tag on its line.
+  return reads.every(({ before, after }) => {
+    const start = body.indexOf(after);
+    if (start === -1 || body.includes(before) || body.includes(after, start + after.length)) return false;
+    const lineStart = body.lastIndexOf('\n', start) + 1;
+    const lineEnd = body.indexOf('\n', start + after.length);
+    return body.slice(lineStart, lineEnd === -1 ? undefined : lineEnd).trim() === after;
+  });
 }
 
 export function hasWorkshopDirectoryReads(content: unknown, reads: DirectoryController['reads']) {

@@ -4,7 +4,7 @@ import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configurat
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
 /** Whether chat filters the card's directories now, apart from what saving the current plan does about it. */
-export function useInjectionNotice({ card, poolPlan }: WorkshopPreviewContextValue['state']): Readonly<{
+export function useInjectionNotice({ card, poolPlan, projection }: WorkshopPreviewContextValue['state']): Readonly<{
   live: string | null;
   plan: readonly string[];
   /**
@@ -30,11 +30,18 @@ export function useInjectionNotice({ card, poolPlan }: WorkshopPreviewContextVal
     plan.push(t(!card?.bundleControls ? `pool.${poolPlan}`
       : card.bundleControls.directoryChanged ? `injection.${poolPlan}` : `injection.rosters.${poolPlan}`));
   }
-  const unfiltered = live ? describeDirectoryInjection(live, locale, { besidePlan: true }) : null;
+  // A proposed entry finding already names the broken read. After a restore,
+  // the captured warning still describes chat, but no longer calls for another edit.
+  const entryCheck = live?.reason === 'rows-invalid' ? 'WORLDBOOK_DIRECTORY_INVALID'
+    : live?.reason === 'controller-incomplete' || live?.reason === 'controller-changed' || live?.reason === 'controller-original'
+      ? 'CHARACTER_POOL_SLOT_INVALID' : null;
+  const covered = entryCheck && (pending.some(({ kind }) => kind === 'restore')
+    || projection.overlay.items.some(({ code }) => code === entryCheck));
+  const unfiltered = live && !covered ? describeDirectoryInjection(live, locale, { besidePlan: true }) : null;
   // Scripts before the shared assessment refuse another card version's records, and the page can't tell which are loaded.
   const filtered = pending.some(({ kind }) => kind === 'sync') ? 'injection.live.sync' : 'injection.live';
   return {
-    live: unfiltered ?? (live && pending.length > 0 ? t(filtered) : null),
+    live: unfiltered ?? (live?.reason === null && pending.length > 0 ? t(filtered) : null),
     plan,
     answer: poolPlan === 'suggested' ? 'remove'
       : poolPlan === 'static' && live?.recovery === 'record' ? 'add-unlocked' : null,

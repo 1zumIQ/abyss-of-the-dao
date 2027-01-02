@@ -3,8 +3,9 @@ import type { LocalPreviewGraphViewModelV1 } from './projection-schema';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import { localPreviewRelationTargetKind } from '@daoyuan/previewer/domain';
-import { canRestoreObservedContent, matchesInstalledContent } from '@daoyuan/previewer/domain/installed-content';
+import { matchesInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 import {
+  canRestoreLocalPreviewTarget,
   sameReplacementIdentity,
   workshopEntryPatchFailureLocation,
   type LocalPreviewReplacementAnalysis,
@@ -127,7 +128,7 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       // through its package's content restore, which compares the same way.
       canRestore: !input.readOnly
         && !restorePending
-        && canRestoreObservedContent(comparison)
+        && canRestoreLocalPreviewTarget(preview, key)
         && (ownerKind === 'core' || bundled),
     }];
   });

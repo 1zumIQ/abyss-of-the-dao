@@ -2256,7 +2256,7 @@ describe('Workshop preview package migration', () => {
     const target = {
       ...CARD_STATE,
       card: { status: 'exact' as const, coreVersion: '5.7.0', bundleControls: {
-        directoryChanged: false, directDirectory: false,
+        directoryChanged: false,
         bundles: [{ packageId, displayName: 'Example', installed: true,
           entries: [{ entryId: 'peach', enabled: true, editable: true, name: 'Peach' }] }],
       } },

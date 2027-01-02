@@ -24,10 +24,11 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import { hydratedReleaseLookup, previewReleaseEntries, type ExactPackageReleaseSelectionV1, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
-import { canRestoreObservedContent, type InstalledContentObservation } from '@daoyuan/previewer/domain/installed-content';
+import type { InstalledContentObservation } from '@daoyuan/previewer/domain/installed-content';
 import {
   analyzeLocalPreviewReplacements,
   blockingReplacementTarget,
+  canRestoreLocalPreviewTarget,
   compareLocalPreviewReplacements,
   EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   localPreviewReplacementOriginal,
@@ -373,10 +374,10 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   const { core, installed, restores } = input.replacements;
   const { previous, proposal, snapshot, binding, evidenceClosure } = input;
   const effectiveRestores = (
-    { observed, restorable }: Pick<LocalPreviewReplacementPreview, 'observed' | 'restorable'>,
+    view: Pick<LocalPreviewReplacementPreview, 'observed' | 'restorable'>,
     plan: ReplacementPlan,
   ) => {
-    const keys = new Set([...restores].filter(key => restorable.has(key) || canRestoreObservedContent(observed.get(key))));
+    const keys = new Set([...restores].filter(key => canRestoreLocalPreviewTarget(view, key)));
     // Historical injection effects are physical restores without a recorded provider to compare.
     if (plan.status === 'planned') {
       for (const item of plan.replacements) {
@@ -395,12 +396,18 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
     && previous.replacementView) {
     const view = previous.replacementView;
     if (previous.replacements.restores === restores) return view;
-    const nextRestores = effectiveRestores(view, view.plan);
     // Restoring a slot, controller or directory changes the effective injection,
     // and an unpatched entry enters the plan only while its restore is asked for.
-    const recheck = [...view.proposed?.injectionReads ?? [], ...view.restorable]
-      .some(key => previous.replacements.restores.has(key) !== restores.has(key));
-    if (!recheck) return { ...view, restores: nextRestores };
+    const affectsPlan = (from: ReadonlySet<string>, to: ReadonlySet<string>) => {
+      for (const key of from) {
+        if (!to.has(key) && (view.restorable.has(key) || view.proposed?.injectionReads?.includes(key))) return true;
+      }
+      return false;
+    };
+    const prior = previous.replacements.restores;
+    if (!affectsPlan(prior, restores) && !affectsPlan(restores, prior)) {
+      return { ...view, restores: effectiveRestores(view, view.plan) };
+    }
   }
   const installedPackages = binding?.status === 'unsupported-card' ? snapshot?.tavern?.installation?.packages : undefined;
   const retained = installedPackages?.filter(pkg => input.packageIntents.get(pkg.packageId)?.operation !== 'remove');

@@ -183,7 +183,7 @@ function textPatchCore(detail: CoreDetail): CoreDetail {
       }),
       {
         ...entry(RESTORED_ENTRY, '玄天界关键人物', 'worldbook', null),
-        originalRestore: { target: { packageId: detail.ownerId, entryId: RESTORED_ENTRY }, pending: true },
+        originalRestore: { target: { packageId: detail.ownerId, entryId: RESTORED_ENTRY }, pending: !params.has('findings') },
       },
       entry('daoyuan.regex.output', '输出格式', 'regex', null),
     ],
@@ -280,7 +280,7 @@ function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
     nodeIds: [id.core],
     details: [{
       kind: 'replacement', reason: 'directory', packageId: 'daoyuan.core', entryId: RESTORED_ENTRY, ownerVersion: '5.7.0',
-      source: { title: '玄天界关键人物', uid: 36 }, pointer: null, contributors: [], omittedContributorCount: 0,
+      source: { title: '玄天界关键人物', uid: 36 }, canRestore: true, pointer: null, contributors: [], omittedContributorCount: 0,
       rows: [
         { name: '小D', lines: [], omittedLineCount: 0 },
         { name: '孟婆', lines: [], omittedLineCount: 0 },
@@ -288,6 +288,12 @@ function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
       ],
       omittedRowCount: 0,
     }],
+  }, {
+    ...finding,
+    code: 'STATIC_DIRECTORY_ENABLED',
+    severity: 'warning',
+    nodeIds: [],
+    details: [{ kind: 'static-directory', entryId: RESTORED_ENTRY, uid: 36, title: '玄天界关键人物', editable: true }],
   }, {
     ...finding,
     code: 'MODIFIED_LOCAL_CONTENT',
@@ -337,7 +343,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       readOnly: false,
       card: hasCard ? {
         status: 'exact', coreVersion,
-        bundleControls: bundles && { bundles, directoryChanged: false, directDirectory: false },
+        bundleControls: bundles && { bundles, directoryChanged: false },
       } : null,
       baseline: 0,
       undoDepth: hasCard ? 3 : 0,

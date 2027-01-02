@@ -248,7 +248,7 @@ const workerInjectionSchema = z.object({
     reason: z.enum(directoryInjectionReasons).nullable(),
     recovery: z.enum(directoryInjectionRecoveries).nullable(),
   }).nullable(),
-  // What saving the current plan does; empty while the plan cannot be saved.
+  // Explicit restores are visible immediately. Record and sync require a savable plan.
   pending: z.array(z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('record') }),
     z.object({ kind: z.literal('sync'), from: z.string(), to: z.string() }),
@@ -270,7 +270,6 @@ const workerCardSummarySchema = z.object({
   }).optional(),
   bundleControls: z.object({
     directoryChanged: z.boolean(),
-    directDirectory: z.boolean(),
     bundles: z.array(localPreviewBundleSchema).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   }).optional(),
 });

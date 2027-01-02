@@ -379,12 +379,12 @@ function startsWithOpenChecks(): RegExp {
 }
 
 
-it('keeps bundle installation independent from native switches and warns when a directory is directly enabled', async () => {
+it('keeps bundle installation independent from native switches', async () => {
   const preview = createPreviewContextFixture({
     card: {
       status: 'exact', coreVersion: '5.7.0',
       bundleControls: {
-        directoryChanged: true, directDirectory: true,
+        directoryChanged: true,
         bundles: [{
           packageId: 'dlc:daoyuan.taohuazhuozhuo', displayName: '桃花灼灼', installed: true,
           entries: [
@@ -397,8 +397,7 @@ it('keeps bundle installation independent from native switches and warns when a 
     poolPlan: 'suggested',
   });
   renderPage(preview, 'phone');
-  expect(screen.getByText(t('bundle.direct'))).toBeVisible();
-  expect(screen.getByText(t('injection.suggested'))).toBeVisible();
+  expect(screen.queryByText(t('injection.suggested'))).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: t('rail.title') }));
   fireEvent.click(screen.getByRole('button', { name: t('rail.categoryLabel', { label: t('category.dlc'), count: 1 }) }));
   fireEvent.click(screen.getByRole('button', { name: /桃花灼灼/u }));
@@ -430,6 +429,7 @@ describe('Workshop Injection on the configuration page', () => {
       ...state,
     });
     renderPage(preview, 'desktop', 'tavern');
+    fireEvent.click(screen.getByRole('tab', { name: startsWith(t('inspector.checks')) }));
     return preview;
   }
   const statuses = () => screen.queryAllByRole('status').map(({ textContent }) => textContent);
@@ -443,12 +443,13 @@ describe('Workshop Injection on the configuration page', () => {
       [why(reset), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
     ['a planned recovery', { live: unrecorded, pending: [{ kind: 'record' }] }, [why(unrecorded), t('injection.pending.record')]],
     ['a planned reset recovery', { live: reset, pending: [{ kind: 'restore', entries: 2 }] },
-      [why(reset), t('injection.pending.restore', { count: 2 })]],
+      [t('injection.pending.restore', { count: 2 })]],
     ['nothing planned for directories that chat cannot filter', { live: unrecorded }, [why(unrecorded)]],
   ] satisfies [string, Partial<Injection>, string[]][])('separates what chat does now from what saving does: %s', (_name, status, expected) => {
     renderInjection(status);
     expect(statuses()).toEqual(expect.arrayContaining(expected));
     expect(statuses().includes(t('injection.live'))).toBe(expected.includes(t('injection.live')));
+    expect(statuses().includes(why(reset))).toBe(expected.includes(why(reset)));
   });
 
   it('says nothing while chat filters the directories and no change is planned', () => {
@@ -475,28 +476,123 @@ describe('Workshop Injection on the configuration page', () => {
     expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injection, { operation: 'add-unlocked' });
   });
 
-  it('offers to restore only the listed resets, also from the check that blocks saving', async () => {
+  function phoneDirectoryChecks() {
+    const live = { reason: 'controller-incomplete', recovery: null } as const;
+    const overview = createPreview().state.projection;
+    const target = { packageId: DAOYUAN_CORE_ID, entryId: 'daoyuan.worldbook.controller' };
+    const source = { title: 'Controller', uid: 93 };
+    const directories = [24, 36].map(uid => ({
+      kind: 'static-directory' as const, entryId: 'daoyuan.worldbook.' + uid, uid, title: 'Directory ' + uid, editable: true,
+    }));
+    const finding = { nodeIds: [ids.core], edgeIds: [], unresolvedRelationIds: [], explanations: [], omittedDetailCount: 0 };
+    const preview = createPreviewContextFixture({
+      card: { status: 'exact', coreVersion: '5.7.1', injection: { live, pending: [], resets: [] } },
+      analysis: { status: 'verdict', verdict: 'invalid', reason: null },
+      undoDepth: 2,
+      projection: {
+        ...overview,
+        overlay: { ...empty.overlay, state: 'blocked', items: [
+          { ...finding, code: 'STATIC_DIRECTORY_ENABLED', severity: 'warning', details: directories },
+          { ...finding, code: 'CHARACTER_POOL_SLOT_INVALID', severity: 'blocked', details: [{
+            ...target, kind: 'replacement', reason: 'template', source, canRestore: true, ownerVersion: '5.7.1',
+            pointer: null, contributors: [], omittedContributorCount: 0,
+          }] },
+        ] },
+      },
+    });
+    renderPage(preview, 'phone', 'tavern');
+    const open = () => {
+      fireEvent.click(within(statusLine()!).getByRole('button', { name: startsWithOpenChecks() }));
+      return within(screen.getByRole('dialog', { name: t('phone.sheet.checks') }));
+    };
+    return { preview, live, source, target, directories, open };
+  }
+
+  it('shows each directory and its UID in Checks without duplicating the warnings at the top', () => {
+    const { live, source, directories, open } = phoneDirectoryChecks();
+    expect(screen.queryByText(why(live))).not.toBeInTheDocument();
+    expect(screen.queryByText(graphT('static_directory_enabled'))).not.toBeInTheDocument();
+    const sheet = open();
+    expect(sheet.queryByText(why(live))).not.toBeInTheDocument();
+    expect(sheet.getByRole('button', { name: source.title })).toBeVisible();
+    const rows = sheet.getAllByRole('listitem');
+    for (const { title, uid } of directories) {
+      const row = rows.find(item => within(item).queryByRole('button', { name: title }));
+      expect(row).toHaveTextContent(graphT('diagnostic.fact.uid') + ' ' + uid);
+    }
+  });
+
+  it('closes only the chosen directory switch', async () => {
+    const { preview, directories, open } = phoneDirectoryChecks();
+    const directory = directories[1]!;
+    const close = open().getByRole('button', { name: t('checks.disableNamed', { name: directory.title }) });
+    await act(async () => { fireEvent.click(close); });
+    expect(preview.actions.applyDirectSwitch).toHaveBeenCalledExactlyOnceWith({
+      kind: 'set-entry-enabled', owner: { kind: 'core', id: DAOYUAN_CORE_ID }, entryId: directory.entryId, enabled: false,
+    });
+  });
+
+  it('restores only the selected controller and releases the controls when the session refuses the edit', async () => {
+    const { preview, source, target, directories, open } = phoneDirectoryChecks();
+    const sheet = open();
+    const restore = sheet.getByRole('button', { name: t('checks.restoreNamed', { name: source.title }) });
+    const close = sheet.getByRole('button', { name: t('checks.disableNamed', { name: directories[0]!.title }) });
+    let finish!: (applied: boolean) => void;
+    preview.actions.restoreReplacementTargets.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    fireEvent.click(restore);
+    expect(restore).toBeDisabled();
+    expect(close).toBeDisabled();
+    await act(async () => { finish(false); });
+    expect(restore).toBeEnabled();
+    expect(close).toBeEnabled();
+    expect(preview.actions.restoreReplacementTargets).toHaveBeenCalledExactlyOnceWith([target]);
+    expect(preview.actions.setPackageIntent).not.toHaveBeenCalled();
+  });
+
+  it('undoes the last edit from Checks', () => {
+    const { preview, open } = phoneDirectoryChecks();
+    fireEvent.click(open().getByRole('button', { name: t('checks.undo') }));
+    expect(preview.actions.undo).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the injection suggestion and its decision together in Checks', () => {
+    renderInjection({}, { poolPlan: 'suggested' });
+    expect(screen.getByText(t('pool.suggested'))).toBeVisible();
+    expect(screen.getByRole('button', { name: t('pool.decline') })).toBeEnabled();
+  });
+
+  it('keeps a verified slot reset actionable when the card has no blocking check', async () => {
+    const target = { packageId: DAOYUAN_CORE_ID, entryId: 'daoyuan.regex.slot' };
+    const preview = renderInjection({ live: null, resets: [{ target, title: 'Draw slot' }] });
+    expect(screen.getByText(t('injection.reset', { names: 'Draw slot' }))).toBeVisible();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('injection.reset.restore') })); });
+    expect(preview.actions.restoreReplacementTargets).toHaveBeenCalledExactlyOnceWith([target]);
+  });
+
+  it('offers to restore only the listed resets from the check that blocks saving', async () => {
     const resets = [93, 155].map((uid) => ({
       target: { packageId: DAOYUAN_CORE_ID, entryId: `daoyuan.worldbook.${uid}` }, title: `Controller ${uid}`,
     }));
     const preview = renderInjection({ live: reset, resets }, {
       analysis: { status: 'verdict', verdict: 'invalid', reason: null },
       projection: {
-        ...empty, kind: 'resolved', graph: heavyConfigurationGraph(),
+        ...createPreview().state.projection,
         overlay: {
-          ...empty.overlay, state: 'conflict',
+          ...empty.overlay, state: 'blocked',
           items: [{
-            code: 'CHARACTER_POOL_SLOT_INVALID', severity: 'blocked', nodeIds: [ids.qingyun], edgeIds: [],
+            code: 'CHARACTER_POOL_SLOT_INVALID', severity: 'blocked', nodeIds: [ids.core], edgeIds: [],
             unresolvedRelationIds: [], details: [], omittedDetailCount: 0, explanations: [],
           }],
         },
-      } as unknown as WorkshopPreviewContextValue['state']['projection'],
+      },
     });
     const explanation = t('injection.reset', { names: 'Controller 93, Controller 155' });
-    fireEvent.click(screen.getByRole('tab', { name: startsWith(t('inspector.checks')) }));
-    const finding = within(screen.getByText(graphT('character_pool_slot_invalid')).closest('article')!);
+    const finding = within(screen.getAllByRole('article').find(article => (
+      within(article).queryByText(graphT('character_pool_slot_invalid'))
+    ))!);
     expect(finding.getByText(explanation)).toBeInTheDocument();
-    expect(statuses()).toContain(explanation);
+    expect(screen.getAllByText(explanation)).toHaveLength(1);
+    expect(statuses()).not.toContain(why(reset));
     await act(async () => { fireEvent.click(finding.getByRole('button', { name: t('injection.reset.restore') })); });
     expect(preview.actions.restoreReplacementTargets).toHaveBeenCalledExactlyOnceWith(resets.map(({ target }) => target));
   });

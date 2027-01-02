@@ -21,7 +21,6 @@ export type ConfigurationPhoneChecksTab = 'checks' | 'adjustments';
 const GRIP_DRAG = 24;
 
 interface ConfigurationPhoneProps {
-  poolNotice?: ReactNode;
   hasCard: boolean;
   surface: ConfigurationSurface;
   itemCount: number;
@@ -42,7 +41,7 @@ interface ConfigurationPhoneProps {
     adjustments: number;
     checks: ReactNode;
     diff: ReactNode;
-    /** Each tab's own actions above it: Auto-resolve for Checks, Undo and Reset all for Adjustments. */
+    /** Undo beside Auto-resolve in Checks or Reset all in Adjustments. */
     actions?: ReactNode;
     adjustmentActions?: ReactNode;
   }>;
@@ -97,7 +96,6 @@ function SheetHead({
  * float over each sheet's clear foot, so a sheet's content ends above them.
  */
 export function ConfigurationPhone({
-  poolNotice,
   hasCard,
   surface,
   itemCount,
@@ -232,7 +230,6 @@ export function ConfigurationPhone({
 
   return (
     <div className={styles.phone} data-core={item?.expandedCore || undefined} data-searching={searching || undefined} data-sheet={open ? sheet : undefined}>
-      {!searching && poolNotice}
       {hasCard && !searching ? (
         <div className={styles.phone__find}>
           <button className={styles.phone__search} onClick={onOpenSearch} type="button">

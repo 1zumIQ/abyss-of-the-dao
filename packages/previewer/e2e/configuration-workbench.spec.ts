@@ -906,22 +906,47 @@ test.describe('phone', () => {
     });
   }
 
+  test('directory repairs fit in phone Checks and a title opens the exact entry', async ({ page }) => {
+    const t = catalog(configurationWorkbenchMessages, 'zh');
+    const name = '玄天界关键人物';
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded&zh=1&findings=1&textpatch=1`);
+    await expect(page.getByRole('button', { name: t('checks.disableNamed', { name }) })).toHaveCount(0);
+    await page.getByRole('button', { name: startingWith(t('phone.status.open', { state: slot })) }).click();
+    const sheet = page.getByRole('dialog', { name: t('phone.sheet.checks') });
+    await expect(sheet.getByRole('button', { name: t('checks.undo') })).toBeEnabled();
+    for (const key of ['checks.restoreNamed', 'checks.disableNamed'] as const) {
+      const action = sheet.getByRole('button', { name: t(key, { name }) });
+      await action.scrollIntoViewIfNeeded();
+      await expect(action).toBeInViewport({ ratio: 1 });
+      await expectContainedHorizontally(await bounds(action), await bounds(sheet));
+    }
+    await shot(page, 'phone-directory-checks');
+    const directory = sheet.getByRole('article').filter({ has: page.getByRole('button', { name: t('checks.disableNamed', { name }) }) });
+    await directory.getByRole('button', { name, exact: true }).click();
+    const row = page.getByRole('dialog').getByRole('listitem').filter({ hasText: name });
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    await expectNoPageOverflow(page);
+  });
+
   test('Checks and Adjustments open from the status line with their actions in the header', async ({ page }) => {
     await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded`);
     await page.getByRole('button', { name: openChecks }).click();
     const sheet = page.getByRole('dialog', { name: workbench('phone.sheet.checks') });
     await expect(sheet).toBeVisible();
-    // Each tab carries its own actions: Auto-resolve over Checks, Undo and Reset all over Adjustments.
+    // Both tabs allow one undo. Only Adjustments offers Reset all.
     const autoResolve = sheet.getByRole('button', { name: preview('resolve_automatically') });
     const undo = sheet.getByRole('button', { name: startingWith(preview('undo_adjustment')) });
     const resetAll = sheet.getByRole('button', { name: startingWith(preview('reset_all_adjustments')) });
     await expect(autoResolve).toBeVisible();
-    await expect(undo).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: workbench('checks.undo') })).toBeEnabled();
+    await expect(resetAll).toHaveCount(0);
     await expect(sheet.getByText(graph('character_scripts_are_turned_off'))).toBeVisible();
     await expectFlatAndStill(page);
     await shot(page, 'phone-checks');
     await sheet.getByRole('tab', { name: adjustmentsTab }).click();
     await expect(undo).toBeVisible();
+    await expect(sheet.getByRole('button', { name: workbench('checks.undo') })).toHaveCount(0);
     await expect(resetAll).toBeVisible();
     await expect(autoResolve).toHaveCount(0);
     await shot(page, 'phone-adjustments');

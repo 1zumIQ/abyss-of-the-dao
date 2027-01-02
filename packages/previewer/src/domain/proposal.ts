@@ -752,6 +752,8 @@ export function localPreviewEntryGroupMembersV1(
   const group = state.actual?.core?.entryGroups.find(({ id }) => id === groupId);
   if (group === undefined || state.core === null) return null;
   const entries = workshopEntriesById(state.core.entries);
+  const directories = state.actual?.core?.staticDirectories;
+  const controlled = directories && workshopEntriesById(directories);
   return Object.freeze(group.memberEntryIds.map((entryId) => {
     const entry = entries.get(entryId);
     return Object.freeze({
@@ -759,6 +761,7 @@ export function localPreviewEntryGroupMembersV1(
       enabled: entry?.enabled ?? null,
       editable: entry !== undefined && isEntrySwitchEditable(entry),
       effectiveDefault: entry?.defaultEnabled ?? false,
+      skipEnableAll: controlled?.has(entryId),
     });
   }));
 }

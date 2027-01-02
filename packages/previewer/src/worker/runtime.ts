@@ -34,9 +34,9 @@ import {
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
 import { composeHydratedReleaseDocumentEvidenceV1, hydratedReleaseLookup, previewReleaseEntries, ReleaseDocumentClosureHydrationError, type ExactPackageReleaseSelectionV1, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
-import { canRestoreObservedContent } from '@daoyuan/previewer/domain/installed-content';
 import {
   blockingReplacementTarget,
+  canRestoreLocalPreviewTarget,
   localPreviewReplacementOriginal,
   localPreviewReplacementTargetKey,
   type LocalPreviewReplacementAnalysis,
@@ -817,7 +817,7 @@ export class WorkshopPreviewWorkerRuntime {
     const view = this.#replacementView;
     const keys = request.targets.map((target) => localPreviewReplacementTargetKey(target));
     const originals = request.targets.filter((_, index) => view?.restorable.has(keys[index]!));
-    if (!view || keys.some((key) => !view.restorable.has(key) && !canRestoreObservedContent(view.observed.get(key)))) {
+    if (!view || keys.some((key) => !canRestoreLocalPreviewTarget(view, key))) {
       throw new PackageSelectionError('target-not-restorable');
     }
     const previous = this.#replacements.restores;

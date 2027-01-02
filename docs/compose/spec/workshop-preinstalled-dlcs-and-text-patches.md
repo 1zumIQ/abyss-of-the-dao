@@ -422,8 +422,9 @@ writes changes.
   Regex processing. Capture final outbound model messages before transport
   for stock, partial, all-removed and restored states. Check directory rows,
   eligible draws and activated details separately from incidental mentions.
-  Enable directory entries individually and by group, then disable each
-  controller. Check for duplicate or unfiltered output and verify switches survive. Distinguish
+  Check that turning a group on leaves directory switches untouched.
+  Enable them individually, then disable each controller. Check for
+  duplicate or unfiltered output and verify switches survive. Distinguish
   missing Runtime (original directory reads and pool placeholders) from
   standalone operation (original reads and static draws). Test empty output.
 - With stock switches and all bundles installed, compare each slot’s

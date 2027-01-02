@@ -1,14 +1,14 @@
 import { injectionForCard } from '@daoyuan/content/workshop-identity';
-import { directoryChanged } from '@daoyuan/card-data/bundles';
+import { cardBundles, directoryChanged } from '@daoyuan/card-data/bundles';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
-import { isWorkshopCharacterEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopCharacterEntry, isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { cardEntryOwner } from '@daoyuan/domain/card-manifest';
 import { characterPoolCandidates, type PoolCharacter } from '@daoyuan/domain/tavern/character-pool';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { createLocalPreviewCoreReplacementSource } from './core-originals';
 import { localPreviewPackageContentKeyV1 } from './package-release-content';
 import { type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
-import type { LocalPreviewProposalStateV1, TemporaryPackageConstraint } from './proposal';
+import type { LocalPreviewProposedCoreV1, LocalPreviewProposalStateV1, TemporaryPackageConstraint } from './proposal';
 import { hydratedReleaseLookup, type HydratedReleaseDocumentClosureV1 } from './release-document-closure';
 import { blockingReplacementTarget, localPreviewReplacementTargetKey, type LocalPreviewReplacementAnalysis } from './replacements';
 
@@ -20,6 +20,24 @@ export type EvaluatedProposal = Readonly<{
   closure: HydratedReleaseDocumentClosureV1 | null;
   analysis?: LocalPreviewReplacementAnalysis;
 }>;
+
+/** Suggestions and their explanation use the same proposed switches and merged directories. */
+export function proposedDirectoryChanged(
+  core: LocalPreviewProposedCoreV1,
+  definitions: NonNullable<EvaluatedProposal['core']>['definitions'],
+  analysis: LocalPreviewReplacementAnalysis | null,
+) {
+  if (analysis?.directoryEdit) return true;
+  const entries = workshopEntriesById(core.entries);
+  const enabled = new Set<number>();
+  for (const { memberEntryIds } of cardBundles(core.version)) {
+    for (const id of memberEntryIds) {
+      const source = definitions.get(id)?.sourceBinding;
+      if (source?.sourceType === 'worldbook' && entries.get(id)?.enabled) enabled.add(source.sourceId);
+    }
+  }
+  return directoryChanged(core.version, new Set(core.installedBuiltinDlcs), enabled);
+}
 
 /** Explicit and installed selections stay with the normal resolver. Only a suggestion can disappear on a switch. */
 export function planCharacterPool(
@@ -34,13 +52,7 @@ export function planCharacterPool(
   const selected = snapshot.core.installedBuiltinDlcs?.includes(poolId);
   if (selected && snapshot.poolPlan !== 'suggested') return { first: snapshot };
 
-  const enabled = new Set<number>();
-  for (const { entryId, enabled: on } of snapshot.core.entries) {
-    const binding = core.definitions.get(entryId)?.sourceBinding;
-    if (on && binding?.sourceType === 'worldbook') enabled.add(binding.sourceId);
-  }
-  const installed = new Set(snapshot.core.installedBuiltinDlcs);
-  const changed = analysis.directoryEdit || directoryChanged(core.version, installed, enabled)
+  const changed = proposedDirectoryChanged(snapshot.core, core.definitions, analysis)
     || rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis)
     // Leftover reads need their records even when the plan itself changes no directory or draw.
     || core.directoryInjection()?.recovery === 'record';

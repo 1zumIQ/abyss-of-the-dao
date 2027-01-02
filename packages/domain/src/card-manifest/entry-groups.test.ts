@@ -37,6 +37,9 @@ describe('Entry Group summary', () => {
       enabledCount: 2,
       totalCount: 10,
       unavailableEntryIds: [resources[8]],
+      canEnableAll: true,
+      canDisableAll: true,
+      canRestoreDefaults: true,
     });
   });
 });
@@ -47,6 +50,18 @@ describe('Entry Group actions', () => {
   it('turns all ten members on', () => {
     const after = apply(allOff, planCardEntryGroupSwitches('enable-all', allOff));
     expect(summarizeCardEntryGroup(after).enabledCount).toBe(10);
+  });
+
+  it('skips controlled directories only when turning the group on', () => {
+    const directory = { ...allOff[1]!, skipEnableAll: true };
+    expect(planCardEntryGroupSwitches('enable-all', [directory, allOff[2]!])).toEqual([
+      { entryId: resources[1], enabled: true },
+    ]);
+    const on = { ...directory, enabled: true };
+    expect(planCardEntryGroupSwitches('enable-all', [on])).toEqual([]);
+    for (const action of ['disable-all', 'restore-defaults'] as const) {
+      expect(planCardEntryGroupSwitches(action, [on])).toEqual([{ entryId: directory.entryId, enabled: false }]);
+    }
   });
 
   it('turns every member off', () => {
