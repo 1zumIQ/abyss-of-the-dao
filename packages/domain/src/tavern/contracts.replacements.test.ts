@@ -407,7 +407,7 @@ describe('plan V3 switch scopes', () => {
   });
 });
 
-describe('frame Envelope v3', () => {
+describe('frame Envelopes v3 and v4', () => {
   const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce };
   const bytesReviver = (_key: string, item: unknown) => (
     typeof item === 'object' && item !== null && '$bytes' in item
@@ -437,6 +437,17 @@ describe('frame Envelope v3', () => {
     });
     expect(encoded.schemaVersion).toBe(3);
     expect(workshopTavernFrameMessageCodec.decode(encoded).data.type).toBe('prepare-apply');
+  });
+
+  it.each(['source', 'target'] as const)('keeps explicit %s exclusions in frame v4 only', side => {
+    const plan = { ...patchOnlyPlan(), evidence: [], source: emptyScopes(), target: emptyScopes() };
+    const excluded = builtinDlcDefinitions[0]!.packageId;
+    const membership = { coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: [], excludedBuiltinDlcs: [excluded] };
+    const message = { ...prepareApply, plan: { ...plan, [side]: { ...plan[side], ...membership } } };
+    const encoded = workshopTavernFrameMessageCodec.encode(message);
+    expect(encoded.schemaVersion).toBe(4);
+    expect(workshopTavernFrameMessageCodec.decode(encoded).data).toEqual(message);
+    expect(workshopTavernFrameMessageCodec.safeDecode({ ...encoded, schemaVersion: 3 }).success).toBe(false);
   });
 
   it('keeps writing maintenance commands as v2', () => {
@@ -588,7 +599,7 @@ describe('Installation Ledger v5 replacement summary', () => {
   });
 });
 
-describe('snapshot Envelope v7', () => {
+describe('snapshot Envelopes v7 and v8', () => {
   const snapshot = (installation: WorkshopTavernSnapshot['installation']): WorkshopTavernSnapshot => ({
     snapshotId: 'snapshot_0123456789',
     cardName: 'Character',
@@ -618,6 +629,17 @@ describe('snapshot Envelope v7', () => {
     schemaVersion: number;
     data: Record<string, unknown> & { installation: Record<string, unknown> | null };
   };
+
+  it('reserves snapshot v8 for a recorded exclusion and measures its exact bytes', () => {
+    const value = snapshot({
+      ...captured([]), coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: [],
+      excludedBuiltinDlcs: [builtinDlcDefinitions[0]!.packageId],
+    });
+    const bytes = encodeWorkshopTavernSnapshotBytes(value);
+    expect(written(bytes).schemaVersion).toBe(8);
+    expect(measureWorkshopTavernSnapshotBytes(value)).toBe(bytes.byteLength);
+    expect(decodeWorkshopTavernSnapshotBytes(bytes)).toEqual(value);
+  });
 
   it('preserves an explicitly empty set of bundles through v7 without replacements', () => {
     const value = snapshot({ ...captured([]), installedBuiltinDlcs: [] });

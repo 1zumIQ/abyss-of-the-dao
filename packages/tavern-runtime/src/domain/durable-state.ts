@@ -1,12 +1,14 @@
+import { builtinMembership } from '@daoyuan/domain/tavern/installation';
 import {
+  addBuiltinExclusionIssues,
+  builtinExclusionFields,
   isAutomaticBuiltinSubset,
-  workshopTavernCapturedInstallationSummarySchemaV3,
+  workshopTavernCapturedInstallationSummarySchemaV4,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV2,
   workshopTavernInstallationSummarySchemaV3,
   workshopTavernInstallationSummarySchemaV4,
   workshopTavernWorldbookEntrySchemaV2,
-  type WorkshopTavernCapturedInstallationSummaryV3,
   type WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
 import {
@@ -122,8 +124,11 @@ const workshopTavernInstallationLedgerDataSchemaV5 = z.strictObject({
   data => (data.installedBuiltinDlcs === undefined) === (data.coreVersion === undefined),
   'Built-in membership names the card it was recorded on',
 ).refine(isAutomaticBuiltinSubset, 'Automatic built-in DLCs must be installed');
+const workshopTavernInstallationLedgerDataSchemaV6 = workshopTavernInstallationLedgerDataSchemaV5
+  .safeExtend(builtinExclusionFields).superRefine(addBuiltinExclusionIssues);
 const ledgerEnvelopeV3 = createEnvelopeSchema(3, workshopTavernInstallationLedgerDataSchemaV2);
 const ledgerEnvelopeV4 = createEnvelopeSchema(4, workshopTavernInstallationLedgerDataSchemaV4);
+const ledgerEnvelopeV5 = createEnvelopeSchema(5, workshopTavernInstallationLedgerDataSchemaV5);
 
 export const workshopTavernCharacterBindingCodec =
   createCurrentVersionedEnvelopeCodec({
@@ -159,20 +164,21 @@ function lowerLedgerV4(data: WorkshopTavernInstallationLedgerV5): unknown {
 /**
  * Write the lowest exact Ledger version that retains scripts, character
  * switches and replacements: v2 without either, v3 with managed scripts, v4
- * with character injection switches, v5 with in-place replacements or explicit bundle membership.
+ * with character injection switches, v5 with replacements or membership, v6 with explicit exclusions.
  */
 export const workshopTavernInstallationLedgerCodec =
   createVersionedEnvelopeCodec({
-    schemaVersion: 5,
-    dataSchema: workshopTavernInstallationLedgerDataSchemaV5,
+    schemaVersion: 6,
+    dataSchema: workshopTavernInstallationLedgerDataSchemaV6,
     persistedSchema: z.discriminatedUnion('schemaVersion', [
       createEnvelopeSchema(1, workshopTavernInstallationLedgerDataSchemaV1),
       workshopTavernInstallationLedgerEnvelopeSchemaV2,
       ledgerEnvelopeV3,
       ledgerEnvelopeV4,
-      createEnvelopeSchema(5, workshopTavernInstallationLedgerDataSchemaV5),
+      ledgerEnvelopeV5,
+      createEnvelopeSchema(6, workshopTavernInstallationLedgerDataSchemaV6),
     ]),
-    migrate: (persisted) => migrateLedgerV4(persisted.data),
+    migrate: (persisted) => persisted.schemaVersion === 5 ? persisted.data : migrateLedgerV4(persisted.data),
     downlevel: [{
       schemaVersion: 2,
       envelopeSchema: workshopTavernInstallationLedgerEnvelopeSchemaV2,
@@ -185,13 +191,17 @@ export const workshopTavernInstallationLedgerCodec =
       schemaVersion: 4,
       envelopeSchema: ledgerEnvelopeV4,
       lower: lowerLedgerV4,
+    }, {
+      schemaVersion: 5,
+      envelopeSchema: ledgerEnvelopeV5,
+      lower: data => data,
     }],
   });
 
 export type WorkshopTavernCharacterBindingV1 = z.infer<
   typeof characterBindingSchemaV1
 >;
-export type WorkshopTavernInstallationLedger = WorkshopTavernInstallationLedgerV5;
+export type WorkshopTavernInstallationLedger = z.infer<typeof workshopTavernInstallationLedgerDataSchemaV6>;
 
 export type WorkshopTavernHostWorldbookEntry =
   WorkshopTavernObservedWorldbookEntryV2 & Readonly<{
@@ -244,27 +254,12 @@ export function workshopTavernWorldbookName(installationId: string): string {
 }
 
 export function createWorkshopTavernControlEntry(
-  kind: 'binding',
-  uid: number,
-  data: WorkshopTavernCharacterBindingV1,
-): WorkshopTavernHostWorldbookEntry;
-export function createWorkshopTavernControlEntry(
-  kind: 'ledger',
-  uid: number,
-  data: WorkshopTavernInstallationLedger,
-): WorkshopTavernHostWorldbookEntry;
-export function createWorkshopTavernControlEntry(
-  kind: ControlEntryKind,
-  uid: number,
-  data: WorkshopTavernCharacterBindingV1 | WorkshopTavernInstallationLedger,
+  ...[kind, uid, data]: [kind: 'binding', uid: number, data: WorkshopTavernCharacterBindingV1]
+    | [kind: 'ledger', uid: number, data: WorkshopTavernInstallationLedger]
 ): WorkshopTavernHostWorldbookEntry {
   const envelope = kind === 'binding'
-    ? workshopTavernCharacterBindingCodec.encode(
-      characterBindingSchemaV1.parse(data),
-    )
-    : workshopTavernInstallationLedgerCodec.encode(
-      workshopTavernInstallationLedgerDataSchemaV5.parse(data),
-    );
+    ? workshopTavernCharacterBindingCodec.encode(data)
+    : workshopTavernInstallationLedgerCodec.encode(data);
   const entry = workshopTavernWorldbookEntrySchemaV2.parse({
     uid: controlEntryUidSchema.parse(uid),
     name: controlEntryName(kind),
@@ -372,8 +367,8 @@ export function decodeWorkshopTavernLedgerEntry(
 
 export function toWorkshopTavernInstallationSummary(
   ledger: WorkshopTavernInstallationLedger,
-): WorkshopTavernCapturedInstallationSummaryV3 {
-  return workshopTavernCapturedInstallationSummarySchemaV3.parse({
+) {
+  return workshopTavernCapturedInstallationSummarySchemaV4.parse({
     installationId: ledger.installationId,
     revision: ledger.revision,
     registry: ledger.registry,
@@ -386,8 +381,6 @@ export function toWorkshopTavernInstallationSummary(
         : entry),
     })),
     replacements: ledger.replacements,
-    ...(ledger.installedBuiltinDlcs && { installedBuiltinDlcs: ledger.installedBuiltinDlcs }),
-    ...(ledger.automaticBuiltinDlcs && { automaticBuiltinDlcs: ledger.automaticBuiltinDlcs }),
-    ...(ledger.coreVersion && { coreVersion: ledger.coreVersion }),
+    ...builtinMembership(ledger),
   });
 }

@@ -967,7 +967,7 @@ describe('Workshop Tavern parent host', () => {
             }
           : { ...base, type: 'capture-snapshot' };
       childPort.postMessage({
-        schemaVersion: invalidInput === 'future version' ? 4 : 1,
+        schemaVersion: invalidInput === 'future version' ? 5 : 1,
         data,
       });
 

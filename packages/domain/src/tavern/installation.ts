@@ -1,11 +1,21 @@
 import { injectionId, isCardOwner, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { mvuScopeSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import type { WorkshopTavernApplyPlan, WorkshopTavernReplacementRecordV1 } from './contracts';
+import type { BuiltinMembership, WorkshopTavernApplyPlan, WorkshopTavernReplacementRecordV1 } from './contracts';
 
 type Target = WorkshopTavernApplyPlan['target'];
 type ReleaseCoordinate = Pick<Target['packages'][number]['release'], 'packageId' | 'version'>;
 type MvuScope = typeof mvuScopeSchema.options[number];
+
+/** Project exactly the recorded membership for capture, planning, comparison and readback. */
+export function builtinMembership(value: BuiltinMembership | null | undefined) {
+  return value?.installedBuiltinDlcs ? {
+    installedBuiltinDlcs: value.installedBuiltinDlcs,
+    ...(value.automaticBuiltinDlcs?.length && { automaticBuiltinDlcs: value.automaticBuiltinDlcs }),
+    ...(value.excludedBuiltinDlcs && { excludedBuiltinDlcs: value.excludedBuiltinDlcs }),
+    ...(value.coreVersion && { coreVersion: value.coreVersion }),
+  } : null;
+}
 
 function mvuSuffix(scope: MvuScope): string {
   return `[mvu_${scope}]`;

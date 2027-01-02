@@ -11,7 +11,6 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
-  createLocalPreviewProposalStateV1,
   LocalPreviewProposalInvariantError,
   selectLocalPreviewActualStateV1,
   type LocalPreviewProposalStateV1,
@@ -120,7 +119,7 @@ export function rebuildWorkshopPreviewActualState(
     installedReplacements,
   });
   return {
-    proposalState: selectLocalPreviewActualStateV1(proposalState ?? createLocalPreviewProposalStateV1(), actual),
+    proposalState: selectLocalPreviewActualStateV1(proposalState, actual),
     installedReplacements,
   };
 }

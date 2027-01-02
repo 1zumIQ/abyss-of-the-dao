@@ -5,6 +5,7 @@ import fc from 'fast-check';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
+import { cardDlcs } from '@daoyuan/content/workshop-identity';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -378,13 +379,15 @@ describe('local PubGrub resolver adapter', () => {
     }));
   });
 
-  it('solves every native selection without artifacts and respects persisted exclusions', async () => {
+  it('keeps native selections and lets transitive dependencies select any offered built-in without artifacts', async () => {
     const { card } = await loadPublishedCardCoreSnapshot('5.7.0');
     const version = card.coreVersion;
     const bundles = card.preinstalledDlcs!;
-    const owner = bundles[0]!.packageId;
+    const offered = cardDlcs(version).map(dlc => dlc.packageId).sort();
+    const dependencies = Object.fromEntries(offered.map(id => [id, version]));
     const index = pinnedIndex([
-      { packageId: A_ID, releases: [release('2.0.0', { [owner]: version })] },
+      { packageId: A_ID, releases: [release('2.0.0', { [B_ID]: '*' })] },
+      { packageId: B_ID, releases: [release('1.0.0', dependencies)] },
     ]);
     const subject = createLocalPreviewResolverV1({
       registryIndex: { ...index, current: { ...index.current, cardManifests: [card] } },
@@ -408,22 +411,17 @@ describe('local PubGrub resolver adapter', () => {
       });
       expect(solve.result).toMatchObject({ status: 'resolved', packages: [], loadOrder: [CORE_ID, ...ids] });
     }
-    const target = capture([]);
-    const add = { kind: 'add-package', packageId: A_ID, packageType: 'dlc' } as const;
-    const ordinary = await prepareLocalPreviewProposalActionV1(target, {
-      resolver: subject, action: add,
+    const { ports, solved } = proposalPorts(subject);
+    const added = await commitProposalAction(capture([]), {
+      action: { kind: 'add-package', packageId: A_ID, packageType: 'dlc' }, ...ports,
     });
-    expect(ordinary.result).toMatchObject({
-      status: 'unsatisfiable',
-      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
+    expect(solved).toEqual([expect.objectContaining({ status: 'resolved', loadOrder: [CORE_ID, ...offered, B_ID, A_ID] })]);
+    expect(added.packages.map(pkg => pkg.id)).toEqual([B_ID, A_ID]);
+    expect(automaticBuiltinDlcs(added.core)).toEqual(offered);
+    const removed = await commitProposalAction(added, {
+      action: { kind: 'remove-package', packageId: A_ID }, ...ports,
     });
-    const confirmed = await prepareLocalPreviewProposalActionV1(target, {
-      resolver: subject,
-      action: { kind: 'package-batch', actions: [{ ...add, packageId: owner }, add] },
-    });
-    expect(confirmed.result).toMatchObject({
-      status: 'resolved', packages: [{ packageId: A_ID }], loadOrder: [CORE_ID, owner, A_ID],
-    });
+    expect(removed.core?.installedBuiltinDlcs).toEqual([]);
   });
 
   it('cannot remove the character-pool DLC while a historical dependent remains', async () => {

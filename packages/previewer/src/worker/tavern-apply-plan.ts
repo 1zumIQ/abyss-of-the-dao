@@ -1,4 +1,4 @@
-import { replacementOwnerChanged } from '@daoyuan/domain/tavern/installation';
+import { builtinMembership, replacementOwnerChanged } from '@daoyuan/domain/tavern/installation';
 import { capturedBuiltinRecord } from '@daoyuan/previewer/domain/core-originals';
 import { builtinInstallationIssue } from '@daoyuan/domain/card-manifest';
 import { isCardOwner } from '@daoyuan/content/workshop-identity';
@@ -8,7 +8,7 @@ import {
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV4,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernPlanReleaseV1,
@@ -1388,11 +1388,16 @@ export function createWorkshopTavernApplyPlanDraft(
   }
 
   const installation = input.snapshot.tavern?.installation;
-  const observed = installation?.installedBuiltinDlcs;
-  const selected = input.mode === 'proposal' ? input.proposal.core?.installedBuiltinDlcs : undefined;
-  const automatic = input.mode === 'proposal' ? automaticBuiltinDlcs(input.proposal.core) : [];
+  const proposal = input.mode === 'proposal' ? input.proposal : null;
+  const selected = proposal?.core?.installedBuiltinDlcs;
+  const automatic = automaticBuiltinDlcs(proposal?.core ?? null);
+  // A declined suggestion only affects this proposal. Persist an uninstall
+  // of an installed DLC or keep a previously recorded explicit removal.
+  const captured = proposal?.actual?.core;
+  const excluded = proposal?.hardExclusions.filter(id =>
+    captured?.installedBuiltinDlcs?.includes(id) || captured?.excludedBuiltinDlcs?.includes(id));
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV3.parse({
+    workshopTavernApplyPlanSchemaV4.parse({
       kind: 'source-target',
       snapshotId: input.snapshotId,
       registry: {
@@ -1403,11 +1408,7 @@ export function createWorkshopTavernApplyPlanDraft(
       evidence: releaseDocuments.map(({ release }) => release),
       source: {
         packages: sourcePackages,
-        ...(observed && {
-          installedBuiltinDlcs: observed,
-          ...(installation.automaticBuiltinDlcs && { automaticBuiltinDlcs: installation.automaticBuiltinDlcs }),
-          ...(installation.coreVersion && { coreVersion: installation.coreVersion }),
-        }),
+        ...builtinMembership(installation),
         cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
           sourceId: change.sourceId,
           entryId: change.entryId,
@@ -1426,7 +1427,11 @@ export function createWorkshopTavernApplyPlanDraft(
       },
       target: {
         packages: targetPackages,
-        ...(selected && { installedBuiltinDlcs: selected, ...(automatic.length && { automaticBuiltinDlcs: automatic }) }),
+        ...(selected && {
+          installedBuiltinDlcs: selected,
+          ...(automatic.length && { automaticBuiltinDlcs: automatic }),
+          ...(excluded?.length && { excludedBuiltinDlcs: excluded }),
+        }),
         ...(input.mode === 'proposal' && input.binding.status === 'exact'
           && (selected || replacements.target.some(({ target }) => isCardOwner(target.packageId)))
           && { coreVersion: input.binding.coreVersion }),

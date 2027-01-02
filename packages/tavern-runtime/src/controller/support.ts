@@ -3,6 +3,7 @@ import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type {
+  BuiltinMembership,
   CharacterScriptSynchronization,
   WorkshopTavernApplyPlan,
   WorkshopTavernPlanReleaseV1,
@@ -80,10 +81,7 @@ export type MaterializedApplySource = Readonly<{
   scripts: readonly MaterializedSourceScriptEntry[];
 }>;
 
-export type MaterializedApplyTarget = Readonly<{
-  installedBuiltinDlcs?: WorkshopTavernInstallationLedger['installedBuiltinDlcs'];
-  automaticBuiltinDlcs?: WorkshopTavernInstallationLedger['automaticBuiltinDlcs'];
-  coreVersion?: WorkshopTavernInstallationLedger['coreVersion'];
+export type MaterializedApplyTarget = Readonly<BuiltinMembership & {
   managedName: string;
   packages: WorkshopTavernInstallationLedger['packages'];
   /** The Ledger's replacement records after this apply. */

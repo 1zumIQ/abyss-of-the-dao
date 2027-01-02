@@ -3,7 +3,7 @@ import {
   workshopTavernRegexEnabledFromDisabled,
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexLocatorV1,
-  type WorkshopTavernCapturedInstallationSummaryV3,
+  type WorkshopTavernSnapshot,
   type WorkshopTavernObservableEntryV2,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernScriptExecutionV1,
@@ -221,7 +221,7 @@ export type LocalSnapshotV1 = Readonly<{
   tavern: Readonly<{
     snapshotId: string;
     /** The captured Ledger, including the installed in-place replacements. */
-    installation: WorkshopTavernCapturedInstallationSummaryV3 | null;
+    installation: WorkshopTavernSnapshot['installation'];
     diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][];
     /** Every stored item of a covered collection the capture could not use. */
     unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[];

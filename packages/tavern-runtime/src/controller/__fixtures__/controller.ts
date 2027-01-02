@@ -1,12 +1,14 @@
+import { builtinMembership } from '@daoyuan/domain/tavern/installation';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV4,
   type WorkshopTavernInstallationOwnership,
   type WorkshopTavernApplyPlan,
+  type WorkshopTavernSnapshot,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernReleaseIdentityV1,
   type WorkshopTavernArtifactTransferV1,
@@ -355,7 +357,7 @@ export function currentPlan(input: object): WorkshopTavernApplyPlan {
     ...state,
     packages: state.packages.map(tag),
   });
-  return workshopTavernApplyPlanSchemaV3.parse({
+  return workshopTavernApplyPlanSchemaV4.parse({
     ...plan,
     source: side(plan.source),
     target: side(plan.target),
@@ -412,14 +414,8 @@ export function capturedSourceReplacements(
 }
 
 /** The plan source restates the Ledger's membership and the card it was recorded on. */
-export function recordedMembership(
-  snapshot: Readonly<{ installation?: Readonly<{ installedBuiltinDlcs?: readonly string[]; coreVersion?: string }> | null }>,
-) {
-  const installation = snapshot.installation;
-  return installation?.installedBuiltinDlcs ? {
-    installedBuiltinDlcs: [...installation.installedBuiltinDlcs],
-    ...(installation.coreVersion && { coreVersion: installation.coreVersion }),
-  } : {};
+export function recordedMembership(snapshot: Pick<WorkshopTavernSnapshot, 'installation'>) {
+  return builtinMembership(snapshot.installation);
 }
 
 export function fixtureRelease(version: string, sha256: string, documentSha256: string): WorkshopTavernReleaseIdentityV1 {

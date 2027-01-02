@@ -367,7 +367,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).scripts).toEqual([]);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).coverage.characterScripts).toBe(false);
     // Shipped wire contract: the snapshot envelope version hosts write.
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(7);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(8);
     const current = withoutComponentSelection(withoutScriptCoverage);
     const v6Bytes = encodeWorkshopTavernSnapshotBytes(current);
     // Without an installation the snapshot is written down-level as v6.
@@ -389,7 +389,7 @@ describe('Workshop Tavern protocol codecs', () => {
       JSON.stringify({ schemaVersion: 5, data: withoutScriptCoverage }),
     )))).toContainEqual(zodIssue(['data', 'coverage'], 'unrecognized_keys', { keys: ['characterScripts', 'scriptExecution'] }));
     expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 8, data: current }),
+      JSON.stringify({ schemaVersion: 9, data: current }),
     )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_union', { discriminator: 'schemaVersion' }));
     // Whitespace preserves the decoded shape but fails canonical comparison.
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
@@ -978,7 +978,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernFrameMessageCodec.safeDecode(legacyV1Frame).success)
       .toBe(false);
     expect(workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId,

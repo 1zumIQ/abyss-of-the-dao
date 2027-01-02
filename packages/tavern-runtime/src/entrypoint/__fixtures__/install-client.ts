@@ -1,7 +1,7 @@
 /** Test-only protocol client. All mutation, signing verification and CAS are production owners. */
 import {
   decodeWorkshopTavernSnapshotBytes, WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, workshopTavernFrameMessageCodec,
-  workshopTavernFrameMessageDataSchemaV3, type WorkshopTavernHostMessage,
+  workshopTavernFrameMessageDataSchemaV4, type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 import type { InstallVariant, ScriptFixture, PrepareInstall } from '../../../testing/install-input';
 import { createSillyTavernWorkshopAdapter } from '../../adapters';
@@ -28,7 +28,7 @@ export function nativeInstallClient(
   const events: ReturnType<typeof summarize>[] = [];
   const send = async (message: Record<string, unknown>) => {
     const current: WorkshopTavernHostMessage[] = [];
-    const data = workshopTavernFrameMessageDataSchemaV3.parse({ source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, ...identity, actionId: `install_action_${++action}`, ...message });
+    const data = workshopTavernFrameMessageDataSchemaV4.parse({ source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, ...identity, actionId: `install_action_${++action}`, ...message });
     await controller.handle(workshopTavernFrameMessageCodec.decode(workshopTavernFrameMessageCodec.encode(data)).data, event => {
       events.push(summarize(event));
       current.push(event);
