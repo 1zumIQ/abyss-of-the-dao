@@ -1,8 +1,11 @@
-import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
+import { defineMessages, translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 
-import type { DirectoryInjectionReason, DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
+import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 
-/** What keeps the directories from being filtered, and the step that fixes it. Chat, configuration and Repair share them. */
+/**
+ * What keeps the directories from being filtered, and the one step that fixes it. Chat, configuration and Repair share
+ * them. `{directories}` names the entries by the title and UID the card gives them.
+ */
 const messages = defineMessages({
   en: {
     'card-unrecognized': 'Workshop doesn’t recognize this card, so it can’t filter its faction and character directories. If you renamed the card, restore its original name.',
@@ -12,14 +15,19 @@ const messages = defineMessages({
     'managed-worldbook-unbound': 'This character’s Workshop worldbook isn’t linked, so disabled factions or characters may appear in the prompt. In Workshop, open Settings › Migration › Repair and select Restore link.',
     'injection-unrecorded': 'This character’s Workshop worldbook has no complete Workshop Injection record, so disabled factions or characters may appear in the prompt.',
     'primary-worldbook-missing': 'This character’s primary worldbook can’t be found, so its directories can’t be filtered. Link it again in Tavern.',
-    'controller-missing': 'The primary worldbook has no directory controller, or has it twice, so disabled factions or characters may appear in the prompt. Restore the entry from the card’s own worldbook.',
-    'controller-original': 'The directory controllers are back to the card’s originals, likely after it was imported again, so disabled factions or characters may appear in the prompt.',
-    'controller-changed': 'A directory controller was edited and no longer reads its directories from Workshop, so disabled factions or characters may appear in the prompt. Undo the edit, or restore the entry on the configuration page.',
-    'controller-incomplete': 'A directory controller has missing, duplicate or modified reads. The prompt may include duplicate or disabled entries. Open Checks to review and restore the controller.',
-    directory: 'Workshop can’t filter this card’s directories, so disabled factions or characters may appear in the prompt. Open Workshop to check the card.',
+    'controller-missing': 'The primary worldbook has no controller for {directories}, or has it twice, so disabled factions or characters may appear in the prompt. Restore the entry from the card’s own worldbook.',
+    'controller-original': 'The controller for {directories} is back to the card’s original, likely after the card was imported again, so disabled factions or characters may appear in the prompt.',
+    'controller-changed': 'The controller for {directories} was edited and no longer reads from Workshop, so disabled factions or characters may appear in the prompt.',
+    'controller-incomplete': 'The controller for {directories} has missing, duplicate or modified reads, so duplicate or disabled entries may appear in the prompt.',
+    'entry-missing': 'The primary worldbook has no entry for {directories}, so that directory can’t be filtered. Restore it in Tavern from the card’s own worldbook.',
+    'entry-repeated': 'The primary worldbook has more than one entry for {directories}, so disabled factions or characters may appear in the prompt. Keep one of them in Tavern.',
+    'entry-retitled': 'The entry for {directories} has another title in the primary worldbook, so disabled factions or characters may appear in the prompt. Change its title back in Tavern.',
+    'rows-invalid': '{directories} has missing or repeated lines, so disabled factions or characters may appear in the prompt.',
+    directory: '“{title}” (UID {uid})',
+    separator: ', ',
     unrecoverable: 'The primary worldbook mixes these reads with other edits, so Workshop doesn’t recover it automatically. Adding Workshop Injection on the configuration page replaces edits to the directory controllers.',
-    record: 'To recover, open the configuration page in Workshop, review the plan and save.',
-    restore: 'To recover, open the configuration page in Workshop, review the changes and save.',
+    plan: 'To recover, open the configuration page in Workshop, review the changes and save.',
+    check: 'Open Checks on the configuration page in Workshop to restore the entry.',
   },
   zh: {
     'card-unrecognized': '工坊无法识别此角色卡，因此无法过滤势力和人物目录。如果修改过角色卡名称，请恢复原名。',
@@ -29,39 +37,41 @@ const messages = defineMessages({
     'managed-worldbook-unbound': '当前角色的工坊世界书未关联，已关闭的势力或人物可能出现在提示词中。请在工坊的「设置 › 迁移 › 修复」中选择「恢复关联」。',
     'injection-unrecorded': '当前角色的工坊世界书缺少完整的创意工坊注入记录，已关闭的势力或人物可能出现在提示词中。',
     'primary-worldbook-missing': '找不到当前角色的主世界书，无法过滤目录。请在酒馆中重新关联。',
-    'controller-missing': '主世界书缺少目录控制条目，或存在重复条目，已关闭的势力或人物可能出现在提示词中。请从角色卡自带的世界书中恢复该条目。',
-    'controller-original': '目录控制条目已变回角色卡原文，可能是重新导入角色卡所致，已关闭的势力或人物可能出现在提示词中。',
-    'controller-changed': '目录控制条目被修改，不再从工坊读取目录，已关闭的势力或人物可能出现在提示词中。请撤销修改，或在配置页还原该条目。',
-    'controller-incomplete': '目录控制条目的读取有缺失、重复或改动，提示词中可能出现重复或已关闭的内容。请到「检查」中查看并还原对应条目。',
-    directory: '工坊无法过滤此角色卡的目录，已关闭的势力或人物可能出现在提示词中。请打开工坊检查角色卡。',
+    'controller-missing': '主世界书缺少{directories}的控制条目，或存在重复条目，已关闭的势力或人物可能出现在提示词中。请从角色卡自带的世界书中恢复该条目。',
+    'controller-original': '{directories}的控制条目已变回角色卡原文，可能是重新导入角色卡所致，已关闭的势力或人物可能出现在提示词中。',
+    'controller-changed': '{directories}的控制条目被修改，不再从工坊读取目录，已关闭的势力或人物可能出现在提示词中。',
+    'controller-incomplete': '{directories}的控制条目有缺失、重复或改动的读取，提示词中可能出现重复或已关闭的内容。',
+    'entry-missing': '主世界书中没有{directories}条目，无法过滤该目录。请在酒馆中从角色卡自带的世界书恢复它。',
+    'entry-repeated': '主世界书中有多个{directories}条目，已关闭的势力或人物可能出现在提示词中。请在酒馆中只保留一个。',
+    'entry-retitled': '主世界书中{directories}条目的标题已被修改，已关闭的势力或人物可能出现在提示词中。请在酒馆中改回原标题。',
+    'rows-invalid': '{directories}有缺失或重复的行，已关闭的势力或人物可能出现在提示词中。',
+    directory: '「{title}」（UID {uid}）',
+    separator: '、',
     unrecoverable: '主世界书中的工坊读取代码夹杂其他改动，因此不会自动恢复。在配置页添加创意工坊注入会覆盖对目录控制条目的改动。',
-    record: '如需恢复，请打开工坊的配置页，检查方案后保存。',
-    restore: '如需恢复，请打开工坊的配置页，检查更改后保存。',
+    plan: '如需恢复，请打开工坊的配置页，检查更改后保存。',
+    check: '请打开工坊配置页的「检查」，还原该条目。',
   },
 });
 
-function reasonKey(reason: DirectoryInjectionReason) {
-  switch (reason) {
-    case 'entry-missing':
-    case 'entry-repeated':
-    case 'entry-retitled':
-    case 'rows-invalid':
-      return 'directory';
-    default:
-      return reason;
-  }
+/** The step a surface away from the configuration page adds, where only that page has the plan or the entry's check. */
+function pageStep({ reason, recovery }: DirectoryInjectionStatus) {
+  // Restore link is part of its own reason, because no plan offers it.
+  if (recovery === 'record' || recovery === 'restore') return 'plan';
+  return reason === 'controller-changed' || reason === 'controller-incomplete' || reason === 'rows-invalid' ? 'check' : null;
 }
 
-/** Null while every directory is filtered. A surface that shows the recovery plan itself leaves out where to find it. */
+/** Null while every directory is filtered. The configuration page shows the plan and the checks itself, so it names no way there. */
 export function describeDirectoryInjection(
-  { reason, recovery }: DirectoryInjectionStatus,
+  status: DirectoryInjectionStatus,
   locale: Locale,
-  { besidePlan = false }: Readonly<{ besidePlan?: boolean }> = {},
+  { onConfigurationPage = false }: Readonly<{ onConfigurationPage?: boolean }> = {},
 ): string | null {
+  const { reason, recovery, affected } = status;
   if (reason === null) return null;
-  const parts: (keyof typeof messages.en)[] = [reasonKey(reason)];
-  if (recovery === null && (reason === 'managed-worldbook-missing' || reason === 'injection-unrecorded')) parts.push('unrecoverable');
-  // Restore link is part of its own reason, because no plan offers it.
-  if (!besidePlan && (recovery === 'record' || recovery === 'restore')) parts.push(recovery);
-  return parts.map(part => translate(messages, locale, part)).join(locale === 'zh' ? '' : ' ');
+  const text = (key: keyof typeof messages.en, params?: MessageParameters) => translate(messages, locale, key, params);
+  const parts = [text(reason, { directories: affected.map(directory => text('directory', directory)).join(text('separator')) })];
+  if (recovery === null && (reason === 'managed-worldbook-missing' || reason === 'injection-unrecorded')) parts.push(text('unrecoverable'));
+  const step = onConfigurationPage ? null : pageStep(status);
+  if (step) parts.push(text(step));
+  return parts.join(locale === 'zh' ? '' : ' ');
 }

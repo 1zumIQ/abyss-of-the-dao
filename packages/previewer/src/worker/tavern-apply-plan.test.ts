@@ -2273,6 +2273,7 @@ describe('Workshop Tavern package apply plan', () => {
       },
       proposalState: input.proposal,
       packageIntents: new Map(),
+      originalsUnavailable: undefined,
       evidenceClosure: {
         ...input.evidenceClosure!,
         releases: [{

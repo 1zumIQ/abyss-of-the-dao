@@ -547,7 +547,9 @@ describe('PreviewPanel', () => {
         return <PreviewPanelContent
           expanded={expanded}
           onExpandedChange={setExpanded}
+          onViewRequest={() => undefined}
           preview={testState.preview!}
+          viewRequest={null}
           applyAction={<Popover>
             <PopoverTrigger asChild><button type="button">Panel menu</button></PopoverTrigger>
             <PopoverContent><button type="button">Menu action</button></PopoverContent>
@@ -650,6 +652,17 @@ describe('PreviewPanel', () => {
       expect(within(inspector()).getAllByRole('button', { name: t('resolve_automatically') })).toHaveLength(1);
     });
 
+    it('withdraws the last result when a newer repair fails', async () => {
+      const preview = createPreview('resolution-incomplete');
+      const repair = vi.fn<WorkshopPreviewContextValue['actions']['repair']>(async () => 'failed').mockResolvedValueOnce('applied');
+      testState.preview = { ...preview, actions: { ...preview.actions, repair } };
+      renderWithNotices(<Panel />);
+      fireEvent.click(await screen.findByRole('button', { name: t('resolve_automatically') }));
+      await screen.findByText(t('adjusted_automatically'));
+      fireEvent.click(await screen.findByRole('button', { name: t('resolve_automatically') }));
+      await waitFor(() => expect(screen.queryByText(t('adjusted_automatically'))).not.toBeInTheDocument());
+    });
+
     it('hides the repair action when the verdict is already determined', async () => {
       const preview = createPreview();
       testState.preview = { ...preview, state: { ...preview.state, projection: invalidVerdictProjection() } };
@@ -721,6 +734,40 @@ describe('PreviewPanel', () => {
     });
   });
 
+  describe('Tavern card on screen', () => {
+    const retired = (fields: Partial<WorkshopPreviewContextValue['tavern']>): WorkshopPreviewContextValue => {
+      const preview = savablePreview();
+      return { ...preview, tavern: { ...preview.tavern, snapshotAvailable: false, ...fields } };
+    };
+
+    it.each([
+      ['a failed reread', {}, 'tavern.previous', 'tavern.previous.detail'],
+      ['an ended session', { bridge: { status: 'invalidated', reason: 'closed', dismissible: true } }, 'tavern.expired', 'tavern.reopenPrevious'],
+    ] as const)('says in the dock, closed and open, that the card is the previous preview after %s', async (_name, fields, title, detail) => {
+      testState.preview = retired(fields);
+      renderWithNotices(<Panel />);
+      await screen.findByRole('region', { name: t('preview') });
+      const text = `${t(title)} · ${t(detail)}`;
+      expect(within(dock()).getByText(text)).toBeVisible();
+      fireEvent.click(expandToggle());
+      await findMap();
+      expect(within(dock()).getByText(text)).toBeVisible();
+    });
+
+    it('opens the dock on what a prepared save changes', async () => {
+      testState.preview = prepared(savablePreview());
+      renderWithNotices(<Panel />);
+      await screen.findByRole('region', { name: t('preview') });
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: tavern('review_changes') }));
+      await findMap();
+      expect(inspectorTab('inspector.adjustments')).toHaveAttribute('aria-selected', 'true');
+      // The same request works again after the player looked elsewhere.
+      fireEvent.click(inspectorTab('inspector.checks'));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: tavern('review_changes') }));
+      expect(inspectorTab('inspector.adjustments')).toHaveAttribute('aria-selected', 'true');
+    });
+  });
+
   describe('Tavern save on a phone', () => {
     const pageActions = async () => within(
       await screen.findByRole('toolbar', { name: translate(uiMessages, 'en', 'pageActions') }),
@@ -758,7 +805,7 @@ describe('PreviewPanel', () => {
         act(() => setClientLocale(locale));
         const counts = tavern('diff.summary.counts', { adjustments: 2, entries: 3 }, locale);
         expect(screen.getByRole('dialog')).toHaveTextContent(
-          tavern('value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen', { value1: counts }, locale),
+          tavern('prepared.summary', { changes: counts }, locale),
         );
       } finally {
         act(() => setClientLocale('en'));

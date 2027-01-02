@@ -151,6 +151,7 @@ import {
   WorkshopTavernBridgeTransportError,
 } from '@daoyuan/previewer/workshop/client/errors';
 import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
+import { tavernSnapshotMessages } from '@daoyuan/previewer/workshop/panel/tavern-snapshot-messages';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { createLocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
@@ -186,9 +187,10 @@ import {
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewSession';
 import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
+import { replaceMessages } from './useReplaceGuard';
 import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
 import { getCapturedDirectoryInjection } from '@daoyuan/previewer/workshop/client/directory-injection-status';
-import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
+import { publishWorkshopMigrationHandoff, type WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 
 const installText = (key: keyof typeof packageInstallMessages.en, parameters?: MessageParameters) => (
   translate(packageInstallMessages, 'en', key, parameters)
@@ -1620,6 +1622,41 @@ describe('Workshop preview Tavern failures', () => {
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
   });
 
+  it('retries a failed reread at once, and asks again only after newer work', async () => {
+    const edited = (undoDepth: number): WorkshopPreviewWorkerViewState => ({
+      ...READY_STATE, card: { status: 'exact', coreVersion: '5.7.1' }, undoDepth, projection: { ...READY_STATE.projection },
+    });
+    const session = createObservableSessionPort();
+    renderWithNotices(boundary(() => session.port, (
+      <PreviewConsumer>
+        {(current) => <TavernSnapshotPicker preview={current}>{({ action }) => action}</TavernSnapshotPicker>}
+      </PreviewConsumer>
+    )));
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().state.analysis.reason).toBe(READY_STATE.analysis.reason));
+    await session.publish(edited(1));
+    tavernBridge.client.captureSnapshot.mockReset().mockRejectedValue(new WorkshopTavernBridgeTransportError('capture', 'timeout'));
+    const captures = tavernBridge.client.captureSnapshot.mock.calls;
+    const read = async (name: string) => {
+      const before = captures.length;
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]!); });
+      await waitFor(() => expect(preview().tavern.operation.status).not.toBe('capturing'));
+      return captures.length - before;
+    };
+    const readAgain = translate(tavernSnapshotMessages, 'en', 'read_again');
+    const discard = translate(replaceMessages, 'en', 'confirmTavern');
+
+    expect(await read(readAgain)).toBe(0);
+    expect(await read(discard)).toBe(1);
+    expect(await read(readAgain)).toBe(1);
+
+    // The card of the failed reread stays editable, and this edit belongs to no read yet.
+    await session.publish(edited(2));
+    expect(await read(readAgain)).toBe(0);
+    expect(await read(discard)).toBe(1);
+    expect(await read(readAgain)).toBe(1);
+  });
+
   it('classifies bridge activation failures as transport failures without showing their detail', async () => {
     const privateDetail = 'private bridge activation detail';
     tavernBridge.client.connect.mockImplementationOnce(() => {
@@ -2067,7 +2104,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
   });
 
   it('tells Settings what the current capture says about the directories until Tavern changes', async () => {
-    const live = { reason: 'managed-worldbook-unbound' as const, recovery: 'relink' as const };
+    const live = { reason: 'managed-worldbook-unbound' as const, affected: [], recovery: 'relink' as const };
     const state = previewViewStateSchema.parse({
       ...READY_STATE,
       card: { status: 'exact', coreVersion: '5.7.1', injection: { live, pending: [], resets: [] } },
@@ -2107,7 +2144,7 @@ describe('Workshop preview package migration', () => {
   beforeEach(() => resetTavernBridgeTestClient());
 
   const CARD_STATE = { ...READY_STATE, card: { status: 'exact' as const, coreVersion: '5.2.0' } };
-  const handoff = {
+  const handoff: WorkshopMigrationHandoff = {
     sourceLabel: 'Bob',
     packages: [
       { packageId: 'mod:pub.one', displayName: 'One' },
@@ -2115,6 +2152,10 @@ describe('Workshop preview package migration', () => {
     ],
     bridgeSession: { releaseId: 'release-test', generation: 1 },
   };
+  type Completed = Extract<WorkshopPreviewMigrationOutcome, { status: 'completed' }>;
+  const completion = (fields: Partial<Completed>): Completed => ({
+    status: 'completed', added: [], present: [], uninstalled: [], failed: [], dependencyConflict: false, ...fields,
+  });
 
   /** A port whose batch adds the given packages and publishes the new state. */
   function batchingPort(addedPackageIds: readonly string[], initialState = CARD_STATE) {
@@ -2180,7 +2221,9 @@ describe('Workshop preview package migration', () => {
     const setPackageIntent = vi.fn(async () => CARD_STATE);
     renderMigration({ ...port, setPackageIntent });
 
-    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['One'], failed: [{ displayName: 'Two', reason: 'package-unavailable' }] });
+    expect(await settle(startMigration())).toEqual(completion({
+      added: ['One'], failed: [{ packageId: 'mod:pub.two', displayName: 'Two', reason: 'package-unavailable' }],
+    }));
     expect(tavernBridge.client.captureSnapshot).toHaveBeenCalled();
     expect(batches).toEqual([[
       { packageId: 'mod:pub.one', intent: { operation: 'add-unlocked' } },
@@ -2192,7 +2235,7 @@ describe('Workshop preview package migration', () => {
   it('reports a lone package the Worker left out as not added', async () => {
     renderMigration(batchingPort([]).port);
     expect(await settle(startMigration({ ...handoff, packages: handoff.packages.slice(0, 1) })))
-      .toEqual({ status: 'completed', added: [], failed: [{ displayName: 'One', reason: 'package-unavailable' }] });
+      .toEqual(completion({ failed: [{ packageId: 'mod:pub.one', displayName: 'One', reason: 'package-unavailable' }] }));
   });
 
   it('reports every package as failed when the batch fails', async () => {
@@ -2203,10 +2246,10 @@ describe('Workshop preview package migration', () => {
       },
     });
 
-    expect(await settle(startMigration())).toEqual(expect.objectContaining({
-      status: 'completed', added: [], failed: [{ displayName: 'One' }, { displayName: 'Two' }],
+    expect(await settle(startMigration())).toEqual({
+      ...completion({ failed: handoff.packages }),
       failure: expect.objectContaining({ details: expect.objectContaining({ code: 'INTERNAL', operation: 'local_preview_migrate_packages' }) }),
-    }));
+    });
   });
 
   it('joins a card read already in flight instead of reading again', async () => {
@@ -2223,7 +2266,7 @@ describe('Workshop preview package migration', () => {
       await waitFor(() => expect(cardReads).toHaveBeenCalledOnce());
       await act(async () => capture.resolve({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
 
-      expect(await settle(outcome)).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
+      expect(await settle(outcome)).toEqual(completion({ added: ['One', 'Two'] }));
       // It joined that read: the Tavern was read once for both callers.
       expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
     } finally {
@@ -2245,41 +2288,84 @@ describe('Workshop preview package migration', () => {
     const { port, batches } = batchingPort(['mod:pub.two'], installed);
     renderMigration(port);
 
-    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['Two'], failed: [] });
+    expect(await settle(startMigration())).toEqual(completion({ added: ['Two'], present: ['One'] }));
     expect(batches).toEqual([[
       { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
     ]]);
   });
 
-  it('previews source switches without installing removed bundles or requiring manual packages', async () => {
-    const packageId = 'dlc:daoyuan.taohuazhuozhuo';
-    const target = {
-      ...CARD_STATE,
-      card: { status: 'exact' as const, coreVersion: '5.7.0', bundleControls: {
-        directoryChanged: false,
-        bundles: [{ packageId, displayName: 'Example', installed: true,
-          entries: [{ entryId: 'peach', enabled: true, editable: true, name: 'Peach' }] }],
-      } },
+  const bundleId = 'dlc:daoyuan.taohuazhuozhuo';
+  /** A card whose built-in DLC is installed, or was uninstalled by the player. */
+  const bundleState = (installed: boolean) => ({
+    ...CARD_STATE,
+    card: { status: 'exact' as const, coreVersion: '5.7.0', bundleControls: {
+      directoryChanged: false,
+      bundles: [{ packageId: bundleId, displayName: 'Example', installed,
+        entries: [{ entryId: 'peach', enabled: true, editable: true, name: 'Peach' }] }],
+    } },
+  });
+  const sourceSwitches = [{ entryId: 'peach', enabled: false }, { entryId: 'star', enabled: true }];
+
+  it.each([
+    ['staged', 1],
+    ['unchanged', 0],
+  ] as const)('previews the source switches this card has, with %s as the result', async (result, steps) => {
+    let state: ReturnType<typeof bundleState> = bundleState(true);
+    let publish = () => undefined as void;
+    const applyDirectSwitch = vi.fn(async () => {
+      state = { ...state, undoDepth: state.undoDepth + steps };
+      publish();
+      return state;
+    });
+    const setPackageIntents = vi.fn(async () => state);
+    renderMigration({
+      getSnapshot: () => state,
+      subscribe: (listener) => { publish = listener; return () => undefined; },
+      applyDirectSwitch,
+      setPackageIntents,
+    });
+    expect(await settle(startMigration({ ...handoff, packages: [], switches: sourceSwitches })))
+      .toEqual(completion({ switches: { requested: 2, matched: 1, result } }));
+    expect(setPackageIntents).not.toHaveBeenCalled();
+    expect(applyDirectSwitch).toHaveBeenCalledExactlyOnceWith({ kind: 'migrate-switches', switches: [sourceSwitches[0]] });
+  });
+
+  it('leaves a DLC that this card has uninstalled alone and names it', async () => {
+    const setPackageIntents = vi.fn(async () => bundleState(false));
+    const applyDirectSwitch = vi.fn(async () => bundleState(false));
+    renderMigration({ getSnapshot: () => bundleState(false), applyDirectSwitch, setPackageIntents });
+    const source = { ...handoff, packages: [{ packageId: bundleId, displayName: 'Example' }], switches: sourceSwitches };
+    expect(await settle(startMigration(source)))
+      .toEqual(completion({ uninstalled: ['Example'], switches: { requested: 2, matched: 0, result: 'unmatched' } }));
+    expect(setPackageIntents).not.toHaveBeenCalled();
+    expect(applyDirectSwitch).not.toHaveBeenCalled();
+  });
+
+  it('holds the switches back while the added packages conflict', async () => {
+    const applyDirectSwitch = vi.fn(async () => bundleState(true));
+    const { port } = batchingPort(['mod:pub.one', 'mod:pub.two'], {
+      ...bundleState(true),
       projection: {
         ...CARD_STATE.projection,
-        packages: [{
-          packageId, actualVersion: null, proposedVersion: '5.7.0',
-          actual: false, proposed: true, hardPinned: false, intent: null,
-        }],
+        overlay: { ...CARD_STATE.projection.overlay, state: 'blocked', items: [{ code: 'DEPENDENCY_UNSATISFIABLE' }] },
       },
-    };
-    const applyDirectSwitch = vi.fn(async () => target);
-    const setPackageIntents = vi.fn(async () => target);
-    renderMigration({ getSnapshot: () => target, applyDirectSwitch, setPackageIntents });
-    const source = { ...handoff, packages: [], switches: [
-      { entryId: 'peach', enabled: false },
-      { entryId: 'star', enabled: true },
-    ] };
-    expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: true });
-    expect(setPackageIntents).not.toHaveBeenCalled();
-    expect(applyDirectSwitch).toHaveBeenCalledExactlyOnceWith({
-      kind: 'migrate-switches', switches: [source.switches[0]],
+    } as unknown as typeof CARD_STATE);
+    renderMigration({ ...port, applyDirectSwitch });
+    expect(await settle(startMigration({ ...handoff, switches: sourceSwitches }))).toEqual(completion({
+      added: ['One', 'Two'], dependencyConflict: true, switches: { requested: 2, matched: 1, result: 'held' },
+    }));
+    expect(applyDirectSwitch).not.toHaveBeenCalled();
+  });
+
+  it('tells a rejected switch step from an unchanged selection', async () => {
+    renderMigration({
+      getSnapshot: () => bundleState(true),
+      applyDirectSwitch: async () => {
+        throw new WorkshopPreviewWorkerActionError({ category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null });
+      },
     });
+    expect(await settle(startMigration({ ...handoff, packages: [], switches: sourceSwitches })))
+      .toEqual(completion({ switches: { requested: 2, matched: 1, result: 'not-applied' } }));
   });
 
   it('never copies switches to an owner added only by the migrated package solve', async () => {
@@ -2291,7 +2377,7 @@ describe('Workshop preview package migration', () => {
     const source = { ...handoff, packages: handoff.packages.slice(0, 1), switches: [
       { entryId: 'peach', enabled: false },
     ] };
-    expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: false });
+    expect(await settle(startMigration(source))).toMatchObject({ added: ['One'], switches: { requested: 1, matched: 0, result: 'unmatched' } });
     expect(setPackageIntents).toHaveBeenCalledWith(expect.any(Array));
     expect(applyDirectSwitch).not.toHaveBeenCalled();
   });

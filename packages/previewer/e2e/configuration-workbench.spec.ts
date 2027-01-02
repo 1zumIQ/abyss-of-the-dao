@@ -387,8 +387,8 @@ test.describe('desktop Tavern command bar', () => {
     const task = await openTask(page, 'confirm');
     await expect(task.getByRole('button', { name: tavern('cancel_apply') })).toBeVisible();
     await expect(task.getByRole('button', { name: tavern('confirm_apply_to_sillytavern') })).toBeEnabled();
-    await expect(page.getByText(tavern('value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen', {
-      value1: tavern('diff.summary.counts', { adjustments: 4, entries: 14 }),
+    await expect(page.getByText(tavern('prepared.summary', {
+      changes: tavern('diff.summary.counts', { adjustments: 4, entries: 14 }),
     }))).toBeVisible();
     await checkRuntimeNotice(page);
     await expectFlatAndStill(page);
@@ -1024,6 +1024,46 @@ test.describe('phone', () => {
       }
       await expectFlatAndStill(page);
       await shot(page, `phone-tavern-${step}`);
+    });
+  }
+
+  for (const [locale, fontSize] of [['en', '100%'], ['en', '125%'], ['zh', '125%']] as const) {
+    test(`at 320px with ${fontSize} text in ${locale} the save, its failure and an expired session stay readable`, async ({ page }) => {
+      const t = { tavern: catalog(tavernSnapshotMessages, locale), preview: catalog(localPreviewMessages, locale), ui: catalog(uiMessages, locale) };
+      await page.setViewportSize({ width: 320, height: 640 });
+      const open = async (state: string) => {
+        await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern${locale === 'zh' ? '&zh=1' : ''}&${state}`);
+        await page.evaluate((size) => { document.documentElement.style.fontSize = size; }, fontSize);
+        await settleAnimations(page);
+      };
+
+      await open('step=confirm');
+      for (const width of [360, 320]) {
+        await page.setViewportSize({ width, height: 640 });
+        for (const key of ['cancel', 'confirm_apply_to_sillytavern'] as const) {
+          const label = dock(page, locale).getByText(t.tavern(key), { exact: true });
+          await expectNoOverflow(label);
+          expect(await covered(label)).toBeNull();
+        }
+      }
+
+      // The failure is announced over the page; inside the sheet that covers it, its report stays in reach.
+      await open('step=failed');
+      await page.getByRole('button', { name: startingWith(catalog(configurationWorkbenchMessages, locale)('phone.status.open', { state: slot })) }).click();
+      const report = page.getByRole('dialog', { name: catalog(configurationWorkbenchMessages, locale)('phone.sheet.checks') })
+        .getByRole('button', { name: t.tavern('copy_failure_details') });
+      await expect(report).toBeVisible();
+      await settleAnimations(page);
+      await expect(report).toBeInViewport({ ratio: 1 });
+      expect(await covered(report)).toBeNull();
+      await expectNoPageOverflow(page);
+
+      await open('step=loaded&session=expired');
+      const source = page.getByRole('status').filter({ hasText: t.preview('tavern.reopenPrevious') });
+      await expect(source).toBeInViewport({ ratio: 1 });
+      await expectNoOverflow(source);
+      expect(await covered(source)).toBeNull();
+      await shot(page, `phone-320-expired-${locale}`);
     });
   }
 

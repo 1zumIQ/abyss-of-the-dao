@@ -1,6 +1,8 @@
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './projection-schema';
+import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { isEntrySwitchEditable, type LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import type { LocalPreviewDiagnosticSubjectV1 } from '@daoyuan/previewer/domain/actual-state';
@@ -35,6 +37,11 @@ export type LocalPreviewDiagnosticDetailV1 =
 export type LocalPreviewDiagnosticDetailsV1 = Readonly<{
   details: readonly LocalPreviewDiagnosticDetailV1[];
   omittedDetailCount: number;
+}>;
+/** What the Worker found of Workshop Injection in the captured books. */
+export type LocalPreviewProjectionInjection = Readonly<{
+  live: DirectoryInjectionStatus | null;
+  resets: readonly Readonly<{ target: WorkshopEntryPatchTarget; title: string }>[];
 }>;
 type LocalPreviewReplacementDetailV1 = Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>;
 type LocalPreviewDetailContributorV1 = LocalPreviewReplacementDetailV1['contributors'][number];
@@ -200,6 +207,13 @@ export function presentEnabledStaticDirectories(state: LocalPreviewProposalState
       kind: 'static-directory' as const, entryId, uid, title: bounded(title), editable: isEntrySwitchEditable(entry),
     }] : [];
   }));
+}
+
+/** The installed entries a reimport returned to the card's original, before the plan restores them. */
+export function presentResetInjectionEntries(entries: LocalPreviewProjectionInjection['resets']): LocalPreviewDiagnosticDetailsV1 {
+  return boundedDetails(entries.map(({ target, title }) => (
+    { kind: 'reset-entry', entryId: bounded(target.entryId), title: bounded(title) }
+  )));
 }
 
 function replacementDetail(
@@ -371,6 +385,7 @@ export function presentLocalPreviewTavernApplyEvidence(
 /** The rejected Tavern apply check, with its bounded package and entry IDs. */
 export function presentLocalPreviewTavernApplyRejection(
   rejection: LocalPreviewTavernApplyRejectionV1,
+  entryTitle: string | null,
 ): LocalPreviewDiagnosticDetailV1 {
   return Object.freeze({
     kind: 'tavern-apply-rejection',
@@ -378,6 +393,8 @@ export function presentLocalPreviewTavernApplyRejection(
     code: workshopTavernApplyPlanErrorCodeV1(rejection.reason),
     packageId: bounded(rejection.packageId),
     entryId: bounded(rejection.entryId),
+    entryTitle: bounded(entryTitle),
+    ...(rejection.evidence && { evidence: rejection.evidence }),
   });
 }
 

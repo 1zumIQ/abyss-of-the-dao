@@ -1,4 +1,5 @@
-import { assessDirectoryInjection, type DirectoryInjection } from '@daoyuan/card-data/directory-injection';
+import { assessDirectoryInjection } from '@daoyuan/card-data/directory-injection';
+import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 import { directoryUids } from '@daoyuan/card-data/bundles';
 import { hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 import type { CardManifestData } from '@daoyuan/domain/card-manifest';
@@ -24,13 +25,11 @@ export function staticDirectoryEntries({ coreVersion, entries }: CardManifestDat
   return directories;
 }
 
-type CapturedStatus = Pick<DirectoryInjection, 'reason' | 'recovery'> | null;
-
 // Switch edits and Undo keep the same immutable capture. Retain only its
 // status, never the compiled filters or the worldbook text they close over.
 const statuses = new WeakMap<LocalSnapshotV1, Readonly<{
   coreVersion: string | undefined;
-  status: CapturedStatus;
+  status: DirectoryInjectionStatus | null;
 }>>();
 
 /**
@@ -40,7 +39,7 @@ const statuses = new WeakMap<LocalSnapshotV1, Readonly<{
 export function capturedDirectoryInjection(
   binding: LocalCardManifestBindingV1 | null,
   snapshot: LocalSnapshotV1 | null,
-): CapturedStatus {
+): DirectoryInjectionStatus | null {
   if (!binding || !snapshot?.tavern) return null;
   const coreVersion = binding.status === 'exact' ? binding.coreVersion : undefined;
   const cached = statuses.get(snapshot);
@@ -61,7 +60,9 @@ export function capturedDirectoryInjection(
       unusableItems: unusableItems.filter(({ scope }) => scope === 'primaryWorldbook'),
     },
   });
-  const status = assessment && Object.freeze({ reason: assessment.reason, recovery: assessment.recovery });
+  const status = assessment && Object.freeze({
+    reason: assessment.reason, affected: assessment.affected, recovery: assessment.recovery,
+  });
   statuses.set(snapshot, { coreVersion, status });
   return status;
 }

@@ -1475,7 +1475,9 @@ describe('Workshop preview Worker runtime', () => {
 
   it.each(directoryInjectionVectors)('reports $name as chat does', async ({ records, bodies, expected }) => {
     const { harness, checked } = await importInstalledInjection({ bodies }, undefined, { version: '5.7.1', records });
-    expect(checked.card?.injection?.live ?? null).toEqual(expected && { reason: expected.reason, recovery: expected.recovery });
+    const live = checked.card?.injection?.live;
+    expect(live ? { reason: live.reason, recovery: live.recovery } : null)
+      .toEqual(expected && { reason: expected.reason, recovery: expected.recovery });
     if (expected?.reason === null) {
       expect(checked.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
       expect(checked.card?.injection?.resets).toEqual([]);
@@ -1495,7 +1497,10 @@ describe('Workshop preview Worker runtime', () => {
 
   it.each(['no-book', 'none', 'one-controller-missing'] as const)('plans the recovery of leftover reads on first open with %s', async records => {
     const { harness, snapshotId, pool, addMod, checked } = await importInstalledInjection({}, undefined, { records });
-    const live = { reason: records === 'no-book' ? 'managed-worldbook-missing' : 'injection-unrecorded', recovery: 'record' };
+    const live = { reason: records === 'no-book' ? 'managed-worldbook-missing' : 'injection-unrecorded', recovery: 'record', affected: [] };
+    const unfiltered = ({ projection }: typeof checked) => projection.overlay.items.find(({ code }) => code === 'DIRECTORY_FILTERING_UNAVAILABLE');
+    // The plan repairs it, so it is an adjustment to review and not a finding too.
+    expect(unfiltered(checked)).toBeUndefined();
     // An installed injection only gets its missing record back; the others are a suggestion to decline.
     const suggested = records !== 'one-controller-missing';
     expect(checked.card?.injection).toEqual({ live, pending: [{ kind: 'record' }], resets: [] });
@@ -1515,6 +1520,7 @@ describe('Workshop preview Worker runtime', () => {
       const declined = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'remove' } }));
       expect(declined.poolPlan).toBe('static');
       expect(declined.projection.diff.summary.hasChanges).toBe(false);
+      expect(unfiltered(declined)).toMatchObject({ severity: 'warning', details: [{ kind: 'directory-injection', ...live }] });
     }
     // Saving an unrelated MOD keeps every record there is, and after a refusal claims none and writes no slot or controller.
     const withMod = await addMod();
@@ -1565,6 +1571,7 @@ describe('Workshop preview Worker runtime', () => {
     const partial = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [targets[0]!] }));
     expect(partial.projection.capabilities.tavernApply).toBeNull();
     expect(partial.card?.injection).toMatchObject({ pending: [{ kind: 'restore', entries: 1 }], resets: [{ target: targets[1] }] });
+    expect(partial.projection.overlay.items.find(item => item.code === 'CHARACTER_POOL_SLOT_INVALID')?.details).toMatchObject([targets[1]]);
     expect(finalState(await harness.send({ kind: 'undo' })).card?.injection).toEqual(offered);
     harness.runtime.dispose();
   });
@@ -1674,15 +1681,16 @@ describe('Workshop preview Worker runtime', () => {
     expect(direct(checked)?.details).toHaveLength(2);
     await read({});
     const refreshed = finalState(await harness.send({ kind: 'repair' }));
-    expect(refreshed.card?.injection?.live).toEqual({ reason: null, recovery: null });
+    expect(refreshed.card?.injection?.live).toEqual({ reason: null, recovery: null, affected: [] });
     expect(direct(refreshed)).toBeUndefined();
-    expect(refreshed.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
+    const codes = refreshed.projection.graph.verdict.diagnosticCodes;
+    for (const code of ['CHARACTER_POOL_SLOT_INVALID', 'DIRECTORY_FILTERING_UNAVAILABLE', 'INJECTION_ENTRIES_RESET']) expect(codes).not.toContain(code);
     harness.runtime.dispose();
   });
 
   it('never offers a reset for an edited controller', async () => {
     const { harness, checked } = await importInstalledInjection({ bodies: { 93: () => 'Local' } });
-    expect(checked.card?.injection).toEqual({ live: { reason: 'controller-changed', recovery: null }, pending: [], resets: [] });
+    expect(checked.card?.injection).toMatchObject({ live: { reason: 'controller-changed', recovery: null, affected: [{ uid: 24 }, { uid: 36 }] }, pending: [], resets: [] });
     harness.runtime.dispose();
   });
 
@@ -1742,6 +1750,10 @@ describe('Workshop preview Worker runtime', () => {
     const outage = reportedFailures.filter(({ context }) => context.operation === 'preview_card_originals').at(-1);
     expect(checked.card?.originalsUnavailable).toEqual(reason === 'original-unreachable'
       ? { reason: 'timeout', failureId: outage?.failureId } : undefined);
+    // The replacement that needs the original already blocks on it, so the failed read is not a second finding.
+    const unread = ({ projection }: typeof checked) => projection.graph.verdict.diagnosticCodes
+      .filter(code => code === 'REPLACEMENT_ORIGINAL_UNAVAILABLE' || code === 'CARD_ORIGINALS_UNAVAILABLE');
+    expect(unread(checked)).toEqual(['REPLACEMENT_ORIGINAL_UNAVAILABLE']);
     const target = { packageId: 'daoyuan.core', entryId: card.entries.find(item => item.sourceBinding.sourceId === 36)!.entryId };
     const refused = (await harness.send({ kind: 'restore-replacement-targets', targets: [target] }))
       .find(message => message.kind === 'error');
@@ -1754,6 +1766,7 @@ describe('Workshop preview Worker runtime', () => {
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
     expect(restored.undoDepth).toBe(checked.undoDepth + 1);
     expect(restored.card?.originalsUnavailable).toBeUndefined();
+    expect(unread(restored)).toEqual([]);
     harness.runtime.dispose();
   });
 
@@ -2210,11 +2223,14 @@ describe('Workshop preview Worker runtime', () => {
     }
     const state = finalState(responses);
     expect(state).toMatchObject({ poolPlan: 'static', poolFallback: { reason } });
+    expect(state.projection.overlay.items).toContainEqual(expect.objectContaining({ code: 'CHARACTER_POOL_UPDATE_UNAVAILABLE', severity: 'warning' }));
     expect(state.projection.packages).toContainEqual(expect.objectContaining({ packageId, proposedVersion: version }));
     // Bytes that fail verification are recorded; the page already knows the other two.
     expect(state.poolFallback?.failureId).toBe(reportedFailures.at(-1)?.failureId);
     expect(reportedFailures).toHaveLength(outcome === 'tampered' ? 1 : 0);
-    expect(finalState(await harness.send({ kind: 'undo' })).poolFallback).toBeUndefined();
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(undone.poolFallback).toBeUndefined();
+    expect(undone.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_UPDATE_UNAVAILABLE');
     harness.runtime.dispose();
   });
 
@@ -4700,7 +4716,7 @@ describe('Workshop preview Worker runtime', () => {
       diagnostic: 'TAVERN_APPLY_PLAN_INVALID',
       details: [{
         kind: 'tavern-apply-rejection', reason: 'release-identity-conflict',
-        code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT', packageId, entryId: null,
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT', packageId, entryId: null, entryTitle: null,
       }],
     },
     {
@@ -4710,7 +4726,8 @@ describe('Workshop preview Worker runtime', () => {
       diagnostic: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
       details: [{
         kind: 'tavern-apply-rejection', reason: 'unrecorded-regex-not-signed',
-        code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED', packageId, entryId,
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED', packageId, entryId, entryTitle: 'Worker fixture entry',
+        evidence: expect.objectContaining({ kind: 'regex-identity' }),
       }, {
         kind: 'tavern-apply-evidence', fact: expect.objectContaining({ type: 'ledger-regex' }),
       }, {

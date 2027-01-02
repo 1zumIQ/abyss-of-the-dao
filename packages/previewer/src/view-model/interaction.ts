@@ -228,6 +228,12 @@ export type LocalPreviewInteractionNodeV1 = Readonly<z.infer<typeof localPreview
 export type LocalPreviewInteractionEntryV1 = Readonly<
   LocalPreviewInteractionNodeV1['entries'][number]
 >;
+/**
+ * Whether an adjustment was applied; null when a newer one replaced it. The session reports and announces a failed
+ * one, so a control that started it only says that it did not apply.
+ */
+export type LocalPreviewActionResult = boolean | null;
+
 export type LocalPreviewInteractionSwitchActionV1 =
   LocalPreviewDirectSwitchActionV1;
 export type LocalPreviewInteractionPackageContentActionV1 = LocalPreviewPackageContentOperationV1;

@@ -19,6 +19,8 @@ export type EphemeralFileSelection = Readonly<{
   inputRef: RefObject<HTMLInputElement | null>;
   selectedFileName: string | null;
   importFile(file: File): Promise<void>;
+  /** Forgets a file that was chosen but not read, so choosing it again counts as a change. */
+  clearChoice(): void;
 }>;
 
 export function useEphemeralFileSelection(
@@ -29,12 +31,16 @@ export function useEphemeralFileSelection(
   const actionRevision = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const clearChoice = useCallback(() => {
+    if (inputRef.current) inputRef.current.value = '';
+  }, []);
+
   const clearVisibleFileState = useCallback(() => {
     actionRevision.current += 1;
-    if (inputRef.current) inputRef.current.value = '';
+    clearChoice();
     setImporting(false);
     setSelectedFileName(null);
-  }, []);
+  }, [clearChoice]);
 
   useEffect(() => {
     window.addEventListener('pagehide', clearVisibleFileState);
@@ -51,14 +57,15 @@ export function useEphemeralFileSelection(
       if (revision !== actionRevision.current) return;
       if (imported) setSelectedFileName(file.name);
       setImporting(false);
-      if (inputRef.current) inputRef.current.value = '';
+      clearChoice();
     }));
-  }, [actions]);
+  }, [actions, clearChoice]);
 
   return {
     importing,
     inputRef,
     selectedFileName,
     importFile,
+    clearChoice,
   };
 }

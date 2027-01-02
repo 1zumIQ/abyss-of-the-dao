@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 
-import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -13,6 +12,7 @@ import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages'
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { replaceMessages } from '@daoyuan/previewer/workshop/session/useReplaceGuard';
 import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
@@ -143,48 +143,6 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
     })).toBeInTheDocument();
   });
 
-  const ready = (dismissible: boolean) => ({ status: 'ready' as const, releaseId: 'release-1', generation: 1, dismissible });
-  const planned = { snapshotId: 's', previewId: 'p', planHash: 'a'.repeat(64) };
-  it.each([
-    { session: 'connecting', tavern: { bridge: { status: 'connecting' as const } }, hasCard: false, title: 'tavern.line.connecting', detail: 'tavern.line.noneDetail' },
-    { session: 'reading without a card', tavern: { bridge: ready(true), operation: { status: 'capturing' as const } }, hasCard: false, title: 'tavern.line.none', detail: 'tavern.line.reading' },
-    {
-      session: 'saving',
-      tavern: { bridge: ready(false), operation: { status: 'applying' as const, preview: planned, state: null } },
-      hasCard: true,
-      title: 'tavern.line.read',
-      detail: 'tavern.line.saving',
-    },
-    { session: 'prepared', tavern: { bridge: ready(true), operation: { status: 'prepared' as const, preview: planned } }, hasCard: true, title: 'tavern.line.read', detail: 'tavern.line.prepared' },
-    { session: 'failed', tavern: { bridge: { status: 'failed' as const, reason: 'bridge-unavailable' as const, failure: {} } }, hasCard: false, title: 'tavern.line.failed', detail: 'tavern.line.failedDetail' },
-    { session: 'expired', tavern: { bridge: { status: 'invalidated' as const, reason: 'closed' as const, dismissible: true } }, hasCard: true, title: 'tavern.line.expired', detail: 'tavern.line.expiredDetail' },
-  ] as const)('words the Tavern line while the session is $session', ({ tavern, hasCard, title, detail }) => {
-    render(<TavernTaskLine preview={createPreview(tavern as Partial<WorkshopPreviewContextValue['tavern']>, hasCard)} />);
-    expect(screen.getByText(t(title))).toBeInTheDocument();
-    expect(screen.getByText(t(detail))).toBeInTheDocument();
-  });
-
-  it('says what a failed optional read leaves out and offers one report', () => {
-    const known = createPreview();
-    const preview = {
-      ...known,
-      state: {
-        ...known.state,
-        poolFallback: { reason: 'request-timeout' as const },
-        card: {
-          status: 'exact' as const,
-          coreVersion: '5.2.0',
-          originalsUnavailable: { reason: 'network' as const, failureId: '76f711c7-fcef-4db4-902b-b0c67f956ae2' },
-        },
-      },
-    };
-    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
-    render(<>{result.current.poolNotice}</>);
-    expect(screen.getAllByRole('status').map((line) => line.textContent))
-      .toEqual(expect.arrayContaining([t('pool.fallback'), t('originals.unavailable')]));
-    expect(screen.getAllByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toHaveLength(1);
-  });
-
   it('marks the card and core stats empty until they are known', () => {
     const preview = createPreview({}, false);
     const { result } = renderHook(() => useConfigurationSession(preview, { busy: false }));
@@ -242,6 +200,44 @@ describe('ConfigurationPageWorkbench empty canvas', () => {
     render(<ToastProvider><FilePage preview={preview} /></ToastProvider>);
     return { preview, zone: screen.getByRole('region', { name: t('map.empty.dropZone') }) };
   }
+
+  describe('choosing another file over a loaded card', () => {
+    const replacement = new File(['{}'], '林婉儿.json', { type: 'application/json' });
+    const dialog = () => screen.queryByRole('dialog', { name: translate(replaceMessages, 'en', 'title') });
+    const answer = async (key: 'keep' | 'confirmFile') => {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: translate(replaceMessages, 'en', key) })); });
+    };
+
+    async function chooseFile(preview: ReturnType<typeof createPreview>) {
+      render(<ToastProvider><FilePage preview={preview} /></ToastProvider>);
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText(fileT('replace_json_file'), { selector: 'input' }), { target: { files: { item: () => replacement } } });
+      });
+      return preview;
+    }
+
+    it('keeps the card and its adjustments when the player backs out', async () => {
+      const preview = await chooseFile(createPreview());
+      expect(dialog()).toHaveTextContent(translate(replaceMessages, 'en', 'items', { count: 4 }));
+      expect(dialog()).toHaveTextContent(translate(replaceMessages, 'en', 'steps', { count: 3 }));
+      await answer('keep');
+      expect(dialog()).not.toBeInTheDocument();
+      expect(preview.actions.importCardFile).not.toHaveBeenCalled();
+    });
+
+    it('reads the chosen file once the player agrees to discard the adjustments', async () => {
+      const preview = await chooseFile(createPreview());
+      await answer('confirmFile');
+      expect(preview.actions.importCardFile).toHaveBeenCalledExactlyOnceWith(replacement);
+    });
+
+    it('reads it at once over a card without adjustments', async () => {
+      const preview = createPreview();
+      await chooseFile({ ...preview, state: { ...preview.state, undoDepth: 0 } });
+      expect(dialog()).not.toBeInTheDocument();
+      expect(preview.actions.importCardFile).toHaveBeenCalledExactlyOnceWith(replacement);
+    });
+  });
 
   it('opens the file picker’s input from the empty canvas’s button', () => {
     const { zone } = renderFilePage();
@@ -416,68 +412,97 @@ it('keeps bundle installation independent from native switches', async () => {
 
 describe('Workshop Injection on the configuration page', () => {
   const injection = 'dlc:daoyuan.workshop_character_pool';
-  const working = { reason: null, recovery: null };
-  const reset = { reason: 'controller-original', recovery: 'restore' } as const;
-  const unrecorded = { reason: 'managed-worldbook-missing', recovery: 'record' } as const;
+  const working = { reason: null, affected: [], recovery: null } as const;
+  const unrecorded = { reason: 'managed-worldbook-missing', affected: [], recovery: 'record' } as const;
   const sync = { kind: 'sync', from: '5.7.0', to: '5.7.1' } as const;
-  const why = (status: DirectoryInjectionStatus) => describeDirectoryInjection(status, 'en', { besidePlan: true })!;
-  type Injection = NonNullable<NonNullable<WorkshopPreviewContextValue['state']['card']>['injection']>;
+  type State = WorkshopPreviewContextValue['state'];
+  type Injection = NonNullable<NonNullable<State['card']>['injection']>;
+  type Finding = State['projection']['overlay']['items'][number];
 
-  function renderInjection(status: Partial<Injection>, state: Partial<WorkshopPreviewContextValue['state']> = {}) {
+  const finding = (code: Finding['code'], severity: Finding['severity'], details: Finding['details'] = []): Finding => ({
+    code, severity, details, category: 'environment', nodeIds: [], edgeIds: [], unresolvedRelationIds: [], explanations: [],
+    omittedDetailCount: 0,
+  }) as unknown as Finding;
+  const withFindings = (...items: Finding[]): State['projection'] => ({
+    ...createPreview().state.projection,
+    overlay: { ...empty.overlay, state: items.some(({ severity }) => severity === 'blocked') ? 'blocked' : 'warnings', items } as State['projection']['overlay'],
+  });
+
+  function renderInjection(status: Partial<Injection>, state: Partial<State> = {}) {
     const preview = createPreviewContextFixture({
       card: { status: 'exact', coreVersion: '5.7.1', injection: { live: working, pending: [], resets: [], ...status } },
       ...state,
     });
     renderPage(preview, 'desktop', 'tavern');
-    fireEvent.click(screen.getByRole('tab', { name: startsWith(t('inspector.checks')) }));
     return preview;
   }
-  const statuses = () => screen.queryAllByRole('status').map(({ textContent }) => textContent);
+  const openTab = (tab: 'inspector.checks' | 'inspector.adjustments') => {
+    fireEvent.click(screen.getByRole('tab', { name: startsWith(t(tab)) }));
+    return within(screen.getByRole('tabpanel'));
+  };
 
   it.each([
     ['a sync that older scripts may not filter before', { pending: [sync] },
       [t('injection.live.sync'), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
     ['a reset draw list while chat still filters', { pending: [{ kind: 'restore', entries: 1 }] },
       [t('injection.live'), t('injection.pending.restore', { count: 1 })]],
-    ['a sync after the new card reset the controllers', { live: reset, pending: [sync] },
-      [why(reset), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
-    ['a planned recovery', { live: unrecorded, pending: [{ kind: 'record' }] }, [why(unrecorded), t('injection.pending.record')]],
-    ['a planned reset recovery', { live: reset, pending: [{ kind: 'restore', entries: 2 }] },
-      [t('injection.pending.restore', { count: 2 })]],
-    ['nothing planned for directories that chat cannot filter', { live: unrecorded }, [why(unrecorded)]],
-  ] satisfies [string, Partial<Injection>, string[]][])('separates what chat does now from what saving does: %s', (_name, status, expected) => {
+    ['a recovery of a chat that cannot filter', { live: unrecorded, pending: [{ kind: 'record' }] }, [t('injection.pending.record')]],
+  ] satisfies [string, Partial<Injection>, string[]][])('lists in Adjustments what saving does for %s', (_name, status, expected) => {
     renderInjection(status);
-    expect(statuses()).toEqual(expect.arrayContaining(expected));
-    expect(statuses().includes(t('injection.live'))).toBe(expected.includes(t('injection.live')));
-    expect(statuses().includes(why(reset))).toBe(expected.includes(why(reset)));
+    const adjustments = openTab('inspector.adjustments');
+    for (const text of expected) expect(adjustments.getByText(text)).toBeVisible();
+    expect(adjustments.queryAllByText(t('injection.live'))).toHaveLength(expected.includes(t('injection.live')) ? 1 : 0);
   });
 
-  it('says nothing while chat filters the directories and no change is planned', () => {
+  it('says nothing about a working injection that no change touches', () => {
     renderInjection({});
-    expect(screen.queryByText(t('injection.live'))).not.toBeInTheDocument();
+    expect(openTab('inspector.adjustments').queryByText(t('injection.live'))).not.toBeInTheDocument();
   });
 
   it('explains a suggested recovery once and lets the player decline it', async () => {
     const preview = renderInjection({ live: unrecorded, pending: [{ kind: 'record' }] }, { poolPlan: 'suggested' });
-    expect(screen.queryByText(t('pool.suggested'))).not.toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('pool.decline') })); });
+    const adjustments = openTab('inspector.adjustments');
+    expect(adjustments.queryByText(t('pool.suggested'))).not.toBeInTheDocument();
+    await act(async () => { fireEvent.click(adjustments.getByRole('button', { name: t('pool.decline') })); });
     expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injection, { operation: 'remove' });
   });
 
   it('offers no way to decline completing the records of an installed injection', () => {
-    renderInjection({ live: { reason: 'injection-unrecorded', recovery: 'record' }, pending: [{ kind: 'record' }] });
-    expect(statuses()).toContain(t('injection.pending.record'));
-    expect(screen.queryByRole('button', { name: t('pool.decline') })).not.toBeInTheDocument();
+    renderInjection({ live: { reason: 'injection-unrecorded', affected: [], recovery: 'record' }, pending: [{ kind: 'record' }] });
+    const adjustments = openTab('inspector.adjustments');
+    expect(adjustments.getByText(t('injection.pending.record'))).toBeVisible();
+    expect(adjustments.queryByRole('button', { name: t('pool.decline') })).not.toBeInTheDocument();
   });
 
-  it('keeps a declined recovery on offer', async () => {
-    const preview = renderInjection({ live: unrecorded }, { poolPlan: 'static' });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('injection.add') })); });
+  it('keeps a declined recovery on offer beside the directories it leaves unfiltered', async () => {
+    const preview = renderInjection({ live: unrecorded }, {
+      poolPlan: 'static',
+      projection: withFindings(finding('DIRECTORY_FILTERING_UNAVAILABLE', 'warning', [{ kind: 'directory-injection', ...unrecorded }])),
+    });
+    const checks = openTab('inspector.checks');
+    expect(checks.getByText(describeDirectoryInjection(unrecorded, 'en', { onConfigurationPage: true })!)).toBeVisible();
+    await act(async () => { fireEvent.click(checks.getByRole('button', { name: t('injection.add') })); });
     expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injection, { operation: 'add-unlocked' });
   });
 
+  it('explains each failed optional read as a check with its own report', () => {
+    renderInjection({}, {
+      poolFallback: { reason: 'request-timeout' },
+      card: {
+        status: 'exact', coreVersion: '5.7.1',
+        originalsUnavailable: { reason: 'network', failureId: '76f711c7-fcef-4db4-902b-b0c67f956ae2' },
+      },
+      projection: withFindings(finding('CHARACTER_POOL_UPDATE_UNAVAILABLE', 'warning'), finding('CARD_ORIGINALS_UNAVAILABLE', 'warning')),
+    });
+    const checks = openTab('inspector.checks');
+    for (const title of ['character_pool_update_unavailable', 'card_originals_unavailable'] as const) {
+      const check = checks.getAllByRole('article').find(article => within(article).queryByRole('heading', { name: graphT(title) }))!;
+      expect(within(check).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeEnabled();
+    }
+  });
+
   function phoneDirectoryChecks() {
-    const live = { reason: 'controller-incomplete', recovery: null } as const;
+    const live = { reason: 'controller-incomplete', affected: [{ uid: 93, title: 'Controller' }], recovery: null } as const;
     const overview = createPreview().state.projection;
     const target = { packageId: DAOYUAN_CORE_ID, entryId: 'daoyuan.worldbook.controller' };
     const source = { title: 'Controller', uid: 93 };
@@ -505,15 +530,13 @@ describe('Workshop Injection on the configuration page', () => {
       fireEvent.click(within(statusLine()!).getByRole('button', { name: startsWithOpenChecks() }));
       return within(screen.getByRole('dialog', { name: t('phone.sheet.checks') }));
     };
-    return { preview, live, source, target, directories, open };
+    return { preview, source, target, directories, open };
   }
 
-  it('shows each directory and its UID in Checks without duplicating the warnings at the top', () => {
-    const { live, source, directories, open } = phoneDirectoryChecks();
-    expect(screen.queryByText(why(live))).not.toBeInTheDocument();
+  it('shows each directory and its UID in Checks alone', () => {
+    const { source, directories, open } = phoneDirectoryChecks();
     expect(screen.queryByText(graphT('static_directory_enabled'))).not.toBeInTheDocument();
     const sheet = open();
-    expect(sheet.queryByText(why(live))).not.toBeInTheDocument();
     expect(sheet.getByRole('button', { name: source.title })).toBeVisible();
     const rows = sheet.getAllByRole('listitem');
     for (const { title, uid } of directories) {
@@ -555,45 +578,37 @@ describe('Workshop Injection on the configuration page', () => {
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the injection suggestion and its decision together in Checks', () => {
+  it('keeps the injection suggestion and its decision together in Adjustments', () => {
     renderInjection({}, { poolPlan: 'suggested' });
-    expect(screen.getByText(t('pool.suggested'))).toBeVisible();
-    expect(screen.getByRole('button', { name: t('pool.decline') })).toBeEnabled();
+    const adjustments = openTab('inspector.adjustments');
+    expect(adjustments.getByText(t('pool.suggested'))).toBeVisible();
+    expect(adjustments.getByRole('button', { name: t('pool.decline') })).toBeEnabled();
   });
 
-  it('keeps a verified slot reset actionable when the card has no blocking check', async () => {
+  it('keeps a verified reset actionable when it blocks nothing', async () => {
     const target = { packageId: DAOYUAN_CORE_ID, entryId: 'daoyuan.regex.slot' };
-    const preview = renderInjection({ live: null, resets: [{ target, title: 'Draw slot' }] });
-    expect(screen.getByText(t('injection.reset', { names: 'Draw slot' }))).toBeVisible();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('injection.reset.restore') })); });
+    const preview = renderInjection({ resets: [{ target, title: 'Draw slot' }] }, {
+      projection: withFindings(finding('INJECTION_ENTRIES_RESET', 'warning', [{ kind: 'reset-entry', ...target, title: 'Draw slot' } as never])),
+    });
+    const checks = openTab('inspector.checks');
+    expect(checks.getByRole('heading', { name: graphT('injection_entries_reset') })).toBeVisible();
+    await act(async () => { fireEvent.click(checks.getByRole('button', { name: t('injection.reset.restore') })); });
     expect(preview.actions.restoreReplacementTargets).toHaveBeenCalledExactlyOnceWith([target]);
   });
 
-  it('offers to restore only the listed resets from the check that blocks saving', async () => {
+  it('restores every reset together only from the check that blocks saving on several', async () => {
     const resets = [93, 155].map((uid) => ({
       target: { packageId: DAOYUAN_CORE_ID, entryId: `daoyuan.worldbook.${uid}` }, title: `Controller ${uid}`,
     }));
-    const preview = renderInjection({ live: reset, resets }, {
+    const preview = renderInjection({ resets }, {
       analysis: { status: 'verdict', verdict: 'invalid', reason: null },
-      projection: {
-        ...createPreview().state.projection,
-        overlay: {
-          ...empty.overlay, state: 'blocked',
-          items: [{
-            code: 'CHARACTER_POOL_SLOT_INVALID', severity: 'blocked', nodeIds: [ids.core], edgeIds: [],
-            unresolvedRelationIds: [], details: [], omittedDetailCount: 0, explanations: [],
-          }],
-        },
-      },
+      projection: withFindings(finding('CHARACTER_POOL_SLOT_INVALID', 'blocked')),
     });
-    const explanation = t('injection.reset', { names: 'Controller 93, Controller 155' });
-    const finding = within(screen.getAllByRole('article').find(article => (
-      within(article).queryByText(graphT('character_pool_slot_invalid'))
+    const checks = openTab('inspector.checks');
+    const check = within(checks.getAllByRole('article').find(article => (
+      within(article).queryByRole('heading', { name: graphT('character_pool_slot_invalid') })
     ))!);
-    expect(finding.getByText(explanation)).toBeInTheDocument();
-    expect(screen.getAllByText(explanation)).toHaveLength(1);
-    expect(statuses()).not.toContain(why(reset));
-    await act(async () => { fireEvent.click(finding.getByRole('button', { name: t('injection.reset.restore') })); });
+    await act(async () => { fireEvent.click(check.getByRole('button', { name: t('injection.reset.restore') })); });
     expect(preview.actions.restoreReplacementTargets).toHaveBeenCalledExactlyOnceWith(resets.map(({ target }) => target));
   });
 });

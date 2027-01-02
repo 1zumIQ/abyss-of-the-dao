@@ -36,7 +36,7 @@ export function createPreviewContextFixture(
     },
     localDetails: {
       loadNode: vi.fn(async () => { throw new Error('No node detail supplied by this UI fixture'); }),
-      reportFailure: () => null,
+      reportFailure: () => 'No detail supplied by this UI fixture',
       loadEntryContent: vi.fn(async () => { throw new Error('No entry detail supplied by this UI fixture'); }),
       loadReplacementBody: vi.fn(async () => { throw new Error('No entry detail supplied by this UI fixture'); }),
       loadRestoreChanges: vi.fn(async () => { throw new Error('No entry detail supplied by this UI fixture'); }),

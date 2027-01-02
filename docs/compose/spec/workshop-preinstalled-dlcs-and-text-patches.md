@@ -290,9 +290,11 @@ Return the rendered text directly to the calling controller. Never persist gener
 directories to the Worldbook or Ledger. Without injection the original
 card runs independently. If the Runtime API is unavailable or returns a
 nullish result, use the corresponding original `getwi` read and surface
-the loss of filtering. An empty string is a successful result. The host
-names each reason for a nullish result in its
-[degradation notices](./tavern-runtime-host-operations.md#degradation-notices).
+the loss of filtering. An empty string is a successful result. When the
+host has already explained the loss, it returns the original text itself,
+so that the player sees one notice. Its
+[degradation notices](./tavern-runtime-host-operations.md#degradation-notices)
+name each reason and the reads that still end in the controller's own notice.
 
 ## Runtime selection
 

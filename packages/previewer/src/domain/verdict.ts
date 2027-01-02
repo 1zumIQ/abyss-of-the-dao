@@ -37,9 +37,14 @@ export const localPreviewCheckDiagnosticCodes = [
   'CHARACTER_POOL_SLOT_INVALID',
   'WORLDBOOK_DIRECTORY_MISSING',
   'WORLDBOOK_DIRECTORY_INVALID',
+  // What the captured card lacks without blocking the plan.
+  'DIRECTORY_FILTERING_UNAVAILABLE',
+  'INJECTION_ENTRIES_RESET',
+  'CHARACTER_POOL_UPDATE_UNAVAILABLE',
+  'CARD_ORIGINALS_UNAVAILABLE',
 ] as const;
 
-type LocalPreviewCheckDiagnosticCode =
+export type LocalPreviewCheckDiagnosticCode =
   typeof localPreviewCheckDiagnosticCodes[number];
 
 export type LocalPreviewVerdictDiagnosticCode =
@@ -157,6 +162,10 @@ const checkDiagnosticEffects = {
   CHARACTER_POOL_SLOT_INVALID: 'blocking',
   WORLDBOOK_DIRECTORY_MISSING: 'blocking',
   WORLDBOOK_DIRECTORY_INVALID: 'blocking',
+  DIRECTORY_FILTERING_UNAVAILABLE: 'warning',
+  INJECTION_ENTRIES_RESET: 'warning',
+  CHARACTER_POOL_UPDATE_UNAVAILABLE: 'warning',
+  CARD_ORIGINALS_UNAVAILABLE: 'warning',
 } as const satisfies Readonly<Record<
   LocalPreviewCheckDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']

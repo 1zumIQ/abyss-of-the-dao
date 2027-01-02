@@ -100,6 +100,7 @@ type WorkshopTavernApplyHost<Session> = Readonly<{
   currentSession(): Session | null;
   isSessionWritable(session: Session): boolean;
   clearActionError(): void;
+  previewRevision(): number;
   reportFailure(error: unknown, operation: string): WorkshopPreviewFailureUi | null;
   publish(state: WorkshopPreviewTavernState): void;
 }>;
@@ -397,7 +398,7 @@ export class WorkshopTavernApplyController<
       const tavernGeneration = ++this.#generation;
       if (!this.#host.isActive()) return Effect.succeed(false);
       this.#host.clearActionError();
-      this.#setOperation(Object.freeze({ status: 'capturing' }));
+      this.#publish({ operation: Object.freeze({ status: 'capturing' }), spentRevision: this.#host.previewRevision() });
 
       return Effect.gen({ self: this }, function* () {
         const [session] = yield* awaitPort(Promise.all([
@@ -671,11 +672,10 @@ export class WorkshopTavernApplyController<
       this.#host.clearActionError();
       const bridge = prepared.bridge;
       this.#activeBridge = bridge;
-      this.#setOperation(Object.freeze({
-        status: 'applying',
-        preview: prepared.preview,
-        state: null,
-      }));
+      this.#publish({
+        operation: Object.freeze({ status: 'applying', preview: prepared.preview, state: null }),
+        spentRevision: this.#host.previewRevision(),
+      });
       // The terminal ACK must remain immediate, independently of Worker import.
       let completion: MessagePort | undefined;
       const finishImport = () => {

@@ -1,13 +1,14 @@
 /** @vitest-environment jsdom */
 
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { Activity, StrictMode, useEffect, useState, type ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as TestClock from 'effect/testing/TestClock';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
@@ -18,7 +19,12 @@ import type {
   WorkshopConsumerRegistrySessionPort,
   WorkshopConsumerRegistrySessionSnapshot,
 } from '@daoyuan/registry/client';
+import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
+import { decodeRegistryIndexWire } from '@daoyuan/domain/registry/snapshot';
 import { registryMessages } from '@daoyuan/registry/messages';
+
+import { createdAt, expiresAt, snapshotHandle } from '../../../../testing/snapshot-handle';
 
 import { WorkshopConsumerRegistrySessionBoundary } from './WorkshopConsumerRegistryProvider';
 import { useWorkshopConsumerRegistry } from './WorkshopConsumerRegistryContext';
@@ -187,6 +193,32 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     factory.sessions[0]?.publish(LAST_KNOWN_GOOD);
 
     expect(staleWarning()).toHaveTextContent(t('using_the_last_successfully_loaded_content'));
+  });
+
+  it.each(['stands', 'was dismissed'])('withdraws the last-known-good warning for good when the content expires while it %s', async (notice) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => { vi.restoreAllMocks(); });
+    const { runner, advance, dispose } = makeTestRunner();
+    onTestFinished(dispose);
+    await runner.runPromiseExit(TestClock.setTime(createdAt));
+    const load = vi.fn(async () => ({
+      handle: snapshotHandle(
+        decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] }),
+        '1', 'a'.repeat(64), new Uint8Array([1]), new Uint8Array([2]),
+      ),
+      source: 'last-known-good' as const,
+      refreshFailure: new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_SOURCE_UNAVAILABLE'),
+    }));
+    const createSession = () => createWorkshopConsumerRegistrySession({ createSnapshotClient: () => ({ load }), runner });
+    const view = renderRegistry({ createSession });
+    await waitFor(() => expect(staleWarning()).toHaveTextContent(t('using_the_last_successfully_loaded_content')));
+    if (notice === 'was dismissed') dismissStaleWarning();
+
+    await act(() => advance(expiresAt - createdAt));
+
+    expect(view.result.current.status).toBe('expired');
+    expect(staleWarning()).not.toBeInTheDocument();
+    expect(load).toHaveBeenCalledOnce();
   });
 
   it('creates and connects one session across a StrictMode replay, then releases it once', async () => {

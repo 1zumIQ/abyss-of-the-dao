@@ -1160,19 +1160,19 @@ function activateBridge(state: HostState, bridge: unknown): void {
       }
     };
     state.bindingKey = bindingIdentity();
-    const subscriptions = [lifecycle.onChatChanged(() => {
-      state.bindingKey = bindingIdentity();
+    const followBinding = (next: HostState['bindingKey']) => {
+      // Another character's unfiltered directories are another outage, even for the same reason.
+      if (next !== state.bindingKey) state.notices.changed(unfilteredDirectoriesTopic, null);
+      state.bindingKey = next;
       state.contentWorldbookNames = null;
       requestContentRefresh(state, 'changed');
-    })];
+    };
+    const subscriptions = [lifecycle.onChatChanged(() => { followBinding(bindingIdentity()); })];
     state.stopCharacterRefresh = () => subscriptions.forEach((subscription) => subscription.stop());
     if (lifecycle.onBindingCandidatesChanged && lifecycle.readCurrentBindingIdentity) {
       subscriptions.push(lifecycle.onBindingCandidatesChanged(() => {
         const next = bindingIdentity();
-        if (next !== undefined && next === state.bindingKey) return;
-        state.bindingKey = next;
-        state.contentWorldbookNames = null;
-        requestContentRefresh(state, 'changed');
+        if (next === undefined || next !== state.bindingKey) followBinding(next);
       }));
     }
     if (lifecycle.onWorldInfoEntriesLoaded) {
@@ -1291,6 +1291,7 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
 });
 
 const directoryKinds = Object.keys(directoryUids) as WorkshopDirectory[];
+const unfilteredDirectoriesTopic = "The card's directories cannot be filtered.";
 
 // Ordinary cards and the stock disabled directories never need to wait for a runtime read.
 function directoryScanRows(lore: unknown) {
@@ -1331,7 +1332,7 @@ function noteDirectories(
       facts: { reason: 'isolation-hook-missing' },
       text: tavernText('The original directories cannot be isolated.'),
     }],
-    ["The card's directories cannot be filtered.", unfilteredDirectories(directories)],
+    [unfilteredDirectoriesTopic, unfilteredDirectories(directories)],
   ] as const) {
     if (!state.notices.changed(message, notice?.facts ?? null) || !notice) continue;
     console.warn(`[DaoYuan Workshop] ${message}`, notice.facts);
@@ -1460,6 +1461,14 @@ function directoryText(result: ContentRuntimeAttemptResult, kind: WorkshopDirect
   return resolution && 'text' in resolution ? resolution.text : null;
 }
 
+/** The unfiltered text of a directory whose failure `noteDirectories` explained. Null leaves the read to the card's controller. */
+function explainedOriginal(result: ContentRuntimeAttemptResult, kind: WorkshopDirectory): string | null {
+  const directories = result.status === 'available' ? result.directories
+    : result.status === 'invalid' && result.error instanceof WorkshopTavernRuntimeEntitiesInvalidError ? result.error.directories
+      : undefined;
+  return directories?.originals[kind] ?? null;
+}
+
 const readDirectory = Effect.fn('tavern.runtime.read-directory')(function* (
   state: HostState,
   kind: WorkshopDirectory,
@@ -1468,11 +1477,14 @@ const readDirectory = Effect.fn('tavern.runtime.read-directory')(function* (
   const cached = Deferred.isDoneUnsafe(attempt.completion);
   const result = yield* awaitCurrentContentRuntimeResult(state);
   const text = directoryText(result, kind);
-  if (text !== null || attempt !== state.contentRuntimeAttempt || !canRecheckContent(attempt, result)) return text;
+  if (text !== null) return text;
   // A running read already gave this generation a fresh answer, even if it failed.
-  if (state.characterPoolPreparation?.claimDirectoryRefresh() === false || !cached) return null;
+  const recheck = attempt === state.contentRuntimeAttempt && canRecheckContent(attempt, result)
+    && state.characterPoolPreparation?.claimDirectoryRefresh() !== false && cached;
+  if (!recheck) return explainedOriginal(result, kind);
   requestContentRefresh(state, 'directory');
-  return directoryText(yield* awaitCurrentContentRuntimeResult(state), kind);
+  const latest = yield* awaitCurrentContentRuntimeResult(state);
+  return directoryText(latest, kind) ?? explainedOriginal(latest, kind);
 });
 
 function removeOwnedGlobal(key: PropertyKey, ownedValue: unknown): void {

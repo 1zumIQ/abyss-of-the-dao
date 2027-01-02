@@ -286,7 +286,8 @@ export function WorkshopConsumerRegistrySessionBoundary({
     };
   }, [createSession, retainMilliseconds, session]);
 
-  const stale = snapshot.registrySnapshotSource === 'last-known-good';
+  // Once it expires it is no longer browsable content to reassure about: the page's own status asks for a refresh.
+  const stale = snapshot.registrySnapshotSource === 'last-known-good' && snapshot.status === 'ready';
   const refreshFailure = snapshot.refreshFailure ?? null;
   const [staleDismissed, setStaleDismissed] = useState(false);
   if (!stale && staleDismissed) setStaleDismissed(false);

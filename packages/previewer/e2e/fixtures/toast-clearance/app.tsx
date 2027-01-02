@@ -48,7 +48,15 @@ function Content() {
       <button type="button" onClick={() => setShown((value) => !value)}>
         {shown ? 'Hide preview' : 'Show preview'}
       </button>
-      {shown && <PreviewPanelContent expanded={expanded} onExpandedChange={setExpanded} preview={preview} />}
+      {shown && (
+        <PreviewPanelContent
+          expanded={expanded}
+          onExpandedChange={setExpanded}
+          onViewRequest={() => undefined}
+          preview={preview}
+          viewRequest={null}
+        />
+      )}
     </main>
   );
 }

@@ -17,6 +17,7 @@ import { characterPoolIssueReasons } from '@daoyuan/previewer/domain/replacement
 import { activePackageIntentSchema, previewVersionSchema as versionSchema } from '@daoyuan/previewer/domain/package-intent';
 import { localPreviewResolutionDiagnosticCodes, packageAvailabilitySchema, packageProvenanceSchema } from '@daoyuan/previewer/domain/proposal';
 import {
+  workshopTavernApplyPlanFailureEvidenceSchemaV1,
   workshopTavernApplyPlanFailureReasonsV1,
   workshopTavernApplyEvidenceEntryKindsV1,
   workshopTavernApplyUnavailableInputsV1,
@@ -25,6 +26,7 @@ import {
 import {
   boundedArray,
   canChangeNodeMembership,
+  directoryInjectionStatusSchema,
   graphReplacementTargetSchema,
   nodeKindSchema,
   ownerIdSchema,
@@ -639,6 +641,15 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     editable: z.boolean(),
   }),
   z.object({
+    kind: z.literal('directory-injection'),
+    ...directoryInjectionStatusSchema.shape,
+  }),
+  z.object({
+    kind: z.literal('reset-entry'),
+    entryId: diagnosticDetailValueSchema,
+    title: diagnosticDetailValueSchema,
+  }),
+  z.object({
     kind: z.literal('ownership'),
     worldbookName: diagnosticDetailValueSchema,
     nameTruncated: z.boolean(),
@@ -733,6 +744,10 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     code: diagnosticDetailValueSchema,
     packageId: diagnosticDetailValueSchema.nullable(),
     entryId: diagnosticDetailValueSchema.nullable(),
+    /** Null when the preview has no entry of that ID. */
+    entryTitle: diagnosticDetailValueSchema.nullable(),
+    /** The facts a copied report carries whole. */
+    evidence: workshopTavernApplyPlanFailureEvidenceSchemaV1.optional(),
   }),
   z.object({
     kind: z.literal('tavern-apply-evidence'),
