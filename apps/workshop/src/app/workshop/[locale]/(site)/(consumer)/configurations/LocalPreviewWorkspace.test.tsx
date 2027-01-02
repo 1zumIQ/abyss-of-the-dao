@@ -257,7 +257,7 @@ describe('LocalPreviewWorkspace', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('starts the shared session once across rerenders', async () => {
-    const preview = createPreview();
+    const preview = createPreview({ ...INITIAL_STATE, analysis: { status: 'no-verdict', verdict: null, reason: 'initializing' } });
     const rendered = renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     await waitFor(() => {
@@ -265,6 +265,12 @@ describe('LocalPreviewWorkspace', () => {
     });
     rendered.rerender(<LocalPreviewWorkspaceView preview={preview.value} />);
     expect(preview.actions.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a session the directory already started alone, so its prepared save stays', () => {
+    const preview = prepared(createPreview(cardState).value);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview} />);
+    expect(preview.actions.start).not.toHaveBeenCalled();
   });
 
   it('starts as an anonymous in-memory file shell without saved configuration UI', () => {

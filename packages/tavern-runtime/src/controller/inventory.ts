@@ -1,6 +1,6 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { effectiveBuiltinDlcs } from '@daoyuan/content/workshop-identity';
-import { cardBundles, bundleUid, directoryUids } from '@daoyuan/card-data/bundles';
+import { cardBundles, bundleUid } from '@daoyuan/card-data/bundles';
 import { assessDirectoryInjection, type DirectoryState } from '@daoyuan/card-data/directory-injection';
 import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
@@ -711,12 +711,13 @@ function projectRuntimeContent(
 }
 
 /**
- * The text a controller's own fallback read would put in the prompt. Undefined when the book has no single such entry,
- * or when its text needs the template engine, macros or decorators: only the controller can evaluate those.
+ * The text a controller's own fallback read would put in the prompt. That read finds the entry by its title alone, so
+ * an entry reused under the directory's UID is not it. Undefined when the book has no single such entry, or when its
+ * text needs the template engine, macros or decorators: only the controller can evaluate those.
  */
 function originalDirectory(kind: WorkshopDirectory, primary: WorkshopTavernWorldbookProjection | null): string | undefined {
   const title = workshopDirectoryController.names[kind];
-  const entries = primary?.entries.filter(({ uid, name }) => name.includes(title) || uid === directoryUids[kind]) ?? [];
+  const entries = primary?.entries.filter(({ name }) => name.includes(title)) ?? [];
   const content = entries.length === 1 ? entries[0]!.content : undefined;
   return content === undefined || /<%|\{\{|^@@/u.test(content) ? undefined : content;
 }

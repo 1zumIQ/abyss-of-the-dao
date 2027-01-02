@@ -1069,7 +1069,8 @@
   }
 
   .c-mobile-float[data-appearance="bar"] .c-mobile-dock__label {
-    line-height: 1.15;
+    /* Two lines stay close together without clipping descenders. */
+    line-height: 1.2;
   }
 
   .c-mobile-float[data-appearance="bar"] .c-mobile-dock__action svg:has(~ .c-mobile-dock__label) {

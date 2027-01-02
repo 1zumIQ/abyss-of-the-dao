@@ -34,11 +34,13 @@ export const replaceMessages = defineMessages({
 type Replacement = Readonly<{ run(): void; cancelled?(): void }>;
 
 /**
- * Asks before the user replaces a card whose adjustments or prepared save they could still keep. A first read, and a
- * retry after the last read or save retired the baseline, have nothing to keep and run at once.
+ * Asks before the user replaces a card with adjustments or a prepared save. Work that the last read or save already
+ * took with it is not asked about again, so an unchanged retry after a failure runs at once.
  */
-export function useReplaceGuard({ state, tavern }: WorkshopPreviewContextValue, surface: ConfigurationSurface): Readonly<{
+export function useReplaceGuard({ state, revision, tavern }: WorkshopPreviewContextValue, surface: ConfigurationSurface): Readonly<{
   dialog: ReactNode;
+  /** Whether replacing the card now would lose work, for a read that nobody asked for. */
+  losing: boolean;
   replace(run: () => void, cancelled?: () => void): void;
 }> {
   const t = useTranslations(replaceMessages);
@@ -46,13 +48,14 @@ export function useReplaceGuard({ state, tavern }: WorkshopPreviewContextValue, 
   const [open, setOpen] = useState(false);
   const prepared = tavern.operation.status === 'prepared';
   const { undoDepth, projection: { diff: { summary } } } = state;
-  const losing = state.card !== null && (surface === 'file' || tavern.snapshotAvailable) && (undoDepth > 0 || prepared);
+  const losing = state.card !== null && (prepared || (undoDepth > 0 && tavern.spentRevision !== revision));
   const replace = useCallback((run: () => void, cancelled?: () => void) => {
     if (!losing) return run();
     setAsking({ run, ...(cancelled && { cancelled }) });
     setOpen(true);
   }, [losing]);
   return {
+    losing,
     replace,
     dialog: asking && (
       <ConfirmDialog

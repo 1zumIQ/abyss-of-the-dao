@@ -195,6 +195,7 @@ class WorkshopPreviewReactStore {
       currentSession: () => this.#session,
       isSessionWritable: (session) => this.#isSessionWritable(session),
       clearActionError: () => this.#setActionError(null),
+      previewRevision: () => this.#snapshot.revision,
       reportFailure: (error, operation) => this.#reportFailure(error, operation),
       publish: (tavern) => {
         this.#snapshot = Object.freeze({ ...this.#snapshot, tavern });

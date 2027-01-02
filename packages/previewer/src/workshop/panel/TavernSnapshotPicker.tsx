@@ -62,6 +62,7 @@ export function TavernSnapshotPicker({
   }, [preview.actions]);
 
   const { bridge: state, operation, snapshotAvailable } = preview.tavern;
+  const { dialog, losing, replace } = useReplaceGuard(preview, 'tavern');
 
   useEffect(() => {
     if (
@@ -75,11 +76,13 @@ export function TavernSnapshotPicker({
     if (
       operation.status !== 'idle'
       || snapshotAvailable
+      || losing
       || preview.state.readOnly
     ) return;
 
     void preview.actions.captureTavernSnapshot();
   }, [
+    losing,
     operation.status,
     preview.actions,
     preview.state.analysis.reason,
@@ -89,7 +92,6 @@ export function TavernSnapshotPicker({
     state.status,
   ]);
 
-  const { dialog, replace } = useReplaceGuard(preview, 'tavern');
   const captureTavernSnapshot = useCallback(() => {
     replace(() => void preview.actions.captureTavernSnapshot());
   }, [preview.actions, replace]);

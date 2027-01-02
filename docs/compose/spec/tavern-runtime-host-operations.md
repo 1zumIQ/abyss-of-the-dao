@@ -347,7 +347,9 @@ text, which is what the controller's fallback would read, and the host's toast
 stays the only notice. The controller still decides alone, and so adds its
 notice to the host's, in these cases:
 
-- the primary Worldbook has no such entry, or more than one;
+- the primary Worldbook has no entry with the directory's title, or more than
+  one. The fallback finds an entry by title alone, so a renamed entry, or one
+  reused under the directory's UID, is never used in its place;
 - the entry uses EJS, macros or decorators, which only the controller evaluates;
 - the host could not read the content, so it has nothing to answer with.
 

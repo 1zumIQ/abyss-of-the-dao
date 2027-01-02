@@ -189,9 +189,11 @@ export function LocalPreviewWorkspaceView({
   const [viewRequest, setViewRequest] = useState<ConfigurationViewRequest | null>(null);
   const reviewChanges = useCallback(() => setViewRequest({ view: 'adjustments' }), []);
 
+  // A session the directory already started may hold a prepared save, which another start would cancel.
+  const unstarted = preview.state.analysis.reason === 'initializing';
   useEffect(() => {
-    void preview.actions.start();
-  }, [preview.actions]);
+    if (unstarted) void preview.actions.start();
+  }, [preview.actions, unstarted]);
 
   const surface = embedMode === 'embed' ? 'tavern' : 'file';
   const renderLayout = ({

@@ -143,7 +143,7 @@ Each problem has one place, and the page's other surfaces count it or link to it
 - A card that is no longer current says so over the map with the one step that changes it: another read, or opening Workshop from Tavern again. Only a verified baseline enables saving, whether or not the notification of the failed read is still open.
 - Machine codes and recorded evidence go into the copied report. The page names the item and its entry and shows an ID beside the name where it is needed to find the entry.
 
-Reading the character again, choosing another file and starting a migration replace the preview. Each asks first when undo steps or a prepared save would be lost. A first read and a retry without a verified baseline do not ask.
+Reading the character again, choosing another file and starting a migration replace the preview. Each asks first when undo steps or a prepared save would be lost. A first read does not ask, nor does a retry when nothing changed since the last read or save started; an edit made after a failed read does, and the page never reads over such an edit by itself.
 
 One diff distinguishes actual/proposed content/switches and explicit preserve-current/restore-signed. Tavern apply capabilities are eligibility only; all paths use same complete source-target planner/evidence/CAS/readback. When hydrated Tavern evidence fails that planner's source preflight, an otherwise applicable verdict carries blocking TAVERN_APPLY_SOURCE_UNVERIFIED instead of reporting checks passed beside an absent apply action. Unsupported-card ledger removal requires no mixed entry/content change. Import diagnostics may show decoded local name/locator evidence only locally; safe resource/stage/code goes observability without body or raw exception.
 

@@ -24,6 +24,8 @@ export function tavernStatusOf({ state, tavern }: Pick<WorkshopPreviewContextVal
     case 'applying': return 'saving';
     case 'prepared': return 'prepared';
   }
+  // Expired check data ends the Preview session while Tavern stays connected, and then no read is possible.
+  if (state.readOnly) return 'expired';
   if (state.card !== null) return snapshotAvailable ? 'read' : 'previous';
   return operation.status === 'failed' ? 'read-failed' : 'none';
 }

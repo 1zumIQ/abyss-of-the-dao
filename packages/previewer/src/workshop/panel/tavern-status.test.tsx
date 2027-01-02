@@ -25,9 +25,9 @@ const saving: Tavern['operation'] = {
 };
 const failedRead: Tavern['operation'] = { status: 'failed', action: 'capture', message: { kind: 'text', key: 'checkIncomplete' } };
 
-function preview(tavern: Partial<Tavern>, hasCard: boolean) {
+function preview(tavern: Partial<Tavern>, hasCard: boolean, readOnly = false) {
   return createPreviewContextFixture(
-    { card: hasCard ? { status: 'exact', coreVersion: '5.7.1' } : null },
+    { card: hasCard ? { status: 'exact', coreVersion: '5.7.1' } : null, readOnly },
     { tavern: { bridge: ready, operation: { status: 'idle' }, snapshotAvailable: false, ...tavern } },
   );
 }
@@ -50,6 +50,14 @@ describe('Tavern status', () => {
     ['after the session ended', { bridge: expired(true) }, true, 'expired'],
   ] satisfies [string, Partial<Tavern>, boolean, string][])('tells %s apart', (_name, tavern, hasCard, status) => {
     expect(tavernStatusOf(preview(tavern, hasCard))).toBe(status);
+  });
+
+  // The expired check data makes the session read-only, which disables Read again while Tavern stays connected.
+  it.each([[true, 'tavern.reopenPrevious'], [false, 'tavern.reopen']] as const)('sends a read-only session back to Tavern (card: %s)', (hasCard, detail) => {
+    const { result } = renderHook(() => useTavernStatus(preview({}, hasCard, true)), { wrapper: LocaleProvider });
+    expect(result.current).toMatchObject({
+      status: 'expired', detail: translate(localPreviewMessages, 'en', detail), outdated: hasCard,
+    });
   });
 
   // Each names a step the page still offers: another read, or opening Workshop again once it can be closed.

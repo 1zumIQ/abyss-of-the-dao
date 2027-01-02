@@ -151,6 +151,7 @@ import {
   WorkshopTavernBridgeTransportError,
 } from '@daoyuan/previewer/workshop/client/errors';
 import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
+import { tavernSnapshotMessages } from '@daoyuan/previewer/workshop/panel/tavern-snapshot-messages';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { createLocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
@@ -186,6 +187,7 @@ import {
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewSession';
 import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
+import { replaceMessages } from './useReplaceGuard';
 import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
 import { getCapturedDirectoryInjection } from '@daoyuan/previewer/workshop/client/directory-injection-status';
 import { publishWorkshopMigrationHandoff, type WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
@@ -1618,6 +1620,41 @@ describe('Workshop preview Tavern failures', () => {
     expect(preview().tavern.operation).not.toHaveProperty('message');
     expect(preview().tavern.snapshotAvailable).toBe(false);
     expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), tavernReportContext);
+  });
+
+  it('retries a failed reread at once, and asks again only after newer work', async () => {
+    const edited = (undoDepth: number): WorkshopPreviewWorkerViewState => ({
+      ...READY_STATE, card: { status: 'exact', coreVersion: '5.7.1' }, undoDepth, projection: { ...READY_STATE.projection },
+    });
+    const session = createObservableSessionPort();
+    renderWithNotices(boundary(() => session.port, (
+      <PreviewConsumer>
+        {(current) => <TavernSnapshotPicker preview={current}>{({ action }) => action}</TavernSnapshotPicker>}
+      </PreviewConsumer>
+    )));
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().state.analysis.reason).toBe(READY_STATE.analysis.reason));
+    await session.publish(edited(1));
+    tavernBridge.client.captureSnapshot.mockReset().mockRejectedValue(new WorkshopTavernBridgeTransportError('capture', 'timeout'));
+    const captures = tavernBridge.client.captureSnapshot.mock.calls;
+    const read = async (name: string) => {
+      const before = captures.length;
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]!); });
+      await waitFor(() => expect(preview().tavern.operation.status).not.toBe('capturing'));
+      return captures.length - before;
+    };
+    const readAgain = translate(tavernSnapshotMessages, 'en', 'read_again');
+    const discard = translate(replaceMessages, 'en', 'confirmTavern');
+
+    expect(await read(readAgain)).toBe(0);
+    expect(await read(discard)).toBe(1);
+    expect(await read(readAgain)).toBe(1);
+
+    // The card of the failed reread stays editable, and this edit belongs to no read yet.
+    await session.publish(edited(2));
+    expect(await read(readAgain)).toBe(0);
+    expect(await read(discard)).toBe(1);
+    expect(await read(readAgain)).toBe(1);
   });
 
   it('classifies bridge activation failures as transport failures without showing their detail', async () => {

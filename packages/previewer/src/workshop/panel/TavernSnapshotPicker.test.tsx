@@ -65,6 +65,7 @@ function createPreview(input: Readonly<{
   readOnly?: boolean;
   removalOnly?: boolean;
   undoDepth?: number;
+  spentRevision?: number;
 }> = {}): WorkshopPreviewContextValue {
   const hasCard = input.hasCard ?? input.snapshotAvailable ?? false;
   return createPreviewContextFixture({
@@ -95,7 +96,9 @@ function createPreview(input: Readonly<{
       bridge: input.bridge ?? READY_BRIDGE,
       operation: input.operation ?? IDLE_OPERATION,
       snapshotAvailable: input.snapshotAvailable ?? false,
+      ...(input.spentRevision !== undefined && { spentRevision: input.spentRevision }),
     },
+    revision: 7,
   });
 }
 
@@ -386,6 +389,14 @@ describe('TavernSnapshotPicker replacing unsaved work', () => {
     expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
   });
 
+  it('reads over work newer than the failed read only after asking', () => {
+    const preview = dirty({ snapshotAvailable: false, hasCard: true, spentRevision: 6 });
+    renderPicker(preview);
+    readAgain();
+    expect(replaceDialog()).toHaveTextContent(replacing('steps', { count: 3 }));
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+  });
+
   it('asks before another read drops a save waiting for confirmation', () => {
     const preview = dirty({ undoDepth: 0, applicable: true, operation: { status: 'prepared', preview: PREPARED_PREVIEW } });
     renderPicker(preview);
@@ -396,7 +407,7 @@ describe('TavernSnapshotPicker replacing unsaved work', () => {
 
   it.each([
     ['nothing was adjusted', dirty({ undoDepth: 0 })],
-    ['a failed read already retired the baseline', dirty({ snapshotAvailable: false, hasCard: true })],
+    ['the failed read before it took the same work', dirty({ snapshotAvailable: false, hasCard: true, spentRevision: 7 })],
   ])('reads at once when %s', (_name, preview) => {
     renderPicker(preview);
     vi.mocked(preview.actions.captureTavernSnapshot).mockClear();

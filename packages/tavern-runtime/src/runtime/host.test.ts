@@ -2716,9 +2716,13 @@ describe('Workshop Tavern parent host', () => {
     const title = workshopDirectoryController.names.characters;
     const signedRead = workshopDirectoryController.controllers[0].reads.find(({ key }) => key === 'characters')!.after;
     const warning = vi.fn<(message: string) => void>();
+    type Card = Awaited<ReturnType<typeof injectedCard>>;
 
-    /** Evaluates the signed bytes themselves with the card’s own lookup, as ST-Prompt-Template does. */
-    function renderCharacters(original: string): Promise<string> {
+    /**
+     * Evaluates the signed bytes themselves. `getwi` finds an entry by its title alone, as ST-Prompt-Template does, and
+     * `evaluate` stands for its template engine.
+     */
+    function renderCharacters(host?: Card['host'], evaluate = (content: string) => content): Promise<string> {
       const expression = signedRead.slice('<%- '.length, -' -%>'.length);
       const read = new Function('window', 'getwi', `return (async () => ${expression})()`) as (
         page: unknown, getwi: (book: null, title: string) => Promise<string>,
@@ -2728,7 +2732,11 @@ describe('Workshop Tavern parent host', () => {
         navigator: { language: 'en-US' },
         toastr: { warning },
       };
-      return read({ parent }, async (_, name) => name === title ? original : '');
+      const primary = host?.server.worldbooks.get('Primary') as { entries: Record<string, { comment: string; content: string }> } | undefined;
+      return read({ parent }, async (_, name) => {
+        const entry = Object.values(primary?.entries ?? {}).find(({ comment }) => comment.includes(name));
+        return entry ? evaluate(entry.content) : '';
+      });
     }
 
     beforeEach(() => {
@@ -2746,34 +2754,43 @@ describe('Workshop Tavern parent host', () => {
 
     it.each([
       ['missing rows', { characterDirectory: { content: '- 桃幽（女）' } }, { reason: 'rows-invalid', recovery: null }],
-      ['another title', { characterDirectory: { title: 'My characters' } }, { reason: 'entry-retitled', recovery: null }],
       ['no record', { missingRecord: true }, { reason: 'injection-unrecorded', recovery: 'record' }],
     ] as const)('explains a directory with %s once, in the page’s language, until it is filtered', async (_, change, status) => {
       const { host, originals, install, setBooks } = await injectedCard();
       setBooks(change);
       install();
-      const unfiltered = 'characterDirectory' in change && 'content' in change.characterDirectory
-        ? change.characterDirectory.content : originals.characters;
-      expect(await renderCharacters(unfiltered)).toBe(unfiltered);
-      expect(await renderCharacters(unfiltered)).toBe(unfiltered);
+      const unfiltered = 'characterDirectory' in change ? change.characterDirectory.content : originals.characters;
+      expect(await renderCharacters(host)).toBe(unfiltered);
+      expect(await renderCharacters(host)).toBe(unfiltered);
       const notices = [describeDirectoryInjection({ ...status, affected: [{ uid: directoryUids.characters, title }] }, 'zh')];
       expect(warning.mock.calls.map(([message]) => message)).toEqual(notices);
 
       setBooks();
       await host.events.emit('chat_id_changed');
-      expect(await renderCharacters(unfiltered)).not.toContain('桃幽');
+      expect(await renderCharacters(host)).not.toContain('桃幽');
       expect(warning.mock.calls.map(([message]) => message)).toEqual(notices);
     });
 
     it('leaves a directory that needs the template engine to the card’s own read', async () => {
-      const { install, setBooks } = await injectedCard();
+      const { host, install, setBooks } = await injectedCard();
       setBooks({ characterDirectory: { content: '<%- await getwi(null, "note") -%>' } });
       install();
-      expect(await renderCharacters('evaluated')).toBe('evaluated');
+      expect(await renderCharacters(host, () => 'evaluated')).toBe('evaluated');
+    });
+
+    it('keeps an entry reused under the directory’s UID out of the prompt', async () => {
+      const { host, install, setBooks } = await injectedCard();
+      setBooks({ characterDirectory: { title: 'My characters', content: 'private notes' } });
+      install();
+      expect(await renderCharacters(host)).toBe('');
+      expect(warning.mock.calls.map(([message]) => message)).toContain(describeDirectoryInjection({
+        reason: 'entry-retitled', recovery: null, affected: [{ uid: directoryUids.characters, title }],
+      }, 'zh'));
     });
 
     it('keeps the card’s own notice without Scripts', async () => {
-      expect(await renderCharacters('original')).toBe('original');
+      const { host, originals } = await injectedCard();
+      expect(await renderCharacters(host)).toBe(originals.characters);
       expect(warning).toHaveBeenCalledOnce();
     });
 

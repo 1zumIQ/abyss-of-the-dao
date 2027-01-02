@@ -74,6 +74,8 @@ export type WorkshopPreviewTavernState = Readonly<{
   bridge: WorkshopTavernBridgeState;
   operation: WorkshopPreviewTavernOperation;
   snapshotAvailable: boolean;
+  /** The preview revision the last read or save started from. Reading again discards nothing newer while it is current. */
+  spentRevision?: number;
 }>;
 
 export type WorkshopLocalPreviewDetailsClient = Readonly<{
