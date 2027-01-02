@@ -5,7 +5,6 @@ import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 
 import { APPLAUSE_API_PATHS } from '@daoyuan/applause/protocol';
-import { SHARE_OG_IMAGE_PATH } from '@daoyuan/sharing/domain';
 
 import { checkApplauseIngress } from './applause-ingress';
 import { checkShareIngress } from './share-ingress';
@@ -103,7 +102,6 @@ describe('Wiki Worker request boundaries', () => {
       ...Object.entries(APPLAUSE_API_PATHS).filter(([name]) => name !== 'write').map(([, path]) => (
         { method: 'GET', path, check: (request: Request) => checkApplauseIngress(request, { APPLAUSE_READ_RATE_LIMITER: limited }), status: 429 }
       )),
-      { method: 'GET', path: SHARE_OG_IMAGE_PATH, check: (request: Request) => checkShareIngress(request, { SHARE_IMAGE_RATE_LIMITER: limited }), status: 429 },
       { method: 'GET', path: `/modal/${REGISTERED_VERSION_KEYS[0]}/characters/a`, check: async (request: Request) => rejectDirectModalRouteRequest(request), status: 404 },
       { method: 'GET', path: `/${REGISTERED_VERSION_KEYS[0]}/modal/characters/a`, check: async (request: Request) => rejectDirectModalRouteRequest(request), status: 404 },
     ];
@@ -120,8 +118,8 @@ describe('Wiki Worker request boundaries', () => {
 
   it('leaves neighbouring paths and other methods unmetered', async () => {
     const limiter = { limit: vi.fn(async () => ({ success: false })) };
-    const bindings = { APPLAUSE_WRITE_RATE_LIMITER: limiter, APPLAUSE_READ_RATE_LIMITER: limiter, SHARE_IMAGE_RATE_LIMITER: limiter };
-    for (const [method, path] of [['PUT', APPLAUSE_API_PATHS.write], ['POST', `${APPLAUSE_API_PATHS.write}x`], ['POST', SHARE_OG_IMAGE_PATH], ['GET', `${SHARE_OG_IMAGE_PATH}/x`], ['GET', '/%ff']] as const) {
+    const bindings = { APPLAUSE_WRITE_RATE_LIMITER: limiter, APPLAUSE_READ_RATE_LIMITER: limiter, SHARE_CREATE_RATE_LIMITER: limiter };
+    for (const [method, path] of [['PUT', APPLAUSE_API_PATHS.write], ['POST', `${APPLAUSE_API_PATHS.write}x`], ['GET', '/%ff']] as const) {
       const request = new Request(`${ORIGIN}${path}`, { method });
       expect(await checkApplauseIngress(request, bindings)).toBeUndefined();
       expect(await checkShareIngress(request, bindings)).toBeUndefined();

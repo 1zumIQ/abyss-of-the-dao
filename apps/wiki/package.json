@@ -43,7 +43,6 @@
     "#wiki/provider/assets": "./src/platform/providers/cloudflare/assets.ts",
     "#wiki/provider/cache-headers": "./src/platform/providers/cloudflare/cache-headers.ts",
     "#wiki/provider/character-registry-asset": "./src/platform/providers/cloudflare/character-registry-asset.ts",
-    "#wiki/provider/fonts": "./src/platform/providers/cloudflare/fonts.ts",
     "#wiki/provider/image": "./src/platform/providers/client/cloudflare/image.tsx",
     "#wiki/provider/image-optimization": "./src/platform/providers/cloudflare/image-optimization.ts",
     "#wiki/provider/modal-route-boundary": "./src/platform/providers/cloudflare/modal-route-boundary.ts",

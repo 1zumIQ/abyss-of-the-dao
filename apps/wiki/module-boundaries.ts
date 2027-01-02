@@ -18,10 +18,7 @@ export default {
       id: 'platform.sharing.server',
       entryFile: 'apps/wiki/src/platform/sharing/share-links.ts',
       runtimeKind: 'server',
-      additionalEntryFiles: [
-        'apps/wiki/src/platform/sharing/og.ts',
-        'apps/wiki/src/platform/sharing/subject-reads.ts',
-      ],
+      additionalEntryFiles: ['apps/wiki/src/platform/sharing/subject-reads.ts'],
     },
     {
       id: 'platform.publishing.server',

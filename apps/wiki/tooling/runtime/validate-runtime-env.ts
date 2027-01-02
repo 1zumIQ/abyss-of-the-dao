@@ -9,7 +9,7 @@ import { parseRedisRestConfigSchema } from '@daoyuan/redis/config';
 import { AGENT_FRIENDLY_ENV_KEY, parseAgentFriendlyEnabled } from '#publishing/agent-friendly';
 
 export type RuntimeEnvValidationIssue = Readonly<{
-  category: 'Analytics' | 'Assets' | 'Auth' | 'Applause' | 'Fonts' | 'Publishing' | 'Redis';
+  category: 'Analytics' | 'Assets' | 'Auth' | 'Applause' | 'Publishing' | 'Redis';
   variable: string;
 }>;
 
@@ -20,7 +20,6 @@ export function validateRuntimeEnvironment(
   const auth = parseDiscordOAuthRuntimeConfigSchema(env);
   const analytics = parseCloudflareWebAnalyticsConfig(env);
   const assets = parseBareHttpOriginConfig(env, 'DAOYUAN_ASSET_ORIGIN');
-  const fonts = parseBareHttpOriginConfig(env, 'DAOYUAN_FONT_ORIGIN');
   const applause = parseConsumerSubjectRuntimeConfigSchema(env);
   const redis = parseRedisRestConfigSchema(env);
   return [
@@ -30,10 +29,6 @@ export function validateRuntimeEnvironment(
     })),
     ...assets.invalidVariables.map((variable) => ({
       category: 'Assets' as const,
-      variable,
-    })),
-    ...fonts.invalidVariables.map((variable) => ({
-      category: 'Fonts' as const,
       variable,
     })),
     ...auth.invalidVariables.map((variable) => ({ category: 'Auth' as const, variable })),

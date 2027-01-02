@@ -6,7 +6,7 @@ import { workshopWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import { datasetCharacterCodec } from '@daoyuan/data/artifacts';
 import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
-import { wikiEntryCardCodec } from '@daoyuan/sharing/og';
+import { wikiEntryCardCodec } from '@daoyuan/sharing/og/wiki-subjects';
 import { MOD_PACKAGE_ID, publishWorkshopDatasets, TEMPLATE_PACKAGE_ID, workshopCharacter, workshopEntryUuid, workshopImage } from '@/shared/testing/workshop-datasets';
 import { wikiSubjectReads } from './subject-reads';
 

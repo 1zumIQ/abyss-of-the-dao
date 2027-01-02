@@ -87,7 +87,7 @@ reading/discovery representations and agent knowledge. Each app's XML sitemap
 is built in its own App route as that app's public route inventory: Wiki's
 `/sitemap.xml` lists Wiki pages, Workshop's `/workshop/sitemap.xml` lists Workshop
 pages, and Wiki's `/robots.txt`, the only one on the origin, names both.
-Wiki retains configured route, origin, font, image and cache bindings. Redis owns
+Wiki retains configured route, origin, image and cache bindings. Redis owns
 execution mechanisms, capability repositories own keys/retry/decoding policy, and
 Wiki selects credentials/instances. The root `pnpm test:redis:provider` command
 uses Wiki's environment loader and runs each suite in its owning package:
@@ -113,8 +113,7 @@ retired Actors. See [site notifications and polls](./site-notifications-and-poll
 A source migration does not establish deployment status.
 
 `apps/og-worker` serves `/api/og*` on the main origin. It reads one public subject over
-service bindings to Workshop and Wiki and draws it with `@daoyuan/sharing/og`.
-Wiki's `/api/og` route uses the same renderer as the rollback path. See
+service bindings to Workshop and Wiki and draws it with `@daoyuan/sharing/og`. See
 [social images](./og-image-worker.md).
 
 Wiki owns its client-data providers and SWR transport, resource URLs and HTTP

@@ -50,7 +50,7 @@ import {
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import type { WikiSubjectReads } from '@daoyuan/sharing/og';
+import type { WikiSubjectReads } from '@daoyuan/sharing/og/wiki-subjects';
 import { wikiSubjectReads } from '@/platform/sharing/subject-reads';
 
 /**

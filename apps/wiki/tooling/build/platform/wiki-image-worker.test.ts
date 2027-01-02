@@ -97,11 +97,8 @@ describe('Wiki image worker runtime', () => {
             APPLAUSE_READ_RATE_LIMITER: {
               type: 'rate-limit', namespace: '2', simple: { limit: 1, period: 10 },
             },
-            SHARE_IMAGE_RATE_LIMITER: {
-              type: 'rate-limit', namespace: '3', simple: { limit: 1, period: 10 },
-            },
             SHARE_CREATE_RATE_LIMITER: {
-              type: 'rate-limit', namespace: '4', simple: { limit: 1, period: 60 },
+              type: 'rate-limit', namespace: '3', simple: { limit: 1, period: 60 },
             },
           },
           exports: { WikiImageBinding: { type: 'worker' } },
@@ -182,51 +179,28 @@ describe('Wiki image worker runtime', () => {
     ] as const) expect((await request(suffix, method)).status).toBe(202);
   });
 
-  it('meters share images and share creation before the framework', async () => {
-    const request = (
-      path: string,
-      method: string,
-      ip = '192.0.2.20',
-      extra: Record<string, string> = {},
-    ) => runtime.dispatchFetch(
-      `https://wiki.example${path}`,
+  it('meters share creation before the framework', async () => {
+    const request = (method: string, extra: Record<string, string>, ip = '192.0.2.20') => runtime.dispatchFetch(
+      'https://wiki.example/v53',
       { method, headers: { 'CF-Connecting-IP': ip, ...extra } },
     );
 
-    const imageResponses = await dispatchFixedWindowBatch(10, [
-      () => request('/api/og?name=a&version=v51', 'GET'),
-      () => request('/api/og/?expired=1', 'GET'),
-      () => request('/api/og?share=fixture', 'GET'),
-      () => request('/api/og?name=a&version=v51', 'HEAD'),
-      () => request('/api/og/?expired=1', 'HEAD'),
-      () => request('/api/og?share=fixture', 'HEAD'),
+    const responses = await dispatchFixedWindowBatch(60, [
+      () => request('POST', { 'x-rsc-action': 'share' }),
+      () => request('POST', { 'x-rsc-action': 'share' }),
+      () => request('POST', { 'x-rsc-action': 'share' }),
+      () => request('POST', { 'next-action': 'share' }),
+      () => request('POST', { 'next-action': 'share' }),
+      () => request('POST', { 'next-action': 'share' }),
     ]);
-    const imageHeads = imageResponses.slice(3);
-    const head = imageHeads.find((response) => response.status === 429);
-    expect(head!.headers.get('retry-after')).toBe('10');
-    expect(await head!.text()).toBe('');
-    expect(head!.headers.get('cache-control')).toBe('no-store');
-    expect(head!.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
-    expect((await request('/api/og?name=a&version=v51', 'GET', '192.0.2.21')).status).toBe(202);
-
-    const createResponses = await dispatchFixedWindowBatch(60, [
-      () => request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' }),
-      () => request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' }),
-      () => request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' }),
-      () => request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' }),
-      () => request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' }),
-      () => request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' }),
-    ]);
-    const xRscCreates = createResponses.slice(0, 3);
-    const nextCreates = createResponses.slice(3);
-    expect(xRscCreates.some((response) => response.status === 429)).toBe(true);
-    const create = nextCreates.find((response) => response.status === 429);
-    expect(create!.headers.get('retry-after')).toBe('60');
-    for (const [path, method, extra] of [
-      ['/v53', 'POST', {}],
-      ['/api/og/extra', 'GET', {}],
-      ['/v53', 'GET', { 'x-rsc-action': 'share' }],
-    ] as const) expect((await request(path, method, '192.0.2.20', extra)).status).toBe(202);
+    expect(responses.slice(0, 3).some((response) => response.status === 429)).toBe(true);
+    const refused = responses.slice(3).find((response) => response.status === 429);
+    expect(refused!.headers.get('retry-after')).toBe('60');
+    expect(refused!.headers.get('cache-control')).toBe('no-store');
+    expect(refused!.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expect((await request('POST', { 'x-rsc-action': 'share' }, '192.0.2.21')).status).toBe(202);
+    expect((await request('POST', {})).status).toBe(202);
+    expect((await request('GET', { 'x-rsc-action': 'share' })).status).toBe(202);
   });
 
   it('keeps gateway checks outside the cached image and Response Store entrypoints', () => {
