@@ -14,7 +14,7 @@ import { registryDocumentBudgetViolation } from '@daoyuan/domain/registry/snapsh
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV4,
   workshopTavernEvidenceReleaseKeyV1,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernArtifactTransferSchemaV1,
@@ -448,7 +448,7 @@ export function createWorkshopDymodTransportVerifier(
   return Object.freeze({
     verify(input) {
       return runPromise(verify(() => ({
-        plan: workshopTavernApplyPlanSchemaV3.parse(input.plan),
+        plan: workshopTavernApplyPlanSchemaV4.parse(input.plan),
         registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1.parse(input.registrySnapshot),
         historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional().parse(input.historicalDocuments),
       }), () => workshopTavernArtifactTransfersSchemaV1.parse(input.artifacts)));

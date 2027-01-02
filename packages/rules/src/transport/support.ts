@@ -160,7 +160,7 @@ const registryRelations = z.object({
 });
 
 type SelectionTarget = Pick<WorkshopTavernApplyPlan['target'],
-  'packages' | 'replacements' | 'installedBuiltinDlcs' | 'coreVersion'>;
+  'packages' | 'replacements' | 'installedBuiltinDlcs' | 'excludedBuiltinDlcs' | 'coreVersion'>;
 
 const registryIndexHistoricalReleaseSchema = z.object({
   version: registryIndexAvailableReleaseSchema.shape.version,
@@ -354,7 +354,10 @@ export function selectRegistryMemberships(
     if (!target.coreVersion) failRegistry('input-invalid');
     if (relations.size !== planned.size) failRegistry('release-not-in-index');
     const offered = cardDlcs(target.coreVersion);
-    if (target.installedBuiltinDlcs.some(id => !offered.some(dlc => dlc.packageId === id))) failRegistry('builtin-dlc-not-offered');
+    const unavailable = (id: string) => !offered.some(dlc => dlc.packageId === id);
+    if (target.installedBuiltinDlcs.some(unavailable) || target.excludedBuiltinDlcs?.some(unavailable)) {
+      failRegistry('builtin-dlc-not-offered');
+    }
   }
   if (target.replacements.some(item => item.declarations.length > 1)) verifyReplacementOrder(target, relations);
   return { memberships, history };

@@ -540,7 +540,10 @@ function projectBundleSwitches(
       const original = originals.get(entry.entryId);
       if (!original || !proposedEntryFromActual(original, actual, 'core').editable) return entry;
       const { enabledBeforeRemoval, ...rest } = entry;
-      return { ...withProposedEntryEnabled(rest, enabledBeforeRemoval ?? entry.defaultEnabled, actual), editable: true };
+      // A dependency selects the DLC without changing the native Regex switch.
+      const enabled = entry.kind === 'regex' && !selectedBuiltinDlcs(core).includes(owner.packageId)
+        ? original.enabled : entry.defaultEnabled;
+      return { ...withProposedEntryEnabled(rest, enabledBeforeRemoval ?? enabled, actual), editable: true };
     }),
   };
 }
@@ -555,7 +558,7 @@ export function createLocalPreviewProposalStateV1(
     core: projectBundleSwitches(actual, core),
     packages,
     hardPins: [],
-    hardExclusions: [],
+    hardExclusions: actual?.core?.excludedBuiltinDlcs ?? [],
     resolution: uncheckedResolution(),
   });
 }
@@ -663,13 +666,15 @@ export function rebaseLocalPreviewExactReleaseV1(
  * Worker starts another card from an empty proposal.
  */
 export function selectLocalPreviewActualStateV1(
-  state: LocalPreviewProposalStateV1,
+  state: LocalPreviewProposalStateV1 | null,
   actual: LocalPreviewActualStateV1,
 ): LocalPreviewProposalStateV1 {
   const base = createLocalPreviewProposalStateV1(actual);
+  if (!state) return base;
   const priorPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg] as const));
   const pins = new Map(state.hardPins.map((pin) => [pin.packageId, pin] as const));
   const excluded = new Set(state.hardExclusions);
+  if (!state.actual) for (const id of base.hardExclusions) excluded.add(id);
   const merged = base.packages.filter(({ id }) => !excluded.has(id)).map((actualPackage) => {
     const prior = priorPackages.get(actualPackage.id);
     priorPackages.delete(actualPackage.id);
@@ -688,10 +693,10 @@ export function selectLocalPreviewActualStateV1(
   ];
   return deepFreezeLocalPreviewValue({
     actual,
-    core: projectBundleSwitches(actual, base.core),
+    core: base.core,
     packages,
     hardPins: state.hardPins,
-    hardExclusions: state.hardExclusions,
+    hardExclusions: excluded.size === state.hardExclusions.length ? state.hardExclusions : [...excluded].sort(compareUtf16CodeUnits),
     resolution: uncheckedResolution(),
   });
 }
@@ -798,15 +803,16 @@ export function applyLocalPreviewPackageActionsV1(
   for (const action of actions) if (action.kind === 'pin-package') lastPin = action;
   for (const action of actions) {
     const id = packageBatchMemberId(action);
+    if (action.kind === 'remove-package' && !action.allowAsDependency) exclusions.add(id);
+    else if (action.kind !== 'unlock-package') exclusions.delete(id);
+
     if (builtins.has(id) && !packages.has(id)) {
       if (action.kind === 'add-package') {
         selectedBuiltins.add(id);
         installedBuiltins.add(id);
-        exclusions.delete(id);
       } else if (action.kind === 'remove-package') {
         selectedBuiltins.delete(id);
         installedBuiltins.delete(id);
-        if (!action.allowAsDependency) exclusions.add(id);
       } else fail('ACTION_INVALID');
       continue;
     }
@@ -828,7 +834,6 @@ export function applyLocalPreviewPackageActionsV1(
               ...manualSelection(false),
               entries: [],
             });
-        exclusions.delete(id);
         break;
       }
       case 'pin-package': {
@@ -847,14 +852,12 @@ export function applyLocalPreviewPackageActionsV1(
           packages = new Map([...packages].sort(([left], [right]) => compareUtf16CodeUnits(left, right)));
         }
         pins.set(id, { packageId: id, version });
-        exclusions.delete(id);
         break;
       }
       case 'remove-package':
         if (!current) fail('NODE_UNKNOWN');
         packages.delete(id);
         pins.delete(id);
-        if (!action.allowAsDependency) exclusions.add(id);
         break;
       case 'unlock-package':
         if (!current) fail('NODE_UNKNOWN');
@@ -1054,9 +1057,9 @@ function resolutionRequest(
   const installed = new Map((direct.actual?.packages ?? []).map((pkg) => (
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
-  const builtins = new Set(Object.values(direct.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
+  // Membership supplies roots. Only an explicit removal can forbid a
+  // dependency from selecting another compatible built-in.
   const roots = selectedBuiltinDlcs(direct.core);
-  for (const id of roots) builtins.delete(id);
   return deepFreezeLocalPreviewValue({
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',
     coreVersion: direct.actual?.coreVersion ?? null,
@@ -1070,7 +1073,7 @@ function resolutionRequest(
       hardPin: pins.get(pkg.id) ?? null,
       provenance: pkg.provenance,
     }))],
-    hardExclusions: [...new Set([...direct.hardExclusions, ...builtins])],
+    hardExclusions: direct.hardExclusions,
   }) as LocalPreviewResolutionRequestV1;
 }
 
@@ -1156,8 +1159,8 @@ export async function prepareLocalPreviewProposalActionV1(
   before: LocalPreviewProposalStateV1,
   input: Readonly<{
     resolver: LocalPreviewResolverPortV1;
-    /** Built-in DLCs earlier actions explicitly added, which stay roots as the current action's do. */
-    addedBuiltins?: Iterable<string>;
+    /** Explicit selections after this edit. Clearing a removal can also produce an add action. */
+    addedBuiltins?: ReadonlySet<string>;
   } & ({ action: LocalPreviewProposalActionV1; direct?: never } | TemporaryPackageConstraint)>,
 ): Promise<PreparedLocalPreviewProposalActionV1> {
   const { action, resolver } = input;
@@ -1172,11 +1175,11 @@ export async function prepareLocalPreviewProposalActionV1(
   }
   const request = resolutionRequest(selection, action);
   let result = await resolver.resolve(request);
-  // Only propose removing conflicting inherited bundles. Explicit additions stay roots.
-  // The solver reports one conflict per attempt, so exclude each in turn.
+  // Relax inherited roots one conflict at a time. A dependency can still
+  // require the same bundle, in which case the conflict must stay visible.
   if (result.status === 'unsatisfiable' && selection.actual?.core) {
     const inherited = selection.actual.core.installedBuiltinDlcs ?? [];
-    const explicit = new Set([...explicitBuiltinAdditions(action), ...input.addedBuiltins ?? []]);
+    const explicit = input.addedBuiltins ?? explicitBuiltinAdditions(action);
     const removable = new Set<string>();
     let attempt: LocalPreviewResolutionResultV1 = result;
     while (attempt.status === 'unsatisfiable' && removable.size < inherited.length) {
@@ -1189,7 +1192,6 @@ export async function prepareLocalPreviewProposalActionV1(
       for (const id of found) removable.add(id);
       attempt = await resolver.resolve({ ...request,
         packages: request.packages.filter(pkg => !removable.has(pkg.packageId)),
-        hardExclusions: [...request.hardExclusions, ...removable],
       });
     }
     result = attempt;

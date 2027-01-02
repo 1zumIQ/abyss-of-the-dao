@@ -429,6 +429,17 @@ describe('Workshop Tavern durable state', () => {
     expect(toWorkshopTavernInstallationSummary(recovered!).installedBuiltinDlcs).toEqual([]);
   });
 
+  it('records only explicit exclusions in Ledger v6 and rejects contradictory membership', () => {
+    const ledger = { ...exactLedger(), installedBuiltinDlcs: [], excludedBuiltinDlcs: [injectionId], coreVersion: '5.7.0' };
+    const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);
+    expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toEqual({ schemaVersion: 6, data: ledger });
+    const recovered = decodeWorkshopTavernLedgerEntry(entry);
+    expect(recovered).toEqual(ledger);
+    expect(toWorkshopTavernInstallationSummary(recovered!).excludedBuiltinDlcs).toEqual([injectionId]);
+    const invalid = { schemaVersion: 6, data: { ...ledger, installedBuiltinDlcs: [injectionId] } };
+    expect(decodeWorkshopTavernLedgerEntry({ ...entry, extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: invalid } })).toBeNull();
+  });
+
   it('keeps which built-in DLCs only a dependency required', () => {
     const ledger = { ...exactLedger(), packages: [], installedBuiltinDlcs: [injectionId], automaticBuiltinDlcs: [injectionId], coreVersion: '5.7.0' };
     const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);

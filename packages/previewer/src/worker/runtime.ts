@@ -724,19 +724,21 @@ export class WorkshopPreviewWorkerRuntime {
     const prepared = await prepareLocalPreviewProposalActionV1(proposal, {
       action,
       resolver: this.#requireResolver(),
-      addedBuiltins: this.#addedPackages(mutation),
+      addedBuiltins: this.#addedBuiltins(mutation),
     });
     this.#assertCommitFence(request, actionEpoch, registry);
     return this.#hydrateProposal(request, { ...prepared, mutation }, actionEpoch);
   }
 
-  /** Packages the user added, by a committed intent or by this action's own. */
-  #addedPackages(mutation: ProposalAction['mutation']): readonly string[] {
-    const intents = new Map([
-      ...this.#packageIntentCoordinator.current,
-      ...(mutation.kind === 'intents' ? mutation.intents.map(({ packageId, intent }) => [packageId, intent] as const) : []),
-    ]);
-    return [...intents].flatMap(([packageId, { operation }]) => operation === 'add-unlocked' ? [packageId] : []);
+  /** Only an active add intent protects an inherited DLC from conflict resolution. */
+  #addedBuiltins(mutation: ProposalAction['mutation']): ReadonlySet<string> {
+    const added = new Set<string>();
+    const current = this.#packageIntentCoordinator.current;
+    for (const id of this.#proposalState?.actual?.core?.installedBuiltinDlcs ?? []) {
+      const edit = mutation.kind === 'intents' ? mutation.intents.find(item => item.packageId === id) : undefined;
+      if ((edit?.intent ?? current.get(id))?.operation === 'add-unlocked') added.add(id);
+    }
+    return added;
   }
 
   async #hydrateProposal(request: WorkshopPreviewWorkerRequest, pending: PendingProposalCommit, epoch: number): Promise<WorkerExecutionOutcome> {
@@ -797,7 +799,7 @@ export class WorkshopPreviewWorkerRuntime {
     if (!retry) return this.#commitProposalAction(action, fallback);
     const prepared = await prepareLocalPreviewProposalActionV1(action.before, {
       ...retry, resolver: this.#requireResolver(),
-      addedBuiltins: this.#addedPackages(action.mutation),
+      addedBuiltins: this.#addedBuiltins(action.mutation),
     });
     this.#assertCommitFence(request, epoch, registry);
     return this.#hydrateProposal(request, { ...prepared, mutation: action.mutation, fallback }, epoch);

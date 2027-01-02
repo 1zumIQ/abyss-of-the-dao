@@ -1198,6 +1198,22 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     return plan;
   }
 
+  it('checks explicit exclusions against the DLCs offered on the selected card', async () => {
+    const plan = preservationPlan();
+    const verify = (coreVersion: string) => transportVerifier().verify({
+      plan: {
+        ...plan,
+        target: {
+          ...plan.target, packages: [], coreVersion, installedBuiltinDlcs: [],
+          excludedBuiltinDlcs: ['dlc:daoyuan.qiyue_statusbar'],
+        },
+      },
+      registrySnapshot: fixture.registrySnapshot, artifacts: [],
+    });
+    await expect(verify('5.7.1')).resolves.toMatchObject({ materials: [] });
+    await expect(verify('5.6.0')).rejects.toMatchObject({ reason: 'builtin-dlc-not-offered' });
+  });
+
   it('checks a retained Mod against recorded DLCs during package-only recovery', async () => {
     const dlc = builtinDlcs[0]!;
     const index = JSON.parse(new TextDecoder().decode(fixture.registrySnapshot.indexBytes));

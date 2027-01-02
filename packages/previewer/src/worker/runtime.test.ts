@@ -32,6 +32,7 @@ import {
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
+  type BuiltinMembership,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
@@ -554,6 +555,16 @@ async function installedPackageTavernSnapshotBytes(
   });
 }
 
+type FixtureRelease = Readonly<{
+  packageIndex: number;
+  version: string;
+  artifactSha256?: string;
+  character?: boolean;
+  worldbook?: string | { target: WorkshopEntryPatchTarget; textPatch: WorkshopTextPatch };
+  dependencies?: Readonly<Record<string, string>>;
+  conflicts?: Readonly<Record<string, string>>;
+}>;
+
 async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
@@ -564,15 +575,7 @@ async function createSignedFixture(
     priorCore?: boolean;
     presetOnly?: boolean;
     missingEntryKind?: 'worldbook' | 'regex';
-    releases?: readonly Readonly<{
-      packageIndex: number;
-      version: string;
-      artifactSha256?: string;
-      character?: boolean;
-      worldbook?: string | { target: WorkshopEntryPatchTarget; textPatch: WorkshopTextPatch };
-      dependencies?: Readonly<Record<string, string>>;
-      conflicts?: Readonly<Record<string, string>>;
-    }>[];
+    releases?: readonly FixtureRelease[];
   }> = {},
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -1519,6 +1522,7 @@ describe('Workshop preview Worker runtime', () => {
     const target = await targets();
     expect(target.packages.map(({ release }) => release.packageId)).toEqual([fixturePackageId(0)]);
     expect(target.installedBuiltinDlcs?.includes(pool.packageId)).toBe(!suggested);
+    expect(target.excludedBuiltinDlcs).toBeUndefined();
     expect(writes(target)).toEqual(suggested ? [] : recovery);
     if (suggested) {
       const accepted = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'add-unlocked' } }));
@@ -1768,6 +1772,88 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
+  async function bundleSession(
+    coreVersion: string,
+    releases: readonly FixtureRelease[],
+    recorded?: BuiltinMembership,
+  ) {
+    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
+    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
+      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
+    const fixture = await createSignedFixture(releases.length, '', false, core.card, { releases });
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
+      new Map(entries.flatMap(({ entryId }) => {
+        const original = originals.originals[entryId];
+        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
+      })) });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_bundles';
+    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
+      installation: recorded ? {
+        ...recorded, installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 1,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256: fixture.descriptor.indexSha256 },
+        planHash: '6'.repeat(64), packages: [], replacements: [],
+      } : null,
+    }) });
+    const act = async (request: Parameters<typeof harness.send>[0]) => (await commitProposalReleaseDocuments(
+      harness, await harness.send(request), plan => fixtureDocumentsForPlan(fixture, plan))).state;
+    const set = (id: string, operation: 'add-unlocked' | 'remove' | 'clear') =>
+      act({ kind: 'set-package-intent', packageId: id, intent: { operation } });
+    await act({ kind: 'repair' });
+    return { harness, set, act, snapshotId };
+  }
+
+  const statusBarId = 'dlc:daoyuan.qiyue_statusbar';
+  function upgradedStatusBarSession(excludedBuiltinDlcs?: BuiltinMembership['excludedBuiltinDlcs']) {
+    return bundleSession('5.7.1', [
+      { packageIndex: 0, version, worldbook: 'Dependent', dependencies: { [statusBarId]: '5.7.1' } },
+    ], {
+      coreVersion: '5.7.0',
+      installedBuiltinDlcs: cardBundles('5.7.0').map(bundle => bundle.packageId)
+        .filter(id => id !== statusBarId && !excludedBuiltinDlcs?.includes(id)).sort(),
+      ...(excludedBuiltinDlcs && { excludedBuiltinDlcs }),
+    });
+  }
+
+  it('automatically proposes a compatible built-in missing from the previous card’s membership', async () => {
+    const { harness, set, act, snapshotId } = await upgradedStatusBarSession();
+    await set(fixturePackageId(0), 'add-unlocked');
+    const [result] = await harness.createTavernApplyPlan(snapshotId);
+    if (result?.type !== 'apply-plan') throw new Error('Expected a plan with the required built-in');
+    expect(result.plan.target.installedBuiltinDlcs).toContain(statusBarId);
+    expect(result.plan.target.automaticBuiltinDlcs).toContain(statusBarId);
+    expect(result.plan.target.cardRegexes).toEqual([]);
+    expect(result.plan.evidence.map(release => release.packageId)).toEqual([fixturePackageId(0)]);
+
+    const removed = await set(statusBarId, 'remove');
+    expect(removed.projection.graph.verdict.diagnosticCodes).toContain('HARD_EXCLUSION_REQUIRED');
+    const cleared = await set(statusBarId, 'clear');
+    expect(cleared.projection.packages).toContainEqual(expect.objectContaining({ packageId: statusBarId, proposed: true }));
+    expect((await act({ kind: 'undo' })).projection.graph.verdict.diagnosticCodes).toContain('HARD_EXCLUSION_REQUIRED');
+    harness.runtime.dispose();
+  });
+
+  it('keeps a recorded explicit uninstall across upgrades until an explicit addition', async () => {
+    const creator = 'dlc:daoyuan.character_creator';
+    const { harness, set, snapshotId } = await upgradedStatusBarSession([creator, statusBarId]);
+    const added = await set(fixturePackageId(0), 'add-unlocked');
+    expect(added.projection.overlay.items.flatMap(item => item.explanations)).toContainEqual(expect.objectContaining({
+      kind: 'dependency', targetRemoved: true, target: expect.objectContaining({ nodeId: 'package:' + statusBarId }),
+    }));
+
+    await set(statusBarId, 'add-unlocked');
+    const [result] = await harness.createTavernApplyPlan(snapshotId);
+    if (result?.type !== 'apply-plan') throw new Error('Expected a plan after explicitly restoring the built-in');
+    expect(result.plan.source.excludedBuiltinDlcs).toEqual([creator, statusBarId]);
+    expect(result.plan.target.installedBuiltinDlcs).toContain(statusBarId);
+    expect(result.plan.target.excludedBuiltinDlcs).toEqual([creator]);
+    expect(result.plan.target.automaticBuiltinDlcs ?? []).not.toContain(statusBarId);
+    const cleared = await set(statusBarId, 'clear');
+    expect(cleared.projection.graph.verdict.diagnosticCodes).toContain('HARD_EXCLUSION_REQUIRED');
+    harness.runtime.dispose();
+  });
+
   it.each([
     // Production Index 1082 conflict shapes: one shared status bar component, one creator.
     ['5.6.0', 'daoyuan.regex.core.mvu.statusbar', ['dlc:daoyuan.chiyu_statusbar', 'dlc:daoyuan.mvu_statusbar']],
@@ -1775,68 +1861,44 @@ describe('Workshop preview Worker runtime', () => {
       ['dlc:daoyuan.chiyu_statusbar', 'dlc:daoyuan.mvu_statusbar', 'dlc:daoyuan.qiyue_statusbar']],
     ['5.6.0', 'daoyuan.character_creator', ['dlc:daoyuan.character_creator']],
   ])('removes every conflicting inherited bundle in one step on %s for %s', async (coreVersion, componentId, removed) => {
-    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
-    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
-      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
-    const fixture = await createSignedFixture(1, '', false, core.card, {
-      releases: [{ packageIndex: 0, version, worldbook: 'Replacement', conflicts: { [componentId]: '*' } }],
-    });
-    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
-      new Map(entries.flatMap(({ entryId }) => {
-        const original = originals.originals[entryId];
-        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
-      })) });
-    await harness.bootstrap();
-    const snapshotId = 'snapshot_conflicting_bundles';
-    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
-      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
-    }) });
-    const accept = async (responses: readonly WorkshopPreviewWorkerResponse[]) =>
-      (await commitProposalReleaseDocuments(harness, responses, plan => fixtureDocumentsForPlan(fixture, plan))).state;
-    await accept(await harness.send({ kind: 'repair' }));
-
-    const installed = await accept(await harness.send({
-      kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'add-unlocked' },
-    }));
-
+    const { harness, set } = await bundleSession(coreVersion, [
+      { packageIndex: 0, version, worldbook: 'Replacement', conflicts: { [componentId]: '*' } },
+    ]);
+    const installed = await set(fixturePackageId(0), 'add-unlocked');
     expect(installed.projection.packages.filter(item => item.actual && !item.proposed).map(item => item.packageId).sort())
       .toEqual(removed);
     expect(installed.projection.packages).toContainEqual(expect.objectContaining({ packageId: fixturePackageId(0), proposed: true }));
     // The conflict alone set the bundles aside, so they return with its cause.
-    const restored = await accept(await harness.send({
-      kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'remove' },
-    }));
+    const restored = await set(fixturePackageId(0), 'remove');
     expect(restored.projection.packages.filter(item => item.actual && !item.proposed)).toEqual([]);
     harness.runtime.dispose();
   });
 
-  it('keeps a built-in the user added back a root when a later action conflicts with it', async () => {
-    const coreVersion = '5.7.0';
-    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
-    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
-      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
-    const fixture = await createSignedFixture(2, '', false, core.card, {
-      releases: [
-        { packageIndex: 0, version, worldbook: 'Creator', conflicts: { 'daoyuan.character_creator': '*' } },
-        { packageIndex: 1, version, worldbook: 'Independent lore' },
-      ],
-    });
-    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
-      new Map(entries.flatMap(({ entryId }) => {
-        const original = originals.originals[entryId];
-        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
-      })) });
-    await harness.bootstrap();
-    const snapshotId = 'snapshot_readded_bundle';
-    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
-      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
-    }) });
-    const act = async (request: Parameters<typeof harness.send>[0]) => (await commitProposalReleaseDocuments(
-      harness, await harness.send(request), plan => fixtureDocumentsForPlan(fixture, plan))).state;
-    const set = (id: string, operation: 'add-unlocked' | 'remove') =>
-      act({ kind: 'set-package-intent', packageId: id, intent: { operation } });
+  it('keeps both sides of a conflict visible when another root requires the inherited DLC', async () => {
     const creator = 'dlc:daoyuan.character_creator';
-    await act({ kind: 'repair' });
+    const { harness, set } = await bundleSession('5.7.1', [
+      { packageIndex: 0, version, worldbook: 'Replacement', conflicts: { [creator]: '*' } },
+      { packageIndex: 1, version, worldbook: 'Dependent', dependencies: { [creator]: '*' } },
+    ]);
+    await set(fixturePackageId(0), 'add-unlocked');
+    const blocked = await set(fixturePackageId(1), 'add-unlocked');
+    expect(blocked.projection.graph.verdict.diagnosticCodes).not.toContain('HARD_EXCLUSION_REQUIRED');
+    expect(blocked.projection.overlay.items.flatMap(item => item.explanations)).toContainEqual(expect.objectContaining({
+      kind: 'conflict', source: expect.objectContaining({ nodeId: 'package:' + fixturePackageId(0) }),
+      target: expect.objectContaining({ nodeId: 'package:' + creator }),
+    }));
+    const resolved = await set(fixturePackageId(0), 'remove');
+    expect(resolved.projection.graph.verdict.diagnosticCodes).not.toContain('DEPENDENCY_UNSATISFIABLE');
+    expect(resolved.projection.packages).toContainEqual(expect.objectContaining({ packageId: creator, proposed: true }));
+    harness.runtime.dispose();
+  });
+
+  it('keeps a built-in the user added back a root when a later action conflicts with it', async () => {
+    const { harness, set, act } = await bundleSession('5.7.0', [
+      { packageIndex: 0, version, worldbook: 'Creator', conflicts: { 'daoyuan.character_creator': '*' } },
+      { packageIndex: 1, version, worldbook: 'Independent lore' },
+    ]);
+    const creator = 'dlc:daoyuan.character_creator';
     await set(creator, 'remove');
     await set(creator, 'add-unlocked');
 
@@ -1858,6 +1920,10 @@ describe('Workshop preview Worker runtime', () => {
     expect(resolved.projection.packages).toContainEqual(expect.objectContaining({
       packageId: creator, proposed: false, intent: { operation: 'remove', version: null },
     }));
+    // Clearing the choice returns to an inherited root, which can yield to the conflict again.
+    const inherited = await set(creator, 'clear');
+    expect(inherited.projection.graph.verdict.diagnosticCodes).not.toContain('DEPENDENCY_CONFLICT');
+    expect(inherited.projection.packages).toContainEqual(expect.objectContaining({ packageId: creator, proposed: false }));
     harness.runtime.dispose();
   });
 
@@ -1911,6 +1977,7 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(await harness.createTavernApplyPlan(snapshotId)).toMatchObject([{
       type: 'apply-plan', plan: { target: {
+        excludedBuiltinDlcs: [statusBar.packageId],
         cardRegexes: [{ entryId: 'daoyuan.regex.mvu_statusbar', enabled: false }],
         primaryWorldbooks: [], packages: [],
       } },
@@ -1971,7 +2038,10 @@ describe('Workshop preview Worker runtime', () => {
     expect(await harness.createTavernApplyPlan(snapshotId)).toMatchObject([{
       type: 'apply-plan', plan: {
         source: { installedBuiltinDlcs: [selected.packageId] },
-        target: { installedBuiltinDlcs: [], coreVersion: version, primaryWorldbooks: [], packages: [] },
+        target: {
+          installedBuiltinDlcs: [], excludedBuiltinDlcs: [selected.packageId], coreVersion: version,
+          primaryWorldbooks: [], packages: [],
+        },
         evidence: [],
       },
     }]);

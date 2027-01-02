@@ -166,7 +166,7 @@ describe('Regex-only built-in DLCs of cards before 5.7.0', () => {
       const { sourceId, regex } = snapshot.regexes.find(item => item.regex.id === id)!;
       const row = { sourceId, entryId, sourceIdentity: { id, scriptName: regex.scriptName } };
       return cardPlan(snapshot, {
-        coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(item => item !== mvu),
+        coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(item => item !== mvu), excludedBuiltinDlcs: [mvu],
         cardRegexes: enabled === undefined ? [] : [{ ...row, enabled }],
       }, { cardRegexes: enabled === undefined ? [] : [{ ...row, enabled: regex.enabled }] });
     }
@@ -177,7 +177,10 @@ describe('Regex-only built-in DLCs of cards before 5.7.0', () => {
       await apply(harness, mvuRemoval(await capture(harness), false), 'remove_mvu_statusbar');
 
       expect(adapter.state.regexes.find(regex => regex.id === bundleRegex(version, mvu).id)).toMatchObject({ enabled: false });
-      expect(managedLedger(adapter)).toMatchObject({ coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(id => id !== mvu) });
+      expect(managedLedger(adapter)).toMatchObject({
+        coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(id => id !== mvu), excludedBuiltinDlcs: [mvu],
+      });
+      expect((await capture(harness)).installation?.excludedBuiltinDlcs).toEqual([mvu]);
     });
 
     it('refuses to remove a Regex DLC while its Regex stays enabled', async () => {

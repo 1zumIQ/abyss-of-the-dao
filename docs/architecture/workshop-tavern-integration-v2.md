@@ -10,9 +10,9 @@ Capture includes exact current card/main book/managed book/Regex/installed repla
 
 ## Source-target apply
 
-One strict plan (V3) describes source/target physical package inventories, built-in Regex/main-book/script switches, each replacement target's declarations with its merged `contentSha256` and `reconcile`/`restore` write, and preserve-current/restore-signed content intent. Each side groups declarations once by target. The source records the Ledger's owner version. The target uses the selected release version for package entries and states `coreVersion` once for built-ins. The host regroups declarations by provider to verify the signed inventory, including patch-only releases. No physical UID/Regex ID/raw body/display metadata in wire. Root evidence is unique signed release closure; prepare separately carries same pinned descriptor+Index raw canonical proof bytes. Scripts independently verifies trust-root/signature/freshness/hash/membership/RD/.dymod. Signed proof never becomes a durable ledger or plan-hash field. Orphan marked Regex can enter source only when complete observable uniquely equals signed material.
+One strict plan (V4, down-level V3) describes source/target physical package inventories, built-in Regex/main-book/script switches, each replacement target's declarations with its merged `contentSha256` and `reconcile`/`restore` write, and preserve-current/restore-signed content intent. Each side groups declarations once by target. The source records the Ledger's owner version. The target uses the selected release version for package entries and states `coreVersion` once for built-ins. The host regroups declarations by provider to verify the signed inventory, including patch-only releases. No physical UID/Regex ID/raw body/display metadata in wire. Root evidence is unique signed release closure; prepare separately carries same pinned descriptor+Index raw canonical proof bytes. Scripts independently verifies trust-root/signature/freshness/hash/membership/RD/.dymod. Signed proof never becomes a durable ledger or plan-hash field. Orphan marked Regex can enter source only when complete observable uniquely equals signed material.
 
-Frame v3 can also carry `historicalDocuments` for signed text edits whose
+Frames from v3 can also carry `historicalDocuments` for signed text edits whose
 package owner body changed and for removing a yanked release whose captured
 markers need proof. For removal, verify the source inventory in signed order
 and require the exact release to be absent from the target. Only source
@@ -34,8 +34,10 @@ Built-in entries switch natively; their bodies change only through replacements.
 Every package containing any restore-signed entry requires one exact artifact transfer. An all-preserve package may use zero artifacts; an exact transfer may supply missing trusted display metadata without overwriting preserved body. Capture is read-only: the next normal apply updates retained Worldbook/Character names and entry extra from verified installation metadata, without redownloading release material, preserving UID, current content and behavior. Duplicate/foreign transfers reject. Prepare freezes Registry validity, domain-separated planHash, source/target and readback scope; apply rechecks descriptor validity before its first write and compares the fresh preflight source without re-materializing/reallocating target.
 
 For the [5.7.0 bundles](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#570-ownership),
-every prepare uses frame v3, including a switch-only plan after removing all packages.
-Snapshot v7 carries the Ledger's explicit `installedBuiltinDlcs` selection.
+snapshot v7 captures the Ledger's `installedBuiltinDlcs` selection.
+An explicit uninstall adds `excludedBuiltinDlcs` to Ledger v6 and snapshot v8.
+A plan with this field on either side requires frame v4. All other plans
+still use frame v3. An older record leaves absent DLCs available to dependencies.
 The controller verifies the selected graph against the authenticated Index
 and the pinned card, then checks the primary bindings. When a DLC and its
 last patch provider leave together, the controller restores the verified
