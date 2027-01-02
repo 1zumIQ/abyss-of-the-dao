@@ -1038,10 +1038,13 @@ test.describe('phone', () => {
       };
 
       await open('step=confirm');
-      for (const key of ['cancel', 'confirm_apply_to_sillytavern'] as const) {
-        const label = dock(page, locale).getByText(t.tavern(key), { exact: true });
-        await expectNoOverflow(label);
-        expect(await covered(label)).toBeNull();
+      for (const width of [360, 320]) {
+        await page.setViewportSize({ width, height: 640 });
+        for (const key of ['cancel', 'confirm_apply_to_sillytavern'] as const) {
+          const label = dock(page, locale).getByText(t.tavern(key), { exact: true });
+          await expectNoOverflow(label);
+          expect(await covered(label)).toBeNull();
+        }
       }
 
       // The failure is announced over the page; inside the sheet that covers it, its report stays in reach.
