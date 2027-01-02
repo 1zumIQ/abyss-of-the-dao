@@ -8,6 +8,7 @@ import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configurat
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
+import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
@@ -320,7 +321,7 @@ export interface ConfigurationWorkbenchProps extends ConfigurationDetailActions 
    * here. Without one, as in the directory's Preview dock, the rail follows its width alone.
    */
   railToggle?: ComponentType<ConfigurationRailToggle>;
-  /** Auto-resolve: in the inspector's Checks note, and over the phone Checks tab, whose Adjustments tab draws Undo and Reset all. */
+  /** Auto-resolve beside Undo in Checks. Reset all stays in Adjustments. */
   checksActions?: ReactNode;
   /** Tavern while its session connects: the phone's empty page says so. */
   tavernConnecting?: boolean;
@@ -735,6 +736,14 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   }, [categories, displayed, focus, groupsById, panel, selection, tab]);
 
   const { applySwitchAction, setPackageIntent, poolNotice } = props;
+  const checksActions = props.undoDepth > 0 ? (
+    <>
+      {props.checksActions}
+      <Button disabled={props.mutationDisabled} onClick={props.onUndo} size="sm" type="button" variant="outline">
+        {t('checks.undo')}
+      </Button>
+    </>
+  ) : props.checksActions;
   const runConflictAction = useCallback((action: LocalPreviewConflictNodeAction): Promise<boolean> => (
     setPackageIntent(action.packageId, action.kind === 'remove-package' ? { operation: 'remove' } : { operation: 'clear' })
   ), [setPackageIntent]);
@@ -872,7 +881,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       <>
         {phoneChrome?.(phoneControls)}
         <ConfigurationPhone
-          poolNotice={poolNotice}
           browse={hasCard ? (
             <ConfigurationCategoryTiles
               categories={categories}
@@ -887,7 +895,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           checks={{
             count: configurationChecksSummary(graph, overlay, statuses).badgeCount,
             adjustments: diff.summary.changedNodes,
-            actions: props.checksActions,
+            actions: checksActions,
             adjustmentActions: (
               <AdjustmentActions
                 mutationDisabled={props.mutationDisabled}
@@ -903,6 +911,10 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 dependentsOf={dependentsOf}
                 graph={graph}
                 injectionReset={props.injectionReset}
+                poolNotice={poolNotice}
+                applySwitchAction={applySwitchAction}
+                restoreReplacementTargets={props.restoreReplacementTargets}
+                mutationDisabled={props.mutationDisabled}
                 labelOf={labelOf}
                 onSelectItem={selectItem}
                 overlay={overlay}
@@ -1002,7 +1014,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
         />
       ) : null}
       {commandBar?.({ openChecks })}
-      {poolNotice}
       <div className={styles.work} data-rail={railExpanded ? 'expanded' : 'collapsed'} ref={workRef}>
         <ConfigurationBrowseRail
           categories={hasCard ? categories : null}
@@ -1047,6 +1058,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           groupOf={groupOf}
           hasCard={hasCard}
           injectionReset={props.injectionReset}
+          poolNotice={poolNotice}
           isCore={isCore}
           labelOf={labelOf}
           entryContent={props.entryContent}
@@ -1072,7 +1084,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           statuses={statuses}
           surface={surface}
           tab={tab}
-          checksAction={props.checksActions}
+          checksAction={checksActions}
           undoDepth={props.undoDepth}
         />
         {resultsShown ? (

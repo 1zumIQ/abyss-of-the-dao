@@ -1364,7 +1364,10 @@ describe('Workshop preview Worker runtime', () => {
 
   /** A card with injection installed and local edits, as Tavern captures it. */
   async function importInstalledInjection(
-    edit: typeof installedInjectionEdits[number] | Readonly<{ bodies?: typeof directoryInjectionVectors[number]['bodies'] }>,
+    initial: typeof installedInjectionEdits[number] | Readonly<{
+      bodies?: typeof directoryInjectionVectors[number]['bodies'];
+      enabled?: readonly number[];
+    }>,
     available: (entryId: string) => boolean = () => true,
     /** `recorded` is the card version its Workshop book was last saved on. */
     { version = '5.7.0', recorded = version, records = 'all' }: Readonly<{
@@ -1392,7 +1395,7 @@ describe('Workshop preview Worker runtime', () => {
     const ids = new Map(card.entries.map(entry => [entry.entryId, entry.sourceBinding.sourceId]));
     const snapshotId = 'snapshot_installed_injection';
     const slots = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(member => ids.get(member.sourceEntryId));
-    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+    const read = (edit: typeof initial) => harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
       ...currentTavernSnapshot(), snapshotId, cardName: card.source.formalName,
       regexes: native.regexes.flatMap(row => {
         const index = slots.indexOf(row.regex.id);
@@ -1409,7 +1412,9 @@ describe('Workshop preview Worker runtime', () => {
         const content = controller?.reads.reduce((text, read) => text.replace(read.before, read.after), row.entry.content);
         const body = 'bodies' in edit ? edit.bodies?.[uid] : undefined;
         const change = body ? { content: body(content ?? row.entry.content) } : 'uid' in edit && uid === edit.uid ? edit.entry : {};
-        return { ...row, entry: { ...row.entry, ...(content && { content }), ...change } };
+        return { ...row, entry: { ...row.entry, ...(content && { content }), ...change,
+          ...('enabled' in edit && edit.enabled?.includes(uid) && { enabled: true }),
+        } };
       }),
       installation: records === 'no-book' ? null : {
         installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 2,
@@ -1422,11 +1427,12 @@ describe('Workshop preview Worker runtime', () => {
         })),
       },
     }) });
+    await read(initial);
     /** Add a MOD that has nothing to do with injection. */
     const addMod = async () => (await commitProposalReleaseDocuments(harness, await harness.send({
       kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'add-unlocked' },
     }), plan => fixtureDocumentsForPlan(fixture, plan))).state;
-    return { harness, snapshotId, card, pool, ids, native, addMod, checked: finalState(await harness.send({ kind: 'repair' })) };
+    return { harness, snapshotId, card, pool, ids, native, read, addMod, checked: finalState(await harness.send({ kind: 'repair' })) };
   }
 
   it.each(installedInjectionEdits)('blocks $name in Preview on the same installation as Tavern', async edit => {
@@ -1464,6 +1470,10 @@ describe('Workshop preview Worker runtime', () => {
   it.each(directoryInjectionVectors)('reports $name as chat does', async ({ records, bodies, expected }) => {
     const { harness, checked } = await importInstalledInjection({ bodies }, undefined, { version: '5.7.1', records });
     expect(checked.card?.injection?.live ?? null).toEqual(expected && { reason: expected.reason, recovery: expected.recovery });
+    if (expected?.reason === null) {
+      expect(checked.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
+      expect(checked.card?.injection?.resets).toEqual([]);
+    }
     harness.runtime.dispose();
   });
 
@@ -1515,16 +1525,35 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
-  it('offers only the entries a reimport reset, plans their restore and takes it back', async () => {
+  async function importResetControllers() {
     const { bodies } = directoryInjectionVectors.find(({ name }) => name === 'both controllers back to the original')!;
     const { harness, snapshotId, pool, ids, checked } = await importInstalledInjection({ bodies });
     const targets = pool.entries.flatMap(({ target }) => [93, 155].includes(ids.get(target.entryId) as number) ? [target] : []);
-    const offered = checked.card!.injection!;
+    return { harness, snapshotId, checked, targets, offered: checked.card!.injection! };
+  }
+
+  it('offers only the two controllers a reimport reset', async () => {
+    const { harness, checked, targets, offered } = await importResetControllers();
     expect(offered).toMatchObject({ live: { reason: 'controller-original', recovery: 'restore' }, pending: [] });
     expect(offered.resets.map(({ target }) => target)).toEqual(expect.arrayContaining(targets));
     expect(offered.resets).toHaveLength(2);
+    expect(checked.projection.overlay.items.find(item => item.code === 'CHARACTER_POOL_SLOT_INVALID')?.details)
+      .toEqual(expect.arrayContaining(targets.map(target => expect.objectContaining({ ...target, canRestore: true }))));
     expect(checked.projection.capabilities.tavernApply).toBeNull();
+    harness.runtime.dispose();
+  });
 
+  it('keeps the other controller blocked after a single restore and can undo it', async () => {
+    const { harness, targets, offered } = await importResetControllers();
+    const partial = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [targets[0]!] }));
+    expect(partial.projection.capabilities.tavernApply).toBeNull();
+    expect(partial.card?.injection).toMatchObject({ pending: [{ kind: 'restore', entries: 1 }], resets: [{ target: targets[1] }] });
+    expect(finalState(await harness.send({ kind: 'undo' })).card?.injection).toEqual(offered);
+    harness.runtime.dispose();
+  });
+
+  it('plans and undoes a single grouped restore of both reset controllers', async () => {
+    const { harness, snapshotId, targets, offered } = await importResetControllers();
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: offered.resets.map(({ target }) => target) }));
     expect(restored.card?.injection).toMatchObject({ pending: [{ kind: 'restore', entries: 2 }], resets: [] });
     const [prepared] = await harness.createTavernApplyPlan(snapshotId);
@@ -1533,6 +1562,104 @@ describe('Workshop preview Worker runtime', () => {
       .toEqual(expect.arrayContaining(targets));
 
     expect(finalState(await harness.send({ kind: 'undo' })).card?.injection).toEqual(offered);
+    harness.runtime.dispose();
+  });
+
+  it.each(['xuantian', 'immortal'])('enables only ordinary resources in the %s group', async realm => {
+    const { harness, ids } = await importInstalledInjection({}, undefined, { version: '5.7.1' });
+    const groupId = 'daoyuan.realm.' + realm;
+    const state = finalState(await harness.send({
+      kind: 'apply-direct-switch', action: { kind: 'apply-entry-group', groupId, action: 'enable-all' },
+    }));
+    expect(state.projection.graph.verdict.diagnosticCodes).not.toContain('STATIC_DIRECTORY_ENABLED');
+    const [response] = await harness.detailNode('daoyuan.core');
+    if (response?.status !== 'success' || response.result.kind !== 'node') throw new Error('Expected the core node');
+    const { entries, entryGroups } = response.result.node;
+    const group = entryGroups.find(item => item.id === groupId)!;
+    expect(group).toMatchObject({ canEnableAll: false, canDisableAll: true });
+    const members = entries.filter(({ entryId }) => group.memberEntryIds.includes(entryId));
+    const disabled = members.filter(({ enabled }) => !enabled.next).map(({ entryId }) => ids.get(entryId));
+    expect(disabled.sort()).toEqual(realm === 'xuantian' ? [24, 36] : [5]);
+    expect(members.some(({ enabled }) => enabled.installed === false && enabled.next === true)).toBe(true);
+    harness.runtime.dispose();
+  });
+
+  async function importEditedDirectories() {
+    const { after, before } = workshopDirectoryController.controllers[0].reads[1]!;
+    const fixture = await importInstalledInjection({
+      enabled: [24, 36],
+      bodies: {
+        93: body => body.replace(after, () => before),
+        155: body => body + '\nLocal note',
+        36: body => body + '\nAnother note',
+      },
+    }, undefined, { version: '5.7.1' });
+    const { card, harness, checked } = fixture;
+    const entry = (uid: number) => card.entries.find(item => item.sourceBinding.sourceType === 'worldbook'
+      && item.sourceBinding.sourceId === uid)!;
+    const direct = (state: typeof checked) => state.projection.overlay.items.find(item => item.code === 'STATIC_DIRECTORY_ENABLED');
+    const target = { packageId: 'daoyuan.core', entryId: entry(93).entryId };
+    const close = async () => finalState(await harness.send({
+      kind: 'apply-direct-switch', action: {
+        kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' }, entryId: entry(36).entryId, enabled: false,
+      },
+    }));
+    const restore = async () => finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
+    return { ...fixture, entry, direct, target, close, restore };
+  }
+
+  it('identifies both enabled directories and only the incomplete controller in Checks', async () => {
+    const { harness, checked, direct, target, entry } = await importEditedDirectories();
+    expect(direct(checked)?.severity).toBe('warning');
+    expect(direct(checked)?.details).toHaveLength(2);
+    expect(direct(checked)?.details).toEqual(expect.arrayContaining([24, 36].map(uid => ({
+      kind: 'static-directory', entryId: entry(uid).entryId, uid, title: entry(uid).sourceBinding.sourceName, editable: true,
+    }))));
+    expect(checked.card?.injection?.live?.reason).toBe('controller-incomplete');
+    const invalid = checked.projection.overlay.items.find(item => item.code === 'CHARACTER_POOL_SLOT_INVALID');
+    expect(invalid?.details).toMatchObject([{ ...target, reason: 'template', source: { uid: 93 }, canRestore: true }]);
+    expect(checked.card?.injection?.resets).toEqual([]);
+    harness.runtime.dispose();
+  });
+
+  it('writes only the selected switch and controller beside other local edits', async () => {
+    const { harness, ids, pool, snapshotId, checked, direct, close, restore } = await importEditedDirectories();
+    await close();
+    const repaired = await restore();
+    expect(repaired.card?.injection?.live).toEqual(checked.card?.injection?.live);
+    expect(repaired.card?.injection?.pending).toEqual([{ kind: 'restore', entries: 1 }]);
+    expect(repaired.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
+    expect(direct(repaired)?.details).toMatchObject([{ uid: 24 }]);
+    const [prepared] = await harness.createTavernApplyPlan(snapshotId);
+    if (prepared?.type !== 'apply-plan') throw new Error('Expected an apply plan');
+    const plan = prepared.plan.target;
+    expect(plan.installedBuiltinDlcs).toContain(pool.packageId);
+    expect(plan.primaryWorldbooks).toMatchObject([{ sourceId: 'primary_book_36', enabled: false }]);
+    expect(plan.replacements.filter(({ write }) => write === 'restore').map(item => ids.get(item.target.entryId))).toEqual([93]);
+    harness.runtime.dispose();
+  });
+
+  it('undoes the controller restore and directory switch separately, in order', async () => {
+    const { harness, checked, direct, close, restore } = await importEditedDirectories();
+    await close();
+    await restore();
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(direct(undone)?.details).toMatchObject([{ uid: 24 }]);
+    expect(undone.card?.injection?.pending).toEqual([]);
+    expect(undone.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
+    expect(direct(finalState(await harness.send({ kind: 'undo' })))?.details).toEqual(direct(checked)?.details);
+    harness.runtime.dispose();
+  });
+
+  it('rechecks live injection and directory warnings on a fresh read with the same snapshot ID', async () => {
+    const { harness, checked, direct, read } = await importEditedDirectories();
+    expect(checked.card?.injection?.live?.reason).toBe('controller-incomplete');
+    expect(direct(checked)?.details).toHaveLength(2);
+    await read({});
+    const refreshed = finalState(await harness.send({ kind: 'repair' }));
+    expect(refreshed.card?.injection?.live).toEqual({ reason: null, recovery: null });
+    expect(direct(refreshed)).toBeUndefined();
+    expect(refreshed.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
     harness.runtime.dispose();
   });
 
@@ -1556,6 +1683,8 @@ describe('Workshop preview Worker runtime', () => {
       return response.result.node.entries.find(({ entryId }) => entryId === target.entryId)!;
     };
     expect(checked.projection.graph.verdict.diagnosticCodes).toContain('WORLDBOOK_DIRECTORY_INVALID');
+    expect(checked.projection.overlay.items.find(item => item.code === 'WORLDBOOK_DIRECTORY_INVALID')?.details)
+      .toMatchObject([{ ...target, reason: 'directory', canRestore: true }]);
     expect(await entry()).toMatchObject({ replacement: null, originalRestore: { target, pending: false } });
 
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));

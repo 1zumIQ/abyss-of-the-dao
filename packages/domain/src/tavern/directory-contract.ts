@@ -55,8 +55,14 @@ export function readsWorkshopDirectories(content: string): boolean {
 }
 
 function hasDirectoryReads(body: string, reads: DirectoryController['reads']) {
-  const lines = body.split(/\r?\n/u);
-  return reads.every(({ before, after }) => !lines.includes(before) && lines.filter(line => line === after).length === 1);
+  // Indentation around the EJS tag does not change a read. Keep the tag itself
+  // exact, and still hash the unmodified body when proving publication below.
+  const lines = body.split('\n');
+  for (let i = 0; i < lines.length; i++) lines[i] = lines[i]!.trim();
+  return reads.every(({ before, after }) => {
+    const index = lines.indexOf(after);
+    return index !== -1 && lines.lastIndexOf(after) === index && !lines.includes(before);
+  });
 }
 
 export function hasWorkshopDirectoryReads(content: unknown, reads: DirectoryController['reads']) {

@@ -179,6 +179,8 @@ export type LocalPreviewActualCoreV1 = Readonly<{
   version: string;
   entries: readonly LocalPreviewActualEntryV1[];
   entryGroups: readonly LocalPreviewEntryGroupV1[];
+  /** Resources read by directory controllers, with their own independent native switches. */
+  staticDirectories?: ReadonlyData<CoreSource['staticDirectories']>;
   /** Physical switches stay in the primary book when a bundle owns the entry. */
   bundleOwners?: Readonly<Record<string, WorkshopEntryPatchTarget>>;
   /**
@@ -436,6 +438,7 @@ function coreState(
     id: DAOYUAN_CORE_ID,
     version: binding.coreVersion,
     entries,
+    ...(source.staticDirectories.length && { staticDirectories: source.staticDirectories }),
     ...(Object.keys(owners).length && { bundleOwners: owners }),
     ...(installed && {
       installedBuiltinDlcs: installed,

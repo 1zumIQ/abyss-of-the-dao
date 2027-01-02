@@ -2,6 +2,7 @@ import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content
 import { projectWorkshopDymodWorldbookObservableV2 } from '@daoyuan/rules/tavern-projection';
 import { describe, expect, it } from 'vitest';
 
+import { staticDirectoryEntries } from './directory-injection';
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { deriveRegisteredCardSourceOriginals } from '@daoyuan/card-data/source-originals';
 import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
@@ -15,6 +16,8 @@ import {
 
 import {
   analyzeLocalPreviewReplacements,
+  canRepairInjectionEntry,
+  compareLocalPreviewReplacements,
   EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   localPreviewReplacementEffectiveDefaults,
   localPreviewReplacementOriginal,
@@ -355,6 +358,7 @@ describe('local preview in-place replacement analysis', () => {
         ...core({ [entryId]: record.content }),
         version,
         definitions: new Map([[entryId, { kind: 'worldbook', sourceBinding }]]),
+        staticDirectories: staticDirectoryEntries(snapshot.card),
         observed: () => captured && ({
           sourceName: captured.sourceName,
           observable: projectWorkshopDymodWorldbookObservableV2({
@@ -364,6 +368,24 @@ describe('local preview in-place replacement analysis', () => {
       };
       return { card, original, to: { packageId: CORE, entryId } };
     }
+
+    it.each([true, false])('only suggests restoring a directory when the patch repairs its rows (valid=%s)', async valid => {
+      const { card, original, to } = await directoryCard(36, sourceName => ({ sourceName, content: 'Local notes' }));
+      const provider = patch(MOD_A, [{
+        op: 'replace', path: '/worldbook/content', value: valid ? original + '\nAdded row' : 'Missing anchors',
+      }], { to, type: 'worldbook' });
+      const installed = analyze([provider], card);
+      const proposed = analyzeLocalPreviewReplacements({
+        core: card, installed, releases: [release(POOL, {}, {}, card.version), provider],
+      });
+      const issue = proposed.issues.find(item => item.kind === 'character-pool' && item.entryId === to.entryId);
+      if (issue?.kind !== 'character-pool' || issue.reason !== 'directory') throw new Error('Expected a directory issue');
+      expect(canRepairInjectionEntry({
+        proposed, comparisons: compareLocalPreviewReplacements(installed, proposed),
+        observed: new Map([[localPreviewReplacementTargetKey(to), 'modified']]),
+        restores: new Set(), restorable: new Set(),
+      }, issue)).toBe(valid);
+    });
 
     it.each([24, 36, 5])('validates the reconciled directory for UID %i', async uid => {
       const { card, original, to } = await directoryCard(uid, sourceName => ({ sourceName, content: 'Missing directory anchors' }));

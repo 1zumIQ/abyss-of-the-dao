@@ -410,6 +410,10 @@ describe('local preview diagnostic evidence', () => {
     expect(rows).not.toContain('workshop_character_pool');
     expect(rows).not.toContain('Name 10');
 
+    const controller = text({ ...entry, reason: 'template', source: { title: 'Controller', uid: 93 } });
+    expect(controller).toContain(said('diagnostic.detail.replacement.controller'));
+    expect(controller).toContain('UID: 93');
+
     const slot = text({
       kind: 'character-pool', reason: 'template', entryId: 'daoyuan.regex.玄天界低阶随机npc注入', coreVersion: '5.7.0', source: { title: 'Slot' },
     });

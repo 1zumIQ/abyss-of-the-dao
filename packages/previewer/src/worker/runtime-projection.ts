@@ -1,6 +1,8 @@
-import { declaresInjection, hasFullBuiltinDlcs, injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
+import { declaresInjection, injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
-import { cardBundles, directoryChanged, directoryUids } from '@daoyuan/card-data/bundles';
+import { cardBundles } from '@daoyuan/card-data/bundles';
+import { proposedDirectoryChanged } from '@daoyuan/previewer/domain/character-pool';
 import {
   projectLocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -174,26 +176,21 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
     packageId: pool.packageId, displayName: null, memberEntryIds: injectionReplacements(pool.version).map(item => item.entryId),
   }] : [])];
   if (!releases.length) return undefined;
-  const installed = new Set(proposalState.core.installedBuiltinDlcs);
-  const proposed = new Map(proposalState.core.entries.map(entry => [entry.entryId, entry]));
-  const enabled = new Set<number>();
-  type Controls = NonNullable<NonNullable<WorkshopPreviewWorkerViewState['card']>['bundleControls']>;
-  const rows = new Map<string, Controls['bundles'][number]['entries'][number]>();
-  const members = new Set(releases.flatMap(bundle => bundle.memberEntryIds));
-  for (const { entryId, sourceBinding: source } of binding.manifest.entries) {
-    const entry = proposed.get(entryId);
-    if (source.sourceType === 'worldbook' && entry?.enabled) enabled.add(source.sourceId);
-    if (!members.has(entryId)) continue;
-    rows.set(entryId, {
-      entryId, name: source.sourceName, enabled: entry?.enabled ?? null, editable: entry?.editable ?? false,
-    });
-  }
+  const { core } = proposalState;
+  const proposed = workshopEntriesById(core.entries);
+  const definitions = workshopEntriesById(binding.manifest.entries);
   return {
-    directDirectory: hasFullBuiltinDlcs(binding.coreVersion) && Object.values(directoryUids).some(uid => enabled.has(uid)),
-    directoryChanged: replacements?.proposed?.directoryEdit || directoryChanged(binding.coreVersion, installed, enabled),
+    directoryChanged: proposedDirectoryChanged(core, definitions, replacements?.proposed ?? null),
     bundles: releases.map(({ packageId, displayName, memberEntryIds }) => ({
-      packageId, displayName, installed: installed.has(packageId),
-      entries: memberEntryIds.flatMap(id => rows.get(id) ?? []),
+      packageId, displayName, installed: core.installedBuiltinDlcs?.includes(packageId) ?? false,
+      entries: memberEntryIds.flatMap(entryId => {
+        const definition = definitions.get(entryId);
+        if (!definition) return [];
+        const entry = proposed.get(entryId);
+        return [{
+          entryId, name: definition.sourceBinding.sourceName, enabled: entry?.enabled ?? null, editable: entry?.editable ?? false,
+        }];
+      }),
     })),
   };
 }
@@ -206,24 +203,31 @@ function injectionState(
   savable: boolean,
 ): WorkerInjection | undefined {
   const live = capturedDirectoryInjection(binding, snapshot);
-  const resets = [...replacements?.resets ?? []];
+  const resets: WorkerInjection['resets'] = [];
   const pending: WorkerInjection['pending'] = [];
   if (savable && binding?.status === 'exact' && proposalState?.core?.installedBuiltinDlcs?.includes(injectionId)) {
     const recorded = snapshot?.tavern?.installation?.replacements.find(({ declarations }) => declaresInjection(declarations));
     if (recorded && recorded.ownerVersion !== binding.coreVersion) {
       pending.push({ kind: 'sync', from: recorded.ownerVersion, to: binding.coreVersion });
     } else if (live?.recovery === 'record') pending.push({ kind: 'record' });
-    const entries = resets.filter(([key]) => replacements!.restores.has(key)).length;
-    if (entries) pending.push({ kind: 'restore', entries });
   }
-  if (!live && !pending.length && !resets.length) return undefined;
-  const titles = new Map(binding?.status === 'exact'
-    ? binding.manifest.entries.map(({ entryId, sourceBinding }) => [entryId, sourceBinding.sourceName] as const) : []);
-  return {
-    live, pending,
-    resets: resets.flatMap(([key, target]) => replacements!.restores.has(key) ? []
-      : [{ target, title: titles.get(target.entryId) ?? target.entryId }]),
-  };
+  if (replacements) {
+    const { restores, proposed } = replacements;
+    // Restores are visible even when another entry still blocks saving. Legacy cards
+    // can have verified resets without an effective injection check.
+    let entries = 0;
+    for (const key of restores) {
+      if (replacements.resets.has(key) || proposed?.injectionReads?.includes(key)) entries++;
+    }
+    if (entries) pending.push({ kind: 'restore', entries });
+    if (replacements.resets.size && binding?.status === 'exact') {
+      const definitions = workshopEntriesById(binding.manifest.entries);
+      for (const [key, target] of replacements.resets) {
+        if (!restores.has(key)) resets.push({ target, title: definitions.get(target.entryId)!.sourceBinding.sourceName });
+      }
+    }
+  }
+  return live || pending.length || resets.length ? { live, pending, resets } : undefined;
 }
 
 type WorkshopPreviewViewSource = WorkshopPreviewProjectionState & Readonly<{

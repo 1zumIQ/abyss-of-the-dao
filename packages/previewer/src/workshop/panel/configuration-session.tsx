@@ -65,14 +65,6 @@ export function useConfigurationSession(
   const controls = card?.bundleControls;
   const notice = useInjectionNotice(state);
   const resets = card?.injection?.resets ?? [];
-  const reset = resets.length > 0 && {
-    text: t('injection.reset', { names: resets.map(({ title }) => title).join(graphT('graph.separator.comma')) }),
-    action: (
-      <Button disabled={mutationDisabled} key="injection-reset" onClick={() => void actions.restoreReplacementTargets(
-        resets.map(({ target }) => target),
-      )} size="sm" type="button" variant="outline">{t('injection.reset.restore')}</Button>
-    ),
-  };
   // The plan stands without these reads; what they leave out stays visible with the reason to copy.
   const missing = [
     ...(state.poolFallback === undefined ? [] : [{ text: t('pool.fallback'), code: 'optional-pool-unavailable', ...state.poolFallback }]),
@@ -80,11 +72,10 @@ export function useConfigurationSession(
   ];
   const { answer } = notice;
   const lines = [notice.live, ...notice.plan].filter((text) => text !== null);
-  const poolNotice = (controls?.directDirectory || lines.length > 0 || reset || missing.length > 0) && (
-    <div className={styles.injectionBar}>
-      {controls?.directDirectory && <span role="alert">{t('bundle.direct')}</span>}
-      {lines.map((text) => <span key={text} role="status">{text}</span>)}
-      {missing.map(({ code, text }) => <span key={code} role="status">{text}</span>)}
+  const poolNotice = (lines.length > 0 || missing.length > 0) && (
+    <div className={styles.injectionNotice}>
+      {lines.map((text) => <p key={text} role="status">{text}</p>)}
+      {missing.map(({ code, text }) => <p key={code} role="status">{text}</p>)}
       {missing.length > 0 && <LocalPreviewCopyFailureButton failure={missing.map(({ text: _text, ...failure }) => failure)} />}
       {answer && (
         <Button disabled={mutationDisabled} onClick={() => void actions.setPackageIntent(
@@ -93,7 +84,6 @@ export function useConfigurationSession(
           {t(answer === 'add-unlocked' ? 'injection.add' : controls ? 'injection.decline' : 'pool.decline')}
         </Button>
       )}
-      {reset && <><span role="status">{reset.text}</span>{reset.action}</>}
     </div>
   );
 
@@ -112,7 +102,10 @@ export function useConfigurationSession(
     diff,
     graph: projection.graph,
     hasCard: hasPreviewCard(state),
-    injectionReset: reset || undefined,
+    injectionReset: resets.length ? {
+      text: t('injection.reset', { names: resets.map(({ title }) => title).join(graphT('graph.separator.comma')) }),
+      targets: resets.map(({ target }) => target),
+    } : undefined,
     entryContent: localDetails,
     loadNodeDetail: localDetails.loadNode,
     mutationDisabled,

@@ -9,7 +9,7 @@ import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyu
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
-import { capturedDirectoryInjection } from './directory-injection';
+import { capturedDirectoryInjection, staticDirectoryEntries } from './directory-injection';
 import { matchesInstalledContent, type InstalledContentComparison } from './installed-content';
 import { previewerEntryKind } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -224,6 +224,7 @@ export function createLocalPreviewCoreReplacementSource(
   return Object.freeze({
     version,
     preinstalledDlcs: binding.manifest.preinstalledDlcs,
+    staticDirectories: staticDirectoryEntries(binding.manifest),
     definitions,
     verified,
     history,

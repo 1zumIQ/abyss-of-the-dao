@@ -15,6 +15,7 @@ import styles from './configuration.module.css';
 export type ConfigurationFindingLinks = Readonly<{
   has(nodeId: string): boolean;
   onSelectItem(nodeId: string, entryId?: string): void;
+  entryAction(detail: NonNullable<LocalPreviewDiagnosticEvidence['repair']>): ReactNode;
 }>;
 
 /** An item's display name as a finding's sentence marks it. */
@@ -55,10 +56,13 @@ export function FindingGuidance({ children }: Readonly<{ children: ReactNode }>)
 }
 
 function Evidence({ evidence, links }: Readonly<{ evidence: LocalPreviewDiagnosticEvidence; links: ConfigurationFindingLinks }>) {
-  if (evidence.reason === null && evidence.facts.length === 0) return <li><FindingText links={links} text={evidence.text} /></li>;
+  if (!evidence.repair && evidence.reason === null && evidence.facts.length === 0) return <li><FindingText links={links} text={evidence.text} /></li>;
   return (
     <li className={styles.finding__evidence}>
-      <p className={styles.finding__subject}><FindingText links={links} text={evidence.text} /></p>
+      <div className={styles.finding__subject}>
+        <p><FindingText links={links} text={evidence.text} /></p>
+        {evidence.repair && links.entryAction(evidence.repair)}
+      </div>
       {evidence.reason ? <p><FindingText links={links} text={evidence.reason} /></p> : null}
       {evidence.facts.length > 0 ? (
         <dl>

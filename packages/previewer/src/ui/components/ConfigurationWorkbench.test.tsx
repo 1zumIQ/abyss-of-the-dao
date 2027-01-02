@@ -1104,6 +1104,26 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(screen.queryByRole('button', { name: t('checks.openEntry') })).not.toBeInTheDocument();
       });
 
+      it('opens the exact directory from a warning and prevents edits while the session is read-only', async () => {
+        const entryId = RESOURCES[7]!;
+        const title = 'Directory';
+        renderWorkbench({
+          loadNodeDetail: async () => coreDetail(),
+          mutationDisabled: true, undoDepth: 1,
+          overlay: { ...empty.overlay, state: 'warning', items: [{
+            code: 'STATIC_DIRECTORY_ENABLED', severity: 'warning', nodeIds: [], edgeIds: [], unresolvedRelationIds: [],
+            details: [{ kind: 'static-directory', entryId, title, uid: 36, editable: true }],
+            omittedDetailCount: 0, explanations: [],
+          }] },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+        expect(screen.getByRole('button', { name: t('checks.disableNamed', { name: title }) })).toBeDisabled();
+        expect(screen.getByRole('button', { name: t('checks.undo') })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: title }));
+        await screen.findByText('玄天资源 8');
+        expect(document.activeElement).toHaveTextContent('玄天资源 8');
+      });
+
       it('opens the entry a blocking check names, on its page of the list', async () => {
         const entryId = RESOURCES[7]!;
         renderWorkbench({
@@ -1483,7 +1503,8 @@ describe('ConfigurationWorkbench on a phone', () => {
     const sheet = screen.getByRole('dialog', { name: checksSheet });
     expect(within(sheet).getByRole('tab', { name: startsWith(`${t('inspector.checks')} · `) })).toHaveAttribute('aria-selected', 'true');
     expect(within(sheet).getByRole('button', { name: graphT('resolve_automatically') })).toBeInTheDocument();
-    expect(within(sheet).queryByRole('button', { name: startsWith(t('adjustments.undoNone')) })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: t('checks.undo') })).toBeEnabled();
+    expect(within(sheet).queryByRole('button', { name: t('adjustments.reset') })).not.toBeInTheDocument();
     expect(controls().fitView).toBeNull();
   });
 

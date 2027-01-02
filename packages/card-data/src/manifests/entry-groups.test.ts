@@ -90,6 +90,9 @@ describe('the Xuantian Entry Group of unmodified 5.6.0', () => {
       enabledCount: 1,
       totalCount: 10,
       unavailableEntryIds: [],
+      canEnableAll: true,
+      canDisableAll: true,
+      canRestoreDefaults: false,
     });
   });
 

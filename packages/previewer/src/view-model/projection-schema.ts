@@ -632,6 +632,13 @@ const diagnosticDetailSourceTypeSchema = z.enum(CARD_SOURCE_TYPES);
 // Bounded evidence only. A null value means the host field was unreadable.
 const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   z.object({
+    kind: z.literal('static-directory'),
+    entryId: diagnosticDetailValueSchema,
+    title: diagnosticDetailValueSchema,
+    uid: safeCountSchema,
+    editable: z.boolean(),
+  }),
+  z.object({
     kind: z.literal('ownership'),
     worldbookName: diagnosticDetailValueSchema,
     nameTruncated: z.boolean(),
@@ -700,6 +707,8 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     failure: replacementPatchFailureSchema.optional(),
     /** The authoring version of an owner conflict or a text failure. */
     baseVersion: versionSchema.optional(),
+    /** Only an effective injection read with a verified local change offers an entry restore. */
+    canRestore: z.literal(true).optional(),
     /** How the card names an entry injection cannot use, with its Worldbook UID. */
     source: z.object({ title: diagnosticDetailValueSchema, uid: safeCountSchema.optional() }).optional(),
     /** The title a directory's entry has instead of the card's. */

@@ -111,6 +111,7 @@ export const localPreviewDiagnosticCategoriesV1 = {
   DECLARED_CONFLICT: 'relation',
   UNAVAILABLE_PACKAGE_RELEASE: 'content',
   MODIFIED_LOCAL_CONTENT: 'content',
+  STATIC_DIRECTORY_ENABLED: 'content',
   EXTERNAL_SCOPE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_PLAN_INVALID: 'matching',

@@ -171,23 +171,20 @@ function replacementProviders(replacement: EntryReplacement, explorerT: Explorer
   }));
 }
 
-function useDetailActions(
-  checking: boolean,
-  applySwitchAction: ConfigurationDetailActions['applySwitchAction'],
-  onApplied?: () => void,
-) {
+/** Checks, conflict notes and entry details share one pending action and failure path per surface. */
+export function useConfigurationAction(disabled = false, onApplied?: () => void) {
   const explorerT = useTranslations(localPreviewExplorerMessages);
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const run = useCallback((operationId: string, operation: () => Promise<boolean>, success: string): Promise<void> => {
-    if (pending !== null || checking) return Promise.resolve();
+  const run = useCallback((operationId: string, operation: () => Promise<boolean>, success?: string): Promise<void> => {
+    if (pending !== null || disabled) return Promise.resolve();
     setPending(operationId);
     setMessage(null);
     return runPromise(portStep(operation).pipe(
       Effect.match({
         onSuccess: (applied) => {
           if (applied) onApplied?.();
-          setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
+          setMessage(applied ? success ?? null : explorerT('the_adjustment_was_not_applied'));
         },
         // The session reports a failed action and shows its diagnostics above the workbench.
         onFailure: () => {
@@ -196,8 +193,17 @@ function useDetailActions(
       }),
       Effect.ensuring(Effect.sync(() => setPending(null))),
     ));
-  }, [checking, explorerT, onApplied, pending]);
+  }, [disabled, explorerT, onApplied, pending]);
+  return { pending, busy: disabled || pending !== null, message, run };
+}
 
+function useDetailActions(
+  checking: boolean,
+  applySwitchAction: ConfigurationDetailActions['applySwitchAction'],
+  onApplied?: () => void,
+) {
+  const explorerT = useTranslations(localPreviewExplorerMessages);
+  const { pending, busy, message, run } = useConfigurationAction(checking, onApplied);
   const entrySwitch = useCallback((owner: EntryOwner, entryId: string, name: string, enabled: boolean | null, disabled: boolean) => {
     return (
       <button
@@ -221,7 +227,7 @@ function useDetailActions(
       {pending !== null ? explorerT('applying_adjustments') : checking ? explorerT('updating_preview') : message}
     </p>
   );
-  return { busy: checking || pending !== null, feedback, run, entrySwitch };
+  return { busy, feedback, run, entrySwitch };
 }
 
 export function BundleDetail({ bundle, title, mutationDisabled, checking = false, setPackageIntent, applySwitchAction }: Pick<

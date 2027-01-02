@@ -4,6 +4,7 @@ import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/do
 const reads = workshopDirectoryController.controllers.flatMap(controller => controller.reads);
 const original = (body: string) => reads.reduce((text, { before, after }) => text.replace(after, () => before), body);
 const repeated = (body: string) => reads.reduce((text, { after }) => text.replace(after, () => `${after}\n${after}`), body);
+const indented = (body: string) => reads.reduce((text, { after }) => text.replace(after, () => `\t${after}  \r`), body);
 const noted = (body: string) => `${body}\nLocal note`;
 const rewritten = () => 'Local';
 
@@ -30,6 +31,23 @@ export const directoryInjectionVectors: readonly Readonly<{
   {
     name: 'local notes that keep every read', records: 'all', bodies: { 93: noted, 155: noted },
     expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'indentation and trailing space around signed reads', records: 'all', bodies: { 93: indented, 155: indented },
+    expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'a working indented read cannot authorize rewriting an unrecorded controller', records: 'none', bodies: { 155: indented },
+    expected: { reason: 'injection-unrecorded', recovery: null, filtered: [] },
+  },
+  {
+    name: 'an indented original beside its injected read', records: 'all',
+    bodies: { 93: body => `${body}\n  ${reads[0]!.before} ` },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
+  },
+  {
+    name: 'an indented duplicate read', records: 'all', bodies: { 93: body => indented(repeated(body)) },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
   },
   {
     name: 'no Workshop worldbook', records: 'no-book',

@@ -1,6 +1,7 @@
-import { hasFullBuiltinDlcs, injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { installationInjectionVersion, replacementOwnerChanged, replacementWrite } from '@daoyuan/domain/tavern/installation';
+import { staticDirectoryKind } from './directory-injection';
 import type { createLocalPreviewCoreReplacementSource } from './core-originals';
 import { previewerEntryKind } from './kinds';
 import { directoryRowIssues, directoryUids } from '@daoyuan/card-data/bundles';
@@ -35,7 +36,7 @@ import {
 } from '@daoyuan/domain/resolution';
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import type { InstalledContentObservation } from './installed-content';
+import { canRestoreObservedContent, type InstalledContentObservation } from './installed-content';
 import { workshopTavernReleaseCoordinateKeyV1 as releaseKey } from '@daoyuan/domain/tavern';
 import { compareBinaryText } from '@daoyuan/schema/text';
 import { hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1, type HydratedReleaseDocumentV1 } from './release-document-closure';
@@ -48,7 +49,7 @@ type CapturedCore = NonNullable<ReturnType<typeof createLocalPreviewCoreReplacem
 
 /** Pure merge callers need only published originals. Capture-backed previews also resolve physical records. */
 export type LocalPreviewCoreReplacementSource = Pick<CapturedCore, 'version' | 'original' | 'history'>
-  & Partial<Pick<CapturedCore, 'preinstalledDlcs' | 'canReplace' | 'observed' | 'compare' | 'observe' | 'historicalInjections'>>
+  & Partial<Pick<CapturedCore, 'preinstalledDlcs' | 'staticDirectories' | 'canReplace' | 'observed' | 'compare' | 'observe' | 'historicalInjections'>>
   & Readonly<{
     definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'> & Partial<Pick<CardBuiltinEntry, 'sourceBinding'>>>;
   }>;
@@ -169,39 +170,35 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   const analysis = analyzeReplacementTargets(nodes);
 
   const installed = new Map(input.installed?.targets.map(item => [workshopEntryPatchTargetKey(item.target), item]));
+  const coreTargets = new Map<string, LocalPreviewReplacementTarget>();
   const targets = analysis.groups.map(group => {
     const prior = installed.get(workshopEntryPatchTargetKey(group.target));
-    if (prior?.status === 'merged' && sameReplacementIdentity(prior, group)) return prior;
-    return mergeLocalPreviewTarget(group, input.core, owners, input.closure);
+    const item = prior?.status === 'merged' && sameReplacementIdentity(prior, group)
+      ? prior : mergeLocalPreviewTarget(group, core, owners, input.closure);
+    if (group.target.packageId === DAOYUAN_CORE_ID) coreTargets.set(group.target.entryId, item);
+    return item;
   });
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
-  const directories = new Map<number, string>();
   const injectionReads: string[] = [];
-  let directoryEdit = false;
-  if (core && hasFullBuiltinDlcs(core.version)) {
-    const uids = new Set<number>(Object.values(directoryUids));
-    for (const [entryId, { sourceBinding }] of core.definitions) {
-      if (sourceBinding?.sourceType !== 'worldbook' || !uids.has(sourceBinding.sourceId)) continue;
-      directories.set(sourceBinding.sourceId, entryId);
-      const after = targets.find(item => item.target.packageId === DAOYUAN_CORE_ID && item.target.entryId === entryId);
-      const original = after?.content && core.original(entryId);
-      if (after?.content && original && workshopTextBody(original) !== workshopTextBody(after.content)) directoryEdit = true;
-    }
-  }
+  const directoryEdit = core?.staticDirectories?.some(({ entryId }) => {
+    const after = coreTargets.get(entryId);
+    const original = after?.content && core.original(entryId);
+    return after?.content && original && workshopTextBody(original) !== workshopTextBody(after.content);
+  });
   if (pool) {
     const effective = (entryId: string) => {
       const record = core?.observed?.(entryId);
       if (!core || !record) return;
       const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId });
       const before = installed.get(key);
-      const after = targets.find(item => item.target.packageId === DAOYUAN_CORE_ID && item.target.entryId === entryId);
+      const after = coreTargets.get(entryId);
       const restored = input.restores?.has(key) === true;
+      injectionReads.push(key);
       if (!before && !after && !restored) return record;
       const original = before && after ? null : core.original(entryId);
       const content = after ? after.content : original;
       if (!content) return;
-      if (after) injectionReads.push(key);
       const previous = before ? before.content : original;
       const { kind } = record.observable;
       const { observable } = previewerEntryKind(kind).tavern!;
@@ -222,7 +219,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
         return value?.kind === 'worldbook' ? { worldbook: value.content } : value?.content;
       },
       directory(uid) {
-        const entryId = directories.get(uid);
+        const entryId = core?.staticDirectories?.find(entry => entry.uid === uid)?.entryId;
         if (!entryId) return;
         const record = effective(entryId);
         if (record?.observable.kind !== 'worldbook') return { entryId };
@@ -230,10 +227,9 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       },
     });
     // A target that failed to merge already has its own finding.
-    const unmerged = new Set(targets.flatMap(({ status, target }) => (
-      status !== 'merged' && target.packageId === DAOYUAN_CORE_ID ? [target.entryId] : [])));
     for (const issue of invalid) {
-      if (unmerged.has(issue.entryId)) continue;
+      const target = coreTargets.get(issue.entryId);
+      if (target && target.status !== 'merged') continue;
       const binding = core?.definitions.get(issue.entryId)?.sourceBinding;
       issues.push({
         kind: 'character-pool', coreVersion: core?.version ?? pool, ...issue,
@@ -366,3 +362,29 @@ export type LocalPreviewReplacementPreview = Readonly<{
   /** Built-in targets no patch writes whose local edit a restore can replace with the original. */
   restorable: ReadonlySet<string>;
 }>;
+
+/** The same captured evidence admits a restore from entry details, Checks and the Worker command. */
+export function canRestoreLocalPreviewTarget(
+  { restorable, observed }: Pick<LocalPreviewReplacementPreview, 'restorable' | 'observed'>,
+  key: string,
+): boolean {
+  return restorable.has(key) || canRestoreObservedContent(observed.get(key));
+}
+
+/** Only offer an injection fix when restoring the merged content can repair this particular read. */
+export function canRepairInjectionEntry(
+  preview: LocalPreviewReplacementPreview,
+  issue: Extract<LocalPreviewReplacementIssue, { kind: 'character-pool' }>,
+) {
+  if (issue.reason !== 'template' && issue.reason !== 'directory') return false;
+  const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId: issue.entryId });
+  // A rejected published template never reaches the effective-read check.
+  if (!preview.proposed?.injectionReads?.includes(key) || preview.restores.has(key)
+    || !canRestoreLocalPreviewTarget(preview, key)) return false;
+  const after = preview.comparisons.get(key)?.after;
+  if (issue.reason !== 'directory' || !after) return true;
+  // A directory patch can itself omit a required row. Reapplying it would erase the edit and leave the blocker.
+  const kind = issue.source?.uid === undefined ? undefined : staticDirectoryKind(issue.source.uid);
+  const body = after.content && workshopTextBody(after.content);
+  return kind !== undefined && typeof body === 'string' && directoryRowIssues(kind, body).length === 0;
+}

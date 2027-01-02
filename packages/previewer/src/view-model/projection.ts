@@ -57,6 +57,7 @@ import {
   type LocalPreviewDiagnosticEvidenceV1,
 } from './diagnostic-overlay';
 import {
+  presentEnabledStaticDirectories,
   presentLocalPreviewIneligibleReleases,
   presentLocalPreviewReplacementDetails,
   presentLocalPreviewTavernApplyEvidence,
@@ -353,6 +354,7 @@ function targetEvidenceComplete(
 }
 
 type TavernAdmittedVerdict = Readonly<{
+  staticDirectories: LocalPreviewDiagnosticDetailsV1;
   tavernApply: LocalPreviewTavernApplyCapabilityV1;
   verdict: LocalPreviewVerdictResultV1;
   tavernApplyRejection: Readonly<{
@@ -372,7 +374,9 @@ function proposalVerdict(
       ? 'network-incomplete' : 'complete';
   const checkTarget = phase === 'complete' && state.actual !== null
     && state.actual.cardContext !== 'unsupported-card';
+  const staticDirectories = presentEnabledStaticDirectories(state);
   const diagnostics = [
+    ...(checkTarget && staticDirectories.details.length ? [{ code: 'STATIC_DIRECTORY_ENABLED' as const }] : []),
     ...(input.registryIndex
       ? analyzeLocalPreviewHistoricalRelationsV1({ state: graph, registryIndex: input.registryIndex })
         .proposed.diagnosticCodes.map((code) => ({ code }))
@@ -385,9 +389,10 @@ function proposalVerdict(
   const verdict = evaluateLocalPreviewVerdictV1({ state, phase, closureComplete, diagnostics });
   const tavernApply = phase === 'complete' ? createTavernApplyCapability(input, verdict) : null;
   const tavernApplyRejection = tavernApply && input.preflightTavernApplyPlan?.(tavernApply);
-  if (!tavernApplyRejection) return { verdict, tavernApply, tavernApplyRejection: null };
+  if (!tavernApplyRejection) return { verdict, tavernApply, tavernApplyRejection: null, staticDirectories };
   // Unsupported cards keep their no-verdict status, with the removal failure in the overlay.
   return {
+    staticDirectories,
     verdict: evaluateLocalPreviewVerdictV1({
       state,
       phase,
@@ -506,14 +511,12 @@ function assembleProjection(
   kind: LocalPreviewProjectionV1['kind'],
   state: LocalPreviewProposalStateV1,
   diff: LocalPreviewDiffV1,
-  verdict: LocalPreviewVerdictResultV1,
+  { verdict, tavernApply, tavernApplyRejection, staticDirectories }: TavernAdmittedVerdict,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
   packageIntents: LocalPreviewProjectionInputV1['packageIntents'],
   readOnly: boolean,
-  tavernApply: LocalPreviewTavernApplyCapabilityV1,
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
   closureUsage: HydratedReleaseDocumentClosureV1['usage'] | null,
-  tavernApplyRejection: TavernAdmittedVerdict['tavernApplyRejection'],
   sourceOnlyPackageIds: readonly string[],
   replacements: LocalPreviewReplacementPreview | null,
 ): LocalPreviewProjectionV1 {
@@ -529,7 +532,8 @@ function assembleProjection(
   });
   const ineligible = ineligibleReleaseDetails(state, registryIndex);
   const checkDetails: Partial<Record<LocalPreviewVerdictDiagnosticCode, LocalPreviewDiagnosticDetailsV1>> = {
-    ...presentLocalPreviewReplacementDetails(replacements?.proposed ?? null),
+    STATIC_DIRECTORY_ENABLED: staticDirectories,
+    ...presentLocalPreviewReplacementDetails(replacements?.proposed ?? null, readOnly ? null : replacements),
     ...(ineligible.details.length === 0 ? {} : { RELEASE_INELIGIBLE: ineligible }),
     ...(tavernApplyRejection === null ? {} : {
       [tavernApplyRejection.code]: {
@@ -610,8 +614,8 @@ export function createLocalPreviewProjectionV1(
     input.closure,
   );
   const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
-  const { verdict, tavernApply, tavernApplyRejection } = proposalVerdict(proposal, state, input);
-  const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
+  const admitted = proposalVerdict(proposal, state, input);
+  const kind: LocalPreviewProjectionV1['kind'] = admitted.verdict.status === 'verdict'
     ? 'resolved'
     : input.packageIntents.size > 0 || hasDirectChanges
       ? 'intent-overlay'
@@ -622,14 +626,12 @@ export function createLocalPreviewProjectionV1(
     kind,
     state,
     diff,
-    verdict,
+    admitted,
     input.registryIndex,
     input.packageIntents,
     input.readOnly,
-    tavernApply,
     input.packageContent,
     input.closure?.usage ?? null,
-    tavernApplyRejection,
     sourceOnlyPackageIds,
     replacements,
   );

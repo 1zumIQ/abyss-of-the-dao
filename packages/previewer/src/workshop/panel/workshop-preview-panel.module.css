@@ -357,13 +357,10 @@
   content: "·";
 }
 
-.injectionBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.injectionNotice {
+  display: grid;
+  justify-items: start;
   gap: var(--space-2);
-  max-height: 25dvh;
-  padding-inline: var(--space-2);
-  overflow-y: auto;
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }

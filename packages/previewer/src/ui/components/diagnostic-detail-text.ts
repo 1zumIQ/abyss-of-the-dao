@@ -32,6 +32,16 @@ export function localPreviewDiagnosticDetailEvidence(
   t: LocalPreviewGraphTranslator,
 ): LocalPreviewDiagnosticEvidence {
   switch (detail.kind) {
+    case 'static-directory':
+      return {
+        text: [
+          { kind: 'entry', nodeId: ownerNodeId(DAOYUAN_CORE_ID), entryId: detail.entryId, text: detail.title },
+          ' · ', t('diagnostic.fact.uid'), ' ', diagnosticCode(detail.uid),
+        ],
+        reason: null,
+        facts: [],
+        ...(detail.editable && { repair: detail }),
+      };
     case 'ownership':
       return ownershipEvidence(detail, t);
     case 'replacement':
@@ -42,7 +52,7 @@ export function localPreviewDiagnosticDetailEvidence(
 }
 
 function detailSentence(
-  detail: Exclude<LocalPreviewDiagnosticDetailV1, DetailOf<'ownership' | 'replacement'>>,
+  detail: Exclude<LocalPreviewDiagnosticDetailV1, DetailOf<'ownership' | 'replacement' | 'static-directory'>>,
   names: NodeNames,
   t: LocalPreviewGraphTranslator,
 ): LocalPreviewDiagnosticText {
@@ -171,6 +181,9 @@ function replacementReason(detail: DetailOf<'replacement'>, t: LocalPreviewGraph
     if (detail.failure === 'text-base-mismatch') return diagnosticText(t, 'diagnostic.detail.replacement.base', { version });
     if (detail.reason === 'conflict') return diagnosticText(t, 'diagnostic.detail.replacement.upstream', { version });
   }
+  if (detail.reason === 'template' && detail.source?.uid !== undefined) {
+    return [t('diagnostic.detail.replacement.controller')];
+  }
   return [t(`diagnostic.detail.replacement.reason.${detail.reason}`)];
 }
 
@@ -216,6 +229,7 @@ function replacementEvidence(
       ? diagnosticText(t, 'diagnostic.detail.replacement.targetUnselected', { owner, entry })
       : diagnosticText(t, 'diagnostic.detail.replacement.target', { owner, version: diagnosticVersion(detail.ownerVersion), entry }),
     reason: replacementReason(detail, t),
+    ...(detail.canRestore && { repair: detail }),
     facts: [
       ...(title ? [{ label: t('diagnostic.fact.entryId'), value: [diagnosticCode(detail.entryId)] }] : []),
       ...(detail.source?.uid === undefined ? [] : [{ label: t('diagnostic.fact.uid'), value: [diagnosticCode(detail.source.uid)] }]),

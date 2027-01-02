@@ -261,6 +261,10 @@ const localPreviewDiagnosticMessageKeys = {
     title: "replacement_result_invalid",
     description: "replacement_result_invalid_detail",
   },
+  STATIC_DIRECTORY_ENABLED: {
+    title: "static_directory_enabled",
+    description: "static_directory_enabled_detail",
+  },
   CHARACTER_POOL_SLOT_INVALID: {
     title: "character_pool_slot_invalid",
     description: "character_pool_slot_invalid_detail",
