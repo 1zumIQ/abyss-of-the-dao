@@ -1,6 +1,8 @@
 import { DAOYUAN_CORE_ID, isCardOwner } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { workshopWorldbookTitle } from '@daoyuan/domain/tavern/worldbook';
+import { matchesInjectionName, workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { cardEntryOwner, type CardBuiltinEntry, type CardManifestData } from './single-core';
 
 type Target = WorkshopTavernApplyPlan['target'];
@@ -41,13 +43,19 @@ export function matchesCardReplacement(
   return entry !== undefined && entry.kind === kind && cardEntryOwner(card, entry.entryId) === packageId;
 }
 
-/** A Worldbook annotation below the first line is not part of the reviewed title. */
+/** Only injection targets tolerate padding. A distinct title, ID or owner still blocks replacement. */
 export function matchesBuiltinBinding(
-  binding: CardBuiltinEntry['sourceBinding'],
+  { entryId, sourceBinding: binding }: Pick<CardBuiltinEntry, 'entryId' | 'sourceBinding'>,
   record: Omit<NativeBinding, 'enabled'>,
 ) {
+  if (record.sourceId !== binding.sourceId || record.managed) return false;
   const name = binding.sourceType === 'worldbook' ? workshopWorldbookTitle(record.sourceName) : record.sourceName;
-  return record.sourceId === binding.sourceId && name === binding.sourceName && !record.managed;
+  if (name === binding.sourceName) return true;
+  const injection = binding.sourceType === 'regex'
+    ? WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.some(member => member.sourceEntryId === entryId)
+    : binding.sourceType === 'worldbook' && (workshopDirectoryController.controllers.some(item => item.entryId === entryId)
+      || Object.values(workshopDirectoryController.names).some(title => title === binding.sourceName));
+  return injection && matchesInjectionName(name, binding.sourceName);
 }
 
 /**
@@ -67,7 +75,7 @@ export function builtinInstallationIssue(
     const entry = card.entries.get(entryId);
     const record = entry && read(entry);
     if (!matchesCardReplacement(card, entry, packageId, replacement.kind)
-      || !record || !matchesBuiltinBinding(entry.sourceBinding, record)) {
+      || !record || !matchesBuiltinBinding(entry, record)) {
       return { reason: 'replacement-target-unavailable', target: replacement.target } as const;
     }
   }
@@ -85,7 +93,7 @@ export function builtinInstallationIssue(
       const record = entry && read(entry);
       // Deleted Regexes cannot run, and a renamed Regex retains its switch.
       if (entry?.sourceBinding.sourceType !== 'regex'
-        && (entry?.sourceBinding.sourceType !== 'worldbook' || !record || !matchesBuiltinBinding(entry.sourceBinding, record))) {
+        && (entry?.sourceBinding.sourceType !== 'worldbook' || !record || !matchesBuiltinBinding(entry, record))) {
         return { reason: 'missing-member', target: { packageId, entryId } } as const;
       }
       if (!selected.has(packageId) && record && (switches.get(record.sourceId) ?? record.enabled)) {

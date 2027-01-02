@@ -14,7 +14,8 @@ const messages = defineMessages({
     'primary-worldbook-missing': 'This character’s primary worldbook can’t be found, so its directories can’t be filtered. Link it again in Tavern.',
     'controller-missing': 'The primary worldbook has no directory controller, or has it twice, so disabled factions or characters may appear in the prompt. Restore the entry from the card’s own worldbook.',
     'controller-original': 'The directory controllers are back to the card’s originals, likely after it was imported again, so disabled factions or characters may appear in the prompt.',
-    'controller-edited': 'A directory controller was edited and no longer reads its directories from Workshop, so disabled factions or characters may appear in the prompt. Undo the edit, or restore the entry on the configuration page.',
+    'controller-changed': 'A directory controller was edited and no longer reads its directories from Workshop, so disabled factions or characters may appear in the prompt. Undo the edit, or restore the entry on the configuration page.',
+    'controller-incomplete': 'A directory controller has missing, duplicate or modified reads. The prompt may include duplicate or disabled entries. Open Checks to review and restore the controller.',
     directory: 'Workshop can’t filter this card’s directories, so disabled factions or characters may appear in the prompt. Open Workshop to check the card.',
     unrecoverable: 'The primary worldbook mixes these reads with other edits, so Workshop doesn’t recover it automatically. Adding Workshop Injection on the configuration page replaces edits to the directory controllers.',
     record: 'To recover, open the configuration page in Workshop, review the plan and save.',
@@ -30,7 +31,8 @@ const messages = defineMessages({
     'primary-worldbook-missing': '找不到当前角色的主世界书，无法过滤目录。请在酒馆中重新关联。',
     'controller-missing': '主世界书缺少目录控制条目，或存在重复条目，已关闭的势力或人物可能出现在提示词中。请从角色卡自带的世界书中恢复该条目。',
     'controller-original': '目录控制条目已变回角色卡原文，可能是重新导入角色卡所致，已关闭的势力或人物可能出现在提示词中。',
-    'controller-edited': '目录控制条目被修改，不再从工坊读取目录，已关闭的势力或人物可能出现在提示词中。请撤销修改，或在配置页还原该条目。',
+    'controller-changed': '目录控制条目被修改，不再从工坊读取目录，已关闭的势力或人物可能出现在提示词中。请撤销修改，或在配置页还原该条目。',
+    'controller-incomplete': '目录控制条目的读取有缺失、重复或改动，提示词中可能出现重复或已关闭的内容。请到「检查」中查看并还原对应条目。',
     directory: '工坊无法过滤此角色卡的目录，已关闭的势力或人物可能出现在提示词中。请打开工坊检查角色卡。',
     unrecoverable: '主世界书中的工坊读取代码夹杂其他改动，因此不会自动恢复。在配置页添加创意工坊注入会覆盖对目录控制条目的改动。',
     record: '如需恢复，请打开工坊的配置页，检查方案后保存。',
@@ -40,9 +42,6 @@ const messages = defineMessages({
 
 function reasonKey(reason: DirectoryInjectionReason) {
   switch (reason) {
-    case 'controller-incomplete':
-    case 'controller-changed':
-      return 'controller-edited';
     case 'entry-missing':
     case 'entry-repeated':
     case 'entry-retitled':

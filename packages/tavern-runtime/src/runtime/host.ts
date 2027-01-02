@@ -1,5 +1,5 @@
 import { directoryUids } from '@daoyuan/card-data/bundles';
-import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import { matchesDirectoryTitle, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { isHostRecord } from '../host-operations/values';
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import * as Data from 'effect/Data';
@@ -19,7 +19,6 @@ import { registerHostLifecycle } from './host-lifecycle';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 import { tavernText } from '../messages';
 import {
-  workshopWorldbookTitle,
   isWorkshopTavernApplyPhaseDismissible,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -1303,7 +1302,7 @@ function directoryScanRows(lore: unknown) {
     for (const [index, entry] of entries.entries()) {
       if (!isHostRecord(entry) || entry.disable || typeof entry.comment !== 'string') continue;
       const kind = directoryKinds.find(key => entry.uid === directoryUids[key]);
-      if (kind && workshopWorldbookTitle(entry.comment) === workshopDirectoryController.names[kind]) {
+      if (kind && matchesDirectoryTitle(kind, entry.comment)) {
         rows.push({ kind, entries, index, entry });
       }
     }
@@ -1351,6 +1350,7 @@ function unfilteredDirectories(directories: WorkshopDirectories | undefined) {
   const { reason, resolutions } = directories;
   const unfiltered = Object.entries(resolutions).flatMap(([directory, resolution]) => {
     if (resolution.status === 'filtered') return [];
+    if (resolution.status === 'partial') return [{ directory, reason: resolution.reason }];
     const { status: _status, ...facts } = resolution;
     return [{ directory, ...facts }];
   });
@@ -1457,7 +1457,7 @@ const awaitCurrentContentRuntimeResult = Effect.fn('tavern.runtime.current-conte
 
 function directoryText(result: ContentRuntimeAttemptResult, kind: WorkshopDirectory): string | null {
   const resolution = result.status === 'available' ? result.directories?.resolutions[kind] : undefined;
-  return resolution?.status === 'filtered' ? resolution.text : null;
+  return resolution && 'text' in resolution ? resolution.text : null;
 }
 
 const readDirectory = Effect.fn('tavern.runtime.read-directory')(function* (

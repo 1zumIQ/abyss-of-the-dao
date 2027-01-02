@@ -5,6 +5,7 @@ const reads = workshopDirectoryController.controllers.flatMap(controller => cont
 const original = (body: string) => reads.reduce((text, { before, after }) => text.replace(after, () => before), body);
 const repeated = (body: string) => reads.reduce((text, { after }) => text.replace(after, () => `${after}\n${after}`), body);
 const indented = (body: string) => reads.reduce((text, { after }) => text.replace(after, () => `\t${after}  \r`), body);
+const formatted = (body: string) => body.replaceAll('<%- ', '<%-  ').replaceAll(' ?? ', ' ??\r\n  ');
 const noted = (body: string) => `${body}\nLocal note`;
 const rewritten = () => 'Local';
 
@@ -35,6 +36,25 @@ export const directoryInjectionVectors: readonly Readonly<{
   {
     name: 'indentation and trailing space around signed reads', records: 'all', bodies: { 93: indented, 155: indented },
     expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'wrapped reads and CR-only directory rows', records: 'all',
+    bodies: { 93: formatted, 155: formatted, 5: body => body.replaceAll('\n', '\r') },
+    expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'only formatted reads with no installation', records: 'none', bodies: { 93: formatted, 155: formatted },
+    expected: { reason: 'injection-unrecorded', recovery: null, filtered: [] },
+  },
+  {
+    name: 'a second inline read of another controller’s directory', records: 'all',
+    bodies: { 155: body => body + '\nLocal <%-  await getwi(null, "玄天界关键人物") -%>' },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['factions', 'characters'] },
+  },
+  {
+    name: 'a formatted duplicate of a signed read', records: 'all',
+    bodies: { 93: body => body + '\n' + formatted(reads[0]!.after) },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
   },
   {
     name: 'a working indented read cannot authorize rewriting an unrecorded controller', records: 'none', bodies: { 155: indented },

@@ -1,18 +1,20 @@
 import { declaresInjection } from '@daoyuan/content/workshop-identity';
 import { compileDirectoryWithIssues, directoryControllerUids, directoryUids } from '@daoyuan/card-data/bundles';
 import {
-  directoryControllersFor, directoryControllerState, readsWorkshopDirectories, workshopDirectoryController,
+  directoryControllersFor, directoryControllerState, matchesDirectoryTitle, readsWorkshopDirectories, workshopDirectoryController,
   type DirectoryControllerState, type WorkshopDirectory,
 } from '@daoyuan/domain/tavern/directory-contract';
-import { indexWorldbookEntries, workshopWorldbookTitle } from '@daoyuan/domain/tavern/worldbook';
+import { indexWorldbookEntries } from '@daoyuan/domain/tavern/worldbook';
 
 import type { directoryControllerReasons, DirectoryInjectionReason, DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 
 type ControllerReason = typeof directoryControllerReasons[number];
 type DirectoryReason = Exclude<DirectoryInjectionReason, ControllerReason>;
 
-type DirectoryState =
-  | Readonly<{ status: 'filtered'; filter: NonNullable<ReturnType<typeof compileDirectoryWithIssues>['filter']> }>
+/** A recognized call can still use the filter when other reads are missing or repeated. */
+export type DirectoryState<Output = { filter: NonNullable<ReturnType<typeof compileDirectoryWithIssues>['filter']> }> =
+  | Readonly<{ status: 'filtered' } & Output>
+  | Readonly<{ status: 'partial'; reason: 'controller-incomplete' } & Output>
   /** Its controller reads the runtime, which has only the original text to give. */
   | Readonly<{ status: 'unfiltered'; reason: Exclude<DirectoryReason, 'rows-invalid'> }>
   /** Controlled names that no row of the directory lists, or that several do. */
@@ -32,7 +34,7 @@ const bookReasons = {
 
 const stateReasons = {
   injected: null, edited: null, original: 'controller-original', incomplete: 'controller-incomplete', changed: 'controller-changed',
-} as const satisfies Record<DirectoryControllerState, ControllerReason | null>;
+} as const satisfies Record<DirectoryControllerState['status'], ControllerReason | null>;
 
 type PrimaryBook = Parameters<typeof indexWorldbookEntries<Readonly<{ uid: number; name: string; content: string }>>>[0];
 
@@ -57,7 +59,7 @@ export function assessDirectoryInjection({ coreVersion, workshopBook, replacemen
   }>[];
   primary: PrimaryBook | null;
 }>): DirectoryInjection | null {
-  const { controllers, names } = workshopDirectoryController;
+  const { controllers } = workshopDirectoryController;
   const recorded = controllers.filter(({ entryId }) => workshopBook !== 'ambiguous' && replacements.some(({ target, declarations }) => (
     target.entryId === entryId && declaresInjection(declarations)
   )));
@@ -74,14 +76,15 @@ export function assessDirectoryInjection({ coreVersion, workshopBook, replacemen
         ?? (recorded.length < controllers.length ? 'injection-unrecorded' : !entries.size ? 'primary-worldbook-missing' : null);
 
   function assess(kind: WorkshopDirectory): DirectoryState {
-    const state = states[controllers.findIndex(({ keys }) => keys.includes(kind))];
-    const detached = installation ?? (state ? stateReasons[state] : 'controller-missing');
-    if (detached) return { status: 'not-injected', reason: detached };
+    const state = states[controllers.findIndex(({ reads }) => reads.some(read => read.key === kind))];
+    const detached = installation ?? (state ? stateReasons[state.status] : 'controller-missing');
+    const partial = !installation && state?.status === 'incomplete' && state.seen.has(kind);
+    if (detached && !partial) return { status: 'not-injected', reason: detached };
     const entry = entries.get(directoryUids[kind]);
     if (!entry) return { status: 'unfiltered', reason: entry === null ? 'entry-repeated' : 'entry-missing' };
-    if (workshopWorldbookTitle(entry.name) !== names[kind]) return { status: 'unfiltered', reason: 'entry-retitled' };
+    if (!matchesDirectoryTitle(kind, entry.name)) return { status: 'unfiltered', reason: 'entry-retitled' };
     const { filter, issues } = compileDirectoryWithIssues(kind, entry.content);
-    if (filter) return { status: 'filtered', filter };
+    if (filter) return partial ? { status: 'partial', reason: 'controller-incomplete', filter } : { status: 'filtered', filter };
     const missingRows = issues.filter(({ lines }) => lines.length === 0).length;
     return { status: 'unfiltered', reason: 'rows-invalid', missingRows, repeatedRows: issues.length - missingRows };
   }
@@ -93,7 +96,8 @@ export function assessDirectoryInjection({ coreVersion, workshopBook, replacemen
     : installation === 'managed-worldbook-missing' || installation === 'injection-unrecorded'
       // Recording injection writes both controllers whole, so each must hold nothing but the card's text and its reads,
       // and a signed read elsewhere in the book is no installation.
-      ? (recorded.length || states.includes('injected')) && states.every(state => state === 'injected' || state === 'original') ? 'record' : null
-      : installation === null && states.includes('original') ? 'restore' : null;
+      ? (recorded.length || states.some(state => state?.status === 'injected'))
+        && states.every(state => state?.status === 'injected' || state?.status === 'original') ? 'record' : null
+      : installation === null && states.some(state => state?.status === 'original') ? 'restore' : null;
   return { reason: (failed.find(({ status }) => status === 'not-injected') ?? failed[0])?.reason ?? null, recovery, directories };
 }

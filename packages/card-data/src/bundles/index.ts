@@ -1,22 +1,31 @@
 import type { DirectoryRowIssue, WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { cardBundles } from '@daoyuan/content/workshop-identity';
-import { directoryLabel, matchesDirectoryName } from '../card-source/directory';
+import { directoryLines, directoryLookup } from '../card-source/directory';
 import { directoryRows } from './generated';
 
 export { bundleUid, cardBundles, builtinDlcs } from '@daoyuan/content/workshop-identity';
 export { directoryControllerUids, directoryUids, migrationTitlesByCoreVersion } from './generated';
 
+const listedRows = Object.values(directoryRows).flat();
+const lookup = directoryLookup(new Set(listedRows.map(([name]) => name)));
+const listed = new Set<number>(listedRows.map(([, uid]) => uid));
+
 /** Require each original label exactly once in the effective, possibly edited body. */
 function matchDirectoryRows(kind: WorkshopDirectory, lines: readonly string[]) {
-  const labels = lines.map(directoryLabel);
+  const positions = new Map<string, number[]>();
+  for (let index = 0; index < lines.length; index++) {
+    const matches = lookup(lines[index]!);
+    if (!matches) continue;
+    for (const name of matches) {
+      const found = positions.get(name);
+      if (found) found.push(index);
+      else positions.set(name, [index]);
+    }
+  }
   const rules = new Map<number, number[]>();
   const issues: DirectoryRowIssue[] = [];
   for (const [name, uid] of directoryRows[kind]) {
-    const found: number[] = [];
-    for (let index = 0; index < labels.length; index++) {
-      const label = labels[index];
-      if (label && matchesDirectoryName(label, name)) found.push(index);
-    }
+    const found = positions.get(name) ?? [];
     if (found.length === 1 && !rules.has(found[0]!)) rules.set(found[0]!, [uid]);
     else issues.push({ name, lines: found.map(index => index + 1) });
   }
@@ -25,7 +34,7 @@ function matchDirectoryRows(kind: WorkshopDirectory, lines: readonly string[]) {
 
 /** Every row that keeps `compileDirectory` from filtering this body, in directory order. */
 export function directoryRowIssues(kind: WorkshopDirectory, body: string): readonly DirectoryRowIssue[] {
-  return matchDirectoryRows(kind, body.split('\n')).issues;
+  return matchDirectoryRows(kind, directoryLines(body)).issues;
 }
 
 /** Null when any row is missing or repeated. */
@@ -35,7 +44,7 @@ export function compileDirectory(kind: WorkshopDirectory, body: string) {
 
 /** A failed compilation already identified the rows the caller needs to explain. */
 export function compileDirectoryWithIssues(kind: WorkshopDirectory, body: string) {
-  const lines = body.split('\n');
+  const lines = directoryLines(body);
   const { rules, issues } = matchDirectoryRows(kind, lines);
   if (issues.length) return { filter: null, issues };
 
@@ -61,21 +70,28 @@ export function compileDirectoryWithIssues(kind: WorkshopDirectory, body: string
     if (members.length) rules.set(index, members);
   }
 
-  const segments: { text: string; any?: number[] }[] = [];
-  let cursor = 0;
-  for (const [i, any] of [...rules].sort(([a], [b]) => a - b)) {
-    if (cursor < i) segments.push({ text: lines.slice(cursor, i).join('\n') });
-    segments.push({ text: lines[i]!, any });
-    cursor = i + 1;
+  // Keep contiguous local text as a slice of the original, including its separators.
+  const segments: { text: string; any: number[] | undefined }[] = [];
+  let start = 0;
+  for (let i = 0; i < lines.length;) {
+    const any = rules.get(i);
+    let end = start + lines[i++]!.length;
+    while (!any && i < lines.length && !rules.has(i)) end += lines[i++]!.length;
+    segments.push({ text: body.slice(start, end), any });
+    start = end;
   }
-  if (cursor < lines.length) segments.push({ text: lines.slice(cursor).join('\n') });
-  const filter = (enabled: ReadonlySet<number> | ReadonlyMap<number, unknown>) => segments
-    .filter(({ any }) => !any || any.some(uid => enabled.has(uid)))
-    .map(({ text }) => text).join('\n');
+  const filter = (enabled: ReadonlySet<number> | ReadonlyMap<number, unknown>) => {
+    const kept: string[] = [];
+    const active = (uid: number) => enabled.has(uid);
+    for (const segment of segments) {
+      const { text, any } = segment;
+      if (any && !any.some(active)) continue;
+      kept.push(kept.length || segment === segments[0] ? text : text.replace(/^(?:\r\n|[\r\n\u2028\u2029])/u, ''));
+    }
+    return kept.join('');
+  };
   return { filter, issues };
 }
-
-const listed = new Set<number>(Object.values(directoryRows).flat().map(([, uid]) => uid));
 
 export function directoryChanged(version: string, installed: ReadonlySet<string>, enabled: ReadonlySet<number>) {
   return cardBundles(version).some(bundle => bundle.uids.some(uid =>

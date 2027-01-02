@@ -16,7 +16,7 @@ import {
 
 /** A primary entry's first line is its title. Following lines are local annotations. */
 export function workshopWorldbookTitle(name: string): string {
-  return name.split(/\r?\n/u, 1)[0]!;
+  return name.split(/[\r\n]/u, 1)[0]!;
 }
 
 /** A book's entries by UID: null for a UID that repeats or that an unusable stored entry also holds. */

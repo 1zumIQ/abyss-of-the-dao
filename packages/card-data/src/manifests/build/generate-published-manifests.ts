@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { BUILTIN_DLC_CORE_VERSIONS, BUNDLE_CORE_VERSION, builtinDlcDefinitions, builtinDlcOffers, DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
-import { directoryLabel, matchesDirectoryName } from '../../card-source/directory';
+import { directoryLines, directoryLookup } from '../../card-source/directory';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
 import {
@@ -300,16 +300,17 @@ function renderBundleBindings(cards: readonly ReturnType<typeof buildReviewedCar
     if (names.has(name)) throw new Error(`Ambiguous bundle name ${name}`);
     names.set(name, uid);
   }
+  const lookup = directoryLookup(names.keys());
   const directories = Object.entries(workshopDirectoryController.names).map(([kind, title]) => {
     const book = source.find(item => item.comment === title);
     if (!book || typeof book.content !== 'string') throw new Error(`Missing directory ${title}`);
     const rows: [string, number][] = [];
-    for (const line of book.content.split('\n')) {
-      const label = directoryLabel(line);
-      if (!label) continue;
-      const matches = [...names].filter(([name]) => matchesDirectoryName(label, name));
-      if (matches.length > 1) throw new Error(`Ambiguous directory row ${label}`);
-      if (matches[0]) rows.push(matches[0]);
+    for (const line of directoryLines(book.content)) {
+      const matches = lookup(line);
+      if (!matches?.length) continue;
+      if (matches.length > 1) throw new Error(`Ambiguous directory row ${line}`);
+      const name = matches[0]!;
+      rows.push([name, names.get(name)!]);
     }
     return { kind, uid: book.id, rows };
   });

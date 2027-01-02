@@ -1,7 +1,7 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { effectiveBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 import { cardBundles, bundleUid } from '@daoyuan/card-data/bundles';
-import { assessDirectoryInjection, type DirectoryInjection } from '@daoyuan/card-data/directory-injection';
+import { assessDirectoryInjection, type DirectoryState } from '@daoyuan/card-data/directory-injection';
 import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { indexWorldbookEntries } from '@daoyuan/domain/tavern/worldbook';
@@ -530,10 +530,7 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 
 /** The shared assessment of a card whose controllers read this runtime, with the text it filters. */
 export type WorkshopDirectories = DirectoryInjectionStatus & Readonly<{
-  resolutions: Readonly<Record<WorkshopDirectory,
-    | Readonly<{ status: 'filtered'; text: string }>
-    | Exclude<DirectoryInjection['directories'][WorkshopDirectory], { status: 'filtered' }>
-  >>;
+  resolutions: Readonly<Record<WorkshopDirectory, DirectoryState<{ text: string }>>>;
 }>;
 
 export type WorkshopTavernRuntimeContent = Readonly<{
@@ -725,12 +722,13 @@ function resolveDirectories(
   let enabled: ReadonlyMap<number, BuiltinCharacter> | Set<number> | undefined = builtins;
   const resolve = (kind: WorkshopDirectory) => {
     const directory = directories[kind];
-    if (directory.status !== 'filtered') return directory;
+    if (!('filter' in directory)) return directory;
     if (!enabled) {
       enabled = new Set<number>();
       collectEnabledBuiltins(enabled, coreVersion, primary, managed);
     }
-    return { status: directory.status, text: directory.filter(enabled) };
+    const { filter, ...state } = directory;
+    return { ...state, text: filter(enabled) };
   };
   return { reason, recovery, resolutions: {
     factions: resolve('factions'), characters: resolve('characters'), immortalCharacters: resolve('immortalCharacters'),

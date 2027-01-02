@@ -162,7 +162,7 @@ export function createLocalPreviewCoreReplacementSource(
     if (restored.has(entryId)) return restored.get(entryId)!;
     const located = bindings.get(entryId);
     const capture = located?.status === 'exact' ? capturedBuiltinRecord(entry, snapshot!, located.sourceIndex) : null;
-    const exact = capture && matchesBuiltinBinding(entry.sourceBinding, capture) ? capture : null;
+    const exact = capture && matchesBuiltinBinding(entry, capture) ? capture : null;
     const value = previewerEntryKind(entry.kind).core?.original(entry, exact) ?? null;
     restored.set(entryId, value);
     return value;
@@ -197,7 +197,7 @@ export function createLocalPreviewCoreReplacementSource(
   function canReplace(entryId: string) {
     const entry = definitions.get(entryId);
     const record = entry && capturedBuiltinRecord(entry, snapshot!, bindings.get(entryId)?.sourceIndex);
-    return !!record && matchesBuiltinBinding(entry.sourceBinding, record);
+    return !!record && matchesBuiltinBinding(entry, record);
   }
   /**
    * How the capture of a built-in target compares with what the installed
