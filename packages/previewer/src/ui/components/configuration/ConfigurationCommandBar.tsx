@@ -48,7 +48,7 @@ export function useConfigurationVerdict({
   return useMemo(() => {
     if (!hasCard) {
       return {
-        title: t(surface === 'tavern' ? 'tavern.line.none' : 'map.empty.title'),
+        title: t(surface === 'tavern' ? 'verdict.characterNotRead' : 'map.empty.title'),
         description: t(surface === 'tavern' ? 'verdict.noCharacter' : 'verdict.noCard'),
         tone: 'neutral',
       };

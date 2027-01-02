@@ -18,7 +18,13 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/workshop' }));
 
 it('loads the collapsed dock’s command bar only once it has an adjustment to act on', async () => {
   const dock = (undoDepth: number) => (
-    <PreviewPanelContent expanded={false} onExpandedChange={vi.fn()} preview={createPreviewContextFixture({ undoDepth })} />
+    <PreviewPanelContent
+      expanded={false}
+      onExpandedChange={vi.fn()}
+      onViewRequest={vi.fn()}
+      preview={createPreviewContextFixture({ undoDepth })}
+      viewRequest={null}
+    />
   );
   const { rerender } = render(dock(0), { wrapper: ToastProvider });
   await act(async () => { await vi.dynamicImportSettled(); });

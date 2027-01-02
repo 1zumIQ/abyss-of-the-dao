@@ -36,6 +36,8 @@ const stateReasons = {
   injected: null, edited: null, original: 'controller-original', incomplete: 'controller-incomplete', changed: 'controller-changed',
 } as const satisfies Record<DirectoryControllerState['status'], ControllerReason | null>;
 
+const directoryKinds = Object.keys(directoryUids) as WorkshopDirectory[];
+
 type PrimaryBook = Parameters<typeof indexWorldbookEntries<Readonly<{ uid: number; name: string; content: string }>>>[0];
 
 /**
@@ -92,6 +94,12 @@ export function assessDirectoryInjection({ coreVersion, workshopBook, replacemen
     factions: assess('factions'), characters: assess('characters'), immortalCharacters: assess('immortalCharacters'),
   };
   const failed = Object.values(directories).filter(state => state.status !== 'filtered');
+  const reason = (failed.find(({ status }) => status === 'not-injected') ?? failed[0])?.reason ?? null;
+  const affected = installation ? [] : directoryKinds.flatMap((kind) => {
+    const state = directories[kind];
+    return state.status !== 'filtered' && state.reason === reason
+      ? [{ uid: directoryUids[kind], title: workshopDirectoryController.names[kind] }] : [];
+  });
   const recovery = installation === 'managed-worldbook-unbound' ? 'relink'
     : installation === 'managed-worldbook-missing' || installation === 'injection-unrecorded'
       // Recording injection writes both controllers whole, so each must hold nothing but the card's text and its reads,
@@ -99,5 +107,5 @@ export function assessDirectoryInjection({ coreVersion, workshopBook, replacemen
       ? (recorded.length || states.some(state => state?.status === 'injected'))
         && states.every(state => state?.status === 'injected' || state?.status === 'original') ? 'record' : null
       : installation === null && states.some(state => state?.status === 'original') ? 'restore' : null;
-  return { reason: (failed.find(({ status }) => status === 'not-injected') ?? failed[0])?.reason ?? null, recovery, directories };
+  return { reason, affected, recovery, directories };
 }

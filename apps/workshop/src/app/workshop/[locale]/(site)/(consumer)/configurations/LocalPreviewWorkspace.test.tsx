@@ -111,7 +111,7 @@ const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, {
 
 /** The selected item's detail settles: this UI fixture supplies none, so the detail says it is unavailable. */
 async function selectedDetailSettles(): Promise<void> {
-  expect(await screen.findAllByText(startsWith(explorer('details_temporarily_unavailable')))).not.toHaveLength(0);
+  expect(await screen.findAllByText(startsWith(explorer('details_could_not_be_loaded')))).not.toHaveLength(0);
 }
 
 const selectedPackageId = 'dlc:daoyuan.winter';
@@ -231,6 +231,16 @@ function createPreview(state = INITIAL_STATE) {
   return { actions: value.actions, value };
 }
 
+const READY_BRIDGE = { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true } as const;
+
+/** A read card whose save waits for confirmation. */
+function prepared(preview: WorkshopPreviewContextValue): WorkshopPreviewContextValue {
+  return { ...preview, tavern: {
+    bridge: READY_BRIDGE, snapshotAvailable: true,
+    operation: { status: 'prepared', preview: { snapshotId: 'snapshot_0123456789', previewId: 'preview_0123456789', planHash: 'a'.repeat(64) } },
+  } };
+}
+
 describe('LocalPreviewWorkspace', () => {
   beforeAll(async () => {
     vi.stubGlobal('ResizeObserver', class {
@@ -301,7 +311,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getAllByRole('main')).toHaveLength(1);
   });
 
-  it('keeps Registry and action failure details available from the stable warning', () => {
+  it('shows the Registry’s and the action’s failures as separate warnings', () => {
     const preview = createPreview();
     const registryFailure = { kind: 'registry', reason: 'INDEX_INTEGRITY_INVALID' } as const;
     const actionFailure = { kind: 'text', key: 'checkEngineFailed' } as const;
@@ -328,10 +338,11 @@ describe('LocalPreviewWorkspace', () => {
 
     renderWithNotices(<LocalPreviewWorkspaceView preview={degradedPreview} />);
 
-    const details = screen.getByRole('alert');
-    expect(details).toHaveTextContent(panel('preview_directory_temporarily_unavailable'));
-    expect(details).toHaveTextContent(failure(registryFailure));
-    expect(details).toHaveTextContent(failure(actionFailure));
+    const alerts = screen.getAllByRole('alert').map(({ textContent }) => textContent);
+    expect(alerts).toEqual(expect.arrayContaining([
+      expect.stringContaining(failure(registryFailure)), expect.stringContaining(failure(actionFailure)),
+    ]));
+    expect(alerts).toHaveLength(2);
   });
 
   it('passes the selected File directly to the shared local session', async () => {
@@ -499,8 +510,8 @@ describe('LocalPreviewWorkspace', () => {
     // The command bar's, before the Checks note's own.
     fireEvent.click((await screen.findAllByRole('button', { name: panel('resolve_automatically') }))[0]!);
 
-    // Feedback temporarily replaces the detail row without changing layout height.
-    expect(await screen.findByText(panel('adjusted_automatically'))).toBeInTheDocument();
+    // Feedback temporarily replaces the detail row without changing layout height, and says what it left to resolve.
+    expect(await screen.findByText(panel('repair.appliedRemaining', { count: 1 }))).toBeInTheDocument();
     expect(screen.queryByText(loadedDetail)).not.toBeInTheDocument();
   });
 
@@ -608,19 +619,26 @@ describe('LocalPreviewWorkspace', () => {
       renderWithNotices(<LocalPreviewWorkspaceView preview={{
         ...preview.value,
         tavern: {
-          bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
+          bridge: READY_BRIDGE,
           operation: { status: 'idle' },
           snapshotAvailable: true,
         },
       }} />);
       expect(screen.queryByLabelText(selectJsonFile)).not.toBeInTheDocument();
-      expect(screen.getByText(workbench('tavern.line.read'))).toBeInTheDocument();
-      expect(screen.getByText(workbench('tavern.line.readDetail'))).toBeInTheDocument();
+      expect(screen.getByText(panel('tavern.read'))).toBeInTheDocument();
+      expect(screen.getByText(panel('tavern.read.detail'))).toBeInTheDocument();
       const undo = screen.getByRole('button', {
         name: panel('undo_adjustment_value_undo_steps_available', { value1: cardState.undoDepth }),
       });
       const readAgain = screen.getByRole('button', { name: tavernSnapshotMessages.en.read_again });
       expect(undo.compareDocumentPosition(readAgain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('opens the adjustments a prepared save would write from its notification', () => {
+      embedInTavern();
+      renderWithNotices(<LocalPreviewWorkspaceView preview={prepared(createPreview(cardState).value)} />);
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: tavernSnapshotMessages.en.review_changes }));
+      expect(screen.getByRole('tab', { name: startsWith(workbench('inspector.adjustments')) })).toHaveAttribute('aria-selected', 'true');
     });
 
     it('focuses a package from the overview map', async () => {
@@ -705,7 +723,7 @@ describe('LocalPreviewWorkspace', () => {
       renderPhone({
         ...preview.value,
         tavern: {
-          bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
+          bridge: READY_BRIDGE,
           operation: { status: 'idle' },
           snapshotAvailable: false,
         },
@@ -714,6 +732,30 @@ describe('LocalPreviewWorkspace', () => {
         screen.getByRole('button', { name: tavernSnapshotMessages.en.read_current_character }),
       );
       expect(screen.getByRole('heading', { name: workbench('map.emptyTavern.title') })).toBeInTheDocument();
+    });
+
+    it('opens the adjustments a prepared save would write in the Checks sheet', () => {
+      embedInTavern();
+      renderPhone(prepared(createPreview(cardState).value));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: tavernSnapshotMessages.en.review_changes }));
+      const sheet = within(screen.getByRole('dialog', { name: workbench('phone.sheet.checks') }));
+      expect(sheet.getByRole('tab', { name: startsWith(workbench('inspector.adjustments')) })).toHaveAttribute('aria-selected', 'true');
+      expect(sheet.getByText(workbench('phone.commitTavern'))).toBeVisible();
+    });
+
+    it('marks a card whose last read failed as the previous preview after its notification is dismissed', () => {
+      embedInTavern();
+      const preview = createPreview(cardState).value;
+      renderPhone({ ...preview, tavern: {
+        bridge: READY_BRIDGE, snapshotAvailable: false,
+        operation: { status: 'failed', action: 'capture', message: { kind: 'text', key: 'checkEngineFailed' } },
+      } });
+      const previous = () => screen.getByText(panel('tavern.previous')).closest('p');
+      expect(previous()).toHaveTextContent(panel('tavern.previous.detail'));
+      fireEvent.click(within(screen.getByRole('alertdialog', { hidden: true })).getByLabelText(ui('close')));
+      expect(previous()).toBeVisible();
+      expect(screen.getByRole('button', { name: tavernSnapshotMessages.en.read_again })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: tavernSnapshotMessages.en.apply_to_sillytavern })).not.toBeInTheDocument();
     });
   });
 });

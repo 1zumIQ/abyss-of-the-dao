@@ -5,7 +5,7 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/diagnostic-copy';
 
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
   MobileShellChrome,
@@ -17,7 +17,7 @@ import { LocalFilePicker } from '@daoyuan/previewer/workshop/panel/LocalFilePick
 import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
 import { TavernTaskLine } from '@daoyuan/previewer/workshop/panel/TavernTaskLine';
 import { ConfigurationPageWorkbench } from '@daoyuan/previewer/workshop/panel/ConfigurationPageWorkbench';
-import type { ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
+import type { ConfigurationEmptyCanvasFile, ConfigurationViewRequest } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { useRepairFeedback } from '@daoyuan/previewer/workshop/panel/useRepairFeedback';
 import {
   useEphemeralFileSelection,
@@ -53,22 +53,26 @@ function LocalPreviewWorkspaceLayout({
   input,
   mobileAction,
   mobileMenuItems = NO_MOBILE_MENU_ITEMS,
+  phoneNotice,
   preview,
   previewAction,
   selection,
   setup,
   surface,
+  viewRequest,
 }: Readonly<{
   emptyCanvas?: ConfigurationEmptyCanvasFile;
   headerAction?: ReactNode;
   input?: ReactNode;
   mobileAction?: ReactNode;
   mobileMenuItems?: readonly MobileShellMenuItem[];
+  phoneNotice?: ReactNode;
   preview: WorkshopPreviewContextValue;
   previewAction?: ReactNode;
   selection: EphemeralFileSelection;
   setup?: ReactNode;
   surface: ConfigurationSurface;
+  viewRequest: ConfigurationViewRequest | null;
 }>) {
   const translateCopy = useTranslations(messages);
   const phone = useMediaQuery(PHONE_QUERY, false);
@@ -84,7 +88,7 @@ function LocalPreviewWorkspaceLayout({
     (value) => (typeof value === 'string' ? value : null),
   );
   const busy = selection.importing;
-  const repairFeedback = useRepairFeedback();
+  const repairFeedback = useRepairFeedback(preview);
   const { analysis, projection } = preview.state;
   const previewFeedback = preview.actionError !== null || preview.registry.status === 'unavailable' ? (
     <WorkshopPreviewFailureNotices
@@ -161,12 +165,14 @@ function LocalPreviewWorkspaceLayout({
             />
           )}
           onSelectedNodeIdChange={recordSelectedNodeId}
+          phoneNotice={phoneNotice}
           preview={preview}
           selectedNodeId={selectedNodeId}
           setup={setupBarContent}
           surface={surface}
           task={headerAction || previewAction ? <>{headerAction}{previewAction}</> : null}
           title={translateCopy("localpreviewpageheader.configuration")}
+          viewRequest={viewRequest}
         />
       </section>
     </div>
@@ -180,6 +186,8 @@ export function LocalPreviewWorkspaceView({
 }>) {
   const selection = useEphemeralFileSelection(preview.actions);
   const embedMode = useEmbedMode();
+  const [viewRequest, setViewRequest] = useState<ConfigurationViewRequest | null>(null);
+  const reviewChanges = useCallback(() => setViewRequest({ view: 'adjustments' }), []);
 
   useEffect(() => {
     void preview.actions.start();
@@ -193,6 +201,7 @@ export function LocalPreviewWorkspaceView({
     emptyCanvas,
     mobileAction,
     mobileMenuItems,
+    phoneNotice,
     previewAction,
   }: Readonly<{
     action: ReactNode;
@@ -201,6 +210,7 @@ export function LocalPreviewWorkspaceView({
     emptyCanvas?: ConfigurationEmptyCanvasFile;
     mobileAction: ReactNode;
     mobileMenuItems?: readonly MobileShellMenuItem[];
+    phoneNotice?: ReactNode;
     previewAction?: ReactNode;
   }>) => (
     <LocalPreviewWorkspaceLayout
@@ -209,17 +219,19 @@ export function LocalPreviewWorkspaceView({
       input={input}
       mobileAction={mobileAction}
       mobileMenuItems={mobileMenuItems}
+      phoneNotice={phoneNotice}
       preview={preview}
       previewAction={previewAction}
       selection={selection}
       setup={details}
       surface={surface}
+      viewRequest={viewRequest}
     />
   );
 
   return embedMode === 'embed' ? (
     <>
-      <TavernSnapshotPicker preview={preview}>
+      <TavernSnapshotPicker onReview={reviewChanges} preview={preview}>
         {renderLayout}
       </TavernSnapshotPicker>
       {/* A copy migration chosen in Settings › Migration lands here. */}

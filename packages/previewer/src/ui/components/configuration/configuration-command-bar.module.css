@@ -53,6 +53,10 @@
   background: var(--line);
 }
 
+.commandBar__separator:has(+ .commandBar__setup:empty) {
+  visibility: hidden;
+}
+
 /* File status or the Tavern line: one line, truncated, beside the title. */
 .commandBar__setup {
   flex: 1 1 0;

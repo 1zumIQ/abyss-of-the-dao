@@ -14,10 +14,7 @@ import { X } from 'lucide-react';
 // browser, so startTransition and the hooks arrived undefined and
 // /workshop/configurations crashed. The shim's regex reads comments too.
 import * as React from 'react';
-import { startTransition, useId, useState } from 'react';
-import * as Effect from 'effect/Effect';
-
-import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { startTransition, useId } from 'react';
 
 import {
   type LocalPreviewReplacementBody,
@@ -25,6 +22,7 @@ import {
   type LocalPreviewInteractionEntryContentDetailV1,
 } from '@daoyuan/previewer/view-model';
 
+import { useDetailRead, type ReportReadFailure } from './detail-read';
 import { DetailFailure } from './DetailFailure';
 import styles from './local-preview-inspector.module.css';
 
@@ -47,14 +45,13 @@ export type LocalPreviewEntryContentLoaders = Readonly<{
   loadReplacementBody: LoadDetail<Pick<LocalPreviewReplacementBody, 'target'>, LocalPreviewReplacementBody>;
   /** What an entry's planned restore changes. */
   loadRestoreChanges: LoadDetail<Pick<LocalPreviewRestoreChanges, 'target'>, LocalPreviewRestoreChanges>;
-  /** Reports a failed read and returns its copyable report; null when a newer read replaced it. */
-  reportFailure(error: unknown): string | null;
+  reportFailure: ReportReadFailure;
 }>;
 
 interface LocalPreviewEntryContentDiffProps {
   request: LocalPreviewPackageEntryRequestV1;
   loadDetail: LocalPreviewEntryContentLoaders['loadEntryContent'];
-  reportFailure: LocalPreviewEntryContentLoaders['reportFailure'];
+  reportFailure: ReportReadFailure;
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
@@ -99,14 +96,13 @@ export const contentFieldLabelKeys = {
   "script.export_with": "field_script_export_with",
 } as const satisfies Record<LocalPreviewInteractionEntryContentDetailV1['fields'][number]['fieldId'], keyof typeof localPreviewExplorerMessages.en>;
 
-type DetailState =
-  | Readonly<{ requestKey: string; status: 'loading'; detail: null }>
-  | Readonly<{
-    requestKey: string;
-    status: 'ready';
-    detail: LocalPreviewInteractionEntryContentDetailV1;
-  }>
-  | Readonly<{ requestKey: string; status: 'failed'; detail: null; report: string | null }>;
+/** Shows a settled read as the preview entry's view transition. */
+function commitRead(update: () => void): void {
+  startTransition(() => {
+    React.addTransitionType('preview-entry');
+    update();
+  });
+}
 
 type FieldPreview = LocalPreviewInteractionEntryContentDetailV1[
   'fields'
@@ -164,43 +160,18 @@ export function LocalPreviewEntryContentDiff({
   const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
   const { packageId, version, entryId } = request;
-  const requestKey = `${packageId}\u0000${version}\u0000${entryId}`;
-  const [state, setState] = useState<DetailState>({
-    requestKey,
-    status: 'loading',
-    detail: null,
+  const { read, retry } = useDetailRead(`${packageId}\u0000${version}\u0000${entryId}`, {
+    load: signal => loadDetail({ packageId, version, entryId }, { signal }),
+    reportFailure,
+    checking,
+    commit: commitRead,
   });
-  const visibleState: DetailState = state.requestKey === requestKey
-    ? state
-    : { requestKey, status: 'loading', detail: null };
-
-  if (checking && visibleState.status === 'failed') setState({ requestKey, status: 'loading', detail: null });
-  const loaded = visibleState.status === 'ready';
-
-  // Unmounting or another entry interrupts the load and aborts its request.
-  useScopedEffect(() => (checking || loaded ? undefined : Effect.tryPromise({
-    try: (signal) => loadDetail({ packageId, version, entryId }, { signal }),
-    catch: (cause) => cause,
-  }).pipe(Effect.match({
-    onSuccess: (detail) => {
-      startTransition(() => {
-        React.addTransitionType('preview-entry');
-        setState({ requestKey, status: 'ready', detail });
-      });
-    },
-    onFailure: (error) => {
-      const report = reportFailure(error);
-      startTransition(() => {
-        React.addTransitionType('preview-entry');
-        setState({ requestKey, status: 'failed', detail: null, report });
-      });
-    },
-  }))), [checking, entryId, loadDetail, loaded, packageId, reportFailure, requestKey, version]);
 
   return (
     <section
       aria-labelledby={headingId}
       className={styles.entryDetail}
+      tabIndex={-1}
     >
       <header className={styles.entryDetail__head}>
         <div className={styles.entryDetail__heading}>
@@ -220,7 +191,7 @@ export function LocalPreviewEntryContentDiff({
       <p className={styles.entryDetail__note}>
         {t("only_content_that_can_be_displayed_safely_is_compared_here")}</p>
 
-      {visibleState.status === 'loading' ? (
+      {read.status === 'loading' ? (
         <>
           <p aria-live="polite" className="sr-only">{t("loading_content")}</p>
           <div aria-hidden className={styles.entryDetail__skeleton}>
@@ -229,19 +200,15 @@ export function LocalPreviewEntryContentDiff({
             <span />
           </div>
         </>
-      ) : visibleState.status === 'failed' ? (
+      ) : read.status === 'failed' ? (
         <div className={styles.entryDetail__failure}>
-          {/* Collapsing and reopening issues a fresh bounded read. */}
-          <DetailFailure
-            message={t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}
-            report={visibleState.report}
-          />
+          <DetailFailure failure={read} message={t("content_could_not_be_loaded")} onRetry={retry} />
         </div>
-      ) : visibleState.detail.fields.length === 0 ? (
+      ) : read.detail.fields.length === 0 ? (
         <p className={styles.entryDetail__empty}>{t("no_content_to_compare")}</p>
       ) : (
         <div className={styles.entryDetail__fields}>
-          {visibleState.detail.fields.map((field) => (
+          {read.detail.fields.map((field) => (
             <article className={styles.entryField} key={field.fieldId}>
               <header className={styles.entryField__head}>
                 <h5>{t(contentFieldLabelKeys[field.fieldId])}</h5>

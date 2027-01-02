@@ -10,6 +10,7 @@ import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { ConfigurationEmptyCanvasFile } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { useReplaceGuard } from '@daoyuan/previewer/workshop/session/useReplaceGuard';
 
 import type { EphemeralFileSelection } from './useEphemeralFileSelection';
 import styles from './workshop-preview-panel.module.css';
@@ -51,12 +52,12 @@ export function LocalFilePicker({
   const { importing, inputRef, selectedFileName } = selection;
   const hasCard = state.card !== null;
   const fileSelectionDisabled = importing || state.readOnly;
+  const { dialog, replace } = useReplaceGuard(preview, 'file');
+  const importFile = (file: File) => replace(() => void selection.importFile(file), selection.clearChoice);
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const input = event.currentTarget;
-    const file = input.files?.item(0);
-    if (!file) return Promise.resolve();
-    return selection.importFile(file);
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
+    const file = event.currentTarget.files?.item(0);
+    if (file) importFile(file);
   }
 
   const fileActionLabel = importing
@@ -82,18 +83,19 @@ export function LocalFilePicker({
   );
 
   const input = (
-    <input
-      accept=".json,application/json"
-      aria-describedby={statusId}
-      className={styles.fileInput}
-      disabled={fileSelectionDisabled}
-      id={inputId}
-      onChange={(event) => {
-        void handleFileChange(event);
-      }}
-      ref={inputRef}
-      type="file"
-    />
+    <>
+      <input
+        accept=".json,application/json"
+        aria-describedby={statusId}
+        className={styles.fileInput}
+        disabled={fileSelectionDisabled}
+        id={inputId}
+        onChange={handleFileChange}
+        ref={inputRef}
+        type="file"
+      />
+      {dialog}
+    </>
   );
 
   const mobileAction = (
@@ -143,7 +145,7 @@ export function LocalFilePicker({
     disabled: fileSelectionDisabled,
     onDropFile: (file) => {
       if (fileSelectionDisabled) return;
-      void selection.importFile(file);
+      importFile(file);
     },
   };
 

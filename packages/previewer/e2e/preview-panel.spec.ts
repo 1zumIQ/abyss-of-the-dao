@@ -245,10 +245,10 @@ test('the frame carries the command bar\'s verdict and adjustment actions', asyn
   const actionRequired = dock.getByText(preview('action_required'), { exact: true });
   const conflictDescription = dock.getByText(preview('overlay.conflict.description'), { exact: true });
   await expect(dock.getByRole('button', { name: autoResolve, exact: true })).toBeVisible();
-  // The fixture carries three undo steps over three changes.
+  // The fixture carries three undo steps over four changed items.
   await expect(dock.getByRole('button', { name: preview('undo_adjustment_value_undo_steps_available', { value1: 3 }), exact: true }))
     .toBeVisible();
-  await expect(dock.getByRole('button', { name: preview('reset_all_adjustments_value_changes', { value1: 3 }), exact: true }))
+  await expect(dock.getByRole('button', { name: preview('reset_all_adjustments_value_changes', { value1: 4 }), exact: true }))
     .toBeVisible();
   const openChecks = startingWith(workbench('verdict.open', { title: '\0', description: '' }).split('\0')[0]!);
   await expect(dock.getByRole('button', { name: openChecks })).toHaveCount(0);
@@ -269,7 +269,8 @@ test('the frame carries the command bar\'s verdict and adjustment actions', asyn
   await expect(dock.getByRole('tab', { name: startingWith(workbench('inspector.checks')) })).toHaveAttribute('aria-selected', 'true');
 
   await dock.getByRole('button', { name: autoResolve, exact: true }).first().click();
-  await expect(dock.getByRole('status').filter({ hasText: preview('adjusted_automatically') })).toBeVisible();
+  // The fixture's conflict and missing requirement outlive the repair.
+  await expect(dock.getByRole('status').filter({ hasText: preview('repair.appliedRemaining', { count: 2 }) })).toBeVisible();
 });
 
 test('Escape closes the dock\'s search before the dock, then returns to its toggle', async ({ page }) => {

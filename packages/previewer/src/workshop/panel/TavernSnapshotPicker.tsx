@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
 } from 'react';
@@ -24,9 +25,10 @@ import {
 import {
   type WorkshopPreviewContextValue,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { useReplaceGuard } from '@daoyuan/previewer/workshop/session/useReplaceGuard';
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern/apply-status';
 
-import { TavernApplyFeedback } from './TavernApplyFeedback';
+import { TavernApplyFeedback, TavernFailureNotice, useTavernFailure } from './TavernApplyFeedback';
 
 export interface TavernSnapshotPickerRenderProps {
   action: ReactNode;
@@ -37,13 +39,18 @@ export interface TavernSnapshotPickerRenderProps {
   /** Menu rows the configuration page adds while the dock is busy with a save. */
   mobileMenuItems: readonly MobileShellMenuItem[];
   previewAction: ReactNode;
+  /** The last read's or save's failure, for the phone layers that cover its toast. */
+  phoneNotice: ReactNode;
 }
 
 export function TavernSnapshotPicker({
   children,
+  onReview,
   preview,
 }: Readonly<{
   children(props: TavernSnapshotPickerRenderProps): ReactNode;
+  /** Shows what a prepared save changes; omitted where the page has no place for it. */
+  onReview?: (() => void) | undefined;
   preview: WorkshopPreviewContextValue;
 }>) {
   const t = useTranslations(tavernSnapshotMessages);
@@ -82,6 +89,12 @@ export function TavernSnapshotPicker({
     state.status,
   ]);
 
+  const { dialog, replace } = useReplaceGuard(preview, 'tavern');
+  const captureTavernSnapshot = useCallback(() => {
+    replace(() => void preview.actions.captureTavernSnapshot());
+  }, [preview.actions, replace]);
+  const failure = useTavernFailure(preview, captureTavernSnapshot);
+
   const capturing = operation.status === 'capturing';
   const preparing = operation.status === 'preparing';
   const applying = operation.status === 'applying';
@@ -110,9 +123,7 @@ export function TavernSnapshotPicker({
   const action = state.status === 'ready' ? (
     <Button
       disabled={actionDisabled}
-      onClick={() => {
-        void preview.actions.captureTavernSnapshot();
-      }}
+      onClick={captureTavernSnapshot}
       type="button"
       variant={hasCard ? 'outline' : 'default'}
     >
@@ -233,10 +244,6 @@ export function TavernSnapshotPicker({
     </>
   ) : null;
 
-  const captureTavernSnapshot = () => {
-    void preview.actions.captureTavernSnapshot();
-  };
-
   // While a save waits for confirmation the dock holds Cancel and Confirm, so Read moves into the menu.
   const mobileAction = state.status === 'ready' ? (
     <>
@@ -275,8 +282,12 @@ export function TavernSnapshotPicker({
 
   return (
     <>
-      {children({ action, mobileAction, mobileApplyAction, mobileMenuItems, previewAction })}
-      <TavernApplyFeedback preview={preview} />
+      {children({
+        action, mobileAction, mobileApplyAction, mobileMenuItems, previewAction,
+        phoneNotice: failure && <TavernFailureNotice failure={failure} />,
+      })}
+      <TavernApplyFeedback failure={failure} onReview={onReview} preview={preview} />
+      {dialog}
     </>
   );
 }

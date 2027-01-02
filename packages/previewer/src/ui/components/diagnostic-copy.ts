@@ -152,7 +152,7 @@ export function localPreviewDiagnosticFindingCopy(
   const messageKeys = localPreviewDiagnosticItemMessageKeys(item);
   const relations = confirmedRelationDetails(item, graph, names, locale, t);
   const explanations = item.explanations.map((explanation) => localPreviewResolutionExplanationText(explanation, t));
-  const details = item.details.map((detail) => localPreviewDiagnosticDetailEvidence(detail, names, t));
+  const details = item.details.map((detail) => localPreviewDiagnosticDetailEvidence(detail, names, locale, t));
   const named = new Set([
     ...relations.map(({ text }) => text),
     ...explanations,

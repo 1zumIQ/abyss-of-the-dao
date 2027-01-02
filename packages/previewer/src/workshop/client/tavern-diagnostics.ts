@@ -21,6 +21,7 @@ import {
   type WorkshopTavernApplyRegexObservationV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { joinFailureReports } from '@daoyuan/monitoring/failure-report';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import {
   projectWorkshopError,
   reportWorkshopClientFailure,
@@ -599,7 +600,7 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
 export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Readonly<{
   /** What the failed action did to Tavern state, more finely than its `outcome`. */
   tavernChange?: WorkshopTavernStateChange | null;
-  evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
+  evidence?: ReadonlyData<WorkshopTavernApplyPlanFailureEvidenceV1>;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
   hostEvidence?: WorkshopTavernFailureEvidence | null;

@@ -4,7 +4,7 @@ import { injectionId } from '@daoyuan/content/workshop-identity';
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
   WorkshopPreviewDockContext, type WorkshopPreviewDockMemory,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
-  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
+  type WorkshopPreviewMigrationSwitchResult, type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
 export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome } from './WorkshopPreviewContexts';
 
@@ -46,6 +46,7 @@ import type {
 import {
   emptyPreviewState,
 } from '@daoyuan/previewer/view-model/empty-projection';
+import type { LocalPreviewActionResult } from '@daoyuan/previewer/view-model';
 import { isSameBridgeSession } from '@daoyuan/previewer/workshop/client/bridge-session';
 import { reportWorkshopClientWatermark } from '@daoyuan/workshop-observability/browser-reporter';
 import {
@@ -673,7 +674,7 @@ class WorkshopPreviewReactStore {
     ) => Promise<WorkshopPreviewWorkerViewState>,
     generation: number,
     onFailure?: (error: unknown) => void,
-  ): Effect.Effect<boolean> {
+  ): Effect.Effect<LocalPreviewActionResult> {
     return Effect.gen({ self: this }, function* () {
       const session = yield* awaitPort(this.#getSession());
       yield* this.#requireActionCurrent(generation, session);
@@ -686,7 +687,7 @@ class WorkshopPreviewReactStore {
       Effect.catch((actionError) => Effect.sync(() => {
         if (onFailure) onFailure(actionError);
         else this.#handleFailure(actionError, operationName, generation);
-        return false;
+        return this.#actionGeneration === generation ? false : null;
       })),
     );
   }
@@ -696,7 +697,7 @@ class WorkshopPreviewReactStore {
     operation: (
       session: WorkshopPreviewSessionPort,
     ) => Promise<WorkshopPreviewWorkerViewState>,
-  ): Promise<boolean> {
+  ): Promise<LocalPreviewActionResult> {
     return runPromise(Effect.suspend(() => this.#runStartedAction(
       operationName,
       operation,
@@ -707,13 +708,13 @@ class WorkshopPreviewReactStore {
   executePackageIntentCommand(
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
-  ): Promise<boolean> {
+  ): Promise<LocalPreviewActionResult> {
     return runPromise(Effect.map(this.#runPackageIntentCommands(
       [{ packageId, intent }],
       'set_package_intent',
       (session) => session.setPackageIntent(packageId, intent),
       false,
-    ), (settled) => settled?.[0] ?? false));
+    ), (settled) => settled?.[0] ?? null));
   }
 
   /**
@@ -782,7 +783,7 @@ class WorkshopPreviewReactStore {
       active,
       actionGeneration,
       baseline,
-      succeeded,
+      succeeded === true,
       checkSelections,
     ));
   }
@@ -883,9 +884,13 @@ class WorkshopPreviewReactStore {
       const removed = new Set(card.bundleControls?.bundles.filter(bundle => !bundle.installed && bundle.packageId !== injectionId).map(bundle => bundle.packageId));
       const members = new Set(card.bundleControls?.bundles.flatMap(bundle =>
         bundle.installed ? bundle.entries.map(entry => entry.entryId) : []));
-      const switches = handoff.switches?.filter(({ entryId }) => members.has(entryId));
-      const missing = handoff.packages.filter(({ packageId }) =>
-        !removed.has(packageId) && !this.#getPackageSelection(packageId).proposed);
+      const uninstalled: string[] = [];
+      const present: string[] = [];
+      const missing = handoff.packages.filter(({ packageId, displayName }) => {
+        const settled = removed.has(packageId) ? uninstalled : this.#getPackageSelection(packageId).proposed ? present : null;
+        settled?.push(displayName);
+        return settled === null;
+      });
       const commands = missing.map(({ packageId }) => ({
         packageId, intent: { operation: 'add-unlocked' as const },
       }));
@@ -906,19 +911,26 @@ class WorkshopPreviewReactStore {
         .map(({ packageId, reason }) => [packageId, reason]));
       const added = missing.filter((_, index) => settled?.[index]).map(({ displayName }) => displayName);
       const failed = missing.filter((_, index) => !settled?.[index])
-        .map(({ packageId, displayName }) => ({ displayName, reason: refusals.get(packageId) }));
+        .map(({ packageId, displayName }) => ({ packageId, displayName, reason: refusals.get(packageId) }));
       const dependencyConflict = commands.length > 0 && this.#snapshot.state.projection.overlay.items.some(
         item => item.code === 'DEPENDENCY_UNSATISFIABLE' || item.code === 'HARD_EXCLUSION_REQUIRED',
       );
-      let switchPreview: boolean | undefined;
-      if (switches) {
-        if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
-        switchPreview = settled !== null && !dependencyConflict && switches.length > 0
-          && (yield* awaitPort(this.#runAction('migrate_switches', session =>
-            session.applyDirectSwitch({ kind: 'migrate-switches', switches }))));
-      }
-      return { status: 'completed', added, failed, ...(failure ? { failure } : {}),
-        ...(dependencyConflict && { dependencyConflict }), ...(switchPreview !== undefined && { switchPreview }) };
+      const outcome = { status: 'completed' as const, added, present, uninstalled, failed, dependencyConflict, ...(failure ? { failure } : {}) };
+      if (!handoff.switches) return outcome;
+      if (!isSameBridgeSession(this.#snapshot.tavern.bridge, handoff.bridgeSession)) return { status: 'blocked', reason: 'session-changed' };
+      const switches = handoff.switches.filter(({ entryId }) => members.has(entryId));
+      const requested = handoff.switches.length;
+      const withSwitches = (result: WorkshopPreviewMigrationSwitchResult) => ({
+        ...outcome, switches: { requested, matched: switches.length, result },
+      });
+      if (switches.length === 0) return withSwitches('unmatched');
+      if (dependencyConflict) return withSwitches('held');
+      if (settled === null) return withSwitches('not-applied');
+      const { undoDepth } = this.#snapshot.state;
+      const applied = yield* awaitPort(this.#runAction('migrate_switches', session =>
+        session.applyDirectSwitch({ kind: 'migrate-switches', switches })));
+      return withSwitches(applied !== true ? 'not-applied'
+        : this.#snapshot.state.undoDepth === undoDepth ? 'unchanged' : 'staged');
     });
   }
 
@@ -1064,7 +1076,7 @@ export function useWorkshopPreviewMigration(): WorkshopPreviewMigration | null {
 
 type WorkshopPreviewPackageCommand = Readonly<{
   state: WorkshopPreviewPackageIntentCommandState;
-  execute(intent: WorkshopPreviewPackageIntent): Promise<boolean>;
+  execute(intent: WorkshopPreviewPackageIntent): Promise<LocalPreviewActionResult>;
 }>;
 
 type WorkshopPreviewPackage = Readonly<{

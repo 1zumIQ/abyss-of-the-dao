@@ -7,8 +7,11 @@ import { injectionId } from '@daoyuan/content/workshop-identity';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
 import { inspectWorkshopTextPatch } from '@daoyuan/domain/entry-patch';
+import { SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 
+import { directoryInjectionReasons } from './contract';
 import { assessDirectoryInjection, type DirectoryInjection } from './index';
+import { describeDirectoryInjection } from './messages';
 import { directoryInjectionVectors } from './testing/vectors';
 
 type Assessed = Parameters<typeof assessDirectoryInjection>[0];
@@ -59,7 +62,7 @@ describe.each(['5.7.0', '5.7.1'])('assessDirectoryInjection on %s', (version) =>
   it.each([
     ['a renamed card', { coreVersion: undefined }, { reason: 'card-unrecognized', recovery: null }],
     ['a card without the controllers', { coreVersion: '5.6.0' }, { reason: 'card-unsupported', recovery: null }],
-    ['an unlinked Workshop worldbook', { workshopBook: 'unlinked' }, { reason: 'managed-worldbook-unbound', recovery: 'relink' }],
+    ['an unlinked Workshop worldbook', { workshopBook: 'unlinked' }, { reason: 'managed-worldbook-unbound', recovery: 'relink', affected: [] }],
     ['ambiguous ownership', { workshopBook: 'ambiguous' }, { reason: 'ownership-ambiguous', recovery: null }],
     ['no primary worldbook', { primary: null }, { reason: 'primary-worldbook-missing', recovery: null }],
     ['a deleted controller', { primary: { entries: entries.filter(({ uid }) => uid !== 93), unusableItems: [] } }, { reason: 'controller-missing', recovery: null }],
@@ -72,9 +75,9 @@ describe.each(['5.7.0', '5.7.1'])('assessDirectoryInjection on %s', (version) =>
     ['deleted', entries.filter(({ uid }) => uid !== 36), { reason: 'entry-missing' }],
     ['repeated', [...entries, entries.find(({ uid }) => uid === 36)!], { reason: 'entry-repeated' }],
     ['retitled', entries.map(entry => entry.uid === 36 ? { ...entry, name: 'My characters' } : entry), { reason: 'entry-retitled' }],
-  ])('keeps the other directories filtered when one is %s', (_, changed, expected) => {
+  ])('keeps the other directories filtered and names only the one that is %s', (_, changed, expected) => {
     expect(assessDirectoryInjection({ ...state, primary: { entries: changed, unusableItems: [] } })).toMatchObject({
-      ...expected, recovery: null,
+      ...expected, recovery: null, affected: [{ uid: 36, title: '玄天界关键人物' }],
       directories: { factions: { status: 'filtered' }, characters: { status: 'unfiltered', ...expected }, immortalCharacters: { status: 'filtered' } },
     });
   });
@@ -90,4 +93,24 @@ it('reads another package’s record of a controller as no injection record', ()
   const other = state.replacements.map(({ target }) => ({ target, declarations: [{ packageId: 'mod:other' }] }));
   expect(assessDirectoryInjection({ ...state, replacements: other })).toMatchObject({ reason: 'injection-unrecorded', recovery: 'record' });
   expect(state.replacements.every(({ declarations }) => declarations[0]!.packageId === injectionId)).toBe(true);
+});
+
+describe('describeDirectoryInjection', () => {
+  const affected = [{ uid: 36, title: '玄天界关键人物' }];
+
+  it.each(SUPPORTED_LOCALES.flatMap(locale => directoryInjectionReasons.map(reason => [locale, reason] as const)))(
+    'names the directory in %s when %s concerns one', (locale, reason) => {
+      const text = describeDirectoryInjection({ reason, affected, recovery: null }, locale)!;
+      expect(text.includes(affected[0]!.title)).toBe(/^(?:entry|rows|controller)-/u.test(reason));
+    },
+  );
+
+  it.each([
+    { reason: 'rows-invalid', recovery: null },
+    { reason: 'controller-original', recovery: 'restore' },
+  ] as const)('adds the way to the configuration page for $reason only on other surfaces', (status) => {
+    const here = describeDirectoryInjection({ ...status, affected }, 'en', { onConfigurationPage: true })!;
+    const elsewhere = describeDirectoryInjection({ ...status, affected }, 'en')!;
+    expect(elsewhere.startsWith(`${here} `)).toBe(true);
+  });
 });

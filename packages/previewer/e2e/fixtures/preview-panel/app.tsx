@@ -74,6 +74,7 @@ const router = createFixtureAppRouter('preview-panel-fixture');
 
 function App() {
   const [expanded, setExpanded] = useState(parameters.get('expanded') !== 'false');
+  const [viewRequest, setViewRequest] = useState<PreviewPanelContentProps['viewRequest']>(null);
   const [outsideActions, setOutsideActions] = useState(0);
   return (
     <ToastProvider>
@@ -118,7 +119,13 @@ function App() {
               Outside action
             </button>
             <p role="status">Outside actions: {outsideActions}</p>
-            <PreviewPanelContent expanded={expanded} onExpandedChange={setExpanded} preview={preview} />
+            <PreviewPanelContent
+              expanded={expanded}
+              onExpandedChange={setExpanded}
+              onViewRequest={setViewRequest}
+              preview={preview}
+              viewRequest={viewRequest}
+            />
           </main>
         </MobileShell>
       </div>

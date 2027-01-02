@@ -3,7 +3,9 @@
 import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useState } from 'react';
 
+import type { ConfigurationViewRequest } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { MobileShellDock } from '@daoyuan/ui/mobile-shell';
+import { useMediaQuery } from '@daoyuan/ui/use-media-query';
 import {
   useWorkshopPreview,
   useWorkshopPreviewDockMemory,
@@ -28,6 +30,9 @@ export function PreviewPanel() {
     observedPreviewState: preview.state,
   });
 
+  const [viewRequest, setViewRequest] = useState<ConfigurationViewRequest | null>(null);
+  const phone = useMediaQuery('(max-width: 40rem)', false);
+
   useEffect(() => {
     if (memory) memory.last = panelState;
   }, [memory, panelState]);
@@ -50,23 +55,39 @@ export function PreviewPanel() {
     });
   }
 
+  const expand = () => {
+    if (preview.state.analysis.reason === 'initializing') void preview.actions.start();
+    setPanelState((current) => ({ ...current, expanded: true }));
+  };
+
   const renderPanel = (applyAction?: ReactNode) => (
     <PreviewPanelContent
       applyAction={applyAction}
       expanded={panelState.expanded}
       onExpandedChange={(expanded) => {
-        if (expanded && preview.state.analysis.reason === 'initializing') {
-          void preview.actions.start();
+        if (expanded) expand();
+        else {
+          // Opened again, the dock starts at its own view.
+          setViewRequest(null);
+          setPanelState((current) => ({ ...current, expanded }));
         }
-        setPanelState((current) => ({ ...current, expanded }));
       }}
+      onViewRequest={setViewRequest}
       preview={preview}
       surface={embedMode === 'embed' ? 'tavern' : 'file'}
+      viewRequest={viewRequest}
     />
   );
 
   return embedMode === 'embed' ? (
-    <LazyTavernSnapshotPicker preview={preview}>
+    <LazyTavernSnapshotPicker
+      // Phones hide the dock, and with it the place to review.
+      onReview={phone ? undefined : () => {
+        expand();
+        setViewRequest({ view: 'adjustments' });
+      }}
+      preview={preview}
+    >
       {({ mobileApplyAction, previewAction }) => (
         <>
           <MobileShellDock>{mobileApplyAction}</MobileShellDock>

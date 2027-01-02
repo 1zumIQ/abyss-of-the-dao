@@ -32,6 +32,7 @@ import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-inte
 /** The Worker state a projection reads, at projection time. */
 export type WorkshopPreviewProjectionState = WorkshopTavernApplyState & Readonly<{
   packageIntents: ReadonlyMap<string, ActivePackageIntent>;
+  originalsUnavailable: NonNullable<WorkshopPreviewWorkerViewState['card']>['originalsUnavailable'];
 }>;
 
 // Unchanged immutable workspaces share their bounded inventory across projections and undo.
@@ -57,6 +58,8 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
     checking: false,
     readOnly: state.readOnly,
     replacements: state.replacements,
+    injection: capturedInjection(state),
+    originalsUnavailable: state.originalsUnavailable !== undefined,
     tavernInstallationPackageIds: state.snapshot?.format
       === 'workshop-tavern-snapshot'
       ? Object.freeze(state.snapshot.tavern?.installation?.packages.map(
@@ -82,6 +85,7 @@ function projectionSource(state: WorkshopPreviewProjectionState): readonly unkno
     state.replacements,
     state.recognition,
     state.binding,
+    state.originalsUnavailable,
   ];
   for (const map of [state.packageContent, state.packageIntents]) {
     source.push(map.size);
@@ -197,13 +201,24 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
 
 type WorkerInjection = NonNullable<NonNullable<WorkshopPreviewWorkerViewState['card']>['injection']>;
 
-/** What chat does with the captured books now, beside what saving the current plan changes about them. */
-function injectionState(
-  { binding, snapshot, proposalState, replacements }: WorkshopPreviewProjectionState,
-  savable: boolean,
-): WorkerInjection | undefined {
-  const live = capturedDirectoryInjection(binding, snapshot);
+/** What chat does with the captured books now, and the verified resets the plan does not restore yet. */
+function capturedInjection(
+  { binding, snapshot, replacements }: WorkshopPreviewProjectionState,
+): Pick<WorkerInjection, 'live' | 'resets'> {
   const resets: WorkerInjection['resets'] = [];
+  if (replacements?.resets.size && binding?.status === 'exact') {
+    const definitions = workshopEntriesById(binding.manifest.entries);
+    for (const [key, target] of replacements.resets) {
+      if (!replacements.restores.has(key)) resets.push({ target, title: definitions.get(target.entryId)!.sourceBinding.sourceName });
+    }
+  }
+  return { live: capturedDirectoryInjection(binding, snapshot), resets };
+}
+
+/** The captured injection beside what saving the current plan changes about it. */
+function injectionState(state: WorkshopPreviewProjectionState, savable: boolean): WorkerInjection | undefined {
+  const { binding, snapshot, proposalState, replacements } = state;
+  const { live, resets } = capturedInjection(state);
   const pending: WorkerInjection['pending'] = [];
   if (savable && binding?.status === 'exact' && proposalState?.core?.installedBuiltinDlcs?.includes(injectionId)) {
     const recorded = snapshot?.tavern?.installation?.replacements.find(({ declarations }) => declaresInjection(declarations));
@@ -220,12 +235,6 @@ function injectionState(
       if (replacements.resets.has(key) || proposed?.injectionReads?.includes(key)) entries++;
     }
     if (entries) pending.push({ kind: 'restore', entries });
-    if (replacements.resets.size && binding?.status === 'exact') {
-      const definitions = workshopEntriesById(binding.manifest.entries);
-      for (const [key, target] of replacements.resets) {
-        if (!restores.has(key)) resets.push({ target, title: definitions.get(target.entryId)!.sourceBinding.sourceName });
-      }
-    }
   }
   return live || pending.length || resets.length ? { live, pending, resets } : undefined;
 }
@@ -234,7 +243,6 @@ type WorkshopPreviewViewSource = WorkshopPreviewProjectionState & Readonly<{
   registryAttempted: boolean;
   baseline: number;
   undoDepth: number;
-  originalsUnavailable: NonNullable<WorkshopPreviewWorkerViewState['card']>['originalsUnavailable'];
 }>;
 type WorkshopPreviewViewOutcome = Pick<ProposalOutcome, 'packageIntentDirection' | 'skippedIntents'> | null;
 

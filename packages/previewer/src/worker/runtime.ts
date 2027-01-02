@@ -1168,7 +1168,6 @@ export class WorkshopPreviewWorkerRuntime {
       registryAttempted: this.#registryAttempted,
       baseline: this.#baseline,
       undoDepth: this.#undo.length,
-      originalsUnavailable: this.#replacements.core?.unavailable ?? undefined,
     };
   }
 
@@ -1184,6 +1183,7 @@ export class WorkshopPreviewWorkerRuntime {
       latestRevision: this.#latestRevision,
       readOnly: this.#readOnly,
       replacements: this.#replacementView,
+      originalsUnavailable: this.#replacements.core?.unavailable ?? undefined,
       binding: this.#binding,
       recognition: this.#recognition,
       reportFailure: this.#reportFailure,

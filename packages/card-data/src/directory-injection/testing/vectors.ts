@@ -21,7 +21,7 @@ export const directoryInjectionVectors: readonly Readonly<{
   /** Edits to the injected primary book, by UID. */
   bodies?: Readonly<Record<number, (body: string) => string>>;
   /** Null for a card that reads its own directories. */
-  expected: Readonly<DirectoryInjectionStatus & { filtered: readonly WorkshopDirectory[] }> | null;
+  expected: Readonly<Omit<DirectoryInjectionStatus, 'affected'> & { filtered: readonly WorkshopDirectory[] }> | null;
 }>[] = [
   { name: 'an original card', records: 'no-book', bodies: { 93: original, 155: original }, expected: null },
   { name: 'an original card with other packages', records: 'none', bodies: { 93: original, 155: original }, expected: null },

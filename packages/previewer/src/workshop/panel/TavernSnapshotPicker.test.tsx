@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { replaceMessages } from '@daoyuan/previewer/workshop/session/useReplaceGuard';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
@@ -63,11 +64,13 @@ function createPreview(input: Readonly<{
   applicable?: boolean;
   readOnly?: boolean;
   removalOnly?: boolean;
+  undoDepth?: number;
 }> = {}): WorkshopPreviewContextValue {
   const hasCard = input.hasCard ?? input.snapshotAvailable ?? false;
   return createPreviewContextFixture({
     card: hasCard ? { status: 'exact', coreVersion: '5.2.0' } : null,
     readOnly: input.readOnly ?? false,
+    undoDepth: input.undoDepth ?? 0,
     analysis: input.analysis ?? (input.applicable
       ? { status: 'verdict', verdict: 'valid-with-warnings', reason: null }
       : SETTLED),
@@ -100,14 +103,15 @@ function withAnalysis(preview: WorkshopPreviewContextValue, analysis: Analysis):
   return { ...preview, state: { ...preview.state, analysis } };
 }
 
-/** The slots a host lays out: the desktop actions and the phone dock. */
-function renderPicker(preview: WorkshopPreviewContextValue) {
+/** The slots a host lays out: the desktop actions, the phone dock and what a phone sheet shows over its content. */
+function renderPicker(preview: WorkshopPreviewContextValue, onReview?: () => void) {
   const tree = (value: WorkshopPreviewContextValue) => (
-    <TavernSnapshotPicker preview={value}>
-      {({ action, mobileAction, previewAction }) => (
+    <TavernSnapshotPicker onReview={onReview} preview={value}>
+      {({ action, mobileAction, phoneNotice, previewAction }) => (
         <>
           <div role="group" aria-label="Desktop actions">{action}{previewAction}</div>
           <div role="group" aria-label="Phone dock">{mobileAction}</div>
+          <div role="group" aria-label="Phone sheet">{phoneNotice}</div>
         </>
       )}
     </TavernSnapshotPicker>
@@ -137,6 +141,10 @@ function renderStrictAction(preview: WorkshopPreviewContextValue) {
 
 const desktop = () => within(screen.getByRole('group', { name: 'Desktop actions' }));
 const phoneDock = () => within(screen.getByRole('group', { name: 'Phone dock' }));
+const phoneSheet = () => within(screen.getByRole('group', { name: 'Phone sheet' }));
+const failureToast = () => within(screen.getByRole('alertdialog', { hidden: true }));
+const replacing = (key: keyof typeof replaceMessages.en, parameters?: MessageParameters) => translate(replaceMessages, 'en', key, parameters);
+const replaceDialog = () => screen.queryByRole('dialog', { name: replacing('title') });
 
 describe('TavernSnapshotPicker capture', () => {
   it('delegates bridge activation to the Provider lifecycle', async () => {
@@ -285,7 +293,7 @@ describe('TavernSnapshotPicker save', () => {
     const preview = prepared();
     renderPicker({ ...preview, state: { ...preview.state, card: {
       status: 'exact', coreVersion: '5.7.1',
-      injection: { live: { reason: null, recovery: null }, pending: [{ kind: 'sync', from: '5.7.0', to: '5.7.1' }], resets: [] },
+      injection: { live: { reason: null, affected: [], recovery: null }, pending: [{ kind: 'sync', from: '5.7.0', to: '5.7.1' }], resets: [] },
     } } });
     expect(screen.getByRole('dialog'))
       .toHaveTextContent(translate(configurationWorkbenchMessages, 'en', 'injection.pending.sync', { from: '5.7.0', to: '5.7.1' }));
@@ -335,8 +343,101 @@ describe('TavernSnapshotPicker save', () => {
   });
 });
 
+describe('TavernSnapshotPicker review', () => {
+  const prepared = createPreview({
+    applicable: true, snapshotAvailable: true, operation: { status: 'prepared', preview: PREPARED_PREVIEW },
+  });
+
+  it('opens what the prepared save changes from its notification', () => {
+    const onReview = vi.fn();
+    renderPicker(prepared, onReview);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('review_changes') }));
+    expect(onReview).toHaveBeenCalledOnce();
+    expect(prepared.actions.cancelTavernPrepared).not.toHaveBeenCalled();
+  });
+
+  it('offers no review where the page has no place for it', () => {
+    renderPicker(prepared);
+    expect(screen.queryByRole('button', { name: t('review_changes') })).not.toBeInTheDocument();
+  });
+});
+
+describe('TavernSnapshotPicker replacing unsaved work', () => {
+  const dirty = (fields: Parameters<typeof createPreview>[0] = {}) => createPreview({ snapshotAvailable: true, undoDepth: 3, ...fields });
+  const readAgain = () => fireEvent.click(desktop().getByRole('button', { name: t('read_again') }));
+
+  it('says what another read discards and keeps the preview when backing out', () => {
+    const preview = dirty();
+    renderPicker(preview);
+    readAgain();
+    expect(replaceDialog()).toHaveTextContent(replacing('items', { count: 2 }));
+    expect(replaceDialog()).toHaveTextContent(replacing('steps', { count: 3 }));
+    expect(replaceDialog()).not.toHaveTextContent(replacing('prepared'));
+    fireEvent.click(screen.getByRole('button', { name: replacing('keep') }));
+    expect(replaceDialog()).not.toBeInTheDocument();
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('reads once after the player agrees to discard the work', () => {
+    const preview = dirty();
+    renderPicker(preview);
+    readAgain();
+    fireEvent.click(screen.getByRole('button', { name: replacing('confirmTavern') }));
+    expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('asks before another read drops a save waiting for confirmation', () => {
+    const preview = dirty({ undoDepth: 0, applicable: true, operation: { status: 'prepared', preview: PREPARED_PREVIEW } });
+    renderPicker(preview);
+    readAgain();
+    expect(replaceDialog()).toHaveTextContent(replacing('prepared'));
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing was adjusted', dirty({ undoDepth: 0 })],
+    ['a failed read already retired the baseline', dirty({ snapshotAvailable: false, hasCard: true })],
+  ])('reads at once when %s', (_name, preview) => {
+    renderPicker(preview);
+    vi.mocked(preview.actions.captureTavernSnapshot).mockClear();
+    readAgain();
+    expect(replaceDialog()).not.toBeInTheDocument();
+    expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
+  });
+});
+
 describe('TavernSnapshotPicker failures', () => {
   const checkIncomplete = { kind: 'text', key: 'checkIncomplete' } as const;
+  const unconfirmed: WorkshopPreviewTavernOperation = { status: 'failed', action: 'apply', message: checkIncomplete };
+
+  it('offers only another read after a failure retired the baseline', () => {
+    const preview = createPreview({ hasCard: true, operation: unconfirmed });
+    renderPicker(preview);
+    fireEvent.click(failureToast().getByRole('button', { name: t('read_again'), hidden: true }));
+    expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
+    expect(preview.actions.applyTavernPrepared).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the baseline still stands', createPreview({ snapshotAvailable: true, operation: unconfirmed })],
+    ['the session has ended', createPreview({
+      hasCard: true, operation: unconfirmed, bridge: { status: 'invalidated', reason: 'closed', dismissible: false },
+    })],
+  ])('offers no read from the failure when %s', (_name, preview) => {
+    renderPicker(preview);
+    expect(failureToast().queryByRole('button', { name: t('read_again'), hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('shows the failure in the phone sheet, dismissed together with its notification', () => {
+    renderPicker(createPreview({ hasCard: true, operation: unconfirmed }));
+    const sheet = phoneSheet();
+    expect(sheet.getByText(presentTestPreviewMessage(checkIncomplete, 'en'))).toBeVisible();
+    expect(sheet.getByRole('button', { name: t('read_again') })).toBeEnabled();
+    // The notification alone announces it.
+    expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(sheet.getByRole('button', { name: translate(uiMessages, 'en', 'dismissNotice') }));
+    expect(screen.queryByText(presentTestPreviewMessage(checkIncomplete, 'en'))).not.toBeInTheDocument();
+  });
 
   it('keeps dismissed save progress quiet across phases while still showing a failure', () => {
     const operation = { status: 'applying', preview: PREPARED_PREVIEW, state: { state: 'mutating' } } as const;
