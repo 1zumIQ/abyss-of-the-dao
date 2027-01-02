@@ -99,6 +99,7 @@ export default {
       'schema.origin',
       'ui.code-point-limit',
       'ui.document-link',
+      'ui.favorite-button',
       'ui.filter-sheet',
       'ui.format-bytes',
       'ui.grid-geometry',

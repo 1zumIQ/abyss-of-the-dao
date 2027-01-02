@@ -17,7 +17,6 @@ import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
 } from './DirectoryScopeFilters';
-import { PackageFavoriteButton } from '../favorites/PackageFavoriteButton';
 
 import { ConsumerMissingContent } from '../ConsumerMissingContent';
 import { useConsumerRegistryActions } from '../ConsumerRegistryActionsContext';
@@ -111,7 +110,6 @@ export function ConsumerDirectoryPage({
     <DirectoryPackageAction
       item={item}
       interactive={pinned.interactive}
-      favorite={<PackageFavoriteButton packageId={item.packageId} displayName={item.latestRelease.displayName} />}
     />
   ), [DirectoryPackageAction, pinned.interactive]);
   const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (

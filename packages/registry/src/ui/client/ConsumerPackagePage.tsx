@@ -88,7 +88,7 @@ export function ConsumerPackagePage({
   const links = <>
     {PackageLinks === undefined ? null : <PackageLinks packageId={page.detail.packageId} />}
     {ShareAction === undefined ? null : <ShareAction packageId={page.detail.packageId} title={title} />}
-    <PackageFavoriteButton packageId={page.detail.packageId} displayName={title} />
+    <PackageFavoriteButton appearance="star" packageId={page.detail.packageId} displayName={title} />
   </>;
 
   return (

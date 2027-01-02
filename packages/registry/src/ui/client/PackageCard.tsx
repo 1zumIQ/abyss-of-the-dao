@@ -36,6 +36,8 @@ interface PackageCardProps {
   item: PackageCardItem;
   downloadCount: number | null;
   action?: ReactNode;
+  /** The favorite ribbon over the card's upper-right corner. A card that is not in the directory has none. */
+  favorite?: ReactNode;
   /** Installation status under the type badge on the cover; page composition supplies the shared state. */
   status?: ReactNode;
   /** Shows the cover's art without loading its image. */
@@ -51,6 +53,7 @@ export function PackageCard({
   item,
   action,
   downloadCount,
+  favorite,
   status,
   deferCover = false,
   showPublisher = true,
@@ -108,6 +111,7 @@ export function PackageCard({
           {action ? <div className="c-pub-card__actions">{action}</div> : null}
         </div>
       </div>
+      {favorite}
     </article>
   );
 }

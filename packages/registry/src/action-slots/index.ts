@@ -1,5 +1,5 @@
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType } from 'react';
 
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
 import type { ConsumerDirectoryItemV1, ConsumerExactReleaseV1 } from '@daoyuan/registry/domain/public-index-query';
@@ -23,11 +23,6 @@ export type WorkshopRegistryFailureCategory =
 export type ConsumerDirectoryPackageActionProps = Readonly<{
   item: ConsumerDirectoryItemV1;
   interactive: boolean;
-  /**
-   * Registry's favorite control for the item. Favorites belong to Registry, so
-   * the action slot only places it among the card's utilities.
-   */
-  favorite?: ReactNode;
 }>;
 
 type ConsumerExactReleaseActionProps = Readonly<{
