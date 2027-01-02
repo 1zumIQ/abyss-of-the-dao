@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 
-export type CharacterActionButtonSize = 'standard' | 'compact';
+type CharacterActionButtonSize = 'standard' | 'compact';
 
 type CharacterActionButtonProps = Omit<ComponentProps<typeof Button>, 'size' | 'variant'> & {
   actionSize?: CharacterActionButtonSize;

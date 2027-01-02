@@ -2,7 +2,7 @@
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/modal/portrait-controls.css";
 @import "../shared/character/character.css";
-@import "../features/preferences/favorites.css";
+@import "@daoyuan/ui/favorite-button.css";
 @import "../features/modal/loading/modal-loading.css";
 @import "../features/modal/loading/modal-loading-skeleton.css";
 @import "../features/modal/modal.css";

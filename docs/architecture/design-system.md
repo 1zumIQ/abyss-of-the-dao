@@ -19,6 +19,7 @@ behavior stays with its App feature, as the
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
 | Press feedback for buttons and toggles, icon swaps, count ticks, and enter and exit motion for popovers, dropdown menus, selects and checkbox marks | `packages/ui/src/styles/motion.css` |
+| Favorite control of the Wiki and Workshop (the ribbon on a card, the round star on a page or dialog) | `@daoyuan/ui/favorite-button` and `packages/ui/src/styles/favorite-button.css`; each app keeps its own favorites |
 | Mobile filter sheet chrome, section labels and choice chips | `@daoyuan/ui/filter-sheet` and `packages/ui/src/styles/drawer.css` |
 | Fullscreen image lightbox (navigation, swipes, transitions, chrome) | `@daoyuan/ui/image-lightbox` and `packages/ui/src/styles/image-lightbox.css`; a surface sets its own values through the `--lightbox-*` variables |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |

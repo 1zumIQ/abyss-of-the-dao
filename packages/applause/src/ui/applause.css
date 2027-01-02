@@ -177,15 +177,6 @@
   pointer-events: auto;
 }
 
-.c-character-card__favorite {
-  position: absolute;
-  top: -0.75rem;
-  right: var(--character-card-favorite-inline-center);
-  bottom: auto;
-  z-index: 3;
-  translate: 50% 0;
-}
-
 .c-applause-count-popover {
   --applause-popover-bg: color-mix(in srgb, var(--panel) 98%, transparent);
   --applause-depth-shadow: color-mix(in srgb, var(--shadow-color) 42%, transparent);
