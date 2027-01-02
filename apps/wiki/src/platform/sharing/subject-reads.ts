@@ -6,7 +6,7 @@ import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
 import { datasetCharacterCodec } from '@daoyuan/data/artifacts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { wikiEntryCardCodec, type WikiSubjectReads } from '@daoyuan/sharing/og';
+import { wikiEntryCardCodec, type WikiSubjectReads } from '@daoyuan/sharing/og/wiki-subjects';
 
 import { wikiCatalog } from '@/platform/catalog';
 import { findShownWorkshopSubject } from './workshop-entry';

@@ -4,7 +4,8 @@ import { displayRealmLabel } from '@daoyuan/content/character/domain';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import type { PublicExactReleaseDetail, PublicPackageDetail } from '@daoyuan/registry/domain/contracts';
 import type { WikiEntryShare, WorkshopShare } from '@daoyuan/sharing/domain';
-import { excerptOf, knownFacts, managedOgPicture, ogMessages, ogWords, type OgCard, type WikiEntryCard } from '@daoyuan/sharing/og';
+import { excerptOf, knownFacts, managedOgPicture, ogMessages, ogWords, type OgCard } from '@daoyuan/sharing/og';
+import type { WikiEntryCard } from '@daoyuan/sharing/og/wiki-subjects';
 
 /**
  * The card of a package, which follows its latest available release, or of one

@@ -9,6 +9,7 @@
     "./domain": "./src/domain/index.ts",
     "./og": "./src/og/index.ts",
     "./og/logo.png": "./src/og/assets/logo.png",
+    "./og/wiki-subjects": "./src/og/wiki-subjects.ts",
     "./server": "./src/server/index.ts",
     "./server/landing": "./src/server/landing.ts",
     "./ui": "./src/ui/index.ts",

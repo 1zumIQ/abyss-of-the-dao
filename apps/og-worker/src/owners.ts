@@ -3,12 +3,12 @@ import * as Effect from 'effect/Effect';
 import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { datasetCharacterCodec } from '@daoyuan/data/artifacts';
-import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import type { Locale } from '@daoyuan/i18n/core';
 import { exactReleaseDetailResponseCodec, packageDetailResponseCodec } from '@daoyuan/registry/domain/contracts';
 import { registryExactReleaseApiPath, registryPackageApiPath } from '@daoyuan/registry/domain/routes';
 import type { WikiEntryShare, WorkshopPackageSubject, WorkshopShare } from '@daoyuan/sharing/domain';
-import { wikiEntryCardCodec, type WikiSubjectReads } from '@daoyuan/sharing/og';
+import { wikiEntryCardCodec, type WikiSubjectReads } from '@daoyuan/sharing/og/wiki-subjects';
 
 import { wikiEntryCard, workshopCard } from './cards';
 
@@ -54,10 +54,10 @@ export function createSubjectReads(owners: SubjectOwners, siteOrigin: string) {
   });
 
   return {
-    findCharacter: promiseFunction(Effect.fn('og.owner.read-character')(function* (version: VersionKey, name: string) {
+    findCharacter: Effect.fn('og.owner.read-character')(function* (version: VersionKey, name: string) {
       const envelope = yield* portStep(() => owners.WIKI.readCharacter(version, name));
       return envelope === null ? null : datasetCharacterCodec.decode(envelope).data.character;
-    })),
+    }),
     readCard: Effect.fn('og.owner.read-card')(function* (share: WikiEntryShare | WorkshopShare, locale: Locale) {
       if (share.kind === 'wiki-entry') {
         const projection = share.fragment ? undefined : 'card';

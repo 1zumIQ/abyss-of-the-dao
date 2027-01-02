@@ -8,9 +8,6 @@ import {
   parseWikiProviderAssetOriginConfig as parseCloudflareAssetOrigin,
 } from './cloudflare/assets';
 import {
-  parseWikiProviderFontOriginConfig as parseCloudflareFontOrigin,
-} from './cloudflare/fonts';
-import {
   createWikiProviderCacheHeaders as createCloudflareCacheHeaders,
 } from './cloudflare/cache-headers';
 import {
@@ -65,17 +62,6 @@ describe('Wiki provider leaf contracts', () => {
 
     expect(parseCloudflareAssetOrigin(environment).origin)
       .toBe('https://cloudflare-assets.example');
-  });
-
-  it('reads only the Cloudflare font origin', () => {
-    const environment = {
-      DAOYUAN_ENVIRONMENT: 'preview',
-      DAOYUAN_FONT_ORIGIN: 'https://cloudflare-fonts.example',
-      NEXT_PUBLIC_FONT_CDN_BASE_URL: 'https://ignored.example',
-    };
-
-    expect(parseCloudflareFontOrigin(environment).origin)
-      .toBe('https://cloudflare-fonts.example');
   });
 
   it('passes Workshop zone paths through to the framework on Cloudflare', async () => {

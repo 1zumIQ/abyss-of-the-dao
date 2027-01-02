@@ -64,9 +64,7 @@ pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>
 | Notifications | `daoyuan deploy check --worker notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
 | OG images | `daoyuan deploy check --worker og` | `pnpm deploy:og:preview` | `pnpm deploy:og:production` |
 
-The OG Worker's [first deployment](../architecture/og-image-worker.md#deployment-order)
-to Production follows Wiki's and its build may need one retry. Leave
-`workshop-personalized-shares` off in Production until the
+Leave `workshop-personalized-shares` off in Production until the
 [three readers and rollback builds](../architecture/og-image-worker.md#deployment-order)
 are ready. The operator opens it in Flagship without another release.
 

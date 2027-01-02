@@ -6,7 +6,6 @@ interface __BaseEnv_CloudflareEnv {
 	WIKI_FLAGS: Flagship;
 	APPLAUSE_WRITE_RATE_LIMITER: RateLimit;
 	APPLAUSE_READ_RATE_LIMITER: RateLimit;
-	SHARE_IMAGE_RATE_LIMITER: RateLimit;
 	SHARE_CREATE_RATE_LIMITER: RateLimit;
 	IMAGES: ImagesBinding;
 	CF_VERSION_METADATA: WorkerVersionMetadata;
@@ -27,7 +26,6 @@ declare namespace Cloudflare {
 		WIKI_FLAGS: Flagship;
 		APPLAUSE_WRITE_RATE_LIMITER: RateLimit;
 		APPLAUSE_READ_RATE_LIMITER: RateLimit;
-		SHARE_IMAGE_RATE_LIMITER: RateLimit;
 		SHARE_CREATE_RATE_LIMITER: RateLimit;
 		IMAGES: ImagesBinding;
 		CF_VERSION_METADATA: WorkerVersionMetadata;

@@ -8,9 +8,3 @@ declare module '*.png' {
 
   export default image;
 }
-
-declare module '*.png?inline' {
-  const dataUrl: string;
-
-  export default dataUrl;
-}

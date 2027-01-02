@@ -55,7 +55,6 @@ const deploymentInputSchema = z.strictObject({
   APPLAUSE_CRON_TOKEN: nonEmptyStringSchema.optional(),
   KV_REST_API_URL: httpsOriginSchema,
   KV_REST_API_TOKEN: nonEmptyStringSchema,
-  DAOYUAN_FONT_ORIGIN: httpsOriginSchema,
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
   DAOYUAN_WIKI_SENTRY_ENABLED: z.enum(['true', 'false']).optional(),
   SENTRY_DSN: z.string().optional(),
@@ -102,6 +101,7 @@ export function deploymentOriginFromWranglerConfig(
  * with the fix instead of a bare unrecognized key.
  */
 const RETIRED_VARIABLES: Readonly<Record<string, string>> = Object.freeze({
+  DAOYUAN_FONT_ORIGIN: 'only the OG Worker draws share images, and its Wrangler config names the origin',
   DAOYUAN_WIKI_DATASET_SOURCE: 'the Wiki reads only the published Wiki Datasets',
 });
 

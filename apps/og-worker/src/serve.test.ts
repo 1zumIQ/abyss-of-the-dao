@@ -12,7 +12,8 @@ import {
   type PublicExactReleaseDetail,
 } from '@daoyuan/registry/domain/contracts';
 import { ogImagePath } from '@daoyuan/sharing/domain';
-import { createOgResolver, ogMessages, wikiEntryCardCodec, type OgCard } from '@daoyuan/sharing/og';
+import { createOgResolver, ogMessages, type OgCard } from '@daoyuan/sharing/og';
+import { wikiEntryCardCodec } from '@daoyuan/sharing/og/wiki-subjects';
 
 import { createSubjectReads, type SubjectOwners } from './owners';
 import { serveOgImage, type OgServer } from './serve';

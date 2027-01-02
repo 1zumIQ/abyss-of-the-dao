@@ -37,19 +37,7 @@ describe('runtime environment validation', () => {
       DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
       CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'preview-token',
       DAOYUAN_ASSET_ORIGIN: 'https://assets.daoyuan.example',
-      DAOYUAN_FONT_ORIGIN: 'https://fonts.daoyuan.example',
     }))).toEqual([]);
-  });
-
-  it('requires the Cloudflare font origin outside development', () => {
-    expect(validateRuntimeEnvironment(validEnv({
-      DAOYUAN_ENVIRONMENT: 'preview',
-      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
-      CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'preview-token',
-      DAOYUAN_ASSET_ORIGIN: 'https://assets.daoyuan.example',
-    }))).toEqual([
-      { category: 'Fonts', variable: 'DAOYUAN_FONT_ORIGIN' },
-    ]);
   });
 
   it('accepts the agent-friendly flag only when unset, true or false', () => {

@@ -73,38 +73,27 @@ normal visibility and expiry rules.
 
 ## Deployment order
 
-The first OG deployment needs Wiki's point read. It can run alongside either
-Workshop version. The Registry v4 overview has the same counts in EC 4 and EC 5,
-and a response without `thumbnail` draws a card without a cover.
+Wiki, Workshop and OG deploy independently, in any order. Each keeps reading what the
+versions it can meet send: an older Wiki answers a card read with the whole document, and
+an older Workshop overview without `thumbnail` draws a card without a cover.
 
-1. **Wiki** adds the `WikiSubjectBinding` entrypoint and serves both
-   [old and new Workshop addresses](./wiki-cloudflare-runtime.md#workshop-addresses-of-before-vws).
-2. **Workshop** adds `thumbnail` to the release overview and names the images on its pages.
-3. **OG Worker** takes over the route on its first `main-cf` build. Production's
-   `daoyuan-og` starts as a placeholder with the Redis variables and no route.
-   If the build finishes before Wiki's, Cloudflare refuses the binding.
-   Retry the build once Wiki is live.
-4. **Check** one image of each row above, then `If-None-Match`, on the target.
-5. **v3 writers**. Keep the flag enabled in Preview and disabled in Production during
-   the first deployment. Once Wiki, Workshop and OG serve compatible versions,
-   retain a v3-capable rollback version for each. An operator can then enable
-   `workshop-personalized-shares` in Production without a build or cache purge.
-   Check for a 204 on the visibility path. Disabling returns it to 200 and
-   stops new writes. Keep the readers for at least 30 days after the last v3 write.
+Keep `workshop-personalized-shares` off in an environment until Wiki, Workshop and OG all
+serve versions that read v3 shares, and a rollback version of each does too. An operator
+then enables it without a build or cache purge. Check for a 204 on the visibility path.
+Disabling returns it to 200 and stops new writes. Keep the readers for at least 30 days
+after the last v3 write.
 
-Until the OG route is live the new image paths answer 404 and link previews show no image.
-`/api/og?…` keeps working, because Wiki still has that route. No page needs a
-purge: each Worker version starts its own Response Store.
+After a deployment that changes what a card draws, check one image of each row above, then
+`If-None-Match`. No page needs a purge: each Worker version starts its own Response Store.
 
 ## Rollback
 
 | Rolled back | Effect |
 | --- | --- |
 | OG Worker to an earlier version | None on stored data; that version draws its own images |
-| OG Worker's route removed | Wiki's `/api/og` answers builtin characters and character shares with the same renderer; the path images answer 404 |
-| Wiki before the point read | Remove the OG Worker's route first; Wiki entry and character images need the entrypoint |
+| Wiki before the `WikiSubjectBinding` point read | Wiki entry and character images answer 500 |
 | Workshop with EC 4 overviews | Package and exact release cards draw without a cover |
 | Wiki or Workshop before v3 | v2 character shares keep working. The earlier Wiki opens a v3 share as expired; the earlier Workshop has no share page |
 
-Wiki's own route is the rollback path until the cutover has been observed. Then
-[#1473](https://github.com/1zumIQ/abyss-of-the-dao/issues/1473) removes it.
+The OG Worker is the only renderer. Roll it back to its previous version rather than
+removing its route: without the route, `/api/og*` reaches Wiki, which answers 404.

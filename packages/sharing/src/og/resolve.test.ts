@@ -14,13 +14,15 @@ const workCard: OgCard = {
   kind: 'work', brand: 'workshop', badge: 'mod', facts: [], title: 'Snow', words: null, publisher: null, picture: null,
 };
 
-function resolve(url: string, shares: Record<string, SharePayload> = {}, readCard?: () => OgCard | null) {
-  const findCharacter = vi.fn((version: VersionKey, name: string) => findCharacterByName(generatedCatalogSource, version, name));
-  const read = vi.fn(() => Effect.succeed(readCard?.() ?? null));
+function resolve(url: string, shares: Record<string, SharePayload> = {}, readCard: () => OgCard | null = () => null) {
+  const findCharacter = vi.fn((version: VersionKey, name: string) => (
+    Effect.promise(() => findCharacterByName(generatedCatalogSource, version, name))
+  ));
+  const read = vi.fn(() => Effect.succeed(readCard()));
   const resolution = runPromise(createOgResolver({
     readShare: async (id) => shares[id] ?? null,
     findCharacter,
-    ...(readCard ? { readCard: read } : {}),
+    readCard: read,
   })(new URL(url, 'https://example.test')));
   return { resolution, findCharacter, read };
 }
@@ -92,10 +94,7 @@ describe('social image requests', () => {
     expect(shared.read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...subject, message: '推荐' }), 'en');
   });
 
-  it('has no image of a package that its owner does not show, or that this deployment does not draw', async () => {
-    const url = '/api/og/workshop/packages/dlc%3Adaoyuan.snow';
-
-    await expect(resolve(url, {}, () => null).resolution).resolves.toEqual({ kind: 'missing' });
-    await expect(resolve(url).resolution).resolves.toEqual({ kind: 'missing' });
+  it('has no image of a package that its owner does not show', async () => {
+    await expect(resolve('/api/og/workshop/packages/dlc%3Adaoyuan.snow').resolution).resolves.toEqual({ kind: 'missing' });
   });
 });

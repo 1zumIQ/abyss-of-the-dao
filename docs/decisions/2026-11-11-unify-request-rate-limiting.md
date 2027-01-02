@@ -356,3 +356,9 @@ caching and no HEAD body; a missing or failing binding answers 503. The
 bindings use their own namespaces per environment
 (`apps/wiki/wrangler.jsonc`). Everything else in this decision is unchanged:
 other anonymous reads and page delivery stay unmetered.
+
+## Amendment (2027-01-02): the OG Worker meters share images
+
+The [OG Worker](../architecture/og-image-worker.md) answers every `/api/og*` request
+and applies `SHARE_IMAGE_RATE_LIMITER` itself. The Wiki's image route is gone, so its
+Worker keeps only `SHARE_CREATE_RATE_LIMITER` for the share surface.
