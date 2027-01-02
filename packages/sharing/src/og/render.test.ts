@@ -2,8 +2,10 @@ import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createOgSansFonts } from './fonts';
-import { loadOgPicture } from './pictures';
 import { createOgRenderer, type OgImageResponse } from './render';
+
+/** For cards that show no picture. */
+const loadPicture = () => Effect.die('no picture');
 
 describe('social image rendering', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
@@ -18,7 +20,7 @@ describe('social image rendering', () => {
       if (url.includes('-400-')) return regular;
       return requested.length === 2 ? slow : new Response('bold');
     });
-    const load = createOgSansFonts(() => 'https://fonts.example');
+    const load = createOgSansFonts('https://fonts.example');
     const first = runPromise(load());
     await vi.waitFor(() => expect(regular.bodyUsed).toBe(true));
     const second = await runPromise(load());
@@ -38,8 +40,8 @@ describe('social image rendering', () => {
     const FakeImageResponse = class extends Response {
       constructor() { super('png'); }
     } as unknown as OgImageResponse;
-    const loadFonts = createOgSansFonts(() => 'https://fonts.example');
-    const draw = () => runPromise(createOgRenderer({ ImageResponse: FakeImageResponse, logo: 'data:,', loadFonts, loadPicture: loadOgPicture })({ kind: 'expired' }, 'en'));
+    const loadFonts = createOgSansFonts('https://fonts.example');
+    const draw = () => runPromise(createOgRenderer({ ImageResponse: FakeImageResponse, logo: 'data:,', loadFonts, loadPicture })({ kind: 'expired' }, 'en'));
 
     await expect(draw()).rejects.toThrow('503');
     status = 200;
@@ -85,7 +87,7 @@ describe('social image rendering', () => {
         }));
       }
     } as unknown as OgImageResponse;
-    const render = createOgRenderer({ ImageResponse: Broken, logo: 'data:,', loadFonts: createOgSansFonts(() => 'https://fonts.example'), loadPicture: loadOgPicture });
+    const render = createOgRenderer({ ImageResponse: Broken, logo: 'data:,', loadFonts: createOgSansFonts('https://fonts.example'), loadPicture });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([0]))));
 
     await expect(runPromise(render({ kind: 'expired' }, 'en'))).rejects.toThrow('render stopped');

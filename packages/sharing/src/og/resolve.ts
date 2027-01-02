@@ -41,9 +41,8 @@ export type OgResolution =
  */
 export type OgSubjectSources = Readonly<{
   readShare: ShareReader['get'];
-  findCharacter(version: VersionKey, name: string): Promise<CharacterRecord | null>;
-  /** The card of a subject only the image Worker draws; without it that image is missing. */
-  readCard?(subject: WikiEntryShare | WorkshopShare, locale: Locale): Effect.Effect<OgCard | null, unknown>;
+  findCharacter(version: VersionKey, name: string): Effect.Effect<CharacterRecord | null, unknown>;
+  readCard(subject: WikiEntryShare | WorkshopShare, locale: Locale): Effect.Effect<OgCard | null, unknown>;
 }>;
 
 /** A direct image's payload, null for a blank name, or what its request lacks. */
@@ -63,7 +62,7 @@ function directPayload(query: URLSearchParams): ShareLandingPayload | OgRejectio
 export function createOgResolver({ readShare, findCharacter, readCard }: OgSubjectSources) {
   const storedShare = Effect.fn('sharing.og.read-share')((id: string) => portStep(() => readShare(id)));
   const characterOf = Effect.fn('sharing.og.read-character')(function* (landing: ShareLandingPayload) {
-    const character = yield* portStep(() => findCharacter(landing.version, landing.name));
+    const character = yield* findCharacter(landing.version, landing.name);
     return character && characterCard(character, landing);
   });
 
@@ -79,7 +78,7 @@ export function createOgResolver({ readShare, findCharacter, readCard }: OgSubje
     if (subject !== 'query') {
       const locale = urlLocale ?? DEFAULT_LOCALE;
       if (subject.kind === 'site') return answer(subject, locale);
-      return answer(readCard ? yield* readCard(subject, locale) : null, locale);
+      return answer(yield* readCard(subject, locale), locale);
     }
 
     const shareId = normalizeShareId(query.get('share'));
@@ -88,7 +87,7 @@ export function createOgResolver({ readShare, findCharacter, readCard }: OgSubje
     if (query.get('expired') === '1' || (shareId && !share)) return answer({ kind: 'expired' }, locale);
     if (share) {
       if (share.kind === 'character') return answer(yield* characterOf(share), locale);
-      return answer(readCard ? yield* readCard(share, locale) : null, locale);
+      return answer(yield* readCard(share, locale), locale);
     }
 
     const direct = directPayload(query);

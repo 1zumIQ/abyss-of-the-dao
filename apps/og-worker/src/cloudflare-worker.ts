@@ -38,7 +38,7 @@ let renderer: ReturnType<typeof createOgRenderer> | undefined;
 
 function rendererFor({ DAOYUAN_FONT_ORIGIN, IMAGES }: OgWorkerEnvironment): ReturnType<typeof createOgRenderer> {
   if (renderer) return renderer;
-  const loadSansFonts = createOgSansFonts(() => DAOYUAN_FONT_ORIGIN);
+  const loadSansFonts = createOgSansFonts(DAOYUAN_FONT_ORIGIN);
   renderer = createOgRenderer({
     ImageResponse: ImageResponse as OgImageResponse,
     logo: `data:image/png;base64,${Buffer.from(logo).toString('base64')}`,
