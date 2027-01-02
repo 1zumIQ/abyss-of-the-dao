@@ -1,5 +1,6 @@
 'use client';
 
+import type { LocalPreviewActionResult } from '@daoyuan/previewer/view-model';
 import type { RegistryReleaseAvailability } from '@daoyuan/domain/registry/snapshot';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
@@ -201,7 +202,7 @@ function PinVersionSelect({
   candidateDisabled: boolean;
   pinned: boolean;
   item: PackageIntentItem;
-  onPin(version: string): Promise<boolean>;
+  onPin(version: string): Promise<LocalPreviewActionResult>;
 }>) {
   const t = useTranslations(packageInstallMessages);
   const [selectedVersion, setSelectedVersion] = useState('');

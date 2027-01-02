@@ -1,9 +1,9 @@
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import { effectiveBuiltinDlcs } from '@daoyuan/content/workshop-identity';
 import { cardBundles, bundleUid } from '@daoyuan/card-data/bundles';
-import { assessDirectoryInjection, type DirectoryInjection } from '@daoyuan/card-data/directory-injection';
+import { assessDirectoryInjection, type DirectoryState } from '@daoyuan/card-data/directory-injection';
 import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
-import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { indexWorldbookEntries } from '@daoyuan/domain/tavern/worldbook';
 import {
   workshopWorldbookTitle,
@@ -530,10 +530,12 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 
 /** The shared assessment of a card whose controllers read this runtime, with the text it filters. */
 export type WorkshopDirectories = DirectoryInjectionStatus & Readonly<{
-  resolutions: Readonly<Record<WorkshopDirectory,
-    | Readonly<{ status: 'filtered'; text: string }>
-    | Exclude<DirectoryInjection['directories'][WorkshopDirectory], { status: 'filtered' }>
-  >>;
+  resolutions: Readonly<Record<WorkshopDirectory, DirectoryState<{ text: string }>>>;
+  /**
+   * The unfiltered entries a read can answer with as they are. The signed controllers show their own notice, in the
+   * browser's language, whenever a read returns nothing, so an explained failure must return the text they would read.
+   */
+  originals: Readonly<Partial<Record<WorkshopDirectory, string>>>;
 }>;
 
 export type WorkshopTavernRuntimeContent = Readonly<{
@@ -708,6 +710,18 @@ function projectRuntimeContent(
   };
 }
 
+/**
+ * The text a controller's own fallback read would put in the prompt. That read finds the entry by its title alone, so
+ * an entry reused under the directory's UID is not it. Undefined when the book has no single such entry, or when its
+ * text needs the template engine, macros or decorators: only the controller can evaluate those.
+ */
+function originalDirectory(kind: WorkshopDirectory, primary: WorkshopTavernWorldbookProjection | null): string | undefined {
+  const title = workshopDirectoryController.names[kind];
+  const entries = primary?.entries.filter(({ name }) => name.includes(title)) ?? [];
+  const content = entries.length === 1 ? entries[0]!.content : undefined;
+  return content === undefined || /<%|\{\{|^@@/u.test(content) ? undefined : content;
+}
+
 /** What the signed controllers' directory reads return, by the assessment Preview shares. */
 function resolveDirectories(
   coreVersion: string | undefined,
@@ -721,18 +735,24 @@ function resolveDirectories(
     replacements: managed?.ledger.replacements ?? [],
   });
   if (!injection) return undefined;
-  const { reason, recovery, directories } = injection;
+  const { directories, ...status } = injection;
+  const originals: Partial<Record<WorkshopDirectory, string>> = {};
   let enabled: ReadonlyMap<number, BuiltinCharacter> | Set<number> | undefined = builtins;
   const resolve = (kind: WorkshopDirectory) => {
     const directory = directories[kind];
-    if (directory.status !== 'filtered') return directory;
+    if (!('filter' in directory)) {
+      const original = originalDirectory(kind, primary);
+      if (original !== undefined) originals[kind] = original;
+      return directory;
+    }
     if (!enabled) {
       enabled = new Set<number>();
       collectEnabledBuiltins(enabled, coreVersion, primary, managed);
     }
-    return { status: directory.status, text: directory.filter(enabled) };
+    const { filter, ...state } = directory;
+    return { ...state, text: filter(enabled) };
   };
-  return { reason, recovery, resolutions: {
+  return { ...status, originals, resolutions: {
     factions: resolve('factions'), characters: resolve('characters'), immortalCharacters: resolve('immortalCharacters'),
   } };
 }

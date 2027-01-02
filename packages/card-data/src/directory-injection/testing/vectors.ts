@@ -4,6 +4,8 @@ import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/do
 const reads = workshopDirectoryController.controllers.flatMap(controller => controller.reads);
 const original = (body: string) => reads.reduce((text, { before, after }) => text.replace(after, () => before), body);
 const repeated = (body: string) => reads.reduce((text, { after }) => text.replace(after, () => `${after}\n${after}`), body);
+const indented = (body: string) => reads.reduce((text, { after }) => text.replace(after, () => `\t${after}  \r`), body);
+const formatted = (body: string) => body.replaceAll('<%- ', '<%-  ').replaceAll(' ?? ', ' ??\r\n  ');
 const noted = (body: string) => `${body}\nLocal note`;
 const rewritten = () => 'Local';
 
@@ -19,7 +21,7 @@ export const directoryInjectionVectors: readonly Readonly<{
   /** Edits to the injected primary book, by UID. */
   bodies?: Readonly<Record<number, (body: string) => string>>;
   /** Null for a card that reads its own directories. */
-  expected: Readonly<DirectoryInjectionStatus & { filtered: readonly WorkshopDirectory[] }> | null;
+  expected: Readonly<Omit<DirectoryInjectionStatus, 'affected'> & { filtered: readonly WorkshopDirectory[] }> | null;
 }>[] = [
   { name: 'an original card', records: 'no-book', bodies: { 93: original, 155: original }, expected: null },
   { name: 'an original card with other packages', records: 'none', bodies: { 93: original, 155: original }, expected: null },
@@ -30,6 +32,47 @@ export const directoryInjectionVectors: readonly Readonly<{
   {
     name: 'local notes that keep every read', records: 'all', bodies: { 93: noted, 155: noted },
     expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'indentation and trailing space around signed reads', records: 'all', bodies: { 93: indented, 155: indented },
+    expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'wrapped reads and CR-only directory rows', records: 'all',
+    bodies: { 93: formatted, 155: formatted, 5: body => body.replaceAll('\n', '\r') },
+    expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'only formatted reads with no installation', records: 'none', bodies: { 93: formatted, 155: formatted },
+    expected: { reason: 'injection-unrecorded', recovery: null, filtered: [] },
+  },
+  {
+    name: 'a second inline read of another controller’s directory', records: 'all',
+    bodies: { 155: body => body + '\nLocal <%-  await getwi(null, "玄天界关键人物") -%>' },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['factions', 'characters'] },
+  },
+  {
+    name: 'a formatted duplicate of a signed read', records: 'all',
+    bodies: { 93: body => body + '\n' + formatted(reads[0]!.after) },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
+  },
+  {
+    name: 'a working indented read cannot authorize rewriting an unrecorded controller', records: 'none', bodies: { 155: indented },
+    expected: { reason: 'injection-unrecorded', recovery: null, filtered: [] },
+  },
+  {
+    name: 'an indented original beside its injected read', records: 'all',
+    bodies: { 93: body => `${body}\n  ${reads[0]!.before} ` },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
+  },
+  {
+    name: 'an inline original beside an indented signed read', records: 'all',
+    bodies: { 155: body => `${indented(body)}\n目录：${workshopDirectoryController.controllers[1].reads[0]!.before}` },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['factions', 'characters'] },
+  },
+  {
+    name: 'an indented duplicate read', records: 'all', bodies: { 93: body => indented(repeated(body)) },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
   },
   {
     name: 'no Workshop worldbook', records: 'no-book',

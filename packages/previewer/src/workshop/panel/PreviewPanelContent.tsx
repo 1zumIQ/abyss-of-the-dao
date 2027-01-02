@@ -1,5 +1,6 @@
 'use client';
 
+import type { ConfigurationViewRequest } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import type { ConfigurationSurface } from '@daoyuan/previewer/view-model';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
@@ -21,6 +22,7 @@ import { SectionHead } from '@daoyuan/ui/section-head';
 
 import { hasPreviewAdjustments, workshopPreviewSessionStatus } from './presentation';
 import { FullPreviewLink } from './FullPreviewLink';
+import { useTavernStatus } from './tavern-status';
 import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
 
@@ -52,6 +54,9 @@ export interface PreviewPanelContentProps {
   preview: WorkshopPreviewContextValue;
   /** Where the card comes from: a file read on the configuration page, or Tavern's open character. */
   surface?: ConfigurationSurface;
+  /** What the workbench is asked to show: by the verdict pill, or by a notification outside the dock. */
+  viewRequest: ConfigurationViewRequest | null;
+  onViewRequest(request: ConfigurationViewRequest): void;
 }
 
 export function PreviewPanelContent({
@@ -60,6 +65,8 @@ export function PreviewPanelContent({
   onExpandedChange,
   preview,
   surface = 'file',
+  viewRequest,
+  onViewRequest,
 }: PreviewPanelContentProps) {
   const t = useTranslations(localPreviewMessages);
   const headingId = useId();
@@ -70,9 +77,9 @@ export function PreviewPanelContent({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const outsidePointerRef = useRef<AbortController | null>(null);
   const status = workshopPreviewSessionStatus(preview.state, t);
-  const repairFeedback = useRepairFeedback();
-  // The frame's verdict pill opens the workbench's Checks, as the page's command bar does.
-  const [checksRequest, setChecksRequest] = useState(0);
+  const repairFeedback = useRepairFeedback(preview);
+  const tavern = useTavernStatus(preview);
+  const source = surface === 'tavern' && tavern.outdated ? `${tavern.title} · ${tavern.detail}` : null;
   // Keep the server-rendered desktop shell; CSS already hides it on mobile. Null until the viewport is measured.
   const [mobileViewport, setMobileViewport] = useState<boolean | null>(null);
   const desktop = mobileViewport !== true;
@@ -192,7 +199,7 @@ export function PreviewPanelContent({
               <LazyDockCommands
                 applyAction={applyAction}
                 expanded={expanded}
-                onOpenChecks={() => setChecksRequest((count) => count + 1)}
+                onOpenChecks={() => onViewRequest({ view: 'checks' })}
                 onRepairFeedback={repairFeedback.report}
                 preview={preview}
                 surface={surface}
@@ -219,16 +226,16 @@ export function PreviewPanelContent({
         actionsLabel={t("preview_actions")}
         className={styles.dockHead}
         compact
-        // Collapsed, the status badge and line carry the verdict, and auto-resolve feedback briefly replaces the
-        // line. Expanded, the command bar's verdict pill carries it alone; the feedback takes the bar's setup place
-        // beside the title, as a polite live region that stays mounted while the dock is open.
-        description={expanded ? undefined : repairFeedback.message ?? status.detail}
+        // Collapsed, the status badge and line carry the verdict; a card that is no longer current and auto-resolve's
+        // brief feedback replace the line. Expanded, the command bar's verdict pill carries the verdict alone and the
+        // other two take the bar's setup place beside the title, as a polite live region that stays mounted.
+        description={expanded ? undefined : repairFeedback.message ?? source ?? status.detail}
         descriptionAriaLive="polite"
         descriptionClassName="c-truncate"
         headingId={headingId}
         title={t("preview")}
         titleExtras={expanded ? (
-          <span aria-live="polite" className={styles.dockFeedback} role="status">{repairFeedback.message}</span>
+          <span aria-live="polite" className={styles.dockFeedback} role="status">{repairFeedback.message ?? source}</span>
         ) : (
           <Badge className={styles.dockStatus} data-tone={status.tone} variant="outline">
             {status.label}
@@ -239,10 +246,10 @@ export function PreviewPanelContent({
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
           <LazyDockWorkbench
-            checksRequest={checksRequest}
             onRepairFeedback={repairFeedback.report}
             preview={preview}
             surface={surface}
+            viewRequest={viewRequest}
           />
         ) : null}
       </div>

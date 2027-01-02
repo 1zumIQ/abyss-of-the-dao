@@ -111,6 +111,7 @@ export const localPreviewDiagnosticCategoriesV1 = {
   DECLARED_CONFLICT: 'relation',
   UNAVAILABLE_PACKAGE_RELEASE: 'content',
   MODIFIED_LOCAL_CONTENT: 'content',
+  STATIC_DIRECTORY_ENABLED: 'content',
   EXTERNAL_SCOPE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_PLAN_INVALID: 'matching',
@@ -122,6 +123,10 @@ export const localPreviewDiagnosticCategoriesV1 = {
   CHARACTER_POOL_SLOT_INVALID: 'content',
   WORLDBOOK_DIRECTORY_MISSING: 'content',
   WORLDBOOK_DIRECTORY_INVALID: 'content',
+  DIRECTORY_FILTERING_UNAVAILABLE: 'environment',
+  INJECTION_ENTRIES_RESET: 'content',
+  CHARACTER_POOL_UPDATE_UNAVAILABLE: 'coverage',
+  CARD_ORIGINALS_UNAVAILABLE: 'coverage',
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewDiagnosticCategoryV1

@@ -57,8 +57,13 @@ before deriving ownership. Reject a mismatch. Preserve historical bytes.
 
 Apply the [per-card relation rules](./workshop-single-core-and-entry-replacement.md#historical-releases).
 Include selected built-ins as roots and order each once in the existing
-graph. Treat removed preinstalled DLCs as exclusions across reloads and
-migration. Follow [character management](#character-management) for
+graph. Across reloads and migration, leave previously removed DLCs out of
+the roots. A direct or transitive dependency can still select a compatible
+built-in automatically. Record it in `automaticBuiltinDlcs` so it leaves with
+its last dependent. Record explicit removals in `excludedBuiltinDlcs`. They
+block selection until the user adds the DLC back. Earlier records have no
+way to distinguish a user's removal from a conflict adjustment. Treat their
+absent DLCs as available to dependencies. Follow [character management](#character-management) for
 on-demand selection. Only external releases enter artifact selection,
 downloads and managed package inventories. Keep the existing solver wire.
 
@@ -110,7 +115,7 @@ preinstalled entries. Removing injection follows the ordinary
 | --- | --- |
 | Installed | Each member has its own switch. Do not cascade faction changes or follow references in prose. |
 | Removed | Disable members in place. Retain names and native IDs. Individual and group edits cannot re-enable them. |
-| Reinstalled | Reuse original bindings and effective defaults. Preserve unrelated local edits and never allocate duplicates. |
+| Reinstalled | Reuse original bindings and effective defaults. When a dependency selects a DLC automatically, keep its captured Regex switches. Preserve unrelated local edits and never allocate duplicates. |
 
 When the last provider and its built-in owner both leave, use the existing
 core restoration path. Verify the recorded source target and binding,
@@ -244,10 +249,11 @@ A directory-only change includes the pool edits too.
 
 If the user declines or the optional attempt fails, keep the original
 valid plan. Warn when static draws or directories can omit additions or
-include disabled content. Apply the same warning on removal. Refusal or
-removal excludes injection for the rest of this plan. A later operation
-may suggest it again. Persist only installation. Keep installed injection
-until explicitly removed, even after the last bundle leaves. Tavern checks
+include disabled content. Apply the same warning on removal. An explicit
+uninstall excludes injection under the same rule as other built-ins.
+Declining a suggestion skips it for the current plan only. A failed or
+declined suggestion remains available in later sessions. Keep manually
+installed injection even after the last bundle leaves. Tavern checks
 the confirmed result without repeating the optional solve.
 
 ## Runtime directories
@@ -284,9 +290,11 @@ Return the rendered text directly to the calling controller. Never persist gener
 directories to the Worldbook or Ledger. Without injection the original
 card runs independently. If the Runtime API is unavailable or returns a
 nullish result, use the corresponding original `getwi` read and surface
-the loss of filtering. An empty string is a successful result. The host
-names each reason for a nullish result in its
-[degradation notices](./tavern-runtime-host-operations.md#degradation-notices).
+the loss of filtering. An empty string is a successful result. When the
+host has already explained the loss, it returns the original text itself,
+so that the player sees one notice. Its
+[degradation notices](./tavern-runtime-host-operations.md#degradation-notices)
+name each reason and the reads that still end in the controller's own notice.
 
 ## Runtime selection
 
@@ -422,8 +430,9 @@ writes changes.
   Regex processing. Capture final outbound model messages before transport
   for stock, partial, all-removed and restored states. Check directory rows,
   eligible draws and activated details separately from incidental mentions.
-  Enable directory entries individually and by group, then disable each
-  controller. Check for duplicate or unfiltered output and verify switches survive. Distinguish
+  Check that turning a group on leaves directory switches untouched.
+  Enable them individually, then disable each controller. Check for
+  duplicate or unfiltered output and verify switches survive. Distinguish
   missing Runtime (original directory reads and pool placeholders) from
   standalone operation (original reads and static draws). Test empty output.
 - With stock switches and all bundles installed, compare each slot’s

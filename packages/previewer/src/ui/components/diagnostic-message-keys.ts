@@ -35,7 +35,7 @@ const localPreviewDiagnosticMessageKeys = {
   },
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
     title: "entry_cannot_be_uniquely_located",
-    description: "check_the_ids_names_and_candidate_locations_below_main_worldbook_uids_",
+    description: "keep_one_entry_for_each_listed_identifier",
   },
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
     title: "matching_entry_not_found",
@@ -219,7 +219,7 @@ const localPreviewDiagnosticMessageKeys = {
   },
   DECLARED_CONFLICT: {
     title: "enabled_content_conflicts",
-    description: "review_the_highlighted_graph_relations",
+    description: "remove_one_item_or_select_another_version",
   },
   UNAVAILABLE_PACKAGE_RELEASE: {
     title: "selection_includes_unavailable_versions",
@@ -261,6 +261,10 @@ const localPreviewDiagnosticMessageKeys = {
     title: "replacement_result_invalid",
     description: "replacement_result_invalid_detail",
   },
+  STATIC_DIRECTORY_ENABLED: {
+    title: "static_directory_enabled",
+    description: "static_directory_enabled_detail",
+  },
   CHARACTER_POOL_SLOT_INVALID: {
     title: "character_pool_slot_invalid",
     description: "character_pool_slot_invalid_detail",
@@ -272,6 +276,22 @@ const localPreviewDiagnosticMessageKeys = {
   WORLDBOOK_DIRECTORY_INVALID: {
     title: "worldbook_directory_invalid",
     description: "worldbook_directory_invalid_detail",
+  },
+  DIRECTORY_FILTERING_UNAVAILABLE: {
+    title: "directory_filtering_unavailable",
+    description: "directory_filtering_unavailable_detail",
+  },
+  INJECTION_ENTRIES_RESET: {
+    title: "injection_entries_reset",
+    description: "injection_entries_reset_detail",
+  },
+  CHARACTER_POOL_UPDATE_UNAVAILABLE: {
+    title: "character_pool_update_unavailable",
+    description: "character_pool_update_unavailable_detail",
+  },
+  CARD_ORIGINALS_UNAVAILABLE: {
+    title: "card_originals_unavailable",
+    description: "card_originals_unavailable_detail",
   },
 } as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
 

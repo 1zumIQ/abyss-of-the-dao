@@ -1,4 +1,6 @@
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import { DAOYUAN_CORE_ID, isCardOwner, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
+import type { Locale } from '@daoyuan/i18n/core';
 import {
   localPreviewRelationTargetKind,
   localPreviewViewModelNodeId,
@@ -29,9 +31,30 @@ type NodeNames = ReadonlyMap<string, string>;
 export function localPreviewDiagnosticDetailEvidence(
   detail: LocalPreviewDiagnosticDetailV1,
   names: NodeNames,
+  locale: Locale,
   t: LocalPreviewGraphTranslator,
 ): LocalPreviewDiagnosticEvidence {
   switch (detail.kind) {
+    case 'directory-injection':
+      return { text: [describeDirectoryInjection(detail, locale, { onConfigurationPage: true }) ?? ''], reason: null, facts: [] };
+    case 'reset-entry':
+      return {
+        text: [{ kind: 'entry', nodeId: ownerNodeId(DAOYUAN_CORE_ID), entryId: detail.entryId, text: detail.title }],
+        reason: null,
+        facts: [],
+      };
+    case 'tavern-apply-rejection':
+      return tavernApplyRejectionEvidence(detail, names, t);
+    case 'static-directory':
+      return {
+        text: [
+          { kind: 'entry', nodeId: ownerNodeId(DAOYUAN_CORE_ID), entryId: detail.entryId, text: detail.title },
+          ' · ', t('diagnostic.fact.uid'), ' ', diagnosticCode(detail.uid),
+        ],
+        reason: null,
+        facts: [],
+        ...(detail.editable && { repair: detail }),
+      };
     case 'ownership':
       return ownershipEvidence(detail, t);
     case 'replacement':
@@ -42,7 +65,9 @@ export function localPreviewDiagnosticDetailEvidence(
 }
 
 function detailSentence(
-  detail: Exclude<LocalPreviewDiagnosticDetailV1, DetailOf<'ownership' | 'replacement'>>,
+  detail: Exclude<LocalPreviewDiagnosticDetailV1, DetailOf<
+    'directory-injection' | 'reset-entry' | 'tavern-apply-rejection' | 'ownership' | 'replacement' | 'static-directory'
+  >>,
   names: NodeNames,
   t: LocalPreviewGraphTranslator,
 ): LocalPreviewDiagnosticText {
@@ -95,20 +120,26 @@ function detailSentence(
       });
     case 'tavern-apply-evidence':
       return tavernApplyEvidenceText(detail.fact, t);
-    case 'tavern-apply-rejection':
-      return diagnosticText(t, 'diagnostic.detail.tavernApplyRejection', {
-        reason: t(`diagnostic.detail.tavernApplyReason.${detail.reason}`),
-        code: diagnosticCode(detail.code),
-        subject: detail.packageId === null
-          ? ''
-          : detail.entryId === null
-            ? diagnosticText(t, 'diagnostic.detail.tavernApplyPackage', { package: ownerPart(detail.packageId, names, t) })
-            : diagnosticText(t, 'diagnostic.detail.tavernApplyEntry', {
-                package: ownerPart(detail.packageId, names, t),
-                entryId: diagnosticCode(detail.entryId),
-              }),
-      });
   }
+}
+
+/** What failed the save check and why. Its code and recorded facts go to the copied report. */
+function tavernApplyRejectionEvidence(
+  { reason, packageId, entryId, entryTitle }: DetailOf<'tavern-apply-rejection'>,
+  names: NodeNames,
+  t: LocalPreviewGraphTranslator,
+): LocalPreviewDiagnosticEvidence {
+  const why = [t(`diagnostic.detail.tavernApplyReason.${reason}`)];
+  if (packageId === null) return { text: why, reason: null, facts: [] };
+  const owner = ownerPart(packageId, names, t);
+  return entryId === null ? { text: [owner], reason: why, facts: [] } : {
+    text: diagnosticText(t, 'diagnostic.detail.tavernApplyEntry', {
+      package: owner,
+      entry: { kind: 'entry', nodeId: ownerNodeId(packageId), entryId, text: entryTitle ?? entryId },
+    }),
+    reason: why,
+    facts: entryTitle === null ? [] : [{ label: t('diagnostic.fact.entryId'), value: [diagnosticCode(entryId)] }],
+  };
 }
 
 function detailList(
@@ -171,6 +202,9 @@ function replacementReason(detail: DetailOf<'replacement'>, t: LocalPreviewGraph
     if (detail.failure === 'text-base-mismatch') return diagnosticText(t, 'diagnostic.detail.replacement.base', { version });
     if (detail.reason === 'conflict') return diagnosticText(t, 'diagnostic.detail.replacement.upstream', { version });
   }
+  if (detail.reason === 'template' && detail.source?.uid !== undefined) {
+    return [t('diagnostic.detail.replacement.controller')];
+  }
   return [t(`diagnostic.detail.replacement.reason.${detail.reason}`)];
 }
 
@@ -216,6 +250,7 @@ function replacementEvidence(
       ? diagnosticText(t, 'diagnostic.detail.replacement.targetUnselected', { owner, entry })
       : diagnosticText(t, 'diagnostic.detail.replacement.target', { owner, version: diagnosticVersion(detail.ownerVersion), entry }),
     reason: replacementReason(detail, t),
+    ...(detail.canRestore && { repair: detail }),
     facts: [
       ...(title ? [{ label: t('diagnostic.fact.entryId'), value: [diagnosticCode(detail.entryId)] }] : []),
       ...(detail.source?.uid === undefined ? [] : [{ label: t('diagnostic.fact.uid'), value: [diagnosticCode(detail.source.uid)] }]),

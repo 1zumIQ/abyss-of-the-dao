@@ -303,10 +303,10 @@ projection. Raising a floor follows reader retirement.
 
 | Lineage | Registered floor | Reader that justifies it |
 | --- | --- | --- |
-| Frame command / apply plan | Non-plan commands: v1, or v2 when they need it. Plans are always written as frame v3 / plan V3; an older Scripts runtime cannot apply them and refuses them as unsupported | Scripts runtimes released before plan V3 still decode status and cancel commands |
+| Frame command / apply plan | Plans use frame v3 / plan V3 unless either side records explicit built-in exclusions, which require frame v4 / plan V4. Other commands use the lowest exact version from v1 to v3 | Scripts runtimes released before plan V4 still handle plans without exclusions |
 | Registry Index | v7 for native single-core cards. Earlier catalogs use compact v6 for shared thumbnails, v5 for newer entry kinds or v4 for EC 1 (frozen-plan replay tries v3, v2, v4, v5, v6, v7 exactly) | Same; v5 for Scripts runtimes released before package-shared images |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profiles v3 and v4 record it); from profile v4, v2 or v3 only when the release publishes no image | Same, through the Index and installation |
-| Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata; v5 for replacements or explicit bundle membership | An earlier Scripts runtime after a rollback |
+| Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata; v5 for replacements or explicit bundle membership, v6 for explicit built-in exclusions | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
 | Host messages | v9 for the common messages, v10 for write-conflict reasons, v11 for script namesakes and cache-conflict details, v12 for replacement diagnostics, migration switch sources and complete reset plans, v13 for refusal and host checkpoints, requested changes, read progress, failed response metadata, extended write and readback evidence, unreachable originals and reset `gaps` | A Workshop page still open on an earlier Host protocol after deployment |
 | Opening chat draft | v4 when the creator can round-trip the draft through v4 | Older cards and rollback readers can read drafts within their own text limits. Downgrade support excludes strings that fit the Unicode code point limit but exceed an older UTF-16 limit. See [Character Creator](../../packages/character-creator/README.md#wire-lineages) |
@@ -314,9 +314,10 @@ projection. Raising a floor follows reader retirement.
 The host writes snapshot v6 when the installation records neither replacements
 nor explicit bundle membership and the capture holds no global or preset Regex.
 Snapshot v7 carries them, names global and preset Regexes by locator instead of
-body, and drops component selection. Host messages use the lowest exact encoding from v9 through v13.
-A page that cannot read a message must reload. A v3 prepare always requires
-updated Scripts, including when the plan removes every package.
+body, and drops component selection. Snapshot v8 carries explicit built-in
+exclusions. Host messages use the lowest exact encoding from v9 through v13.
+A page that cannot read a message must reload. A host that cannot read
+the plan rejects it before preparing any writes.
 
 ### 2.5 Retiring historical readers
 

@@ -733,7 +733,7 @@ describe('Workshop preview client session', () => {
       state: () => viewState({ card: {
         status: 'exact', coreVersion: '5.7.0',
         bundleControls: {
-          directoryChanged: true, directDirectory: false,
+          directoryChanged: true,
           bundles: [{ packageId: 'dlc:daoyuan.example', displayName: 'Example', installed: false, entries: [] }],
         },
       } }),
@@ -755,7 +755,7 @@ describe('Workshop preview client session', () => {
     const { fake, session } = await startSession();
     const state = viewState({
       card: { status: 'exact', coreVersion: '5.6.0', bundleControls: {
-        directoryChanged: false, directDirectory: false,
+        directoryChanged: false,
         bundles: [{ packageId: 'dlc:daoyuan.mvu_statusbar', displayName: 'MVU', installed: true, entries: [] }],
       } },
       projection: projectionAdmittingRepair(true),

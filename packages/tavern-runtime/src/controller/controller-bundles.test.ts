@@ -286,9 +286,9 @@ it('restores a signed Character body and clears its portrait when its provider a
   }
 });
 
-it.each(installedInjectionEdits)('refuses $name before writing an installed injection', async edit => {
+async function installedInjection() {
   const fixture = await bundleHarness(true);
-  const { adapter, harness, name, installedIds, injection } = fixture;
+  const { harness, installedIds, injection } = fixture;
   const { replacements } = await injectionPatches(fixture);
   const side = { packages: [], cardRegexes: [], primaryWorldbooks: [] };
   async function proposal() {
@@ -302,6 +302,29 @@ it.each(installedInjectionEdits)('refuses $name before writing an installed inje
     });
   }
   await apply(harness, await proposal(), 'install_injection');
+  return { ...fixture, proposal };
+}
+
+it('preserves padded injection names, annotations and formatted controller reads on apply', async () => {
+  const { adapter, harness, name, proposal } = await installedInjection();
+  const regexes = adapter.state.regexes.map((regex, index) => index ? regex : { ...regex, scriptName: regex.scriptName + ' ' });
+  const primary = adapter.state.worldbooks.find(book => book.name === name)!;
+  const entries = primary.entries.map(entry => entry.uid === 155 ? {
+    ...entry, name: '\t' + entry.name + ' \r\nNotes', content: entry.content.replace(' ?? ', ' ??\r\n  '),
+  } : entry.uid === 5 ? { ...entry, name: entry.name + '\u200b' } : entry);
+  adapter.state = {
+    ...adapter.state, regexes,
+    worldbooks: adapter.state.worldbooks.map(book => book === primary ? { ...book, entries } : book),
+  };
+  await apply(harness, await proposal(), 'keep_injection_formatting');
+  expect(adapter.state.regexes).toEqual(regexes);
+  expect(adapter.state.worldbooks.find(book => book.name === name)!.entries).toEqual(entries);
+  expect(directoryText(await runPromise(readWorkshopTavernRuntimeContent(adapter)), 'immortalCharacters'))
+    .toBe(entries.find(entry => entry.uid === 5)!.content);
+});
+
+it.each(installedInjectionEdits)('refuses $name before writing an installed injection', async edit => {
+  const { adapter, harness, name, proposal } = await installedInjection();
   const installed = adapter.state;
   adapter.state = {
     ...installed,

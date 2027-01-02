@@ -96,6 +96,9 @@ export type ConfigurationMapStat = Readonly<{
   empty: boolean;
 }>;
 
+/** What the host says about a card it has not read yet, or about one on screen that is no longer current. */
+export type ConfigurationSourceStatus = Readonly<{ title: string; text: string }>;
+
 /** The stat line under the map's head; nothing without stats. */
 export function ConfigurationMapStats({ stats = [] }: Readonly<{ stats?: readonly ConfigurationMapStat[] }>) {
   return stats.length === 0 ? null : (
@@ -134,6 +137,7 @@ interface ConfigurationMapProps {
   highlightIds: ReadonlySet<string> | null;
   focus: ConfigurationMapFocus | null;
   stats?: readonly ConfigurationMapStat[];
+  sourceStatus: ConfigurationSourceStatus | undefined;
   onSelect(nodeId: string): void;
   /** Overlays drawn over the canvas edge, such as a category's list. */
   children?: ReactNode;
@@ -310,6 +314,7 @@ export function ConfigurationMap({
   highlightIds,
   focus,
   stats = [],
+  sourceStatus,
   onSelect,
   children,
   variant = 'desktop',
@@ -653,6 +658,7 @@ export function ConfigurationMap({
         </div>
       )}
       {phone ? null : <ConfigurationMapStats stats={stats} />}
+      {sourceStatus ? <p className={styles.map__source} role="status"><strong>{sourceStatus.title}</strong> {sourceStatus.text}</p> : null}
       <div
         aria-label={t('map.label')}
         className={styles.canvas}

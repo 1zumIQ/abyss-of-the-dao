@@ -2,38 +2,42 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
+import { configurationChecksSummary } from '@daoyuan/previewer/view-model';
 
 import { useCallback, useState } from 'react';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 
-import type { WorkshopPreviewRepairOutcome } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import type {
+  WorkshopPreviewContextValue,
+  WorkshopPreviewRepairOutcome,
+} from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
 const REPAIR_FEEDBACK_MILLISECONDS = 5_000;
 
-const repairFeedbackCopy: Readonly<Record<
-  Exclude<WorkshopPreviewRepairOutcome, 'failed'>,
-  keyof typeof localPreviewMessages.en
->> = {
-  applied: "adjusted_automatically",
-  unchanged: "automatic_resolution_attempted_no_adjustable_content_found",
-};
-
 /**
- * Transient automatic resolution feedback uses the existing workspace or dock status description row and clears
- * after a short interval. It never appears in the button row or extends the layout. Failures use the existing
- * error banner.
+ * Transient automatic resolution feedback beside the page's own status. It clears after a short interval, when a
+ * newer attempt fails, whose notification says why, and when another card replaces the one it was about.
  */
-export function useRepairFeedback() {
+export function useRepairFeedback({ state: { baseline, projection: { graph, overlay } } }: WorkshopPreviewContextValue) {
   const t = useTranslations(localPreviewMessages);
-  const [outcome, setOutcome] = useState<Exclude<WorkshopPreviewRepairOutcome, "failed"> | null>(null);
+  const [feedback, setFeedback] = useState<{ outcome: Exclude<WorkshopPreviewRepairOutcome, 'failed'>; baseline: number } | null>(null);
   const feedbackTimer = useTimerSlot();
   const report = useCallback((outcome: WorkshopPreviewRepairOutcome) => {
-    if (outcome === 'failed') return;
-    setOutcome(outcome);
+    if (outcome === 'failed') {
+      setFeedback(null);
+      return;
+    }
+    setFeedback({ outcome, baseline });
     feedbackTimer.arm(REPAIR_FEEDBACK_MILLISECONDS, () => {
-      setOutcome(null);
+      setFeedback(null);
     });
-  }, [feedbackTimer]);
-  return { message: outcome === null ? null : t(repairFeedbackCopy[outcome]), report };
+  }, [baseline, feedbackTimer]);
+  let message: string | null = null;
+  if (feedback?.baseline === baseline) {
+    const remaining = configurationChecksSummary(graph, overlay).toResolve;
+    message = feedback.outcome === 'unchanged' ? t('automatic_resolution_attempted_no_adjustable_content_found')
+      : remaining > 0 ? t('repair.appliedRemaining', { count: remaining }) : t('adjusted_automatically');
+  }
+  return { message, report };
 }

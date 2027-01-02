@@ -534,16 +534,32 @@ describe('Settings › Migration section', () => {
     });
 
     it.each([
-      { reason: 'managed-worldbook-missing', recovery: 'record' },
-      { reason: 'managed-worldbook-unbound', recovery: 'relink' },
+      { reason: 'managed-worldbook-missing', affected: [], recovery: 'record' },
+      { reason: 'managed-worldbook-unbound', affected: [], recovery: 'relink' },
     ] as const)('repeats why chat cannot filter the directories beside healthy bindings: $reason', async (status) => {
       publishCapturedDirectoryInjection(status);
       onTestFinished(() => publishCapturedDirectoryInjection(null));
       await renderDetached();
+      // Both stand: each says what it checked, and the entries' says it is the last read's.
       expect(screen.getByText(t('doctor.healthyTitle'))).toBeInTheDocument();
+      expect(screen.getByText(t('doctor.healthy'))).toBeInTheDocument();
       expect(screen.getByText(describeDirectoryInjection(status, 'en')!)).toBeInTheDocument();
-      act(() => publishCapturedDirectoryInjection({ reason: null, recovery: null }));
+      expect(screen.getByText(t('doctor.entriesRead'))).toBeInTheDocument();
+      // Another read, a repair or another character retires it.
+      act(() => publishCapturedDirectoryInjection({ reason: null, affected: [], recovery: null }));
       expect(screen.queryByText(describeDirectoryInjection(status, 'en')!)).not.toBeInTheDocument();
+      expect(screen.queryByText(t('doctor.entriesRead'))).not.toBeInTheDocument();
+      expect(screen.getByText(t('doctor.entriesElsewhere'))).toBeInTheDocument();
+    });
+
+    it('opens the configuration page for the installed entries without another inspection', async () => {
+      const { fake, onNavigateToPreview } = await renderDetached();
+      const link = screen.getByRole('link', { name: t('doctor.openEntries') });
+      expect(link).toHaveAttribute('href', expect.stringMatching(/\/workshop\/configurations$/u));
+      link.addEventListener('click', event => event.preventDefault());
+      fireEvent.click(link);
+      expect(onNavigateToPreview).toHaveBeenCalledOnce();
+      expect(fake.inspectInstallations).toHaveBeenCalledOnce();
     });
 
     it('confirms a deletion as irreversible and cancels without writing', async () => {

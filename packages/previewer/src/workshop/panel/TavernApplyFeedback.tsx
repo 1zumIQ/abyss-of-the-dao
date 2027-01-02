@@ -2,12 +2,11 @@
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
-import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
-import { useInjectionNotice } from './injection-notice';
-import { tavernSnapshotMessages } from './tavern-snapshot-messages';
+import { Button } from '@daoyuan/ui/button';
+import { Notice } from '@daoyuan/ui/notice';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { useEffect, useState } from 'react';
-
+import type { WorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { useToast } from '@daoyuan/ui/toast';
 import { useDiagnosticsUploadAvailable } from '@daoyuan/ui/diagnostics-upload-availability';
@@ -16,53 +15,88 @@ import {
   LocalPreviewFailureUploadSwitch,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewFailureNotices';
 
+import { usePlannedInjection } from './session-findings';
+import { tavernSnapshotMessages } from './tavern-snapshot-messages';
+
 const TAVERN_APPLY_TOAST_ID = 'workshop-tavern-apply';
 const TAVERN_CONNECTION_TOAST_ID = 'workshop-tavern-connection';
 
+/** A failed read or save: what happened, what the user can do about it, and its report. */
+export type TavernFailure = Readonly<{
+  message: string;
+  actions: ReactNode;
+  diagnostic: WorkshopLocalPreviewFailureDetails | undefined;
+  dismiss(): void;
+}>;
+
+/** The operation's failure until the user dismisses it, for its toast and for the phone layers that cover the toast. */
+export function useTavernFailure(
+  { presentMessage, state: { readOnly }, tavern: { bridge, operation, snapshotAvailable } }: WorkshopPreviewContextValue,
+  onReadAgain: () => void,
+): TavernFailure | null {
+  const t = useTranslations(tavernSnapshotMessages);
+  const { locale } = useLocale();
+  const [dismissed, setDismissed] = useState<typeof operation | null>(null);
+  // While the baseline stands the failed step can be repeated; without it, only another read leads on.
+  const canReadAgain = bridge.status === 'ready' && !snapshotAvailable && !readOnly;
+  return useMemo(() => {
+    if (operation.status !== 'failed' || operation === dismissed) return null;
+    const { action, diagnostic } = operation;
+    return {
+      message: 'error' in operation
+        ? presentWorkshopTavernActionError(action, operation.error, locale, diagnostic ? 'notice' : 'full')
+        : presentMessage(operation.message, locale),
+      actions: (
+        <>
+          {canReadAgain ? <Button onClick={onReadAgain} size="sm" type="button" variant="outline">{t('read_again')}</Button> : null}
+          {diagnostic ? <LocalPreviewCopyFailureButton failure={diagnostic} idleIcon={false} label={t('copy_failure_details')} /> : null}
+        </>
+      ),
+      diagnostic,
+      dismiss: () => setDismissed(operation),
+    };
+  }, [canReadAgain, dismissed, locale, onReadAgain, operation, presentMessage, t]);
+}
+
+/**
+ * The failure inside a phone sheet or the search results, which cover its toast. The toast still announces it and
+ * sends its report.
+ */
+export function TavernFailureNotice({ failure: { message, actions, dismiss } }: Readonly<{ failure: TavernFailure }>) {
+  return <Notice action={actions} onDismiss={dismiss} tone="warning">{message}</Notice>;
+}
+
 /** The Tavern operation's notification, and the failed connection's, outside both the page flow and the dock's clipping. */
-export function TavernApplyFeedback({ preview }: Readonly<{
+export function TavernApplyFeedback({ preview, failure, onReview }: Readonly<{
   preview: WorkshopPreviewContextValue;
+  failure: TavernFailure | null;
+  /** Shows what the prepared save changes, where this page has a place for it. */
+  onReview?: (() => void) | undefined;
 }>) {
   const t = useTranslations(tavernSnapshotMessages);
-  const workbench = useTranslations(configurationWorkbenchMessages);
-  const { plan } = useInjectionNotice(preview.state);
-  const { locale } = useLocale();
-  const pool = [
-    ...plan,
-    preview.state.card?.bundleControls?.directDirectory && workbench('bundle.direct'),
-  ].filter(Boolean).join(locale === 'zh' ? '' : ' ');
+  const planned = usePlannedInjection(preview.state);
   const { showToast, closeToast } = useToast();
   const uploadAvailable = useDiagnosticsUploadAvailable();
   const { bridge, operation } = preview.tavern;
   const connectionFailure = 'failure' in bridge ? bridge.failure : null;
-  const feedbackOperation = operation.status === 'prepared' || operation.status === 'applying'
-    ? `${operation.status}:${operation.preview.previewId}`
-    : operation;
-  const [dismissedOperation, setDismissedOperation] = useState<typeof feedbackOperation | null>(null);
-  const failed = operation.status === 'failed';
-  const diffSummary = preview.state.projection.diff.summary;
-  const message = failed
-    ? 'error' in operation
-      ? presentWorkshopTavernActionError(operation.action, operation.error, locale, operation.diagnostic ? 'notice' : 'full')
-      : preview.presentMessage(operation.message, locale)
-    : operation.status === 'prepared'
-      ? t("value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen", {
-          value1: diffSummary.hasChanges
-            ? t("diff.summary.counts", {
-                adjustments: diffSummary.changedNodes,
-                entries: diffSummary.changedEntries,
-              })
-            : t("diff.summary.none"),
-        })
-      : operation.status === 'applying'
-        ? operation.state?.state === 'mutating'
-          ? t("writing_to_sillytavern_keep_tavern_open")
-          : operation.state?.state === 'verifying'
-            ? t("verifying_sillytavern_write_results")
-            : t("rechecking_local_state")
-        : null;
-
-  const active = message !== null && dismissedOperation !== feedbackOperation;
+  const pending = operation.status === 'prepared' || operation.status === 'applying' ? operation : null;
+  const progress = pending && `${pending.status}:${pending.preview.previewId}`;
+  const [dismissedProgress, setDismissedProgress] = useState<string | null>(null);
+  const { summary } = preview.state.projection.diff;
+  const plannedText = planned.join('\n');
+  const message = failure?.message ?? (
+    pending === null ? null
+      : pending.status === 'prepared' ? t('prepared.summary', {
+        changes: summary.hasChanges
+          ? t('diff.summary.counts', { adjustments: summary.changedNodes, entries: summary.changedEntries })
+          : t('diff.summary.none'),
+      })
+        : pending.state?.state === 'mutating' ? t('writing_to_sillytavern_keep_tavern_open')
+          : pending.state?.state === 'verifying' ? t('verifying_sillytavern_write_results')
+            : t('rechecking_local_state')
+  );
+  const active = message !== null && (failure !== null || dismissedProgress !== progress);
+  const prepared = failure === null && pending?.status === 'prepared';
 
   useEffect(() => {
     if (!active) {
@@ -72,18 +106,23 @@ export function TavernApplyFeedback({ preview }: Readonly<{
     showToast({
       id: TAVERN_APPLY_TOAST_ID,
       // Marked so the phone page can keep it out of the way while a sheet or the ⋯ menu is open.
-      message: <span data-tavern-apply-toast="">{message}{operation.status === 'prepared' && pool && <>{locale === 'zh' ? '' : ' '}{pool}</>}</span>,
-      actions: operation.status === 'failed' && operation.diagnostic
-        ? <>
-          <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={operation.diagnostic} />
-          <LocalPreviewCopyFailureButton failure={operation.diagnostic} idleIcon={false} label={t('copy_failure_details')} />
-        </>
+      message: <span data-tavern-apply-toast="">{message}</span>,
+      description: prepared && plannedText
+        ? plannedText.split('\n').map(text => <p key={text}>{text}</p>)
         : undefined,
-      tone: failed ? 'warning' : 'info',
+      actions: failure ? (
+        <>
+          {failure.diagnostic ? <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={failure.diagnostic} /> : null}
+          {failure.actions}
+        </>
+      ) : prepared && onReview ? (
+        <Button onClick={onReview} size="sm" type="button" variant="outline">{t('review_changes')}</Button>
+      ) : undefined,
+      tone: failure ? 'warning' : 'info',
       persistent: true,
-      onDismiss: () => setDismissedOperation(feedbackOperation),
+      onDismiss: failure?.dismiss ?? (() => setDismissedProgress(progress)),
     });
-  }, [active, message, pool, failed, operation, feedbackOperation, showToast, closeToast, uploadAvailable]);
+  }, [active, closeToast, failure, message, onReview, plannedText, prepared, progress, showToast, t, uploadAvailable]);
 
   useEffect(() => () => closeToast(TAVERN_APPLY_TOAST_ID), [closeToast]);
 

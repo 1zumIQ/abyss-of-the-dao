@@ -15,6 +15,7 @@ import styles from './configuration.module.css';
 export type ConfigurationFindingLinks = Readonly<{
   has(nodeId: string): boolean;
   onSelectItem(nodeId: string, entryId?: string): void;
+  entryAction(detail: NonNullable<LocalPreviewDiagnosticEvidence['repair']>): Readonly<{ button: ReactNode; failure: ReactNode }>;
 }>;
 
 /** An item's display name as a finding's sentence marks it. */
@@ -25,7 +26,7 @@ export function findingItem(nodeId: string, name: string): LocalPreviewDiagnosti
 /** A finding's sentence: an item or entry in the configuration opens its details, and recorded values are set in mono. */
 export function FindingText({ text, links }: Readonly<{
   text: MessageParts<LocalPreviewDiagnosticPart>;
-  links: ConfigurationFindingLinks;
+  links: Pick<ConfigurationFindingLinks, 'has' | 'onSelectItem'>;
 }>) {
   return text.map((part, index) => {
     if (typeof part === 'string') return <Fragment key={index}>{part}</Fragment>;
@@ -55,10 +56,15 @@ export function FindingGuidance({ children }: Readonly<{ children: ReactNode }>)
 }
 
 function Evidence({ evidence, links }: Readonly<{ evidence: LocalPreviewDiagnosticEvidence; links: ConfigurationFindingLinks }>) {
-  if (evidence.reason === null && evidence.facts.length === 0) return <li><FindingText links={links} text={evidence.text} /></li>;
+  if (!evidence.repair && evidence.reason === null && evidence.facts.length === 0) return <li><FindingText links={links} text={evidence.text} /></li>;
+  const action = evidence.repair && links.entryAction(evidence.repair);
   return (
     <li className={styles.finding__evidence}>
-      <p className={styles.finding__subject}><FindingText links={links} text={evidence.text} /></p>
+      <div className={styles.finding__subject}>
+        <p><FindingText links={links} text={evidence.text} /></p>
+        {action?.button}
+      </div>
+      {action?.failure}
       {evidence.reason ? <p><FindingText links={links} text={evidence.reason} /></p> : null}
       {evidence.facts.length > 0 ? (
         <dl>

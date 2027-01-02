@@ -26,6 +26,7 @@ function detailText(
   return (details ?? []).map((detail) => plainDiagnosticEvidence(localPreviewDiagnosticDetailEvidence(
     detail,
     names,
+    locale,
     (key, params) => translate(localPreviewGraphMessages, locale, key, params),
   ))).join('\n');
 }
@@ -120,6 +121,7 @@ describe('local preview diagnostic evidence', () => {
           code: `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`,
           packageId: 'dlc:publisher.package',
           entryId: reason === 'preserved-regex-id-mismatch' ? 'entry_regex' : null,
+          entryTitle: reason === 'preserved-regex-id-mismatch' ? 'Sect Regex' : null,
         }], omittedDetailCount: 0 } },
       })).items[0]!
     );
@@ -127,18 +129,16 @@ describe('local preview diagnostic evidence', () => {
     expect(regex).toMatchObject({ code: 'TAVERN_APPLY_PLAN_INVALID', severity: 'blocked' });
     const regexText = detailText(regex.details, locale);
     for (const value of [
-      'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
-      ' package',
-      'entry_regex',
+      'package',
+      'Sect Regex',
       localPreviewMessages[locale]['diagnostic.detail.tavernApplyReason.preserved-regex-id-mismatch'],
     ]) expect(regexText).toContain(value);
-    // The extension by its own name, not its whole package ID.
-    expect(regexText).not.toContain('dlc:publisher.package');
+    // The extension by its own name, not its whole package ID; the code is in the copied report.
+    for (const value of ['dlc:publisher.package', 'WORKSHOP_TAVERN_APPLY_PLAN']) expect(regexText).not.toContain(value);
     const bodyText = detailText(rejected('package-body-state-unavailable').details, locale);
-    expect(bodyText).toContain('WORKSHOP_TAVERN_APPLY_PLAN_PACKAGE_BODY_STATE_UNAVAILABLE');
-    expect(bodyText).toMatch(/(?:Extension|扩展) package[.。]/u);
+    expect(bodyText.split('\n')[0]).toBe('package');
     expect(bodyText).not.toContain('dlc:publisher.package');
-    expect(bodyText).not.toContain('entry_regex');
+    expect(bodyText).not.toContain('WORKSHOP_TAVERN_APPLY_PLAN');
   });
 
   it.each(['en', 'zh'] as const)('shows the bounded comparison evidence beside the rejection in %s', (locale) => {
@@ -184,7 +184,7 @@ describe('local preview diagnostic evidence', () => {
       checkDetails: { TAVERN_APPLY_PLAN_INVALID: { details: [
         presentLocalPreviewTavernApplyRejection({
           reason: 'installed-inventory-mismatch', packageId: 'dlc:publisher.package', entryId: null,
-        }),
+        }, null),
         ...inventory,
         ...regex,
       ], omittedDetailCount: 0 } },
@@ -409,6 +409,10 @@ describe('local preview diagnostic evidence', () => {
     // Only another package's patch is worth removing.
     expect(rows).not.toContain('workshop_character_pool');
     expect(rows).not.toContain('Name 10');
+
+    const controller = text({ ...entry, reason: 'template', source: { title: 'Controller', uid: 93 } });
+    expect(controller).toContain(said('diagnostic.detail.replacement.controller'));
+    expect(controller).toContain('UID: 93');
 
     const slot = text({
       kind: 'character-pool', reason: 'template', entryId: 'daoyuan.regex.玄天界低阶随机npc注入', coreVersion: '5.7.0', source: { title: 'Slot' },

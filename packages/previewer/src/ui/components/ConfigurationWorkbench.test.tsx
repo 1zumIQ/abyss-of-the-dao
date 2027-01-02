@@ -539,7 +539,6 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
     expect(checks.getByText(graphT('unmanaged_entries_in_workshop_worldbook_detail'))).toBeInTheDocument();
     expect(checks.getAllByRole('listitem').map(({ textContent }) => textContent))
       .toEqual(entries.map((entry) => graphT('diagnostic.detail.thirdPartyEntry', entry)));
-    expect(checks.getByRole('status')).toHaveTextContent(t('checks.summaryWithoutNode'));
   });
 
   it('sums the checks in a note that carries the host’s actions', () => {
@@ -796,6 +795,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         renderWorkbench({
           bundles: [{ packageId: injectionId, displayName: null, installed: false, entries: [] }],
           initialSelectedNodeId: ids.core,
+          entryContent: { ...entryContent, reportFailure: () => 'Failure ID: fixture' },
           loadNodeDetail: async () => {
             if (unavailable) throw new Error('Fixture detail unavailable');
             return coreDetail();
@@ -1102,6 +1102,26 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(evidence.getByText('daoyuan.worldbook.gone')).toBeInTheDocument();
         expect(evidence.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([CORE]);
         expect(screen.queryByRole('button', { name: t('checks.openEntry') })).not.toBeInTheDocument();
+      });
+
+      it('opens the exact directory from a warning and prevents edits while the session is read-only', async () => {
+        const entryId = RESOURCES[7]!;
+        const title = 'Directory';
+        renderWorkbench({
+          loadNodeDetail: async () => coreDetail(),
+          mutationDisabled: true, undoDepth: 1,
+          overlay: { ...empty.overlay, state: 'warning', items: [{
+            code: 'STATIC_DIRECTORY_ENABLED', severity: 'warning', nodeIds: [], edgeIds: [], unresolvedRelationIds: [],
+            details: [{ kind: 'static-directory', entryId, title, uid: 36, editable: true }],
+            omittedDetailCount: 0, explanations: [],
+          }] },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+        expect(screen.getByRole('button', { name: t('checks.disableNamed', { name: title }) })).toBeDisabled();
+        expect(screen.getByRole('button', { name: t('checks.undo') })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: title }));
+        await screen.findByText('玄天资源 8');
+        expect(document.activeElement).toHaveTextContent('玄天资源 8');
       });
 
       it('opens the entry a blocking check names, on its page of the list', async () => {
@@ -1483,7 +1503,8 @@ describe('ConfigurationWorkbench on a phone', () => {
     const sheet = screen.getByRole('dialog', { name: checksSheet });
     expect(within(sheet).getByRole('tab', { name: startsWith(`${t('inspector.checks')} · `) })).toHaveAttribute('aria-selected', 'true');
     expect(within(sheet).getByRole('button', { name: graphT('resolve_automatically') })).toBeInTheDocument();
-    expect(within(sheet).queryByRole('button', { name: startsWith(t('adjustments.undoNone')) })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: t('checks.undo') })).toBeEnabled();
+    expect(within(sheet).queryByRole('button', { name: t('adjustments.reset') })).not.toBeInTheDocument();
     expect(controls().fitView).toBeNull();
   });
 
@@ -1588,10 +1609,44 @@ describe('ConfigurationWorkbench on a phone', () => {
     expect(screen.getByRole('button', { name: phoneSearch })).toBeInTheDocument();
   });
 
-  it('says Connecting before the Tavern session is up', () => {
-    renderPhone({ hasCard: false, graph: empty.graph, surface: 'tavern', tavernConnecting: true });
-    expect(screen.getByRole('heading', { name: t('tavern.line.connecting') })).toBeInTheDocument();
-    expect(screen.getByText(t('phone.emptyTavern.text'))).toBeInTheDocument();
+  const source = { title: 'Session expired', text: 'Open Workshop from Tavern again' };
+
+  it('opens Checks at the item’s own finding and closes back to the item', () => {
+    renderPhone({ overlay: {
+      ...empty.overlay, state: 'conflict',
+      items: [{
+        code: 'DEPENDENCY_CONFLICT', severity: 'blocked', nodeIds: [ids.qingyun, ids.leijie], edgeIds: [],
+        unresolvedRelationIds: [], details: [], omittedDetailCount: 0, explanations: [],
+      }],
+    } });
+    fireEvent.click(within(openItemSheet()).getByRole('button', { name: t('inspector.showInChecks') }));
+    const sheet = within(screen.getByRole('dialog', { name: checksSheet }));
+    const finding = sheet.getAllByRole('article').find(article => (
+      within(article).queryByRole('heading', { name: t('checks.conflictTitle', { first: QINGYUN, second: LEIJIE }) })
+    ));
+    expect(finding).toHaveFocus();
+    fireEvent.click(sheet.getByRole('button', { name: t('phone.closeSheet', { title: checksSheet }) }));
+    expect(screen.getByRole('dialog', { name: QINGYUN })).toBeInTheDocument();
+  });
+
+  it.each(['phone', 'desktop'] as const)('says on the empty %s page why no card is read and what to do', (layout) => {
+    renderPhone({ layout, hasCard: false, graph: empty.graph, surface: 'tavern', sourceStatus: source });
+    expect(screen.getByRole('heading', { name: source.title })).toBeVisible();
+    expect(screen.getByText(source.text)).toBeVisible();
+  });
+
+  it.each(['phone', 'desktop'] as const)('says over the %s map that the card on screen is no longer current', (layout) => {
+    renderPhone({ layout, surface: 'tavern', sourceStatus: source });
+    expect(screen.getByText(source.text)).toHaveTextContent(`${source.title} ${source.text}`);
+  });
+
+  it.each([
+    ['an open sheet', () => openItemSheet()],
+    ['the search results', () => { fireEvent.click(screen.getByRole('button', { name: phoneSearch })); return document.body; }],
+  ])('keeps the host’s failure in reach over %s', (_name, open) => {
+    renderPhone({ phoneNotice: <button type="button">Read again</button> });
+    expect(screen.queryByRole('button', { name: 'Read again' })).not.toBeInTheDocument();
+    expect(within(open()).getByRole('button', { name: 'Read again' })).toBeVisible();
   });
 
   it('opens the legend from the page menu’s control', () => {
@@ -1604,13 +1659,15 @@ describe('ConfigurationWorkbench on a phone', () => {
 });
 
 describe('ConfigurationWorkbench in a host frame', () => {
-  it('opens Checks over a selection when the host asks', () => {
-    const { props, rerender } = renderWorkbench({ commandBar: undefined, checksRequest: 0 });
-    fireEvent.click(within(map()).getByRole('button', { name: itemCard(QINGYUN) }));
-    expect(tab(t('inspector.details'))).toHaveAttribute('aria-selected', 'true');
-    rerender(<ConfigurationWorkbench {...props} checksRequest={1} />);
-    expect(tab(t('inspector.checks'))).toHaveAttribute('aria-selected', 'true');
-    expectOverview();
+  it.each(['checks', 'adjustments'] as const)('opens %s over a selection each time the host asks', (view) => {
+    const { props, rerender } = renderWorkbench({ commandBar: undefined });
+    for (let request = 0; request < 2; request += 1) {
+      fireEvent.click(within(map()).getByRole('button', { name: itemCard(QINGYUN) }));
+      expect(tab(t('inspector.details'))).toHaveAttribute('aria-selected', 'true');
+      rerender(<ConfigurationWorkbench {...props} viewRequest={{ view }} />);
+      expect(tab(t(`inspector.${view}`))).toHaveAttribute('aria-selected', 'true');
+      expectOverview();
+    }
   });
 });
 
@@ -1651,7 +1708,100 @@ describe('ConfigurationWorkbench item details', () => {
     const loads = deferredDetails();
     select(QINGYUN);
     await act(async () => loads[0]!.reject());
-    expect(screen.getByRole('alert')).toHaveTextContent(graphT('details_temporarily_unavailable'));
+    expect(screen.getByRole('alert')).toHaveTextContent(graphT('details_could_not_be_loaded'));
     expect(screen.getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics })).toBeInTheDocument();
+  });
+
+  const failure = () => screen.queryByText(graphT('details_could_not_be_loaded'));
+
+  it('retries a failed load in place, once for repeated presses', async () => {
+    const loads = deferredDetails();
+    select(QINGYUN);
+    await act(async () => loads[0]!.reject());
+    const retry = screen.getByRole('button', { name: graphT('retry') });
+    retry.focus();
+    fireEvent.click(retry);
+    fireEvent.click(screen.getByRole('button', { name: graphT('retrying') }));
+    expect(loads).toHaveLength(2);
+    // The failure stays in sight, and its button in focus, until the retry settles.
+    expect(failure()).toBeVisible();
+    expect(screen.getByRole('button', { name: graphT('retrying') })).toHaveFocus();
+
+    await act(async () => loads[1]!.resolve());
+    expect(failure()).not.toBeInTheDocument();
+    expect(detailTitle(QINGYUN)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: t('inspector.label') })).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('announces a retry that fails again', async () => {
+    const loads = deferredDetails();
+    select(QINGYUN);
+    await act(async () => loads[0]!.reject());
+    fireEvent.click(screen.getByRole('button', { name: graphT('retry') }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(async () => loads[1]!.reject());
+    expect(screen.getByRole('alert')).toHaveTextContent(graphT('details_could_not_be_loaded'));
+  });
+
+  it('shows no failure for a load that another item replaced', async () => {
+    const loads = deferredDetails();
+    select(QINGYUN);
+    select(LEIJIE);
+    await act(async () => loads[0]!.reject());
+    expect(failure()).not.toBeInTheDocument();
+    await act(async () => loads[1]!.resolve());
+    expect(detailTitle(LEIJIE)).toBeInTheDocument();
+  });
+});
+
+describe('ConfigurationWorkbench rejected adjustments', () => {
+  const rejected = graphT('the_adjustment_was_not_applied');
+
+  async function renderEntries(applySwitchAction: ConfigurationWorkbenchProps['applySwitchAction'], overrides: Partial<ConfigurationWorkbenchProps> = {}) {
+    const graph = heavyConfigurationGraph();
+    await act(async () => {
+      renderWorkbench({
+        graph, applySwitchAction, initialSelectedNodeId: ids.qingyun,
+        loadNodeDetail: async (request) => configurationNodeDetailFixture(graph, request),
+        ...overrides,
+      });
+    });
+    const rows = within(screen.getByRole('tabpanel')).getAllByRole('listitem').filter(row => within(row).queryByRole('switch'));
+    const row = within(rows[0]!);
+    return { row, control: row.getByRole('switch'), others: rows.slice(1) };
+  }
+  const press = async (control: HTMLElement) => { control.focus(); await act(async () => { fireEvent.click(control); }); };
+
+  it('explains a rejected switch beside it, at its last confirmed state and with the focus kept', async () => {
+    const { row, control, others } = await renderEntries(async () => false);
+    const before = control.getAttribute('aria-checked');
+    await press(control);
+    expect(row.getByText(rejected)).toBeVisible();
+    expect(control).toHaveAttribute('aria-checked', before);
+    expect(control).toHaveFocus();
+    for (const other of others) expect(within(other).queryByText(rejected)).not.toBeInTheDocument();
+    // The session already announced this one.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('announces a switch failure that nothing else reported', async () => {
+    const { control } = await renderEntries(async () => { throw new Error('Fixture action unavailable'); });
+    await press(control);
+    expect(screen.getByRole('alert')).toHaveTextContent(rejected);
+  });
+
+  it('says nothing about a switch that a newer change replaced', async () => {
+    const { control } = await renderEntries(async () => null);
+    await press(control);
+    expect(screen.queryByText(rejected)).not.toBeInTheDocument();
+  });
+
+  it('clears the explanation once the switch is applied', async () => {
+    const applySwitchAction = vi.fn(async () => true).mockResolvedValueOnce(false);
+    const { control } = await renderEntries(applySwitchAction);
+    await press(control);
+    expect(screen.getByText(rejected)).toBeVisible();
+    await press(control);
+    expect(screen.queryByText(rejected)).not.toBeInTheDocument();
   });
 });

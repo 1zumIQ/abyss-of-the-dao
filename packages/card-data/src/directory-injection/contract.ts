@@ -19,10 +19,12 @@ export type DirectoryInjectionReason = typeof directoryInjectionReasons[number];
  */
 export const directoryInjectionRecoveries = ['relink', 'record', 'restore'] as const;
 
-/** What a surface shows of an assessment. Both are null while every directory is filtered. */
+/** What a surface shows of an assessment. Nothing is set while every directory is filtered. */
 export type DirectoryInjectionStatus = Readonly<{
   /** The first thing that keeps a directory from being filtered. */
   reason: DirectoryInjectionReason | null;
+  /** The directories whose entry or controller has this reason, by the card's UID and title. Empty when it is about the whole card. */
+  affected: readonly Readonly<{ uid: number; title: string }>[];
   /** Null when nothing is needed, or when a recovery could overwrite content that is not Workshop's. */
   recovery: typeof directoryInjectionRecoveries[number] | null;
 }>;

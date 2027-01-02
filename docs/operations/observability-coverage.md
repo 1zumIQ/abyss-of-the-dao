@@ -178,9 +178,9 @@ apply is `unknown`, not a known partial change); the copied `Tavern change` line
 adds the finer state (`not-modified`, `partially-written`, `possibly-partial`,
 `written-unverified`, `written` or `unknown`); a session that
 ends while an apply awaits its result is presented and copied as unknown
-completion. The preflight overlay shows the reason, code and subject with the
+completion. The preflight finding shows the reason and the entry's name with the
 bounded comparison evidence (four IDs per fact, the rest counted); the copied
-report and event carry the full bounded evidence. Inventory evidence names
+report and event carry the code and the full bounded evidence. Inventory evidence names
 entries whose kind differs, and evidence that fails its schema is reported as
 omitted with its kind, issue count and schema paths. Remaining gaps: a
 Ledger/physical inventory difference that is not a membership, kind or order

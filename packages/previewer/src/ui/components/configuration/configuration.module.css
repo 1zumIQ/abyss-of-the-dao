@@ -760,6 +760,22 @@
   font-weight: 400;
 }
 
+/* A card that is no longer current says so over its map. */
+.map__source {
+  flex: none;
+  margin: 0;
+  padding: 0.375rem 0.875rem;
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--text-muted);
+  background: var(--panel);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.map__source strong {
+  color: var(--warning);
+}
+
 .canvas {
   position: relative;
   flex: 1 1 auto;
@@ -2205,7 +2221,16 @@
   background: var(--panel);
 }
 
-.finding .finding__subject {
+.finding__subject {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.finding__subject p {
+  min-width: 0;
   color: var(--text);
 }
 
@@ -2413,6 +2438,27 @@
 
 .iacts__message:empty {
   display: none;
+}
+
+/* What a failed action leaves beside its control. */
+.actionFailure {
+  margin: 0;
+  color: var(--error);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.actionFailure button {
+  margin-inline-start: 0.375rem;
+}
+
+.ent > .actionFailure {
+  grid-column: 1 / -1;
+}
+
+.section[data-variant="inspector"] .ent > .actionFailure {
+  grid-column: 2 / -1;
 }
 
 /* Keep the pinned controls clear of entries scrolled into view by keyboard focus. */
@@ -3318,6 +3364,11 @@
   flex-direction: column;
 }
 
+.phone__notice {
+  flex: none;
+  margin: 0.25rem 0.75rem 0.75rem;
+}
+
 .phoneSheet__head {
   display: flex;
   flex: none;
@@ -4174,8 +4225,7 @@
 
 /* An item: its note, the switch and actions, then Relations or Entries. */
 .phoneSheet__body .note {
-  display: flex;
-  gap: 0.5rem;
+  column-gap: 0.5rem;
   padding: 0.5625rem 0.75rem;
   border-radius: 0.75rem;
   font-size: 0.8125rem;
@@ -4188,10 +4238,6 @@
 
 .phoneSheet__body .note[data-tone="danger"] {
   background: color-mix(in srgb, var(--error) 7%, transparent);
-}
-
-.phoneSheet__body .note__icon {
-  flex: none;
 }
 
 .phoneSheet__body .switch {
@@ -4284,6 +4330,7 @@
     "sub sub switch"
     "status status status"
     "note note note"
+    "failure failure failure"
     "acts acts acts"
     "diff diff diff";
   gap: 0;
@@ -4300,6 +4347,7 @@
       "sub sub sub"
       "status status status"
       "note note note"
+      "failure failure failure"
       "acts acts acts"
       "diff diff diff";
   }
@@ -4330,6 +4378,10 @@
 
 .section[data-variant="sheet"] .ent__acts {
   grid-area: acts;
+}
+
+.section[data-variant="sheet"] .ent > .actionFailure {
+  grid-area: failure;
 }
 
 .section[data-variant="sheet"] .ent__diff {

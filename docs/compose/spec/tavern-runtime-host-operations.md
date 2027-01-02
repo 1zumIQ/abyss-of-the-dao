@@ -335,8 +335,26 @@ chat and World Info change. It covers directories, the image index, the characte
 pool and optional Regex scopes. Two directory states also show a toast, because
 each needs a different step from the user: a host without the World Info hook
 cannot isolate the original directories, and a changed card, installation or
-directory entry cannot be filtered. An installation whose entries are invalid is
-a failure, reported when its reason changes.
+directory entry cannot be filtered. The second toast names the affected entries
+and the step that fixes them, and another character's card shows it again even
+for the same reason. An installation whose entries are invalid is a failure,
+reported when its reason changes.
+
+The signed controllers show a notice of their own, in the browser's language,
+whenever a directory read returns `null`. So once the host has explained why a
+directory cannot be filtered, the read answers with the entry's own unfiltered
+text, which is what the controller's fallback would read, and the host's toast
+stays the only notice. The controller still decides alone, and so adds its
+notice to the host's, in these cases:
+
+- the primary Worldbook has no entry with the directory's title, or more than
+  one. The fallback finds an entry by title alone, so a renamed entry, or one
+  reused under the directory's UID, is never used in its place;
+- the entry uses EJS, macros or decorators, which only the controller evaluates;
+- the host could not read the content, so it has nothing to answer with.
+
+Without the Scripts runtime the controller's notice is the only one. Its wording
+and language change only with the signed bytes, in a new DLC version.
 
 Work that goes on after a failed item, such as a global reset or the scan of every
 card's links, counts each failed step and reason in a `FailureTally`. The first
@@ -349,8 +367,8 @@ reports share its Workshop action ID across the MessagePort. Two callers cannot
 carry either:
 
 - signed EJS templates call `directories.*()` and receive text or `null`. They
-  show their own notice for `null`; the reason is the Tavern page's console
-  warning for the same read;
+  show [their own notice](#degradation-notices) for `null`; the reason is the
+  Tavern page's console warning for the same read;
 - a bridge installed by an earlier Scripts release answers without attribution.
   Its failure keeps the calling operation's trace and states an unclassified
   reason rather than a guessed one.

@@ -166,7 +166,7 @@ describe('Regex-only built-in DLCs of cards before 5.7.0', () => {
       const { sourceId, regex } = snapshot.regexes.find(item => item.regex.id === id)!;
       const row = { sourceId, entryId, sourceIdentity: { id, scriptName: regex.scriptName } };
       return cardPlan(snapshot, {
-        coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(item => item !== mvu),
+        coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(item => item !== mvu), excludedBuiltinDlcs: [mvu],
         cardRegexes: enabled === undefined ? [] : [{ ...row, enabled }],
       }, { cardRegexes: enabled === undefined ? [] : [{ ...row, enabled: regex.enabled }] });
     }
@@ -177,7 +177,10 @@ describe('Regex-only built-in DLCs of cards before 5.7.0', () => {
       await apply(harness, mvuRemoval(await capture(harness), false), 'remove_mvu_statusbar');
 
       expect(adapter.state.regexes.find(regex => regex.id === bundleRegex(version, mvu).id)).toMatchObject({ enabled: false });
-      expect(managedLedger(adapter)).toMatchObject({ coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(id => id !== mvu) });
+      expect(managedLedger(adapter)).toMatchObject({
+        coreVersion: version, installedBuiltinDlcs: bundleIds(version).filter(id => id !== mvu), excludedBuiltinDlcs: [mvu],
+      });
+      expect((await capture(harness)).installation?.excludedBuiltinDlcs).toEqual([mvu]);
     });
 
     it('refuses to remove a Regex DLC while its Regex stays enabled', async () => {
@@ -324,6 +327,31 @@ describe('Workshop Injection directories in chat', () => {
 
     expect(directories && { reason: directories.reason, recovery: directories.recovery, filtered: filtered(directories) })
       .toEqual(expected ?? undefined);
+  });
+
+  it('keeps recognized calls filtered alongside a missing or duplicate read only while the book is linked', async () => {
+    const { adapter, managedName } = await installedHarness('5.7.1');
+    const [lower, upper] = directoryControllersFor('5.7.1');
+    const faction = lower!.reads[0]!;
+    const duplicate = upper!.reads[0]!.after.replace(' ?? ', ' ??\r\n  ');
+    editBodies(adapter, {
+      93: body => body.replace(faction.after, () => faction.before),
+      155: body => body + '\n' + duplicate,
+    });
+    editPrimary(adapter, entries => entries.map(entry => entry.uid === 293 || entry.uid === 235 ? { ...entry, enabled: false } : entry));
+
+    expect(await read(adapter)).toMatchObject({
+      reason: 'controller-incomplete', recovery: null,
+      resolutions: {
+        factions: { status: 'not-injected' },
+        characters: { status: 'partial', text: expect.not.stringContaining('桃幽') },
+        immortalCharacters: { status: 'partial', text: expect.not.stringContaining('南可熙') },
+      },
+    });
+    editBodies(adapter, { 5: () => 'Local' });
+    expect((await read(adapter))?.resolutions.immortalCharacters).toMatchObject({ status: 'unfiltered', reason: 'rows-invalid' });
+    removeWorkshopBook(adapter, managedName);
+    expect((await read(adapter))?.resolutions.characters).toEqual({ status: 'not-injected', reason: 'managed-worldbook-missing' });
   });
 
   it('filters across an in-place card update before any save and keeps a MOD-edited row', async () => {

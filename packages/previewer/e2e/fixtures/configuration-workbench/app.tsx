@@ -51,6 +51,9 @@ import './fixture.css';
  *   step=read|reading|loaded|verifying|confirm|saving|failed and session=connected|connecting|expired;
  * - qingyun=<name>: the package name 青云宗扩展 carries instead, such as the longest one a MOD may publish.
  * - findings=1: Checks lists a requirement conflict, a replacement conflict, unusable directory rows and local edits.
+ * - injection=declined: chat can't filter the directories, the plan left Workshop Injection out, and the save check
+ *   rejected an entry; injection=planned: the plan adds the injection back.
+ * - reads=failed: entry bodies can't be read, and a switch the check rejects stays as it was.
  * - textpatch=1: the core's entries are the text-patched ones of the ConfigDeskTextPatch board.
  * - builtins=1: a small map with both installed and available built-in DLC and several pages of Entry Groups.
  * - zh=1: render the shell and workbench in Chinese.
@@ -183,7 +186,7 @@ function textPatchCore(detail: CoreDetail): CoreDetail {
       }),
       {
         ...entry(RESTORED_ENTRY, '玄天界关键人物', 'worldbook', null),
-        originalRestore: { target: { packageId: detail.ownerId, entryId: RESTORED_ENTRY }, pending: true },
+        originalRestore: { target: { packageId: detail.ownerId, entryId: RESTORED_ENTRY }, pending: !params.has('findings') },
       },
       entry('daoyuan.regex.output', '输出格式', 'regex', null),
     ],
@@ -210,12 +213,17 @@ const loadRestoreChanges: WorkshopPreviewContextValue['localDetails']['loadResto
     changes: [{ fieldId: 'worldbook.content', before: directory.filter((_, line) => line !== 2).join('\n'), after: directory.join('\n') }],
   };
 };
-const entryContent = { loadEntryContent: pending, loadReplacementBody, loadRestoreChanges, reportFailure: () => null };
+const failedReads = params.get('reads') === 'failed';
+const unreadable = async () => { throw new Error('Fixture read failed'); };
+const entryContent = failedReads
+  ? { loadEntryContent: unreadable, loadReplacementBody: unreadable, loadRestoreChanges: unreadable, reportFailure: () => 'Fixture report' }
+  : { loadEntryContent: pending, loadReplacementBody, loadRestoreChanges, reportFailure: () => null };
 
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
   state: bundles ? 'warning' : 'conflict',
   ariaLive: 'polite',
   items: params.has('findings') ? longFindings() : [
+    ...(params.get('injection') === 'declined' ? injectionFindings() : []),
     ...(bundles ? [] : [{
       code: 'DEPENDENCY_CONFLICT' as const,
       severity: 'blocked' as const,
@@ -239,6 +247,27 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
     }] : []),
   ],
 });
+
+const UNFILTERED = { reason: 'injection-unrecorded', recovery: 'record', affected: [] } as const;
+
+/** injection=declined: the findings with an action only the session has, one to take back and one to copy. */
+function injectionFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
+  const finding = { nodeIds: [], edgeIds: [], unresolvedRelationIds: [], omittedDetailCount: 0, explanations: [] };
+  return [{
+    ...finding,
+    code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
+    severity: 'blocked',
+    details: [{
+      kind: 'tavern-apply-rejection', reason: 'unrecorded-regex-not-signed', code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED',
+      packageId: id.qingyun.slice('package:'.length), entryId: 'entry_heroine_patch', entryTitle: '青云宗弟子名册输出格式',
+    }],
+  }, {
+    ...finding,
+    code: 'DIRECTORY_FILTERING_UNAVAILABLE',
+    severity: 'warning',
+    details: [{ kind: 'directory-injection', ...UNFILTERED }],
+  }];
+}
 
 /** findings=1: the checks whose messages carry the most: several items, versions, entries and recorded facts. */
 function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
@@ -280,7 +309,7 @@ function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
     nodeIds: [id.core],
     details: [{
       kind: 'replacement', reason: 'directory', packageId: 'daoyuan.core', entryId: RESTORED_ENTRY, ownerVersion: '5.7.0',
-      source: { title: '玄天界关键人物', uid: 36 }, pointer: null, contributors: [], omittedContributorCount: 0,
+      source: { title: '玄天界关键人物', uid: 36 }, canRestore: true, pointer: null, contributors: [], omittedContributorCount: 0,
       rows: [
         { name: '小D', lines: [], omittedLineCount: 0 },
         { name: '孟婆', lines: [], omittedLineCount: 0 },
@@ -288,6 +317,12 @@ function longFindings(): LocalPreviewDiagnosticOverlayViewModelV1['items'] {
       ],
       omittedRowCount: 0,
     }],
+  }, {
+    ...finding,
+    code: 'STATIC_DIRECTORY_ENABLED',
+    severity: 'warning',
+    nodeIds: [],
+    details: [{ kind: 'static-directory', entryId: RESTORED_ENTRY, uid: 36, title: '玄天界关键人物', editable: true }],
   }, {
     ...finding,
     code: 'MODIFIED_LOCAL_CONTENT',
@@ -330,6 +365,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
   const tavern = mode === 'tavern';
   const tavernValue = tavern ? tavernState(step, session) : null;
   const hasCard = mode === 'file' || (tavernValue?.card ?? false);
+  const injection = params.get('injection');
   return {
     presentMessage: () => 'Checks incomplete',
     state: {
@@ -337,8 +373,10 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       readOnly: false,
       card: hasCard ? {
         status: 'exact', coreVersion,
-        bundleControls: bundles && { bundles, directoryChanged: false, directDirectory: false },
+        bundleControls: bundles && { bundles, directoryChanged: false },
+        injection: injection ? { live: UNFILTERED, pending: injection === 'planned' ? [{ kind: 'record' }] : [], resets: [] } : undefined,
       } : null,
+      poolPlan: injection ? (injection === 'planned' ? 'suggested' : 'static') : undefined,
       baseline: 0,
       undoDepth: hasCard ? 3 : 0,
       packageIntentDirection: null,
@@ -377,7 +415,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       repair: async () => 'applied' as const,
       undo: async () => true,
       resetChanges: async () => true,
-      applyDirectSwitch: async () => true,
+      applyDirectSwitch: async () => !failedReads,
       applyPackageContent: async () => true,
       restoreReplacementTargets: async () => true,
       prepareTavernApply: async () => null,
@@ -419,8 +457,10 @@ function Layout({
   fileName,
   mobileAction,
   menuItems,
+  phoneNotice,
 }: Readonly<{
   emptyCanvas?: ConfigurationEmptyCanvasFile;
+  phoneNotice?: ReactNode;
   preview: WorkshopPreviewContextValue;
   phone: boolean;
   surface: 'file' | 'tavern';
@@ -449,6 +489,7 @@ function Layout({
         menuItems={menuItems}
         menuLabel="Configuration menu"
         onSelectedNodeIdChange={() => undefined}
+        phoneNotice={phoneNotice}
         phoneChecksAction={<PanelActions onRepairFeedback={() => undefined} preview={preview} repairOnly />}
         preview={preview}
         selectedNodeId={null}
@@ -497,12 +538,13 @@ function Page() {
       <main className="c-workshop-main fixture-page" data-layout={phone ? 'phone' : 'desktop'}>
         {surface === 'tavern' ? (
           <TavernSnapshotPicker preview={preview}>
-            {({ action, mobileAction, mobileMenuItems, previewAction }) => (
+            {({ action, mobileAction, mobileMenuItems, phoneNotice, previewAction }) => (
               <Layout
                 fileName={null}
                 menuItems={mobileMenuItems}
                 mobileAction={mobileAction}
                 phone={phone}
+                phoneNotice={phoneNotice}
                 preview={preview}
                 setup={null}
                 surface="tavern"

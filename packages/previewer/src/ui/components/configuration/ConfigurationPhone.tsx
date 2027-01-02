@@ -10,6 +10,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@daoyuan/
 import { ChevronLeft, IdCard, LayoutGrid, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
+import type { ConfigurationSourceStatus } from './ConfigurationMap';
 import styles from './configuration.module.css';
 
 /** What a phone sheet holds: the selection, a category's list, the category tiles, the whole card's checks, search. */
@@ -21,7 +22,6 @@ export type ConfigurationPhoneChecksTab = 'checks' | 'adjustments';
 const GRIP_DRAG = 24;
 
 interface ConfigurationPhoneProps {
-  poolNotice?: ReactNode;
   hasCard: boolean;
   surface: ConfigurationSurface;
   itemCount: number;
@@ -42,12 +42,13 @@ interface ConfigurationPhoneProps {
     adjustments: number;
     checks: ReactNode;
     diff: ReactNode;
-    /** Each tab's own actions above it: Auto-resolve for Checks, Undo and Reset all for Adjustments. */
+    /** Undo beside Auto-resolve in Checks or Reset all in Adjustments. */
     actions?: ReactNode;
     adjustmentActions?: ReactNode;
   }>;
-  /** Tavern before its session connects: the empty page says so. */
-  connecting?: boolean;
+  sourceStatus: ConfigurationSourceStatus | undefined;
+  /** Over the open sheet or the results, which cover the page's notifications. */
+  notice: ReactNode;
   checksTab: ConfigurationPhoneChecksTab;
   onChecksTabChange(tab: ConfigurationPhoneChecksTab): void;
 }
@@ -97,7 +98,6 @@ function SheetHead({
  * float over each sheet's clear foot, so a sheet's content ends above them.
  */
 export function ConfigurationPhone({
-  poolNotice,
   hasCard,
   surface,
   itemCount,
@@ -113,13 +113,15 @@ export function ConfigurationPhone({
   checks,
   checksTab,
   onChecksTabChange,
-  connecting = false,
+  sourceStatus,
+  notice,
 }: ConfigurationPhoneProps) {
   const t = useTranslations(configurationWorkbenchMessages);
   // An item's sheet rests at half height; pulling it up shows the entries.
   const [raised, setRaised] = useState<{ item: string; up: boolean } | null>(null);
   const itemKey = item?.identity?.key ?? item?.title;
   const itemRaised = sheet === 'item' && raised !== null && raised.item === itemKey && raised.up;
+  const hostNotice = notice ? <div className={styles.phone__notice}>{notice}</div> : null;
   const grip = useRef<{ pointerId: number; y: number } | null>(null);
   const dragged = useRef(false);
   const half = sheet === 'item' && !itemRaised;
@@ -232,7 +234,6 @@ export function ConfigurationPhone({
 
   return (
     <div className={styles.phone} data-core={item?.expandedCore || undefined} data-searching={searching || undefined} data-sheet={open ? sheet : undefined}>
-      {!searching && poolNotice}
       {hasCard && !searching ? (
         <div className={styles.phone__find}>
           <button className={styles.phone__search} onClick={onOpenSearch} type="button">
@@ -254,16 +255,12 @@ export function ConfigurationPhone({
       {hasCard ? map : (
         <div className={styles.phone__empty}>
           <span aria-hidden="true" className={styles.phone__emptyIcon}><IdCard /></span>
-          <h2>
-            {surface === 'tavern'
-              ? t(connecting ? 'tavern.line.connecting' : 'map.emptyTavern.title')
-              : t('map.empty.title')}
-          </h2>
-          <p>{t(surface === 'tavern' ? 'phone.emptyTavern.text' : 'phone.empty.text')}</p>
+          <h2>{sourceStatus?.title ?? t(surface === 'tavern' ? 'map.emptyTavern.title' : 'map.empty.title')}</h2>
+          <p>{sourceStatus?.text ?? t(surface === 'tavern' ? 'phone.emptyTavern.text' : 'phone.empty.text')}</p>
         </div>
       )}
       {hasCard && searching ? (
-        <div className={styles.phoneResults}>{search.results}</div>
+        <div className={styles.phoneResults}>{hostNotice}{search.results}</div>
       ) : null}
       <Drawer
         dismissible
@@ -302,7 +299,7 @@ export function ConfigurationPhone({
           ) : null}
           {/* Under the grip, the content scrolls as one when a short screen squeezes it. Each sheet gets its own
               scroller, so a category opened from a scrolled Browse starts at its top. */}
-          {open ? <div key={sheet} className={styles.phoneSheet__content}>{content}</div> : null}
+          {open ? <div key={sheet} className={styles.phoneSheet__content}>{hostNotice}{content}</div> : null}
         </DrawerContent>
       </Drawer>
     </div>

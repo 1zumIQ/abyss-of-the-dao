@@ -33,6 +33,7 @@ export type {
   LocalPreviewResolutionExplanationNodeV1,
   LocalPreviewResolutionExplanationV1,
 } from './resolution-explanations';
+export { directoryInjectionStatusSchema } from './contracts';
 export { localPreviewViewModelNodeId, type LocalPreviewViewModelNodeLabelV1 } from './shared';
 export * from './replacements';
 export * from './unified-diff';

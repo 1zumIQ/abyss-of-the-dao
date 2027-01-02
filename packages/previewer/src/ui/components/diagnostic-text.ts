@@ -1,5 +1,6 @@
 import { messageParts, type MessageParts } from '@daoyuan/i18n/core';
 
+import type { LocalPreviewDiagnosticDetailV1 } from '@daoyuan/previewer/view-model';
 import type { LocalPreviewGraphTranslator } from './graph-text';
 
 /** What a check's sentence can mark apart from its words. */
@@ -19,6 +20,7 @@ export type LocalPreviewDiagnosticEvidence = Readonly<{
   text: LocalPreviewDiagnosticText;
   reason: LocalPreviewDiagnosticText | null;
   facts: readonly Readonly<{ label: string; value: LocalPreviewDiagnosticText }>[];
+  repair?: Extract<LocalPreviewDiagnosticDetailV1, { kind: 'static-directory' | 'replacement' }>;
 }>;
 
 /** Writes one graph message with marked values. */

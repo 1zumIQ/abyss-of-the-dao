@@ -17,7 +17,7 @@ import {
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentSelectedEntryDetailV1,
 } from '@daoyuan/previewer/domain/package-release-content';
-import { summarizeCardEntryGroup, planCardEntryGroupSwitches, type CardEntryGroupAction } from '@daoyuan/domain/card-manifest';
+import { summarizeCardEntryGroup } from '@daoyuan/domain/card-manifest';
 import { previewVersionSchema as versionSchema } from '@daoyuan/previewer/domain/package-intent';
 import { localPreviewReplacementTargetKey, type LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import { localPreviewEntryTarget, type LocalPreviewActualEntryV1 } from '@daoyuan/previewer/domain/actual-state';
@@ -228,6 +228,12 @@ export type LocalPreviewInteractionNodeV1 = Readonly<z.infer<typeof localPreview
 export type LocalPreviewInteractionEntryV1 = Readonly<
   LocalPreviewInteractionNodeV1['entries'][number]
 >;
+/**
+ * Whether an adjustment was applied; null when a newer one replaced it. The session reports and announces a failed
+ * one, so a control that started it only says that it did not apply.
+ */
+export type LocalPreviewActionResult = boolean | null;
+
 export type LocalPreviewInteractionSwitchActionV1 =
   LocalPreviewDirectSwitchActionV1;
 export type LocalPreviewInteractionPackageContentActionV1 = LocalPreviewPackageContentOperationV1;
@@ -509,11 +515,7 @@ function nodeEntryGroups(
     const members = localPreviewEntryGroupMembersV1(input.state, group.id);
     if (members === null) return [];
     const summary = summarizeCardEntryGroup(members);
-    const can = (action: CardEntryGroupAction) => (
-      !input.readOnly
-      && node.membership.proposed
-      && planCardEntryGroupSwitches(action, members).length > 0
-    );
+    const editable = !input.readOnly && node.membership.proposed;
     return [{
       id: group.id,
       displayName: group.displayName,
@@ -521,10 +523,10 @@ function nodeEntryGroups(
       memberEntryIds: Object.freeze([...group.memberEntryIds]),
       enabledCount: summary.enabledCount,
       totalCount: summary.totalCount,
-      unavailableEntryIds: Object.freeze([...summary.unavailableEntryIds]),
-      canEnableAll: can('enable-all'),
-      canDisableAll: can('disable-all'),
-      canRestoreDefaults: can('restore-defaults'),
+      unavailableEntryIds: Object.freeze(summary.unavailableEntryIds),
+      canEnableAll: editable && summary.canEnableAll,
+      canDisableAll: editable && summary.canDisableAll,
+      canRestoreDefaults: editable && summary.canRestoreDefaults,
     }];
   }));
 }

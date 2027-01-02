@@ -1,5 +1,5 @@
 import {
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV4,
   workshopTavernReleaseIdentitySchemaV1,
   workshopTavernHistoricalDocumentsSchema,
   workshopTavernReleaseDocumentBytesSchema,
@@ -47,7 +47,7 @@ const workshopTavernApplyPlanWorkerResponseBaseSchema = z.strictObject({
 
 export const workshopTavernApplyPlanWorkerResponseSchema =
   workshopTavernApplyPlanWorkerResponseBaseSchema.extend({
-    plan: workshopTavernApplyPlanSchemaV3,
+    plan: workshopTavernApplyPlanSchemaV4,
     releaseDocuments: z.array(workshopTavernReleaseDocumentTransferSchema).max(REGISTRY_PREVIEW_MAX_RELEASES),
     historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
   });

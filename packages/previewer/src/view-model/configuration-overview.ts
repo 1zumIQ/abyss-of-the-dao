@@ -222,9 +222,11 @@ export type ConfigurationChecksSummaryV1 = Readonly<{
   blocked: readonly LocalPreviewDiagnosticOverlayViewModelV1['items'][number][];
   /** The items needing action that no blocking finding names, in graph order. */
   unnamed: readonly LocalPreviewGraphNodeViewModelV1[];
+  /** The findings that don't block saving. */
+  notices: readonly LocalPreviewDiagnosticOverlayViewModelV1['items'][number][];
   /** What to resolve before saving: the blocking findings and the unnamed items. */
   toResolve: number;
-  /** What the Checks tab counts: what to resolve, else every finding. */
+  /** What the Checks tab counts: every card it lists. */
   badgeCount: number;
   /** Items needing nothing from the user. */
   needNothing: number;
@@ -240,6 +242,7 @@ export function configurationChecksSummary(
   statuses: ReadonlyMap<string, ConfigurationItemStatusV1> = configurationItemStatuses(graph),
 ): ConfigurationChecksSummaryV1 {
   const blocked = overlay.items.filter(({ severity }) => severity === 'blocked');
+  const notices = overlay.items.filter(({ severity }) => severity !== 'blocked');
   const named = new Set(blocked.flatMap(({ nodeIds }) => nodeIds));
   const action = graph.nodes.filter(({ nodeId }) => statuses.get(nodeId) === 'action');
   const unnamed = action.filter(({ nodeId }) => !named.has(nodeId));
@@ -247,8 +250,9 @@ export function configurationChecksSummary(
   return {
     blocked,
     unnamed,
+    notices,
     toResolve,
-    badgeCount: toResolve || overlay.items.length,
+    badgeCount: toResolve + notices.length,
     needNothing: graph.nodes.length - action.length,
     total: graph.nodes.length,
     folded: graph.nodes.length > DEFAULT_MINIMUM_FOLDED_NODES,

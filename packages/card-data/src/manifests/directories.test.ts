@@ -68,6 +68,18 @@ describe('5.7.0 Workshop Injection', () => {
     expect(render(new Set())).toContain('- 林颜小落：Local addition');
   });
 
+  it.each(['\r\n', '\r', '\u2028', '\u2029'])('preserves mixed %j line breaks and local text when filtering', separator => {
+    const lines = body(36).split('\n');
+    const all = new Set(builtinDlcs.flatMap(bundle => bundle.uids));
+    // The original character at line 47 is UID 293.
+    lines[46] = '\u200b\t' + lines[46]!;
+    const edited = '\nLocal note\n' + lines.join(separator) + '\r\nEnd';
+    const render = compileDirectory('characters', edited)!;
+    expect(render(all)).toBe(edited);
+    all.delete(293);
+    expect(render(all)).toBe(edited.replace(lines[46]! + separator, ''));
+  });
+
   it('names each missing or repeated row with its lines and refuses to filter', () => {
     const lines = body(36).split('\n');
     // Independent source coordinates: 小D on line 9 and 姜梦 on line 15.
@@ -150,9 +162,17 @@ describe('5.7.0 Workshop Injection', () => {
       factions: () => factions(enabled), characters: () => characters(enabled),
       immortalCharacters: () => immortalCharacters(enabled),
     };
-    const render = () => renderPromptTemplate(template, { getwi, window: { parent: { __DaoyuanWorkshopRuntime__: { directories } } } });
+    const render = (text = template) => renderPromptTemplate(text, { getwi, window: { parent: { __DaoyuanWorkshopRuntime__: { directories } } } });
     if (uid === 155) {
-      expect(await render()).toEqual(standalone.replace('[仙界关键人物]', immortalCharacters(enabled)));
+      enabled.add(264);
+      enabled.add(335);
+      const wrapped = template.replace(' ?? ', ' ??\r\n\t').replace("getwi(null, '仙界关键人物')", 'getwi( null, "仙界关键人物" )');
+      const prompt = await render(wrapped);
+      expect(prompt).toEqual(standalone.replace('[仙界关键人物]', immortalCharacters(enabled)));
+      expect(prompt).toEqual(await render());
+      expect(body(5)).toContain('南可熙');
+      expect(prompt).not.toContain('南可熙');
+      expect(prompt.match(/李未晞/gu)).toHaveLength(1);
       directories.immortalCharacters = () => '';
       expect(await render()).toEqual(standalone.replace('[仙界关键人物]', ''));
       return;

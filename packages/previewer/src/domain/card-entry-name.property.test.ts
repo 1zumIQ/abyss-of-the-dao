@@ -6,7 +6,7 @@ import { matchesCardEntrySourceName } from './card-entry-name';
 /** A manifest source title: one line, any other characters. */
 const title = fc.string({ unit: 'grapheme', maxLength: 30 }).filter((value) => !/[\r\n]/u.test(value));
 const annotations = fc.array(fc.string({ maxLength: 20 }), { minLength: 1, maxLength: 3 });
-const lineBreak = fc.constantFrom('\n', '\r\n');
+const lineBreak = fc.constantFrom('\n', '\r\n', '\r');
 
 describe('card entry source names', () => {
   it('matches a worldbook title whatever annotation lines follow it, and a Regex name only exactly', () => {

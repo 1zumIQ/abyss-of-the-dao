@@ -1,20 +1,12 @@
 'use client';
 
-import * as Effect from 'effect/Effect';
-
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { useEffect, useState } from 'react';
 import { useToast } from '@daoyuan/ui/toast';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
-import {
-  FailureUploadSwitch,
-  type DiagnosticsUpload,
-  type DiagnosticsUploadOutcome,
-} from '@daoyuan/ui/diagnostics-upload';
+import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { useDiagnosticsUploadAvailable } from '@daoyuan/ui/diagnostics-upload-availability';
 import {
   formatWorkshopLocalPreviewFailureDetails,
@@ -25,13 +17,15 @@ import type {
   WorkshopPreviewContextValue,
 } from './WorkshopPreviewSession';
 import { workshopPreviewUiFailureDetails } from './failure-details';
+import type { WorkshopPreviewUiError } from './failure-policy';
 
 export type WorkshopPreviewFailureNoticesProps = Pick<
   WorkshopPreviewContextValue,
   'registry' | 'actionError' | 'presentMessage'
 >;
 
-const PREVIEW_FAILURE_TOAST_ID = 'workshop-preview-failure';
+const REGISTRY_FAILURE_TOAST_ID = 'workshop-preview-registry-failure';
+const ACTION_FAILURE_TOAST_ID = 'workshop-preview-action-failure';
 
 /** Copies the same reason, subject and evidence the failure was decided on. */
 export function LocalPreviewCopyFailureButton({ failure, label, idleIcon }: Readonly<{
@@ -44,35 +38,6 @@ export function LocalPreviewCopyFailureButton({ failure, label, idleIcon }: Read
   return <CopyDiagnosticsButton idleIcon={idleIcon} label={label} report={formatWorkshopLocalPreviewFailureDetails(failures)} />;
 }
 
-/** The weakest delivery of several failures sent together decides what the notice reports. */
-const UPLOAD_OUTCOME_ORDER: readonly DiagnosticsUploadOutcome[] = ['failed', 'unavailable', 'unconfirmed', 'recorded', 'sent'];
-
-/** One send for every reported failure a notice shows; null when none can be sent. */
-function combinedUpload(uploads: readonly DiagnosticsUpload[]): DiagnosticsUpload | null {
-  if (uploads.length <= 1) return uploads[0] ?? null;
-  return () => runPromise(Effect.map(
-    portStep(() => Promise.all(uploads.map((upload) => upload()))),
-    (outcomes) => UPLOAD_OUTCOME_ORDER.find((outcome) => outcomes.includes(outcome)) ?? 'sent',
-  ));
-}
-
-function sameUploads(left: readonly DiagnosticsUpload[], right: readonly DiagnosticsUpload[]): boolean {
-  return left.length === right.length && left.every((upload, index) => upload === right[index]);
-}
-
-/**
- * The combined send, kept while the notice shows the same failures: the switch
- * sends again whenever its upload changes, so a re-render must not replace it.
- */
-function useCombinedUpload(failures: readonly WorkshopLocalPreviewFailureDetails[]): DiagnosticsUpload | null {
-  const uploads = failures.flatMap((failure) => failure.upload ? [failure.upload] : []);
-  const [combined, setCombined] = useState(() => ({ uploads, upload: combinedUpload(uploads) }));
-  if (sameUploads(combined.uploads, uploads)) return combined.upload;
-  const next = { uploads, upload: combinedUpload(uploads) };
-  setCombined(next);
-  return next.upload;
-}
-
 /**
  * The per-failure send of a Local Preview notice. Toasts render in a host
  * outside the app's tree, so the caller reads the deployment's availability.
@@ -80,13 +45,45 @@ function useCombinedUpload(failures: readonly WorkshopLocalPreviewFailureDetails
  * mounted in a hidden announcement, which would send the failure again.
  */
 export function LocalPreviewFailureUploadSwitch({ failure, available }: Readonly<{
-  failure: WorkshopLocalPreviewFailureDetails | readonly WorkshopLocalPreviewFailureDetails[];
+  failure: WorkshopLocalPreviewFailureDetails;
   available: boolean;
 }>) {
-  const upload = useCombinedUpload('length' in failure ? failure : [failure]);
-  return <FailureUploadSwitch available={available} upload={upload} />;
+  return <FailureUploadSwitch available={available} upload={failure.upload} />;
 }
 
+/** One failure's notification: its own title, report and dismissal, gone once the session recovers from it. */
+function useFailureToast(id: string, title: string, error: WorkshopPreviewUiError | null, message: string | null) {
+  const { showToast, closeToast } = useToast();
+  const uploadAvailable = useDiagnosticsUploadAvailable();
+  const [dismissed, setDismissed] = useState<WorkshopPreviewUiError | null>(null);
+  if (error === null && dismissed !== null) setDismissed(null);
+  const active = error !== null && error !== dismissed;
+
+  useEffect(() => {
+    if (!active) {
+      closeToast(id);
+      return;
+    }
+    const failure = workshopPreviewUiFailureDetails(error);
+    showToast({
+      id,
+      message: title,
+      description: message,
+      // Actions, unlike the description, stay out of the warning's screen-reader announcement.
+      actions: <>
+        <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={failure} />
+        <LocalPreviewCopyFailureButton failure={failure} />
+      </>,
+      tone: 'warning',
+      persistent: true,
+      onDismiss: () => setDismissed(error),
+    });
+  }, [active, closeToast, error, id, message, showToast, title, uploadAvailable]);
+
+  useEffect(() => () => closeToast(id), [closeToast, id]);
+}
+
+/** The directory's failure and the last action's: each keeps its own notification, because each recovers alone. */
 export function WorkshopPreviewFailureNotices({
   actionError,
   registry,
@@ -94,49 +91,9 @@ export function WorkshopPreviewFailureNotices({
 }: WorkshopPreviewFailureNoticesProps) {
   const t = useTranslations(localPreviewMessages);
   const { locale } = useLocale();
-  const { showToast, closeToast } = useToast();
-  const uploadAvailable = useDiagnosticsUploadAvailable();
-  const registryError = registry.status === 'unavailable'
-    ? registry.error
-    : null;
-
-  const [dismissed, setDismissed] = useState<readonly [typeof registryError, typeof actionError] | null>(null);
-  if (dismissed !== null && (
-    (registryError === null && dismissed[0] !== null)
-    || (actionError === null && dismissed[1] !== null)
-  )) {
-    setDismissed([registryError === null ? null : dismissed[0], actionError === null ? null : dismissed[1]]);
-  }
-  const registryActive = registryError !== null && dismissed?.[0] !== registryError;
-  const actionActive = actionError !== null && dismissed?.[1] !== actionError;
-
-  useEffect(() => {
-    if (!registryActive && !actionActive) {
-      closeToast(PREVIEW_FAILURE_TOAST_ID);
-      return;
-    }
-    const errors = [registryActive ? registryError : null, actionActive ? actionError : null].filter((error) => error !== null);
-    const failures = errors.map((error) => workshopPreviewUiFailureDetails(error));
-    showToast({
-      id: PREVIEW_FAILURE_TOAST_ID,
-      message: registryActive
-        ? t("preview_directory_temporarily_unavailable")
-        : t("preview_action_incomplete"),
-      description: errors
-        .map((error) => presentMessage(error.message, locale))
-        .join(locale === 'zh' ? '；' : ' '),
-      // Actions, unlike the description, stay out of the warning's screen-reader announcement.
-      actions: <>
-        <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={failures} />
-        <LocalPreviewCopyFailureButton failure={failures} />
-      </>,
-      tone: 'warning',
-      persistent: true,
-      onDismiss: () => setDismissed([registryError, actionError]),
-    });
-  }, [registryActive, actionActive, registryError, actionError, locale, t, showToast, closeToast, presentMessage, uploadAvailable]);
-
-  useEffect(() => () => closeToast(PREVIEW_FAILURE_TOAST_ID), [closeToast]);
-
+  const registryError = registry.status === 'unavailable' ? registry.error : null;
+  const describe = (error: WorkshopPreviewUiError | null) => error && presentMessage(error.message, locale);
+  useFailureToast(REGISTRY_FAILURE_TOAST_ID, t('preview_directory_temporarily_unavailable'), registryError, describe(registryError));
+  useFailureToast(ACTION_FAILURE_TOAST_ID, t('preview_action_incomplete'), actionError, describe(actionError));
   return null;
 }

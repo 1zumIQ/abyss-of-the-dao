@@ -129,9 +129,9 @@ export * from './discovery';
 // This published v1 protocol is a compatibility boundary shared by the
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
-const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 3 as const;
+const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 4 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 13 as const;
-export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 7 as const;
+export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 8 as const;
 /** The last snapshot Envelope that captured a component selection. */
 const WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION = 6 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
@@ -825,10 +825,7 @@ const builtinDlcsCoreVersion = boundedIdentifierSchema.optional();
 const automaticBuiltinDlcs = installedBuiltinDlcs;
 
 /** Automatic built-ins are a subset of the installed ones. */
-export function isAutomaticBuiltinSubset(value: Readonly<{
-  installedBuiltinDlcs?: readonly string[];
-  automaticBuiltinDlcs?: readonly string[];
-}>): boolean {
+export function isAutomaticBuiltinSubset(value: Readonly<BuiltinMembership>): boolean {
   return (value.automaticBuiltinDlcs ?? []).every(id => value.installedBuiltinDlcs?.includes(id));
 }
 
@@ -849,6 +846,24 @@ export const workshopTavernInstallationSummarySchemaV4 =
 
 export const workshopTavernCapturedInstallationSummarySchemaV3 =
   workshopTavernCapturedInstallationSummarySchemaV2.extend(installationChanges);
+
+// Older Ledgers recorded membership only. Absence alone cannot establish a removal.
+export const builtinExclusionFields = { excludedBuiltinDlcs: installedBuiltinDlcs.unwrap().min(1).optional() };
+const capturedInstallationV4 = workshopTavernCapturedInstallationSummarySchemaV3.extend(builtinExclusionFields);
+export type BuiltinMembership = Pick<z.infer<typeof capturedInstallationV4>,
+  'installedBuiltinDlcs' | 'automaticBuiltinDlcs' | 'excludedBuiltinDlcs' | 'coreVersion'>;
+
+export function addBuiltinExclusionIssues(value: BuiltinMembership, context: z.RefinementCtx) {
+  const { installedBuiltinDlcs: installed, excludedBuiltinDlcs: excluded } = value;
+  if (excluded && (!value.coreVersion || !installed || excluded.some(id => installed.includes(id)))) {
+    context.addIssue({
+      code: 'custom', path: ['excludedBuiltinDlcs'], message: 'Excluded built-in DLCs must be absent from recorded membership',
+    });
+  }
+}
+
+export const workshopTavernCapturedInstallationSummarySchemaV4 =
+  capturedInstallationV4.superRefine(addBuiltinExclusionIssues);
 
 export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
@@ -1104,8 +1119,11 @@ export const workshopTavernSnapshotSchemaV5 = z.strictObject({
   });
 });
 export type WorkshopTavernSnapshotV5 = z.infer<typeof workshopTavernSnapshotSchemaV5>;
+const workshopTavernSnapshotSchemaV6 = workshopTavernSnapshotSchemaV5.safeExtend({
+  installation: workshopTavernCapturedInstallationSummarySchemaV4.nullable(),
+});
 /** The current captured snapshot. */
-export type WorkshopTavernSnapshot = WorkshopTavernSnapshotV5;
+export type WorkshopTavernSnapshot = z.infer<typeof workshopTavernSnapshotSchemaV6>;
 
 /** Reads validated V1 data; the caller validates the migrated snapshot once. */
 function migrateWorkshopTavernSnapshotV1(
@@ -1197,7 +1215,7 @@ function lowerSnapshotVersionedFields(snapshot: z.infer<typeof snapshotVersioned
 export function normalizeWorkshopTavernSnapshot(
   input: unknown,
 ): WorkshopTavernSnapshot {
-  const current = workshopTavernSnapshotSchemaV5.safeParse(input);
+  const current = workshopTavernSnapshotSchemaV6.safeParse(input);
   if (current.success) return current.data;
   const v4 = workshopTavernSnapshotSchemaV4.safeParse(input);
   if (v4.success) return workshopTavernSnapshotSchemaV5.parse(migrateWorkshopTavernSnapshotV4(v4.data));
@@ -1227,12 +1245,14 @@ const workshopTavernSnapshotEnvelopeSchemaV6 = createEnvelopeSchema(
   WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION,
   workshopTavernSnapshotSchemaV4,
 );
-const workshopTavernSnapshotEnvelopeSchemaV7 = createEnvelopeSchema(
+const workshopTavernSnapshotEnvelopeSchemaV7 = createEnvelopeSchema(7, workshopTavernSnapshotSchemaV5);
+const workshopTavernSnapshotEnvelopeSchemaV8 = createEnvelopeSchema(
   WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-  workshopTavernSnapshotSchemaV5,
+  workshopTavernSnapshotSchemaV6,
 );
 const workshopTavernSnapshotPersistedSchema = z.union([
   z.discriminatedUnion('schemaVersion', [
+    workshopTavernSnapshotEnvelopeSchemaV8,
     workshopTavernSnapshotEnvelopeSchemaV7,
     workshopTavernSnapshotEnvelopeSchemaV6,
     workshopTavernSnapshotCodecV5.currentSchema,
@@ -1243,7 +1263,7 @@ const workshopTavernSnapshotPersistedSchema = z.union([
   createUnversionedLegacySchema(workshopTavernSnapshotSchemaV1),
 ]);
 
-// The fields whose shape differs between Envelope v6 and v7. Both envelopes
+// The fields whose shape differs across Envelopes v6 to v8. All three
 // use the very same package inventory schema, so it stays with the other
 // unchanged records outside the down-level round trip. Unusable items are
 // unchanged too; they place the external Regexes v6 captured. The writer
@@ -1257,19 +1277,24 @@ const snapshotVersionedFieldsV6 = createEnvelopeSchema(
     unusableItems: workshopTavernSnapshotShapeV4.unusableItems,
   }),
 );
-const snapshotVersionedFields = z.strictObject({
+const snapshotVersionedFieldsSchemaV7 = z.strictObject({
   installation: workshopTavernCapturedInstallationSummarySchemaV3.omit({ packages: true }).nullable(),
   externalRegexes: workshopTavernExternalRegexLocatorsSchemaV1,
   unusableItems: workshopTavernSnapshotShapeV4.unusableItems,
+});
+const snapshotVersionedFieldsV7 = createEnvelopeSchema(7, snapshotVersionedFieldsSchemaV7);
+const snapshotVersionedFields = snapshotVersionedFieldsSchemaV7.extend({
+  installation: capturedInstallationV4.omit({ packages: true }).superRefine(addBuiltinExclusionIssues).nullable(),
 });
 const snapshotVersionedFieldsCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   dataSchema: snapshotVersionedFields,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     createEnvelopeSchema(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION, snapshotVersionedFields),
+    snapshotVersionedFieldsV7,
     snapshotVersionedFieldsV6,
   ]),
-  migrate: ({ data }) => ({
+  migrate: ({ data, schemaVersion }) => schemaVersion === 7 ? data : ({
     installation: migrateCapturedInstallation(data.installation),
     externalRegexes: migrateExternalRegexes(data.externalRegexes, data.unusableItems),
     unusableItems: data.unusableItems,
@@ -1278,6 +1303,10 @@ const snapshotVersionedFieldsCodec = createVersionedEnvelopeCodec({
     schemaVersion: WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION,
     envelopeSchema: snapshotVersionedFieldsV6,
     lower: lowerSnapshotVersionedFields,
+  }, {
+    schemaVersion: 7,
+    envelopeSchema: snapshotVersionedFieldsV7,
+    lower: data => data,
   }],
 });
 
@@ -1289,7 +1318,7 @@ function encodeSnapshotVersionedFields(
   return snapshotVersionedFieldsCodec.encode({ installation: summary, externalRegexes, unusableItems });
 }
 
-/** The Envelope the writer emits: v7, or v6 when it represents the snapshot exactly. */
+/** Choose the lowest exact Envelope using only the fields that changed. */
 function snapshotEnvelope(snapshot: WorkshopTavernSnapshot) {
   const { installation, ...records } = snapshot;
   const envelope = encodeSnapshotVersionedFields(snapshot);
@@ -1354,14 +1383,13 @@ function decodeCanonicalSnapshot<T>(
 
 /** The private schema output is the replay source. Each send owns a fresh buffer. */
 export function createWorkshopTavernSnapshotWriter(input: unknown, admittedLength?: number) {
-  const envelope = snapshotEnvelope(workshopTavernSnapshotSchemaV5.parse(input));
+  const envelope = snapshotEnvelope(workshopTavernSnapshotSchemaV6.parse(input));
   const length = admittedLength ?? canonicalJsonByteLength(envelope);
   return () => encodeBoundedCanonicalSnapshot(envelope, WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes, length);
 }
 
 /**
- * The only runtime writer: Envelope v7, or v6 when it represents the
- * snapshot exactly.
+ * The only runtime writer. Explicit exclusions require Envelope v8.
  */
 export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
   return createWorkshopTavernSnapshotWriter(input)();
@@ -1405,13 +1433,14 @@ export function measureWorkshopTavernSnapshotWithRegexScope(
     - canonicalJsonByteLength(encodeSnapshotVersionedFields(snapshot), lengths);
 }
 
-/** Reads shipped raw V1 and Envelope V2-V7 bytes into the current data shape. */
+/** Reads shipped raw V1 and Envelope V2-V8 bytes into the current data shape. */
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
   reuse?: { previous?: CanonicalJsonTextIndex; current: CanonicalJsonTextIndex },
 ): WorkshopTavernSnapshot {
   const persisted = decodeCanonicalSnapshot(input, workshopTavernSnapshotPersistedSchema, reuse);
-  if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION) return persisted.data;
+  if ('schemaVersion' in persisted && (persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION
+    || persisted.schemaVersion === 7)) return persisted.data;
   if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION) {
     return migrateWorkshopTavernSnapshotV4(persisted.data);
   }
@@ -2348,6 +2377,12 @@ export const workshopTavernApplyPlanSchemaV3 = z.strictObject({
   addPlanEntryBudgetIssues([plan.source, plan.target], context);
 });
 
+/** Both sides restate explicit exclusions so stale plans cannot erase a saved choice. */
+export const workshopTavernApplyPlanSchemaV4 = workshopTavernApplyPlanSchemaV3.safeExtend({
+  source: workshopTavernApplySourceSchemaV3.extend(builtinExclusionFields).superRefine(addBuiltinExclusionIssues),
+  target: workshopTavernApplyTargetSchemaV3.extend(builtinExclusionFields).superRefine(addBuiltinExclusionIssues),
+});
+
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
   releaseDocumentBytes: transferableBytesSchema,
@@ -2508,19 +2543,20 @@ export const workshopTavernHistoricalDocumentsSchema = z.array(
 export type WorkshopTavernHistoricalDocuments = z.infer<typeof workshopTavernHistoricalDocumentsSchema>;
 
 /** Frame V3 adds the independent current-card and all-character reset commands. */
-export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion(
-  'type',
-  [
-    ...workshopTavernFrameOtherMessageSchemasV1,
-    ...workshopTavernFrameMaintenanceMessageSchemasV1,
-    ...workshopTavernFrameResetMessageSchemasV1,
-    ...workshopTavernFrameGlobalResetMessageSchemasV1,
-    workshopTavernFramePrepareApplyMessageSchemaV1.extend({
-      plan: workshopTavernApplyPlanSchemaV3,
-      historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
-    }),
-  ],
-);
+const frameCommands = [
+  ...workshopTavernFrameOtherMessageSchemasV1,
+  ...workshopTavernFrameMaintenanceMessageSchemasV1,
+  ...workshopTavernFrameResetMessageSchemasV1,
+  ...workshopTavernFrameGlobalResetMessageSchemasV1,
+] as const;
+const prepareApplyV3 = workshopTavernFramePrepareApplyMessageSchemaV1.extend({
+  plan: workshopTavernApplyPlanSchemaV3,
+  historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
+});
+export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion('type', [...frameCommands, prepareApplyV3]);
+export const workshopTavernFrameMessageDataSchemaV4 = z.discriminatedUnion('type', [
+  ...frameCommands, prepareApplyV3.extend({ plan: workshopTavernApplyPlanSchemaV4 }),
+]);
 
 const workshopTavernFailureCodeSchemaV1 = z.enum([
   'busy',
@@ -2902,9 +2938,10 @@ const workshopTavernFrameMessageEnvelopeSchemaV2 = createEnvelopeSchema(
   2,
   workshopTavernFrameMessageDataSchemaV2,
 );
-const workshopTavernFrameMessageEnvelopeSchemaV3 = createEnvelopeSchema(
+const workshopTavernFrameMessageEnvelopeSchemaV3 = createEnvelopeSchema(3, workshopTavernFrameMessageDataSchemaV3);
+const workshopTavernFrameMessageEnvelopeSchemaV4 = createEnvelopeSchema(
   WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION,
-  workshopTavernFrameMessageDataSchemaV3,
+  workshopTavernFrameMessageDataSchemaV4,
 );
 
 /**
@@ -2993,44 +3030,34 @@ function migrateWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessage
 }
 
 /**
- * A message other than `prepare-apply` and `prepare-reset` has the same data
- * in every frame version that holds it, so an earlier Scripts host keeps
- * answering captures, cancellations and maintenance. A plan V3 and reset have
- * no earlier form. An earlier frame rejects them, and the codec writes v3.
- */
-function lowerWorkshopTavernFrameMessageV3(message: WorkshopTavernFrameMessageV3): unknown {
-  return message;
-}
-
-/**
- * Scripts reads frame Envelope v1–v3. A v1 plan's packages read as
- * entry-content 1, and a v1 or v2 plan reads as the plan V3 that means the
- * same; one that switches or upgrades the character-pool implementation has
- * none and fails to decode, so the page reloads. Workshop writes the lowest
- * version that represents a message exactly: v1 or v2 for everything but a
- * plan, which is always v3. A host released before v3 rejects that plan at the
- * message port before preparing it, and the page reports an incompatible
- * controller; reloading Tavern loads current Scripts.
+ * Commands keep their earlier wire shape when representable. The first
+ * command carrying an explicit exclusion needs frame v4. An earlier host
+ * rejects it before preparing a write.
  */
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernFrameMessageDataSchemaV3,
+  dataSchema: workshopTavernFrameMessageDataSchemaV4,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernFrameMessageEnvelopeSchemaV1,
     workshopTavernFrameMessageEnvelopeSchemaV2,
     workshopTavernFrameMessageEnvelopeSchemaV3,
+    workshopTavernFrameMessageEnvelopeSchemaV4,
   ]),
-  migrate: (persisted) => migrateWorkshopTavernFrameMessageV2(
+  migrate: (persisted) => persisted.schemaVersion === 3 ? persisted.data : migrateWorkshopTavernFrameMessageV2(
     persisted.schemaVersion === 2 ? persisted.data : migrateWorkshopTavernFrameMessageV1(persisted.data),
   ),
   downlevel: [{
     schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
     envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV1,
-    lower: lowerWorkshopTavernFrameMessageV3,
+    lower: message => message,
   }, {
     schemaVersion: 2,
     envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV2,
-    lower: lowerWorkshopTavernFrameMessageV3,
+    lower: message => message,
+  }, {
+    schemaVersion: 3,
+    envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV3,
+    lower: message => message,
   }],
 });
 
@@ -3194,7 +3221,7 @@ export type WorkshopTavernApplyPlanV3 = z.infer<
   typeof workshopTavernApplyPlanSchemaV3
 >;
 /** The current source-target apply plan. */
-export type WorkshopTavernApplyPlan = WorkshopTavernApplyPlanV3;
+export type WorkshopTavernApplyPlan = z.infer<typeof workshopTavernApplyPlanSchemaV4>;
 
 /**
  * The physical source can omit entire missing packages. Prove removal against
@@ -3241,7 +3268,7 @@ export type WorkshopTavernFrameMessageV2 = z.infer<
 export type WorkshopTavernFrameMessageV3 = z.infer<
   typeof workshopTavernFrameMessageDataSchemaV3
 >;
-export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV3;
+export type WorkshopTavernFrameMessage = z.infer<typeof workshopTavernFrameMessageDataSchemaV4>;
 export type WorkshopTavernHostMessage = z.infer<
   typeof workshopTavernHostMessageDataSchemaV9
 >;

@@ -98,6 +98,7 @@
     "./workshop/session/failure-policy": "./src/workshop/session/failure-policy.ts",
     "./workshop/session/load-session": "./src/workshop/session/load-session.ts",
     "./workshop/session/usePackageInstallationState": "./src/workshop/session/usePackageInstallationState.ts",
+    "./workshop/session/useReplaceGuard": "./src/workshop/session/useReplaceGuard.tsx",
     "./workshop/worker/workshop-preview.worker": "./src/workshop/worker/workshop-preview.worker.ts",
     "./testing/preview-panel-fixture": "./testing/preview-panel-fixture.ts"
   },

@@ -3,7 +3,7 @@ import { DAOYUAN_CORE_ID, injectionId } from '@daoyuan/content/workshop-identity
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
@@ -18,7 +18,7 @@ import {
   MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Search, Trash2, Undo2, X, type LucideIcon,
 } from 'lucide-react';
 import * as Effect from 'effect/Effect';
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
@@ -27,6 +27,7 @@ import {
   matchConfigurationText,
   normalizeConfigurationSearchText,
   type ConfigurationEntryTitleV1,
+  type LocalPreviewActionResult,
   type LocalPreviewBundle,
   type LocalPreviewGraphNodeViewModelV1,
   type PackageIntent,
@@ -37,6 +38,7 @@ import {
   type LocalPreviewInteractionSwitchActionV1,
 } from '@daoyuan/previewer/view-model';
 
+import type { FailedRead } from '../detail-read';
 import { DetailFailure } from '../DetailFailure';
 import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentLoaders } from '../LocalPreviewEntryContentDiff';
 import { enabledLabel, entryAdjusted, entryFacts, entryKindLabel, entryTitle } from '../entry-presentation';
@@ -52,7 +54,7 @@ const ENTRY_PAGE_SIZE = 6;
 type DetailState =
   | Readonly<{ requestKey: string; status: 'loading' }>
   | Readonly<{ requestKey: string; status: 'ready'; node: LocalPreviewInteractionNodeV1 }>
-  | Readonly<{ requestKey: string; status: 'failed'; report: string | null }>;
+  | Readonly<{ requestKey: string }> & FailedRead;
 
 /** A built-in or package entry that in-place replacements patch, by its owner and stable entry ID. */
 type ConfigurationReplacementTarget = Readonly<LocalPreviewReplacementBody['target']>;
@@ -63,23 +65,23 @@ export interface ConfigurationDetailActions {
   baseline?: number;
   revision: number;
   checking?: boolean;
-  applySwitchAction(action: LocalPreviewInteractionSwitchActionV1): Promise<boolean>;
+  applySwitchAction(action: LocalPreviewInteractionSwitchActionV1): Promise<LocalPreviewActionResult>;
   applyPackageContentAction(
     packageId: string,
     version: string,
     action: LocalPreviewInteractionPackageContentActionV1,
-  ): Promise<boolean>;
+  ): Promise<LocalPreviewActionResult>;
   /**
    * Plans restoring the expected content of patched entries, or the original of unpatched built-in ones, whose
    * captured content differs, as an undoable adjustment that the next save writes. Their switches and the installation stay as they are.
    */
-  restoreReplacementTargets(targets: readonly ConfigurationReplacementTarget[]): Promise<boolean>;
+  restoreReplacementTargets(targets: readonly ConfigurationReplacementTarget[]): Promise<LocalPreviewActionResult>;
   loadNodeDetail(
     request: Readonly<{ nodeKind: LocalPreviewInteractionNodeV1['kind']; ownerId: string }>,
     options: Readonly<{ signal: AbortSignal }>,
   ): Promise<LocalPreviewInteractionNodeV1>;
   entryContent: LocalPreviewEntryContentLoaders;
-  setPackageIntent(packageId: string, intent: PackageIntent): Promise<boolean>;
+  setPackageIntent(packageId: string, intent: PackageIntent): Promise<LocalPreviewActionResult>;
 }
 
 export type ConfigurationEntryGroup = LocalPreviewInteractionNodeV1['entryGroups'][number];
@@ -97,6 +99,9 @@ export type ConfigurationDetailControls = Omit<ConfigurationDetailActions, 'base
 type ConfigurationItemDetailProps = ConfigurationDetailControls & ConfigurationItemSelection & Readonly<{
   /** Relations, drawn between the item's actions and its entries. */
   relations: ReactNode;
+  /** The entries a check names, which explains why one of them could not change. */
+  entryChecks: ReadonlySet<string>;
+  onShowChecks(entryId: string): void;
   /** A phone sheet shows Relations or Entries under one segmented control, seven entries to a page. */
   variant?: 'inspector' | 'sheet';
 }>;
@@ -171,33 +176,64 @@ function replacementProviders(replacement: EntryReplacement, explorerT: Explorer
   }));
 }
 
+/**
+ * Checks, conflict notes and entry details share one pending action and one result per surface. A failure stands
+ * beside the control that started it, by its operation ID, until the next action.
+ */
+export function useConfigurationAction(disabled = false, onApplied?: () => void) {
+  const explorerT = useTranslations(localPreviewExplorerMessages);
+  const [pending, setPending] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Readonly<{ operationId: string; announced: boolean }> | null>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  // A button loses focus while it is disabled for its own action: give it back once it can take it.
+  useEffect(() => {
+    const control = trigger.current;
+    if (pending !== null || control === null) return;
+    const lost = control.isConnected && document.activeElement === document.body;
+    if (lost && control.matches(':disabled')) return;
+    trigger.current = null;
+    if (lost) control.focus({ preventScroll: true });
+  });
+  const run = useCallback((operationId: string, operation: () => Promise<LocalPreviewActionResult>, success?: string): Promise<void> => {
+    if (pending !== null || disabled) return Promise.resolve();
+    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPending(operationId);
+    setMessage(null);
+    setFailed(null);
+    return runPromise(portStep(operation).pipe(
+      Effect.match({
+        onSuccess: (applied) => {
+          if (applied) {
+            onApplied?.();
+            setMessage(success ?? null);
+          } else if (applied === false) setFailed({ operationId, announced: true });
+        },
+        // Nothing reported this one.
+        onFailure: () => setFailed({ operationId, announced: false }),
+      }),
+      Effect.ensuring(Effect.sync(() => setPending(null))),
+    ));
+  }, [disabled, onApplied, pending]);
+  const failureOf = (operationId: string, check?: ReactNode): ReactNode => (failed?.operationId !== operationId ? null : (
+    <p className={styles.actionFailure} role={failed.announced ? undefined : 'alert'}>
+      {explorerT('the_adjustment_was_not_applied')}
+      {check}
+    </p>
+  ));
+  return { pending, busy: disabled || pending !== null, failureOf, message, run };
+}
+
+/** Actions on the item itself; an entry's own actions run under its entry ID. */
+const ITEM_ACTION = 'item';
+
 function useDetailActions(
   checking: boolean,
   applySwitchAction: ConfigurationDetailActions['applySwitchAction'],
   onApplied?: () => void,
 ) {
   const explorerT = useTranslations(localPreviewExplorerMessages);
-  const [pending, setPending] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const run = useCallback((operationId: string, operation: () => Promise<boolean>, success: string): Promise<void> => {
-    if (pending !== null || checking) return Promise.resolve();
-    setPending(operationId);
-    setMessage(null);
-    return runPromise(portStep(operation).pipe(
-      Effect.match({
-        onSuccess: (applied) => {
-          if (applied) onApplied?.();
-          setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
-        },
-        // The session reports a failed action and shows its diagnostics above the workbench.
-        onFailure: () => {
-          setMessage(explorerT('the_adjustment_was_not_applied'));
-        },
-      }),
-      Effect.ensuring(Effect.sync(() => setPending(null))),
-    ));
-  }, [checking, explorerT, onApplied, pending]);
-
+  const { pending, busy, failureOf, message, run } = useConfigurationAction(checking, onApplied);
   const entrySwitch = useCallback((owner: EntryOwner, entryId: string, name: string, enabled: boolean | null, disabled: boolean) => {
     return (
       <button
@@ -206,7 +242,7 @@ function useDetailActions(
         className={styles.miniSwitch}
         disabled={disabled || enabled === null}
         onClick={() => void run(
-          `entry-switch:${owner.id}:${entryId}`,
+          entryId,
           () => applySwitchAction({ kind: 'set-entry-enabled', owner, entryId, enabled: !enabled }),
           enabled ? explorerT('entry_disabled') : explorerT('entry_enabled'),
         )}
@@ -217,17 +253,20 @@ function useDetailActions(
   }, [applySwitchAction, explorerT, run]);
 
   const feedback = (
-    <p aria-live="polite" className={styles.iacts__message}>
-      {pending !== null ? explorerT('applying_adjustments') : checking ? explorerT('updating_preview') : message}
-    </p>
+    <>
+      <p aria-live="polite" className={styles.iacts__message}>
+        {pending !== null ? explorerT('applying_adjustments') : checking ? explorerT('updating_preview') : message}
+      </p>
+      {failureOf(ITEM_ACTION)}
+    </>
   );
-  return { busy: checking || pending !== null, feedback, run, entrySwitch };
+  return { busy, failureOf, feedback, run, entrySwitch };
 }
 
 export function BundleDetail({ bundle, title, mutationDisabled, checking = false, setPackageIntent, applySwitchAction }: Pick<
   ConfigurationDetailActions, 'checking' | 'setPackageIntent' | 'applySwitchAction'
 > & Readonly<{ bundle: LocalPreviewBundle; title: string; mutationDisabled: boolean }>) {
-  const { busy, feedback, run, entrySwitch } = useDetailActions(checking, applySwitchAction);
+  const { busy, failureOf, feedback, run, entrySwitch } = useDetailActions(checking, applySwitchAction);
   const t = useTranslations(configurationWorkbenchMessages);
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -263,6 +302,7 @@ export function BundleDetail({ bundle, title, mutationDisabled, checking = false
             : highlightConfigurationMatch(keys.title, result?.match ?? null)}
         </span>
         {control}
+        {failureOf(entryId)}
       </li>,
     );
   }
@@ -281,7 +321,7 @@ export function BundleDetail({ bundle, title, mutationDisabled, checking = false
           className={styles.switch}
           disabled={disabled}
           onClick={() => void run(
-            packageId,
+            ITEM_ACTION,
             () => setPackageIntent(packageId, { operation: installed ? 'remove' : 'add-unlocked' }),
             t(installed ? 'bundle.removing' : 'bundle.adding'),
           )}
@@ -351,9 +391,7 @@ export function useConfigurationDetail(
   const nodeId = graphNode?.nodeId;
   const nodeKind = graphNode?.kind;
   const ownerId = graphNode?.ownerId;
-  const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => setAttempt(current => current + 1), []);
-  const requestKey = `${revision}:${attempt}\u0000${nodeId}`;
+  const requestKey = `${revision}\u0000${nodeId}`;
   // IDs can repeat on a replacement card. Retain titles across edits, never across snapshot imports.
   const empty = (): {
     baseline: typeof baseline;
@@ -367,12 +405,17 @@ export function useConfigurationDetail(
   const [cache, setCache] = useState(empty);
   if (cache.baseline !== baseline) setCache(empty());
   const { state, loadedEntries } = cache;
+  const retry = useCallback(() => setCache(current => (
+    current.state.status === 'failed' ? { ...current, state: { ...current.state, retrying: true } } : current
+  )), []);
   const visible: DetailState = state.requestKey === requestKey || (state.status === 'ready' && state.node.nodeId === nodeId)
     ? state
     : { requestKey, status: 'loading' };
 
-  const loaded = cache.baseline === baseline && state.status === 'ready' && state.requestKey === requestKey;
-  useScopedEffect(() => (checking || loaded || !nodeKind || !ownerId ? undefined : Effect.tryPromise({
+  const failed = visible.status === 'failed' && !visible.retrying;
+  const settled = cache.baseline === baseline && state.requestKey === requestKey && (state.status === 'ready' || failed);
+  if (checking && failed) retry();
+  useScopedEffect(() => (checking || settled || !nodeKind || !ownerId ? undefined : Effect.tryPromise({
     try: (signal) => loadNodeDetail({ nodeKind, ownerId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
@@ -385,13 +428,14 @@ export function useConfigurationDetail(
     },
     onFailure: (error) => {
       const report = reportFailure(error);
-      setCache(current => ({ ...current, state: { requestKey, status: 'failed', report } }));
+      // A newer action replaced this read; the check it started reads again.
+      if (report !== null) setCache(current => ({ ...current, state: { requestKey, status: 'failed', report, retrying: false } }));
     },
-  }))), [baseline, checking, loaded, nodeKind, ownerId, loadNodeDetail, reportFailure, requestKey]);
+  }))), [baseline, checking, settled, nodeKind, ownerId, loadNodeDetail, reportFailure, requestKey]);
 
   return {
     loadedEntries,
-    detail: { visible, refreshing: visible.requestKey !== requestKey, retry: visible.status === 'failed' ? retry : null },
+    detail: { visible, refreshing: visible.requestKey !== requestKey, retry },
   };
 }
 
@@ -474,7 +518,9 @@ export function ConfigurationItemDetail({
   node: graphNode,
   entryId: openedEntryId,
   relations,
-  detail: { visible, refreshing },
+  detail: { visible, refreshing, retry },
+  entryChecks,
+  onShowChecks,
   group,
   checking = false,
   entryContent,
@@ -485,14 +531,13 @@ export function ConfigurationItemDetail({
   variant = 'inspector',
 }: ConfigurationItemDetailProps) {
   const t = useTranslations(configurationWorkbenchMessages);
-  const { locale } = useLocale();
   const sheet = variant === 'sheet';
   const [sheetTab, setSheetTab] = useState<'relations' | 'entries'>(openedEntryId === undefined ? 'relations' : 'entries');
   const entryPageSize = sheet ? 7 : ENTRY_PAGE_SIZE;
   const explorerT = useTranslations(localPreviewExplorerMessages);
   const [filter, setFilter] = useState<EntryFilter>({ adjusted: false, page: 0, entryId: openedEntryId });
   const [openDiff, setOpenDiff] = useState<{ nodeId: string; entryId: string; kind: 'content' | 'patches' | 'restore' } | null>(null);
-  const { busy, feedback, run, entrySwitch } = useDetailActions(checking, applySwitchAction, () => setOpenDiff(null));
+  const { busy, failureOf, feedback, run, entrySwitch } = useDetailActions(checking, applySwitchAction, () => setOpenDiff(null));
   const filterId = useId();
 
   if (visible.status !== 'ready') {
@@ -504,8 +549,9 @@ export function ConfigurationItemDetail({
         ) : (
           <DetailFailure
             className={styles.muted}
-            message={`${explorerT('details_temporarily_unavailable')}${locale === 'zh' ? '，' : '. '}${explorerT('select_it_again_and_retry')}`}
-            report={visible.report}
+            failure={visible}
+            message={explorerT('details_could_not_be_loaded')}
+            onRetry={retry}
           />
         )}
       </>
@@ -549,7 +595,7 @@ export function ConfigurationItemDetail({
     if (group) {
       const batch = (action: Extract<LocalPreviewInteractionSwitchActionV1, { kind: 'apply-entry-group' }>['action'], success: string) => {
         void run(
-          `entry-group:${node.nodeId}:${group.id}:${action}`,
+          ITEM_ACTION,
           () => applySwitchAction({ kind: 'apply-entry-group', groupId: group.id, action }),
           success,
         );
@@ -593,7 +639,7 @@ export function ConfigurationItemDetail({
         name: explorerT('restore_value_default_toggle', { value1: title }),
         disabled,
         onSelect: () => void run(
-          `reset-node:${node.nodeId}`,
+          ITEM_ACTION,
           () => applySwitchAction({ kind: 'reset-node-switch-defaults', target: owner }),
           explorerT('default_toggle_restored'),
         ),
@@ -607,7 +653,7 @@ export function ConfigurationItemDetail({
         tone: 'gold',
         disabled: disabled || !node.canChangeMembership,
         onSelect: () => void run(
-          `update-node:${node.nodeId}`,
+          ITEM_ACTION,
           () => setPackageIntent(node.ownerId, { operation: 'pin', version: update }),
           explorerT('update_to_vvalue_prepared', { value1: update }),
         ),
@@ -621,7 +667,7 @@ export function ConfigurationItemDetail({
         name: explorerT(node.hardPinned ? 'unpin_vvalue' : 'pin_vvalue', { value1: version }),
         disabled,
         onSelect: () => void run(
-          `pin-node:${node.nodeId}`,
+          ITEM_ACTION,
           () => setPackageIntent(node.ownerId, node.hardPinned ? { operation: 'add-unlocked' } : { operation: 'pin', version }),
           node.hardPinned ? explorerT('unlocked') : explorerT('vvalue_pinned', { value1: version }),
         ),
@@ -634,7 +680,7 @@ export function ConfigurationItemDetail({
         tone: 'danger',
         disabled: disabled || restorableTargets.length === 0,
         onSelect: () => void run(
-          `restore-replacements:${node.nodeId}`,
+          ITEM_ACTION,
           () => restoreReplacementTargets(restorableTargets),
           t('replacement.restorePlanned'),
         ),
@@ -647,7 +693,7 @@ export function ConfigurationItemDetail({
         tone: 'danger',
         disabled,
         onSelect: () => void run(
-          `restore-node:${node.nodeId}`,
+          ITEM_ACTION,
           () => installedVersion === null
             ? Promise.resolve(false)
             : applyPackageContentAction(node.ownerId, installedVersion, { kind: 'restore-package-original' }),
@@ -665,7 +711,7 @@ export function ConfigurationItemDetail({
           onClick={() => {
             const enable = runtime === 'disabled';
             void run(
-              `node-switch:${node.nodeId}`,
+              ITEM_ACTION,
               () => applySwitchAction({ kind: 'set-owner-activation', target: { kind: 'package', id: node.ownerId }, enabled: enable }),
               enable ? explorerT('enabled') : explorerT('disabled'),
             );
@@ -683,7 +729,7 @@ export function ConfigurationItemDetail({
               label={explorerT('keep')}
               disabled={disabled}
               onSelect={() => void run(
-                `membership-node:${node.nodeId}`,
+                ITEM_ACTION,
                 () => setPackageIntent(node.ownerId, { operation: 'clear' }),
                 explorerT('current_installation_retained'),
               )}
@@ -697,7 +743,7 @@ export function ConfigurationItemDetail({
               onSelect={() => {
                 const installed = node.membership.installed;
                 void run(
-                  `membership-node:${node.nodeId}`,
+                  ITEM_ACTION,
                   () => setPackageIntent(node.ownerId, installed ? { operation: 'remove' } : { operation: 'clear' }),
                   installed ? explorerT('removal_of_this_extension_prepared') : explorerT('installation_cancelled'),
                 );
@@ -862,6 +908,9 @@ export function ConfigurationItemDetail({
                     )}
                     {entrySwitch(owner, entry.entryId, name, entry.enabled.next, disabled || !entry.editable)}
                   </span>
+                  {failureOf(entry.entryId, entryChecks.has(entry.entryId) ? (
+                    <button onClick={() => onShowChecks(entry.entryId)} type="button">{t('inspector.showInChecks')}</button>
+                  ) : null)}
                   {entry.canResetSwitchDefault || restorable || restorableEdits || originalRestore || restoring || combined || entry.content.detailAvailable ? (
                     <span className={styles.ent__acts}>
                       {entry.canResetSwitchDefault ? (
@@ -869,7 +918,7 @@ export function ConfigurationItemDetail({
                           disabled={disabled}
                           onClick={() => {
                             void run(
-                              `reset-entry:${node.nodeId}:${entry.entryId}`,
+                              entry.entryId,
                               () => applySwitchAction({ kind: 'reset-entry-switch-default', owner, entryId: entry.entryId }),
                               explorerT('default_toggle_restored'),
                             );
@@ -885,7 +934,7 @@ export function ConfigurationItemDetail({
                           disabled={disabled}
                           onClick={() => {
                             void run(
-                              `restore-entry:${node.nodeId}:${entry.entryId}`,
+                              entry.entryId,
                               () => installedVersion === null
                                 ? Promise.resolve(false)
                                 : applyPackageContentAction(node.ownerId, installedVersion, { kind: 'restore-entry-original', entryId: entry.entryId }),
@@ -903,7 +952,7 @@ export function ConfigurationItemDetail({
                           disabled={disabled}
                           onClick={() => {
                             void run(
-                              `restore-replacement:${node.nodeId}:${entry.entryId}`,
+                              entry.entryId,
                               () => restoreReplacementTargets([replacement.target]),
                               t('replacement.restorePlanned'),
                             );
@@ -919,7 +968,7 @@ export function ConfigurationItemDetail({
                           disabled={disabled}
                           onClick={() => {
                             void run(
-                              `restore-original:${node.nodeId}:${entry.entryId}`,
+                              entry.entryId,
                               () => restoreReplacementTargets([originalRestore.target]),
                               t('restore.planned'),
                             );

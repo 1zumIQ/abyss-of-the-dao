@@ -204,10 +204,17 @@ function resolvePackageIntentAction(
   if (context.binding?.status === 'exact'
     && cardDlcs(context.binding.coreVersion).some(dlc => dlc.packageId === packageId)) {
     if (intent.operation === 'pin') throw new PackageSelectionError('builtin-version-fixed');
-    const install = intent.operation === 'clear'
-      ? core?.installedBuiltinDlcs?.includes(packageId)
-      : intent.operation === 'add-unlocked';
-    return install ? { kind: 'add-package', packageId, packageType: 'dlc' } : { kind: 'remove-package', packageId };
+    // Clearing an edit restores the captured root or exclusion. An automatic
+    // or absent DLC stays available to other dependencies.
+    if (intent.operation === 'clear'
+      && (!core?.installedBuiltinDlcs?.includes(packageId) || core.automaticBuiltinDlcs?.includes(packageId))) {
+      return core?.excludedBuiltinDlcs?.includes(packageId)
+        ? { kind: 'remove-package', packageId }
+        : { kind: 'remove-package', packageId, allowAsDependency: true };
+    }
+    return intent.operation === 'remove'
+      ? { kind: 'remove-package', packageId }
+      : { kind: 'add-package', packageId, packageType: 'dlc' };
   }
   const pkg = lookup.registryPackage(packageId);
   if (!pkg) throw new PackageSelectionError('package-unknown');

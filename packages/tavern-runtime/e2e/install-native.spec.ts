@@ -61,7 +61,7 @@ for (const version of CARD_MANIFEST_CORE_VERSIONS) {
     const data = object.parse(source.data); const extensions = object.parse(data.extensions);
     const baselineRegexes = z.array(object).parse(extensions.regex_scripts);
     const variant = inputs.variants.find(item => item.bindings[version])!;
-    const originalCreator = baselineRegexes.find(regex => creatorMatches(variant.bindings[version]!, regex));
+    const originalCreator = baselineRegexes.find(regex => creatorMatches(variant, version, regex));
     expect(originalCreator).toBeDefined();
     // Import a fresh native character for every run; preserve all original Regex bytes.
     // Preserve native MVU/ZOD scripts; authorize the imported card through Helper's UI.

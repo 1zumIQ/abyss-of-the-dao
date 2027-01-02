@@ -1,9 +1,6 @@
 'use client';
 
-import * as Effect from 'effect/Effect';
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { fork } from '@daoyuan/effect-kit/run';
-import { isCardOwner } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { messageParts } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
@@ -12,13 +9,14 @@ import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages'
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { CircleAlert, CircleCheck, CircleX, FileText, Layers3, LocateFixed, Package, Trash2, TriangleAlert, X } from 'lucide-react';
-import { Fragment, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import type {
   ConfigurationSurface,
   ConfigurationItemStatusV1,
   ConfigurationOverviewGroupNodeV1,
   ConfigurationOverviewMissingNodeV1,
+  LocalPreviewActionResult,
   LocalPreviewBundle,
   LocalPreviewAnalysis,
   LocalPreviewDiagnosticOverlayViewModelV1,
@@ -43,11 +41,11 @@ import {
 import { getLocalPreviewDiagnosticOverlayCopy, localPreviewDiagnosticFindingCopy } from '../diagnostic-copy';
 import { replacementEntryTarget } from '../diagnostic-detail-text';
 import { diagnosticCode, diagnosticText, type LocalPreviewDiagnosticText } from '../diagnostic-text';
-import { localPreviewDiagnosticCategoryMessageKeys, localPreviewDiagnosticItemMessageKeys } from '../diagnostic-message-keys';
+import { localPreviewDiagnosticCategoryMessageKeys } from '../diagnostic-message-keys';
 import { localPreviewNodeLabelText } from '../node-label-text';
 import { ConfigurationDiffList } from './ConfigurationDiffList';
 import { FindingBody, FindingEvidence, findingItem, FindingGuidance, FindingText, type ConfigurationFindingLinks } from './ConfigurationFinding';
-import { BundleDetail, ConfigurationItemDetail, type ConfigurationDetailControls, type ConfigurationItemSelection } from './ConfigurationItemDetail';
+import { BundleDetail, ConfigurationItemDetail, useConfigurationAction, type ConfigurationDetailControls, type ConfigurationItemSelection } from './ConfigurationItemDetail';
 import {
   configurationGroupFacts,
   configurationGroupName,
@@ -74,6 +72,13 @@ export type ConfigurationInspectorSelection =
   | Readonly<{ kind: 'missing'; missing: ConfigurationOverviewMissingNodeV1 }>
   | null;
 
+type ConfigurationFindingActions = Readonly<Partial<Record<
+  LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['code'], ReactNode
+>>>;
+
+/** The item, and the entry when there is one, whose finding Checks opens at; each press is a new request. */
+export type ConfigurationChecksTarget = Readonly<{ nodeId: string; entryId?: string | undefined }>;
+
 export interface ConfigurationInspectorProps extends ConfigurationDetailControls {
   tab: ConfigurationInspectorTab;
   onTabChange(tab: ConfigurationInspectorTab): void;
@@ -96,9 +101,16 @@ export interface ConfigurationInspectorProps extends ConfigurationDetailControls
   /** The group whose members the map draws, if any; Draw members on a group toggles it. */
   drawnGroupId?: string | null;
   onToggleGroupMembers?(group: ConfigurationOverviewGroupNodeV1): void;
-  runConflictAction(action: LocalPreviewConflictNodeAction): Promise<boolean>;
+  runConflictAction(action: LocalPreviewConflictNodeAction): Promise<LocalPreviewActionResult>;
+  /** What only the session can offer for a finding: an installation to add, or a failed read's report to copy. */
+  findingActions?: ConfigurationFindingActions | undefined;
+  /** What saving the plan does beyond the changes listed in Adjustments. */
+  plannedEffects?: ReactNode;
   /** The entries a reimport reset for Workshop Injection, and the action that plans to restore them. */
-  injectionReset?: Readonly<{ text: string; action: ReactNode }>;
+  injectionReset?: Readonly<{
+    text: string;
+    targets: Parameters<ConfigurationDetailControls['restoreReplacementTargets']>[0];
+  }>;
   /** The declared range on the line from a dependent to what it builds on, or between two conflicting items. */
   rangeOf?(sourceId: string, targetId: string): string | null;
   /** The overview group an item folds into, when it is not drawn on its own. */
@@ -106,13 +118,18 @@ export interface ConfigurationInspectorProps extends ConfigurationDetailControls
   onSelectGroup?(group: ConfigurationOverviewGroupNodeV1): void;
   /** Where the card comes from, which words what saving means. */
   surface?: ConfigurationSurface;
-  /** Auto-resolve, in the Checks tab's summary note. */
+  /** Actions available alongside the checks summary. */
   checksAction?: ReactNode;
+  checksTarget?: ConfigurationChecksTarget | null;
+  /** Opens Checks at what it says about an item or one of its entries. */
+  onShowChecks(target: ConfigurationChecksTarget): void;
   undoDepth: number;
   mutationDisabled: boolean;
   onUndo(): void;
   onResetAll(): void;
 }
+
+type OverlayFinding = LocalPreviewDiagnosticOverlayViewModelV1['items'][number];
 
 const RELATION_PILLS = 8;
 
@@ -271,9 +288,20 @@ export function configurationItemSheetIdentity(
   };
 }
 
+/** The finding that says what is wrong with an item: what blocks it first, then a notice. */
+function itemFinding(
+  { items }: Pick<LocalPreviewDiagnosticOverlayViewModelV1, 'items'>,
+  { nodeId, entryId }: ConfigurationChecksTarget,
+): OverlayFinding | undefined {
+  const names = (item: OverlayFinding) => (entryId === undefined
+    ? item.nodeIds.includes(nodeId)
+    : item.details.some(detail => 'entryId' in detail && detail.entryId === entryId));
+  return items.find(item => item.severity === 'blocked' && names(item)) ?? items.find(names);
+}
+
 /**
  * What the selected item needs, as a note over its details: a conflict or missing requirement with the existing
- * fix and a way to Checks, an adjustment, or a warning the checks raised about it.
+ * fix, an adjustment, or what the checks found wrong with it, and a way to that finding in Checks.
  */
 function ItemNote({
   node,
@@ -283,41 +311,50 @@ function ItemNote({
   dependentsOf,
   runConflictAction,
   onShowChecks,
+  onSelectItem,
   graph,
   conflictsOf,
   short = false,
 }: Readonly<{
   node: LocalPreviewGraphNodeViewModelV1;
   status: ConfigurationItemStatusV1;
-  overlay: LocalPreviewDiagnosticOverlayViewModelV1;
-  labelOf(nodeId: string): string;
-  dependentsOf(nodeId: string): readonly string[];
-  runConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
-  onShowChecks?(): void;
-  /** With the graph and the item's conflicts, the note says what it conflicts with or requires, as the board does. */
-  graph: Pick<LocalPreviewGraphViewModelV1, 'nodes' | 'unresolvedRelations'>;
-  conflictsOf(nodeId: string): readonly string[];
+  /** The note says what the item conflicts with or requires, as the board does. */
+  graph: LocalPreviewGraphViewModelV1;
   /** A phone sheet's note: the conflict in one short sentence, as its board words it. */
   short?: boolean;
-}>) {
+}> & Pick<
+  ConfigurationInspectorProps,
+  'overlay' | 'labelOf' | 'dependentsOf' | 'runConflictAction' | 'onShowChecks' | 'onSelectItem' | 'conflictsOf'
+>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const graphT = useTranslations(localPreviewGraphMessages);
   const { locale } = useLocale();
-  const [pending, setPending] = useState(false);
-  const name = labelOf(node.nodeId);
-  const warning = overlay.items.find((item) => item.severity === 'warning' && item.nodeIds.includes(node.nodeId));
+  const { busy, failureOf, run } = useConfigurationAction();
+  const finding = itemFinding(overlay, { nodeId: node.nodeId });
   const nodeOf = (id: string) => graph.nodes.find((candidate) => candidate.nodeId === id);
   const partner = conflictsOf(node.nodeId).map(nodeOf).find((candidate) => candidate !== undefined) ?? null;
   const installing = (item: LocalPreviewGraphNodeViewModelV1) => !item.membership.actual && item.membership.proposed;
   const versionOf = (item: LocalPreviewGraphNodeViewModelV1) => item.versions.proposed ?? item.versions.actual ?? '';
+  const gap = locale === 'zh' ? '' : ' ';
   // "36 MODs build on it": dependents named by their type when they share one.
   const builtOn = () => {
     const dependents = dependentsOf(node.nodeId);
     return dependents.length === 0 ? null : t('note.buildOnIt', { what: dependentsText(dependents, nodeOf, t) });
   };
+  // The finding in Checks' own words, with the first thing it names.
+  const diagnosis = (item: OverlayFinding): ReactNode => {
+    const copy = localPreviewDiagnosticFindingCopy(item, graph, locale, graphT);
+    const evidence = copy.relations[0]?.text ?? copy.details[0]?.text;
+    return (
+      <>
+        <strong>{copy.title}{locale === 'zh' ? '。' : '.'}</strong>
+        {evidence ? <>{gap}<FindingText links={{ has: (id) => nodeOf(id) !== undefined, onSelectItem }} text={evidence} /></> : null}
+      </>
+    );
+  };
   // The board marks every item note with the same warning triangle; its tone colours it.
   let tone: 'danger' | 'gold' | 'muted';
-  let text: string;
+  let text: ReactNode;
   // The fix the note offers: cancelling the partner's pending install is gentler than removing this item.
   let fixTarget: LocalPreviewGraphNodeViewModelV1 = node;
   if (status === 'action') {
@@ -330,17 +367,10 @@ function ItemNote({
       text = [
         t(short ? 'note.conflictWithShort' : 'note.conflictWith', { name: labelOf(partner.nodeId), version: versionOf(partner) }),
         builtOn(),
-      ].filter(Boolean).join(locale === 'zh' ? '' : ' ');
+      ].filter(Boolean).join(gap);
     } else if (missing) {
       text = t('note.requires', { name: missing.targetOwnerId, range: configurationRangeText(missing.ranges.proposed, t) });
-    } else {
-      // The core can't be removed, so what builds on it is no impact of this status.
-      const dependents = node.kind === 'core' ? 0 : dependentsOf(node.nodeId).length;
-      const impact = dependents === 0 ? null
-        : dependents === 1 ? t('checks.impactOne', { name }) : t('checks.impact', { count: dependents, name });
-      const statusText = configurationItemStatusText(node, status, graphT, t);
-      text = impact ? t('inspector.noteJoin', { status: statusText, detail: impact }) : statusText;
-    }
+    } else text = finding ? diagnosis(finding) : configurationItemStatusText(node, status, graphT, t);
   } else if (status === 'changed') {
     tone = 'gold';
     const removing = node.membership.actual && !node.membership.proposed;
@@ -355,15 +385,15 @@ function ItemNote({
     } else {
       text = configurationItemStatusText(node, status, graphT, t);
     }
-  } else if (warning) {
+  } else if (finding) {
     tone = 'muted';
-    text = graphT(localPreviewDiagnosticItemMessageKeys(warning).title);
+    text = diagnosis(finding);
   } else return null;
-  const action = status === 'action' && runConflictAction ? localPreviewConflictNodeAction(fixTarget) : null;
+  const action = status === 'action' ? localPreviewConflictNodeAction(fixTarget) : null;
   const actionLabel = action === null ? null
     : fixTarget === node && action.kind === 'cancel-package-install' ? t('note.cancelInstall')
       : localPreviewConflictNodeActionLabel(action, labelOf(fixTarget.nodeId), graphT);
-  const showChecks = onShowChecks && (status === 'action' || (status !== 'changed' && warning));
+  const showChecks = status === 'action' || finding !== undefined;
   return (
     <div className={styles.note} data-tone={tone} role="status">
       <TriangleAlert aria-hidden="true" className={styles.note__icon} />
@@ -372,17 +402,9 @@ function ItemNote({
         <div className={styles.note__actions}>
           {action ? (
             <Button
-              aria-busy={pending || undefined}
-              disabled={pending}
-              onClick={() => {
-                setPending(true);
-                const conflictAction = runConflictAction!;
-                fork(Effect.ensuring(
-                  // The action reports its own failure; the note only stops showing it as pending.
-                  Effect.ignore(portStep(() => conflictAction(action))),
-                  Effect.sync(() => setPending(false)),
-                ));
-              }}
+              aria-busy={busy || undefined}
+              disabled={busy}
+              onClick={() => void run(fixTarget.nodeId, () => runConflictAction(action))}
               size="sm"
               type="button"
               variant="outline"
@@ -391,8 +413,11 @@ function ItemNote({
             </Button>
           ) : null}
           {showChecks ? (
-            <Button onClick={onShowChecks} size="sm" type="button" variant="outline">{t('inspector.showInChecks')}</Button>
+            <Button onClick={() => onShowChecks({ nodeId: node.nodeId })} size="sm" type="button" variant="outline">
+              {t('inspector.showInChecks')}
+            </Button>
           ) : null}
+          {failureOf(fixTarget.nodeId)}
         </div>
       ) : null}
     </div>
@@ -530,13 +555,19 @@ export function ConfigurationChecksPane({
   onSelectItem,
   runConflictAction,
   injectionReset,
+  findingActions,
+  checksTarget = null,
+  applySwitchAction,
+  restoreReplacementTargets,
+  mutationDisabled,
   variant = 'inspector',
   summaryAction,
 }: Readonly<Pick<ConfigurationInspectorProps,
   'analysis' | 'graph' | 'overlay' | 'statuses' | 'labelOf' | 'dependentsOf' | 'onSelectItem' | 'runConflictAction' | 'injectionReset'
+  | 'findingActions' | 'checksTarget' | 'applySwitchAction' | 'restoreReplacementTargets' | 'mutationDisabled'
 > & {
   variant?: 'inspector' | 'sheet';
-  /** Auto-resolve, in the inspector's summary note. */
+  /** The inspector shows these actions in its summary note. */
   summaryAction?: ReactNode;
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
@@ -544,25 +575,72 @@ export function ConfigurationChecksPane({
   const { locale } = useLocale();
   const resolveId = useId();
   const noticeId = useId();
-  const [pending, setPending] = useState<string | null>(null);
+  const { pending, busy, failureOf, run } = useConfigurationAction(mutationDisabled);
+  const paneRef = useRef<HTMLDivElement | null>(null);
+  // Opened from an item, the pane starts at what it says about that item.
+  useEffect(() => {
+    if (checksTarget === null) return;
+    const opened = paneRef.current?.querySelector<HTMLElement>('[data-opened]');
+    opened?.scrollIntoView?.({ block: 'nearest' });
+    opened?.focus({ preventScroll: true });
+  }, [checksTarget]);
   const nodes = new Map(graph.nodes.map((node) => [node.nodeId, node] as const));
-  const links: ConfigurationFindingLinks = { has: (nodeId) => nodes.has(nodeId), onSelectItem };
-  const item = (nodeId: string) => findingItem(nodeId, labelOf(nodeId));
-  const run = (key: string, action: LocalPreviewConflictNodeAction) => {
-    if (pending !== null) return;
-    setPending(key);
-    fork(Effect.ensuring(
-      // The action reports its own failure; the sheet only stops showing it as pending.
-      Effect.ignore(portStep(() => runConflictAction(action))),
-      Effect.sync(() => setPending(null)),
-    ));
+  const links: ConfigurationFindingLinks = {
+    has: (nodeId) => nodes.has(nodeId),
+    onSelectItem,
+    entryAction(detail) {
+      const { entryId } = detail;
+      const directory = detail.kind === 'static-directory';
+      const name = directory ? detail.title : detail.source?.title ?? entryId;
+      return { failure: failureOf(entryId), button: (
+        <Button
+          aria-busy={pending === entryId || undefined}
+          aria-label={t(directory ? 'checks.disableNamed' : 'checks.restoreNamed', { name })}
+          disabled={busy}
+          onClick={() => void run(entryId, () => directory
+            ? applySwitchAction({ kind: 'set-entry-enabled', owner: { kind: 'core', id: DAOYUAN_CORE_ID }, entryId, enabled: false })
+            : restoreReplacementTargets([{ packageId: detail.packageId, entryId }]))}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {t(directory ? 'checks.disableDirectory' : 'checks.restoreEntry')}
+        </Button>
+      ) };
+    },
   };
+  const item = (nodeId: string) => findingItem(nodeId, labelOf(nodeId));
   const sheet = variant === 'sheet';
-  const notices = overlay.items.filter(({ severity }) => severity === 'warning');
   const counts = configurationChecksSummary(graph, overlay, statuses);
-  const { blocked, unnamed } = counts;
+  const { blocked, unnamed, notices } = counts;
+  const opened = checksTarget && (itemFinding(overlay, checksTarget)?.code ?? checksTarget.nodeId);
+  // The finding that blocks on one reset entry restores it on its own line.
+  const resetFinding = injectionReset && overlay.items.find(({ code }) => (
+    code === 'INJECTION_ENTRIES_RESET' || (code === 'CHARACTER_POOL_SLOT_INVALID' && injectionReset.targets.length > 1)
+  ));
+  const resetAction = injectionReset && resetFinding && (
+    <Fragment key="injection-reset">
+      <Button
+        disabled={busy}
+        onClick={() => void run('injection-reset', () => restoreReplacementTargets(injectionReset.targets))}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        {t('injection.reset.restore')}
+      </Button>
+      {failureOf('injection-reset')}
+    </Fragment>
+  );
+  const sessionActions = (finding: OverlayFinding) => {
+    const action = findingActions?.[finding.code];
+    return [
+      ...(finding === resetFinding ? [resetAction] : []),
+      ...(action ? [<Fragment key="session">{action}</Fragment>] : []),
+    ];
+  };
 
-  // The core can't be removed, so what builds on it is no impact of a finding.
+  // What builds on an item matters where the way out removes it, which the core never is.
   const impactOf = (nodeIds: readonly string[]) => {
     const nodeId = nodeIds.find((id) => nodes.get(id)?.kind !== 'core' && dependentsOf(id).length > 0);
     if (nodeId === undefined) return null;
@@ -606,8 +684,9 @@ export function ConfigurationChecksPane({
       </Button>
     );
   };
-  // Cancelling a pending installation comes first, as the gentler fix; removing what is installed follows. The
-  // item's name stands by its icon: a conflict offers one for each side, and a touch screen shows no tooltip.
+  // Cancelling a pending installation comes first, as the gentler fix, and alone on a phone card; removing what is
+  // installed follows. The item's name stands by its icon: a conflict offers one for each side, and a touch screen
+  // shows no tooltip.
   const fixes = (key: string, nodeIds: readonly string[]) => [...nodeIds].sort((left, right) => (
     Number(nodes.get(right)?.membership.actual === false) - Number(nodes.get(left)?.membership.actual === false)
   )).flatMap((nodeId) => {
@@ -623,8 +702,8 @@ export function ConfigurationChecksPane({
         <Button
           aria-busy={pending === actionKey || undefined}
           aria-label={label}
-          disabled={pending !== null}
-          onClick={() => run(actionKey, action)}
+          disabled={busy}
+          onClick={() => void run(actionKey, () => runConflictAction(action))}
           size="icon-sm"
           title={label}
           type="button"
@@ -632,9 +711,10 @@ export function ConfigurationChecksPane({
         >
           <Icon aria-hidden="true" />
         </Button>
+        {failureOf(actionKey)}
       </span>
     )];
-  });
+  }).slice(0, sheet ? 1 : undefined);
   const card = (
     key: string,
     severity: 'blocked' | 'warning',
@@ -644,7 +724,13 @@ export function ConfigurationChecksPane({
     actions: readonly ReactNode[],
     entryButton: ReactNode = null,
   ) => (
-    <article className={styles.finding} data-sev={severity} key={key}>
+    <article
+      className={styles.finding}
+      data-opened={key === opened || undefined}
+      data-sev={severity}
+      key={key}
+      tabIndex={key === opened ? -1 : undefined}
+    >
       <div className={styles.finding__top}>
         <span className={styles.finding__category}>
           {severity === 'blocked' ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
@@ -655,8 +741,7 @@ export function ConfigurationChecksPane({
         {focusButton(focusId)}
       </div>
       {body}
-      {/* A phone card offers the gentler fix alone. */}
-      {actions.length > 0 ? <div className={styles.iacts}>{sheet ? actions.slice(0, 1) : actions}</div> : null}
+      {actions.length > 0 ? <div className={styles.iacts}>{actions}</div> : null}
     </article>
   );
 
@@ -723,17 +808,16 @@ export function ConfigurationChecksPane({
   const summaryDescription = tone === 'danger' && counts.toResolve > 0
     ? [
         t(counts.toResolve === 1 ? 'checks.summaryResolveOne' : 'checks.summaryResolve', { count: counts.toResolve }),
-        blocked.some(({ nodeIds }) => nodeIds.length === 0)
-          ? t('checks.summaryWithoutNode')
-          : counts.folded ? t('checks.summaryGrouped', { count: counts.needNothing, total: counts.total }) : null,
+        counts.folded && blocked.every(({ nodeIds }) => nodeIds.length > 0)
+          ? t('checks.summaryGrouped', { count: counts.needNothing, total: counts.total }) : null,
       ].filter(Boolean).join(locale === 'zh' ? '' : ' ')
     : summary.description;
   const summaryTone = tone === 'danger' || tone === 'warning' ? tone : 'muted';
   const SummaryIcon = SUMMARY_ICONS[summaryTone];
 
   return (
-    <div className={styles.pane}>
-      {sheet ? null : (
+    <div className={styles.pane} ref={paneRef}>
+      {sheet && (counts.toResolve > 0 || notices.length > 0) ? null : (
         <div className={styles.note} data-tone={summaryTone === 'warning' ? 'muted' : summaryTone} role="status">
           <SummaryIcon aria-hidden="true" className={styles.note__icon} />
           <p><strong>{summary.title}{locale === 'zh' ? '。' : '.'}</strong>{locale === 'zh' ? '' : ' '}{summaryDescription}</p>
@@ -745,9 +829,8 @@ export function ConfigurationChecksPane({
           <h4 className={styles.section__head} id={resolveId}>{t('checks.affected')} · {counts.toResolve}</h4>
           {blocked.map((finding) => {
             const copy = localPreviewDiagnosticFindingCopy(finding, graph, locale, graphT);
-            const impact = impactOf(finding.nodeIds);
+            const impact = localPreviewDiagnosticCategoriesV1[finding.code] === 'relation' ? impactOf(finding.nodeIds) : null;
             const conflict = conflictCopy(finding);
-            const reset = finding.code === 'CHARACTER_POOL_SLOT_INVALID' ? injectionReset : undefined;
             return card(finding.code, 'blocked', copy.category, finding.nodeIds[0], conflict ? (
               <>
                 <h5><FindingText links={links} text={conflict.title} /></h5>
@@ -757,9 +840,9 @@ export function ConfigurationChecksPane({
             ) : (
               <>
                 <FindingBody affected={affectedItems(copy.affected)} copy={copy} impact={impact} links={links} />
-                {reset ? <FindingGuidance>{reset.text}</FindingGuidance> : null}
+                {finding === resetFinding && <FindingGuidance>{injectionReset?.text}</FindingGuidance>}
               </>
-            ), [...(reset ? [reset.action] : []), ...fixes(finding.code, finding.nodeIds)], openEntry(finding));
+            ), [...sessionActions(finding), ...fixes(finding.code, finding.nodeIds)], openEntry(finding));
           })}
           {unnamed.map((node) => {
             const code = node.diagnosticCodes[0];
@@ -769,7 +852,7 @@ export function ConfigurationChecksPane({
               <>
                 <h5><FindingText links={links} text={missing?.title ?? [item(node.nodeId)]} /></h5>
                 {missing ? null : <p>{configurationItemStatusText(node, 'action', graphT, t)}</p>}
-                {impactOf([node.nodeId])}
+                {missing || node.attention === 'conflict' ? impactOf([node.nodeId]) : null}
                 {missing ? <FindingGuidance><FindingText links={links} text={missing.guidance} /></FindingGuidance> : null}
               </>
             ), fixes(node.nodeId, [node.nodeId]));
@@ -783,7 +866,7 @@ export function ConfigurationChecksPane({
             const copy = localPreviewDiagnosticFindingCopy(finding, graph, locale, graphT);
             return card(finding.code, 'warning', copy.category, finding.nodeIds[0], (
               <FindingBody affected={affectedItems(copy.affected)} copy={copy} impact={null} links={links} />
-            ), []);
+            ), sessionActions(finding));
           })}
         </section>
       ) : null}
@@ -816,6 +899,9 @@ type ConfigurationDetailsProps = Pick<
   | 'selection'
   | 'setPackageIntent'
   | 'statuses'
+  | 'overlay'
+  | 'runConflictAction'
+  | 'onShowChecks'
 > & Readonly<{
   /**
    * The desktop inspector heads an item with its identity block and a note on what it needs, then lays out its
@@ -823,9 +909,6 @@ type ConfigurationDetailsProps = Pick<
    * its compact identity line and the shipped detail.
    */
   variant?: 'inspector' | 'sheet';
-  overlay?: LocalPreviewDiagnosticOverlayViewModelV1;
-  runConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
-  onShowChecks?(): void;
 }>;
 
 /** The selection's details: an item with its relations and entries, a group's breakdown or a missing requirement. */
@@ -893,15 +976,16 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
       </section>
     );
     details = (
-      <div className={styles.pane} data-detail="item" key={itemKey(selection)}>
+      <div className={styles.pane} data-detail="item" key={itemKey(selection)} tabIndex={-1}>
         {!sheet && <ItemIdentity selection={selection} labelOf={labelOf} />}
-        {node && props.overlay && !group && (
+        {node && !group && (
           <ItemNote
             conflictsOf={conflictsOf}
             dependentsOf={dependentsOf}
             graph={props.graph}
             labelOf={labelOf}
             node={node}
+            onSelectItem={onSelectItem}
             onShowChecks={props.onShowChecks}
             overlay={props.overlay}
             runConflictAction={props.runConflictAction}
@@ -929,8 +1013,12 @@ export function ConfigurationDetails(props: ConfigurationDetailsProps) {
             entryContent={props.entryContent}
             detail={selection.detail}
             group={selection.group}
+            entryChecks={new Set(props.overlay.items.flatMap(({ details: lines }) => (
+              lines.flatMap(line => 'entryId' in line && line.entryId ? [line.entryId] : [])
+            )))}
             entryId={selection.entryId}
             node={node}
+            onShowChecks={(entryId) => props.onShowChecks({ nodeId: selection.node.nodeId, entryId })}
             restoreReplacementTargets={props.restoreReplacementTargets}
             relations={relations}
             setPackageIntent={props.setPackageIntent}
@@ -974,9 +1062,6 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
     overlay,
     diff,
     statuses,
-    labelOf,
-    dependentsOf,
-    onSelectItem,
     undoDepth,
     mutationDisabled,
     onUndo,
@@ -1044,25 +1129,15 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
         ))}
       </div>
       {panel('details', (
-        <ConfigurationDetails {...props} onShowChecks={() => onTabChange('checks')} variant="inspector" />
+        <ConfigurationDetails {...props} variant="inspector" />
       ))}
       {panel('checks', hasCard ? (
-        <ConfigurationChecksPane
-          analysis={props.analysis}
-          dependentsOf={dependentsOf}
-          graph={graph}
-          injectionReset={props.injectionReset}
-          labelOf={labelOf}
-          onSelectItem={onSelectItem}
-          overlay={overlay}
-          runConflictAction={props.runConflictAction}
-          statuses={statuses}
-          summaryAction={props.checksAction}
-        />
+        <ConfigurationChecksPane {...props} summaryAction={props.checksAction} />
       ) : <p className={styles.placeholder}>{t('inspector.noCard')}</p>)}
       {panel('adjustments', hasCard ? (
         <>
           <div className={styles.pane}>
+            {props.plannedEffects}
             {diff.summary.hasChanges ? (
               <p className={styles.adjustments__intro}>
                 {t(surface === 'tavern' ? 'adjustments.introTavern' : 'adjustments.intro', {

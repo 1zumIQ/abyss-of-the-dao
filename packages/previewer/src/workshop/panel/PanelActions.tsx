@@ -100,7 +100,7 @@ export function PanelActions({
         ) : null}
         {state.undoDepth > 0 ? (
           <Button
-            aria-label={t("reset_all_adjustments_value_changes", { value1: state.undoDepth })}
+            aria-label={t("reset_all_adjustments_value_changes", { value1: state.projection.diff.summary.changedNodes })}
             className={styles.historyButton}
             disabled={mutationDisabled}
             onClick={() => void actions.resetChanges()}

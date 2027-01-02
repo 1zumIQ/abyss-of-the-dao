@@ -8,6 +8,7 @@ import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configurat
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 
+import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
@@ -49,6 +50,7 @@ import {
   type ConfigurationOverviewNodeV1,
   type ConfigurationOverviewV1,
   type ConfigurationSearchHitV1,
+  type LocalPreviewActionResult,
   type LocalPreviewBundle,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type ConfigurationItemStatusV1,
@@ -78,12 +80,13 @@ import {
   ConfigurationDetails,
   ConfigurationInspector,
   configurationItemSheetIdentity,
+  type ConfigurationChecksTarget,
   type ConfigurationInspectorProps,
   type ConfigurationInspectorSelection,
   type ConfigurationInspectorTab,
 } from './configuration/ConfigurationInspector';
 import { useConfigurationDetail, type ConfigurationDetailActions } from './configuration/ConfigurationItemDetail';
-import { ConfigurationMap, ConfigurationMapStats, type ConfigurationMapStat } from './configuration/ConfigurationMap';
+import { ConfigurationMap, ConfigurationMapStats, type ConfigurationMapStat, type ConfigurationSourceStatus } from './configuration/ConfigurationMap';
 
 import {
   ConfigurationPhone,
@@ -140,6 +143,9 @@ export type ConfigurationEmptyCanvasFile = Readonly<{
   onDropFile(file: File): void;
 }>;
 
+/** A host's ask to show one view of the whole card; a new object asks again. */
+export type ConfigurationViewRequest = Readonly<{ view: ConfigurationPhoneChecksTab }>;
+
 function draggingFiles(event: DragEvent<HTMLElement>): boolean {
   return [...event.dataTransfer.types].includes('Files');
 }
@@ -155,9 +161,15 @@ function isJsonFile(file: File): boolean {
  */
 function EmptyCanvas({
   surface,
+  status,
   file,
   task,
-}: Readonly<{ surface: ConfigurationSurface; file?: ConfigurationEmptyCanvasFile; task?: ReactNode }>) {
+}: Readonly<{
+  surface: ConfigurationSurface;
+  status: ConfigurationSourceStatus | undefined;
+  file?: ConfigurationEmptyCanvasFile;
+  task?: ReactNode;
+}>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
@@ -199,8 +211,8 @@ function EmptyCanvas({
           role={droppable ? 'region' : undefined}
         >
           <span aria-hidden="true" className={styles.drop__icon}><IdCard /></span>
-          <h3>{t(tavern ? 'map.emptyTavern.title' : 'map.empty.title')}</h3>
-          <p>{t(tavern ? 'map.emptyTavern.text' : 'map.empty.text')}</p>
+          <h3>{status?.title ?? t(tavern ? 'map.emptyTavern.title' : 'map.empty.title')}</h3>
+          <p>{status?.text ?? t(tavern ? 'map.emptyTavern.text' : 'map.empty.text')}</p>
           {/* Tavern's card offers the page task, Read character or its busy step, as the board does. */}
           {tavern ? task ?? null : picker ? picker.action : null}
           <p className={styles.drop__hint}>
@@ -279,8 +291,9 @@ const publisherLabelCollator = new Intl.Collator();
 
 export interface ConfigurationWorkbenchProps extends ConfigurationDetailActions {
   bundles?: readonly LocalPreviewBundle[];
-  poolNotice?: ReactNode;
-  /** What a reimport reset for Workshop Injection, offered beside the check that it blocks. */
+  findingActions?: ConfigurationInspectorProps['findingActions'];
+  plannedEffects?: ReactNode;
+  /** What a reimport reset for Workshop Injection, offered beside the finding that names it. */
   injectionReset?: ConfigurationInspectorProps['injectionReset'];
   /** The session's own word on the check: a recheck keeps the graph's last verdict and findings. */
   analysis: LocalPreviewAnalysis;
@@ -299,11 +312,11 @@ export interface ConfigurationWorkbenchProps extends ConfigurationDetailActions 
   onResetAll(): void;
   /**
    * The 56px command bar above the workbench: title, file or Tavern task, verdict and actions. A host that frames
-   * the workbench draws its own bar instead and opens Checks through `checksRequest`.
+   * the workbench draws its own bar instead and opens Checks through `viewRequest`.
    */
   commandBar?(controls: ConfigurationWorkbenchCommandBarControls): ReactNode;
-  /** Each new value opens Checks, as the command bar's verdict does: for a host that draws the verdict itself. */
-  checksRequest?: number;
+  /** Each new request opens a view of the whole card, from a verdict or a notification the host draws itself. */
+  viewRequest?: ConfigurationViewRequest | null;
   /**
    * What the desktop layout takes its breakpoints from: the viewport on the page, or the workbench's own width
    * inside a host's fixed frame, such as the directory's Preview dock.
@@ -320,10 +333,11 @@ export interface ConfigurationWorkbenchProps extends ConfigurationDetailActions 
    * here. Without one, as in the directory's Preview dock, the rail follows its width alone.
    */
   railToggle?: ComponentType<ConfigurationRailToggle>;
-  /** Auto-resolve: in the inspector's Checks note, and over the phone Checks tab, whose Adjustments tab draws Undo and Reset all. */
+  /** Auto-resolve beside Undo in Checks. Reset all stays in Adjustments. */
   checksActions?: ReactNode;
-  /** Tavern while its session connects: the phone's empty page says so. */
-  tavernConnecting?: boolean;
+  sourceStatus?: ConfigurationSourceStatus;
+  /** The host's own failure, kept in reach over the phone's sheets and results, which cover its notification. */
+  phoneNotice?: ReactNode;
   /** The file picker's Select JSON file and drop target on the desktop's empty canvas. */
   emptyCanvas?: ConfigurationEmptyCanvasFile;
   /** In Tavern, the page task the empty canvas offers before a character is read. */
@@ -344,7 +358,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     initialSelectedNodeId = null,
     onSelectedNodeIdChange,
     commandBar,
-    checksRequest = 0,
+    viewRequest = null,
     breakpoints = 'viewport',
     surface = 'file',
     layout = 'desktop',
@@ -478,7 +492,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   ), [isCore, labelOf, t]);
 
   const { detail, loadedEntries } = useConfigurationDetail(selectedBundle ? core ?? null : selectedItem, props);
-  const { retry } = detail;
+  const retry = detail.visible.status === 'failed' ? detail.retry : null;
   // Opening a detail populates the title cache. Index it only when the global search needs it.
   const hasQuery = query.trim().length > 0;
   const searching = phone ? phoneSheet === 'search' : searchOpen;
@@ -734,8 +748,16 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return null;
   }, [categories, displayed, focus, groupsById, panel, selection, tab]);
 
-  const { applySwitchAction, setPackageIntent, poolNotice } = props;
-  const runConflictAction = useCallback((action: LocalPreviewConflictNodeAction): Promise<boolean> => (
+  const { applySwitchAction, setPackageIntent } = props;
+  const checksActions = props.undoDepth > 0 ? (
+    <>
+      {props.checksActions}
+      <Button disabled={props.mutationDisabled} onClick={props.onUndo} size="sm" type="button" variant="outline">
+        {t('checks.undo')}
+      </Button>
+    </>
+  ) : props.checksActions;
+  const runConflictAction = useCallback((action: LocalPreviewConflictNodeAction): Promise<LocalPreviewActionResult> => (
     setPackageIntent(action.packageId, action.kind === 'remove-package' ? { operation: 'remove' } : { operation: 'clear' })
   ), [setPackageIntent]);
 
@@ -749,18 +771,27 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     : selectedGroup ? { kind: 'group', group: selectedGroup }
       : selectedMissing ? { kind: 'missing', missing: selectedMissing } : null;
   const mapSelectedId = mapItem?.nodeId ?? selectedGroup?.id ?? selectedMissing?.id ?? null;
-  const openChecks = useCallback(() => {
+  const [checksTarget, setChecksTarget] = useState<ConfigurationChecksTarget | null>(null);
+  // From an item, Checks opens at its finding and keeps the selection, so the way back is the item.
+  const showChecks = useCallback((target: ConfigurationChecksTarget | null) => {
+    setChecksTarget(target);
     setTab('checks');
-    setSelection(null);
-    setPanel(null);
     setChecksTab('checks');
     setPhoneSheet('checks');
   }, []);
-  // A host's own verdict asks for Checks by changing the request.
-  const [seenChecksRequest, setSeenChecksRequest] = useState(checksRequest);
-  if (seenChecksRequest !== checksRequest) {
-    setSeenChecksRequest(checksRequest);
-    openChecks();
+  const openView = useCallback((view: ConfigurationPhoneChecksTab) => {
+    showChecks(null);
+    setTab(view);
+    setChecksTab(view);
+    setSelection(null);
+    setPanel(null);
+  }, [showChecks]);
+  const openChecks = useCallback(() => openView('checks'), [openView]);
+  // A request can come before the workbench that answers it, which the dock mounts as it opens.
+  const [seenViewRequest, setSeenViewRequest] = useState<ConfigurationViewRequest | null>(null);
+  if (seenViewRequest !== viewRequest) {
+    setSeenViewRequest(viewRequest);
+    if (viewRequest) openView(viewRequest.view);
   }
   // The phone's Fit view lives in the shell's float slot; each request fits the map again.
   const [fitRequest, setFitRequest] = useState(0);
@@ -838,6 +869,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     isCore,
     labelOf,
     onSelect: selectMapNode,
+    sourceStatus: props.sourceStatus,
     overview: displayed,
     selectedId: mapSelectedId,
     builtinCount: bundles.size,
@@ -872,7 +904,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       <>
         {phoneChrome?.(phoneControls)}
         <ConfigurationPhone
-          poolNotice={poolNotice}
           browse={hasCard ? (
             <ConfigurationCategoryTiles
               categories={categories}
@@ -887,7 +918,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           checks={{
             count: configurationChecksSummary(graph, overlay, statuses).badgeCount,
             adjustments: diff.summary.changedNodes,
-            actions: props.checksActions,
+            actions: checksActions,
             adjustmentActions: (
               <AdjustmentActions
                 mutationDisabled={props.mutationDisabled}
@@ -903,6 +934,11 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 dependentsOf={dependentsOf}
                 graph={graph}
                 injectionReset={props.injectionReset}
+                findingActions={props.findingActions}
+                checksTarget={checksTarget}
+                applySwitchAction={applySwitchAction}
+                restoreReplacementTargets={props.restoreReplacementTargets}
+                mutationDisabled={props.mutationDisabled}
                 labelOf={labelOf}
                 onSelectItem={selectItem}
                 overlay={overlay}
@@ -911,10 +947,16 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 variant="sheet"
               />
             ),
-            diff: <div className={styles.pane}><ConfigurationDiffList diff={diff} variant="compact" /></div>,
+            diff: (
+              <div className={styles.pane}>
+                {props.plannedEffects}
+                <ConfigurationDiffList diff={diff} variant="compact" />
+              </div>
+            ),
           }}
           checksTab={checksTab}
-          connecting={props.tavernConnecting}
+          sourceStatus={props.sourceStatus}
+          notice={props.phoneNotice}
           hasCard={hasCard}
           item={itemTitle !== null ? {
             title: itemTitle,
@@ -944,9 +986,11 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 onToggleGroupMembers={toggleGroupMembers}
                 groupOf={groupOf}
                 onSelectGroup={selectGroup}
+                onShowChecks={showChecks}
                 overlay={overlay}
                 rangeOf={rangeOf}
                 requirementsOf={requirementsOf}
+                runConflictAction={runConflictAction}
                 selection={inspectorSelection}
                 setPackageIntent={setPackageIntent}
                 statuses={statuses}
@@ -1002,7 +1046,6 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
         />
       ) : null}
       {commandBar?.({ openChecks })}
-      {poolNotice}
       <div className={styles.work} data-rail={railExpanded ? 'expanded' : 'collapsed'} ref={workRef}>
         <ConfigurationBrowseRail
           categories={hasCard ? categories : null}
@@ -1032,7 +1075,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
               <span className={styles.head__meta}>{t('map.metaWhole', { items: 0 })}</span>
             </div>
             <ConfigurationMapStats stats={stats} />
-            <EmptyCanvas file={props.emptyCanvas} surface={surface} task={props.emptyCanvasTask} />
+            <EmptyCanvas file={props.emptyCanvas} status={props.sourceStatus} surface={surface} task={props.emptyCanvasTask} />
           </section>
         )}
         <ConfigurationInspector
@@ -1047,6 +1090,8 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           groupOf={groupOf}
           hasCard={hasCard}
           injectionReset={props.injectionReset}
+          findingActions={props.findingActions}
+          plannedEffects={props.plannedEffects}
           isCore={isCore}
           labelOf={labelOf}
           entryContent={props.entryContent}
@@ -1061,6 +1106,8 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           onSelectGroup={selectGroup}
           onSelectItem={selectItem}
           onToggleGroupMembers={toggleGroupMembers}
+          checksTarget={checksTarget}
+          onShowChecks={showChecks}
           onTabChange={setTab}
           onUndo={props.onUndo}
           overlay={overlay}
@@ -1072,7 +1119,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           statuses={statuses}
           surface={surface}
           tab={tab}
-          checksAction={props.checksActions}
+          checksAction={checksActions}
           undoDepth={props.undoDepth}
         />
         {resultsShown ? (

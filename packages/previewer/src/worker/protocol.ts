@@ -47,7 +47,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import { localPreviewProfileViolationSchemaV1, type LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import { directoryInjectionStatusSchema, localPreviewProfileViolationSchemaV1, type LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import {
   localPreviewNoVerdictReasons,
   localPreviewSessionReasons,
@@ -55,7 +55,6 @@ import {
 } from '@daoyuan/previewer/domain/verdict';
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
-import { directoryInjectionReasons, directoryInjectionRecoveries } from '@daoyuan/card-data/directory-injection/contract';
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
 // Listed here because the owner's module loads the verifier, which the page does not need.
@@ -244,11 +243,8 @@ const workerSkippedIntentSchema = z.object({
 /** Workshop Injection of the captured character. What works in chat now and what a save changes are separate facts. */
 const workerInjectionSchema = z.object({
   // The assessment chat uses; null when the card reads its own directories.
-  live: z.object({
-    reason: z.enum(directoryInjectionReasons).nullable(),
-    recovery: z.enum(directoryInjectionRecoveries).nullable(),
-  }).nullable(),
-  // What saving the current plan does; empty while the plan cannot be saved.
+  live: directoryInjectionStatusSchema.nullable(),
+  // Explicit restores are visible immediately. Record and sync require a savable plan.
   pending: z.array(z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('record') }),
     z.object({ kind: z.literal('sync'), from: z.string(), to: z.string() }),
@@ -270,7 +266,6 @@ const workerCardSummarySchema = z.object({
   }).optional(),
   bundleControls: z.object({
     directoryChanged: z.boolean(),
-    directDirectory: z.boolean(),
     bundles: z.array(localPreviewBundleSchema).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   }).optional(),
 });

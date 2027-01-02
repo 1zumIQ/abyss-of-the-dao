@@ -1,5 +1,9 @@
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './projection-schema';
+import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
 import { injectionId } from '@daoyuan/content/workshop-identity';
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import { isEntrySwitchEditable, type LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import type { LocalPreviewDiagnosticSubjectV1 } from '@daoyuan/previewer/domain/actual-state';
 import { matchesCardEntrySourceName } from '@daoyuan/previewer/domain/card-entry-name';
@@ -10,6 +14,8 @@ import {
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
 import {
+  canRepairInjectionEntry,
+  type LocalPreviewReplacementPreview,
   workshopEntryPatchFailureLocation,
   type LocalPreviewReplacementAnalysis,
   type LocalPreviewReplacementIssue,
@@ -31,6 +37,11 @@ export type LocalPreviewDiagnosticDetailV1 =
 export type LocalPreviewDiagnosticDetailsV1 = Readonly<{
   details: readonly LocalPreviewDiagnosticDetailV1[];
   omittedDetailCount: number;
+}>;
+/** What the Worker found of Workshop Injection in the captured books. */
+export type LocalPreviewProjectionInjection = Readonly<{
+  live: DirectoryInjectionStatus | null;
+  resets: readonly Readonly<{ target: WorkshopEntryPatchTarget; title: string }>[];
 }>;
 type LocalPreviewReplacementDetailV1 = Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>;
 type LocalPreviewDetailContributorV1 = LocalPreviewReplacementDetailV1['contributors'][number];
@@ -185,6 +196,26 @@ function boundedDetails(details: readonly LocalPreviewDiagnosticDetailV1[], omit
   });
 }
 
+/** Use the proposed switches, so closing or undoing one directory updates Checks immediately. */
+export function presentEnabledStaticDirectories(state: LocalPreviewProposalStateV1): LocalPreviewDiagnosticDetailsV1 {
+  const directories = state.actual?.core?.staticDirectories;
+  if (!directories || !state.core) return boundedDetails([]);
+  const entries = workshopEntriesById(state.core.entries);
+  return boundedDetails(directories.flatMap(({ entryId, uid, title }) => {
+    const entry = entries.get(entryId);
+    return entry?.enabled ? [{
+      kind: 'static-directory' as const, entryId, uid, title: bounded(title), editable: isEntrySwitchEditable(entry),
+    }] : [];
+  }));
+}
+
+/** The installed entries a reimport returned to the card's original, before the plan restores them. */
+export function presentResetInjectionEntries(entries: LocalPreviewProjectionInjection['resets']): LocalPreviewDiagnosticDetailsV1 {
+  return boundedDetails(entries.map(({ target, title }) => (
+    { kind: 'reset-entry', entryId: bounded(target.entryId), title: bounded(title) }
+  )));
+}
+
 function replacementDetail(
   reason: LocalPreviewReplacementDetailV1['reason'],
   target: Readonly<{ packageId: string; entryId: string }>,
@@ -215,15 +246,17 @@ function replacementDetail(
 /** What injection found wrong with one entry, and the other packages that patch it. */
 function characterPoolDetail(
   issue: Exclude<LocalPreviewReplacementIssue, { kind: 'target' }>,
-  targets: LocalPreviewReplacementAnalysis['targets'],
+  analysis: LocalPreviewReplacementAnalysis,
+  preview: LocalPreviewReplacementPreview | null,
 ): LocalPreviewDiagnosticDetailV1 {
   const target = { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId };
-  const patched = targets.find((item) => item.target.packageId === target.packageId && item.target.entryId === target.entryId);
+  const patched = analysis.targets.find((item) => item.target.packageId === target.packageId && item.target.entryId === target.entryId);
   const rows = issue.reason === 'directory' ? boundedFact(issue.rows, 0, LOCAL_PREVIEW_DIRECTORY_ROW_LIMIT) : null;
   return replacementDetail(
     issue.reason, target, issue.coreVersion, null,
     patched?.declarations.filter(({ packageId }) => packageId !== injectionId) ?? [],
     {
+      ...(preview && canRepairInjectionEntry(preview, issue) && { canRestore: true }),
       ...(issue.source && { source: { ...issue.source, title: bounded(issue.source.title) } }),
       ...(issue.reason === 'directory-binding' && issue.observedTitle !== null
         && { observedTitle: bounded(issue.observedTitle) }),
@@ -247,6 +280,7 @@ type LocalPreviewReplacementCheckCodeV1 = typeof replacementDiagnosticCode[keyof
  */
 export function presentLocalPreviewReplacementDetails(
   analysis: LocalPreviewReplacementAnalysis | null,
+  preview: LocalPreviewReplacementPreview | null = null,
 ): Readonly<Partial<Record<LocalPreviewReplacementCheckCodeV1, LocalPreviewDiagnosticDetailsV1>>> {
   const byCode = new Map<LocalPreviewReplacementCheckCodeV1, LocalPreviewDiagnosticDetailV1[]>();
   const add = (code: LocalPreviewReplacementCheckCodeV1, detail: LocalPreviewDiagnosticDetailV1) => {
@@ -257,7 +291,7 @@ export function presentLocalPreviewReplacementDetails(
   for (const issue of analysis?.issues ?? []) {
     add(replacementIssueCode(issue), issue.kind === 'target'
       ? replacementDetail(issue.reason, issue.target, issue.ownerVersion, null, [issue.declaration])
-      : characterPoolDetail(issue, analysis!.targets));
+      : characterPoolDetail(issue, analysis!, preview));
   }
   for (const target of analysis?.targets ?? []) {
     switch (target.status) {
@@ -351,6 +385,7 @@ export function presentLocalPreviewTavernApplyEvidence(
 /** The rejected Tavern apply check, with its bounded package and entry IDs. */
 export function presentLocalPreviewTavernApplyRejection(
   rejection: LocalPreviewTavernApplyRejectionV1,
+  entryTitle: string | null,
 ): LocalPreviewDiagnosticDetailV1 {
   return Object.freeze({
     kind: 'tavern-apply-rejection',
@@ -358,6 +393,8 @@ export function presentLocalPreviewTavernApplyRejection(
     code: workshopTavernApplyPlanErrorCodeV1(rejection.reason),
     packageId: bounded(rejection.packageId),
     entryId: bounded(rejection.entryId),
+    entryTitle: bounded(entryTitle),
+    ...(rejection.evidence && { evidence: rejection.evidence }),
   });
 }
 

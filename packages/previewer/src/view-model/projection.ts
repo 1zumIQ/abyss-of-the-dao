@@ -1,4 +1,5 @@
-import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { DirectoryInjectionReason, DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
+import { injectionId, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -16,6 +17,7 @@ import {
   type LocalPreviewPackageBatchMemberV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
+  type LocalPreviewActualDiagnosticCode,
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
@@ -25,6 +27,7 @@ import {
   isLocalPreviewRepairAvailableV1,
   isLocalPreviewVerdictApplicableV1,
   localPreviewReplacementCheckDiagnosticsV1,
+  type LocalPreviewCheckDiagnosticCode,
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
 } from '@daoyuan/previewer/domain/verdict';
@@ -57,11 +60,14 @@ import {
   type LocalPreviewDiagnosticEvidenceV1,
 } from './diagnostic-overlay';
 import {
+  presentEnabledStaticDirectories,
   presentLocalPreviewIneligibleReleases,
   presentLocalPreviewReplacementDetails,
   presentLocalPreviewTavernApplyEvidence,
   presentLocalPreviewTavernApplyRejection,
+  presentResetInjectionEntries,
   type LocalPreviewDiagnosticDetailsV1,
+  type LocalPreviewProjectionInjection,
 } from './diagnostic-subjects';
 import {
   createLocalPreviewGraphViewModelV1,
@@ -111,6 +117,9 @@ type LocalPreviewProjectionInputV1 = Readonly<{
    * the planned restores. Null or absent until the Worker derives them.
    */
   replacements?: LocalPreviewReplacementPreview | null;
+  injection?: LocalPreviewProjectionInjection;
+  /** The card's published originals failed to load, so some comparisons have no answer. */
+  originalsUnavailable?: boolean;
 }>;
 
 function hasBlockingActualDiagnostic(actual: LocalPreviewActualStateV1): boolean {
@@ -353,6 +362,8 @@ function targetEvidenceComplete(
 }
 
 type TavernAdmittedVerdict = Readonly<{
+  /** The evidence behind check findings that name nothing in the graph. */
+  details: Partial<Record<LocalPreviewCheckDiagnosticCode, LocalPreviewDiagnosticDetailsV1>>;
   tavernApply: LocalPreviewTavernApplyCapabilityV1;
   verdict: LocalPreviewVerdictResultV1;
   tavernApplyRejection: Readonly<{
@@ -360,6 +371,49 @@ type TavernAdmittedVerdict = Readonly<{
     rejection: LocalPreviewTavernApplyRejectionV1;
   }> | null;
 }>;
+
+/** The capture already has its own finding for these. */
+const capturedInjectionFindings: Readonly<Partial<Record<DirectoryInjectionReason, LocalPreviewActualDiagnosticCode>>> = {
+  'ownership-ambiguous': 'TAVERN_OWNERSHIP_AMBIGUOUS',
+  'managed-worldbook-unbound': 'TAVERN_ORPHAN_BINDING_MARKER',
+  'primary-worldbook-missing': 'TAVERN_PRIMARY_WORLDBOOK_MISSING',
+};
+
+/**
+ * Whether the plan leaves chat without its filter and nothing else says so. A plan with the injection repairs the
+ * controllers and directories or blocks on the one it cannot use; its missing record needs a plan that can be saved.
+ */
+function leavesDirectoriesUnfiltered(
+  { reason, affected, recovery }: DirectoryInjectionStatus,
+  { actual, core }: LocalPreviewProposalStateV1,
+  proposed: LocalPreviewReplacementPreview['proposed'] | undefined,
+  savable: boolean,
+): boolean {
+  if (reason === null || actual?.diagnostics.some(({ code }) => code === capturedInjectionFindings[reason])) return false;
+  if (!proposed || !core?.installedBuiltinDlcs?.includes(injectionId)) return true;
+  return recovery === 'record' ? !savable : affected.length === 0;
+}
+
+/** What the capture or a failed read leaves wrong while the plan itself stands. None of it blocks a save. */
+function captureFindings(
+  state: LocalPreviewProposalStateV1,
+  { injection, originalsUnavailable, replacements }: LocalPreviewProjectionInputV1,
+  blocking: readonly Readonly<{ code: LocalPreviewCheckDiagnosticCode }>[],
+  savable: boolean,
+): TavernAdmittedVerdict['details'] {
+  const blocks = (code: LocalPreviewCheckDiagnosticCode) => blocking.some(diagnostic => diagnostic.code === code);
+  const none: LocalPreviewDiagnosticDetailsV1 = { details: [], omittedDetailCount: 0 };
+  const live = injection?.live;
+  return {
+    ...(live && leavesDirectoriesUnfiltered(live, state, replacements?.proposed, savable)
+      && { DIRECTORY_FILTERING_UNAVAILABLE: { ...none, details: [{ kind: 'directory-injection' as const, ...live }] } }),
+    // A reset that also stops injection is restored from the finding that blocks on it.
+    ...(injection?.resets.length && !blocks('CHARACTER_POOL_SLOT_INVALID')
+      && { INJECTION_ENTRIES_RESET: presentResetInjectionEntries(injection.resets) }),
+    ...(state.poolFallback && { CHARACTER_POOL_UPDATE_UNAVAILABLE: none }),
+    ...(originalsUnavailable && !blocks('REPLACEMENT_ORIGINAL_UNAVAILABLE') && { CARD_ORIGINALS_UNAVAILABLE: none }),
+  };
+}
 
 function proposalVerdict(
   state: LocalPreviewProposalStateV1,
@@ -372,7 +426,9 @@ function proposalVerdict(
       ? 'network-incomplete' : 'complete';
   const checkTarget = phase === 'complete' && state.actual !== null
     && state.actual.cardContext !== 'unsupported-card';
-  const diagnostics = [
+  const staticDirectories = presentEnabledStaticDirectories(state);
+  const diagnostics: Readonly<{ code: LocalPreviewCheckDiagnosticCode }>[] = [
+    ...(checkTarget && staticDirectories.details.length ? [{ code: 'STATIC_DIRECTORY_ENABLED' } as const] : []),
     ...(input.registryIndex
       ? analyzeLocalPreviewHistoricalRelationsV1({ state: graph, registryIndex: input.registryIndex })
         .proposed.diagnosticCodes.map((code) => ({ code }))
@@ -382,19 +438,21 @@ function proposalVerdict(
     ...(checkTarget ? localPreviewReplacementCheckDiagnosticsV1(input.replacements?.proposed ?? null) : []),
   ];
   const closureComplete = checkTarget && targetEvidenceComplete(state, input.closure);
-  const verdict = evaluateLocalPreviewVerdictV1({ state, phase, closureComplete, diagnostics });
-  const tavernApply = phase === 'complete' ? createTavernApplyCapability(input, verdict) : null;
-  const tavernApplyRejection = tavernApply && input.preflightTavernApplyPlan?.(tavernApply);
-  if (!tavernApplyRejection) return { verdict, tavernApply, tavernApplyRejection: null };
-  // Unsupported cards keep their no-verdict status, with the removal failure in the overlay.
+  const evaluate = (codes: typeof diagnostics) => evaluateLocalPreviewVerdictV1({ state, phase, closureComplete, diagnostics: codes });
+  const admitted = evaluate(diagnostics);
+  const capability = phase === 'complete' ? createTavernApplyCapability(input, admitted) : null;
+  const tavernApplyRejection = (capability && input.preflightTavernApplyPlan?.(capability)) ?? null;
+  const tavernApply = tavernApplyRejection ? null : capability;
+  const captured = captureFindings(state, input, diagnostics, tavernApply?.mode === 'source-target');
+  const findings = [
+    // Unsupported cards keep their no-verdict status, with the removal failure in the overlay.
+    ...(tavernApplyRejection ? [{ code: tavernApplyRejection.code }] : []),
+    ...(Object.keys(captured) as LocalPreviewCheckDiagnosticCode[]).map(code => ({ code })),
+  ];
   return {
-    verdict: evaluateLocalPreviewVerdictV1({
-      state,
-      phase,
-      closureComplete,
-      diagnostics: [...diagnostics, { code: tavernApplyRejection.code }],
-    }),
-    tavernApply: null,
+    details: { STATIC_DIRECTORY_ENABLED: staticDirectories, ...captured },
+    verdict: findings.length ? evaluate([...diagnostics, ...findings]) : admitted,
+    tavernApply,
     tavernApplyRejection,
   };
 }
@@ -502,18 +560,29 @@ function ineligibleReleaseDetails(
   return presentLocalPreviewIneligibleReleases([...fromRelations, ...fromResolution]);
 }
 
+/** The title an extension gives the entry, from whichever of its versions the preview holds. */
+function packageEntryTitle(
+  { packageId, entryId }: Pick<LocalPreviewTavernApplyRejectionV1, 'packageId' | 'entryId'>,
+  packageContent: LocalPreviewProjectionInputV1['packageContent'],
+): string | null {
+  for (const inventory of packageContent.values()) {
+    if (inventory.packageId !== packageId) continue;
+    const entry = inventory.entries.find(candidate => candidate.entryId === entryId);
+    if (entry) return entry.title;
+  }
+  return null;
+}
+
 function assembleProjection(
   kind: LocalPreviewProjectionV1['kind'],
   state: LocalPreviewProposalStateV1,
   diff: LocalPreviewDiffV1,
-  verdict: LocalPreviewVerdictResultV1,
+  { verdict, tavernApply, tavernApplyRejection, details }: TavernAdmittedVerdict,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
   packageIntents: LocalPreviewProjectionInputV1['packageIntents'],
   readOnly: boolean,
-  tavernApply: LocalPreviewTavernApplyCapabilityV1,
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
   closureUsage: HydratedReleaseDocumentClosureV1['usage'] | null,
-  tavernApplyRejection: TavernAdmittedVerdict['tavernApplyRejection'],
   sourceOnlyPackageIds: readonly string[],
   replacements: LocalPreviewReplacementPreview | null,
 ): LocalPreviewProjectionV1 {
@@ -529,12 +598,15 @@ function assembleProjection(
   });
   const ineligible = ineligibleReleaseDetails(state, registryIndex);
   const checkDetails: Partial<Record<LocalPreviewVerdictDiagnosticCode, LocalPreviewDiagnosticDetailsV1>> = {
-    ...presentLocalPreviewReplacementDetails(replacements?.proposed ?? null),
+    ...details,
+    ...presentLocalPreviewReplacementDetails(replacements?.proposed ?? null, readOnly ? null : replacements),
     ...(ineligible.details.length === 0 ? {} : { RELEASE_INELIGIBLE: ineligible }),
     ...(tavernApplyRejection === null ? {} : {
       [tavernApplyRejection.code]: {
         details: [
-          presentLocalPreviewTavernApplyRejection(tavernApplyRejection.rejection),
+          presentLocalPreviewTavernApplyRejection(
+            tavernApplyRejection.rejection, packageEntryTitle(tavernApplyRejection.rejection, packageContent),
+          ),
           ...presentLocalPreviewTavernApplyEvidence(tavernApplyRejection.rejection.evidence),
         ],
         omittedDetailCount: 0,
@@ -610,8 +682,8 @@ export function createLocalPreviewProjectionV1(
     input.closure,
   );
   const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
-  const { verdict, tavernApply, tavernApplyRejection } = proposalVerdict(proposal, state, input);
-  const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
+  const admitted = proposalVerdict(proposal, state, input);
+  const kind: LocalPreviewProjectionV1['kind'] = admitted.verdict.status === 'verdict'
     ? 'resolved'
     : input.packageIntents.size > 0 || hasDirectChanges
       ? 'intent-overlay'
@@ -622,14 +694,12 @@ export function createLocalPreviewProjectionV1(
     kind,
     state,
     diff,
-    verdict,
+    admitted,
     input.registryIndex,
     input.packageIntents,
     input.readOnly,
-    tavernApply,
     input.packageContent,
     input.closure?.usage ?? null,
-    tavernApplyRejection,
     sourceOnlyPackageIds,
     replacements,
   );

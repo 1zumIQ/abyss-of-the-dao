@@ -9,7 +9,7 @@ import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyu
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
-import { capturedDirectoryInjection } from './directory-injection';
+import { capturedDirectoryInjection, staticDirectoryEntries } from './directory-injection';
 import { matchesInstalledContent, type InstalledContentComparison } from './installed-content';
 import { previewerEntryKind } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -162,7 +162,7 @@ export function createLocalPreviewCoreReplacementSource(
     if (restored.has(entryId)) return restored.get(entryId)!;
     const located = bindings.get(entryId);
     const capture = located?.status === 'exact' ? capturedBuiltinRecord(entry, snapshot!, located.sourceIndex) : null;
-    const exact = capture && matchesBuiltinBinding(entry.sourceBinding, capture) ? capture : null;
+    const exact = capture && matchesBuiltinBinding(entry, capture) ? capture : null;
     const value = previewerEntryKind(entry.kind).core?.original(entry, exact) ?? null;
     restored.set(entryId, value);
     return value;
@@ -197,7 +197,7 @@ export function createLocalPreviewCoreReplacementSource(
   function canReplace(entryId: string) {
     const entry = definitions.get(entryId);
     const record = entry && capturedBuiltinRecord(entry, snapshot!, bindings.get(entryId)?.sourceIndex);
-    return !!record && matchesBuiltinBinding(entry.sourceBinding, record);
+    return !!record && matchesBuiltinBinding(entry, record);
   }
   /**
    * How the capture of a built-in target compares with what the installed
@@ -224,6 +224,7 @@ export function createLocalPreviewCoreReplacementSource(
   return Object.freeze({
     version,
     preinstalledDlcs: binding.manifest.preinstalledDlcs,
+    staticDirectories: staticDirectoryEntries(binding.manifest),
     definitions,
     verified,
     history,

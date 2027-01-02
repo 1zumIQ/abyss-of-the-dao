@@ -10,6 +10,8 @@ import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-av
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { cleanup } from '@testing-library/react';
 
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
+
 import { presentTestPreviewMessage } from '../../../testing/registry-presentation';
 import type { WorkshopPreviewUiMessage } from './failure-messages';
 import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
@@ -43,8 +45,13 @@ function toast() {
   return screen.queryByRole('alertdialog', { hidden: true });
 }
 
-function dismiss() {
-  fireEvent.click(within(toast()!).getByLabelText(close));
+/** One failure's own warning among those on screen. */
+function toastAbout(text: string) {
+  return screen.queryAllByRole('alertdialog', { hidden: true }).find(({ textContent }) => textContent?.includes(text)) ?? null;
+}
+
+function dismiss(warning = toast()) {
+  fireEvent.click(within(warning!).getByLabelText(close));
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -56,23 +63,47 @@ describe('Workshop preview failure feedback', () => {
     expect(toast()).not.toBeInTheDocument();
   });
 
-  it('keeps both asynchronous failures discoverable in one warning', () => {
-    renderWithNotices(notices(unavailable, { ...actionError, failureId: actionFailureId }));
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(REGISTRY_REASON);
-    expect(alert).toHaveTextContent(importFailed);
+  it('gives each of two concurrent failures its own warning', () => {
+    renderWithNotices(notices(unavailable, actionError));
+    expect(toastAbout(REGISTRY_REASON)).toHaveTextContent(translate(localPreviewMessages, 'en', 'preview_directory_temporarily_unavailable'));
+    expect(toastAbout(importFailed)).toHaveTextContent(translate(localPreviewMessages, 'en', 'preview_action_incomplete'));
+    expect(toastAbout(importFailed)).not.toBe(toastAbout(REGISTRY_REASON));
   });
 
-  it('copies both failures’ IDs and codes', async () => {
+  it.each([
+    ['directory', REGISTRY_REASON, [failureId, 'registry-unavailable'], actionFailureId],
+    ['action', importFailed, [actionFailureId, 'card-invalid'], failureId],
+  ])('copies only the %s failure’s ID and code from its warning', async (_name, text, details, other) => {
     const writeText = vi.fn(async (_text: string) => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     renderWithNotices(notices(unavailable, { ...actionError, failureId: actionFailureId }));
     await act(async () => {
-      fireEvent.click(within(toast()!).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, hidden: true }));
+      fireEvent.click(within(toastAbout(text)!).getByRole('button', { name: diagnosticsMessages.en.copyDiagnostics, hidden: true }));
     });
     expect(writeText).toHaveBeenCalledOnce();
     const copied = writeText.mock.calls[0]![0];
-    for (const detail of [failureId, 'registry-unavailable', actionFailureId, 'card-invalid']) expect(copied).toContain(detail);
+    for (const detail of details) expect(copied).toContain(detail);
+    expect(copied).not.toContain(other);
+  });
+
+  it.each([
+    ['directory', REGISTRY_REASON, importFailed],
+    ['action', importFailed, REGISTRY_REASON],
+  ])('keeps the other failure when the %s warning is dismissed', (_name, dismissed, kept) => {
+    const view = renderWithNotices(notices(unavailable, actionError));
+    dismiss(toastAbout(dismissed));
+    view.rerender(notices(unavailable, actionError));
+    expect(toastAbout(dismissed)).toBeNull();
+    expect(toastAbout(kept)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['directory', available, actionError, importFailed],
+    ['action', unavailable, null, REGISTRY_REASON],
+  ] as const)('keeps the other failure when the %s recovers', (_name, registry, action, kept) => {
+    const view = renderWithNotices(notices(unavailable, actionError));
+    view.rerender(notices(registry, action));
+    expect(toast()).toHaveTextContent(kept);
   });
 
   describe('per-failure send', () => {
@@ -95,7 +126,7 @@ describe('Workshop preview failure feedback', () => {
       expect(upload).toHaveBeenCalledOnce();
     });
 
-    it('sends both failures of one warning once, however often it re-renders', async () => {
+    it('sends each concurrent failure once, however often its warning re-renders', async () => {
       writeErrorReportingPreference(true);
       const registryUpload = vi.fn(async () => 'sent' as const);
       const actionUpload = vi.fn(async () => 'sent' as const);
@@ -115,7 +146,9 @@ describe('Workshop preview failure feedback', () => {
 
       expect(registryUpload).toHaveBeenCalledOnce();
       expect(actionUpload).toHaveBeenCalledOnce();
-      expect(within(toast()!).getByText(diagnosticsUploadMessages.en.sent)).toBeInTheDocument();
+      for (const text of [REGISTRY_REASON, importFailed]) {
+        expect(within(toastAbout(text)!).getByText(diagnosticsUploadMessages.en.sent)).toBeInTheDocument();
+      }
     });
 
     it('offers no switch when the deployment cannot report', () => {
@@ -125,7 +158,7 @@ describe('Workshop preview failure feedback', () => {
     });
   });
 
-  it('clears the warning when both failures recover', () => {
+  it('clears the warnings when both failures recover', () => {
     const view = renderWithNotices(notices(unavailable, actionError));
     view.rerender(notices(idle, null));
     expect(toast()).not.toBeInTheDocument();
@@ -147,24 +180,14 @@ describe('Workshop preview failure feedback', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(importFailed);
   });
 
-  it('shows a new failure without the one dismissed before it', () => {
-    const view = renderWithNotices(notices(unavailable, null));
-    dismiss();
-    view.rerender(notices(unavailable, actionError));
-    expect(toast()).toHaveTextContent(importFailed);
-    expect(toast()).not.toHaveTextContent(REGISTRY_REASON);
-  });
-
-  it('keeps a dismissed failure quiet while the other recovers, and shows the one that recurs alone', () => {
-    const view = renderWithNotices(notices(unavailable, null));
-    dismiss();
-    view.rerender(notices(unavailable, actionError));
-    dismiss();
+  it('shows a directory failure that recurs while the last action’s stays dismissed', () => {
+    const view = renderWithNotices(notices(unavailable, actionError));
+    dismiss(toastAbout(REGISTRY_REASON));
+    dismiss(toastAbout(importFailed));
     view.rerender(notices(available, actionError));
     expect(toast()).not.toBeInTheDocument();
     view.rerender(notices(unavailable, actionError));
     expect(toast()).toHaveTextContent(REGISTRY_REASON);
-    expect(toast()).not.toHaveTextContent(importFailed);
   });
 
   it('presents failures in the active locale', () => {

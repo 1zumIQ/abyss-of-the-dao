@@ -1,3 +1,4 @@
+import { builtinMembership } from '@daoyuan/domain/tavern/installation';
 import { registeredCardByName } from '@daoyuan/content/versioning/cards';
 import {
   selectWorkshopTavernInventoryEntries,
@@ -62,17 +63,6 @@ export function planForVerification(
     throw new TypeError('Plan source does not match installed built-in DLCs');
   }
   return workshopTavernVerificationPlan(plan, prepared.inventory?.releases, registeredCardByName(prepared.state.cardName)?.coreVersion);
-}
-
-/** Built-in DLC membership, its automatic members and the card it was recorded on, as the Ledger keeps them. */
-export function builtinMembership(
-  value: Pick<WorkshopTavernApplyPlan['source'], 'installedBuiltinDlcs' | 'automaticBuiltinDlcs' | 'coreVersion'> | undefined,
-) {
-  return value?.installedBuiltinDlcs ? {
-    installedBuiltinDlcs: value.installedBuiltinDlcs,
-    ...(value.automaticBuiltinDlcs?.length && { automaticBuiltinDlcs: value.automaticBuiltinDlcs }),
-    ...(value.coreVersion && { coreVersion: value.coreVersion }),
-  } : null;
 }
 
 export type VerifiedEvidence = ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;

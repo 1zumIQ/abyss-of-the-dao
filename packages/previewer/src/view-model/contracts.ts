@@ -1,3 +1,4 @@
+import { directoryInjectionReasons, directoryInjectionRecoveries } from '@daoyuan/card-data/directory-injection/contract';
 import * as z from 'zod';
 
 import { localPreviewRuntimeStatuses } from '@daoyuan/previewer/domain/actual-state';
@@ -35,6 +36,13 @@ export function boundedArray<ItemSchema extends z.ZodType>(
     }
   }).pipe(z.array(itemSchema).max(maximum));
 }
+
+/** Whether chat filters the captured card's directories, as chat itself decides it. */
+export const directoryInjectionStatusSchema = z.object({
+  reason: z.enum(directoryInjectionReasons).nullable(),
+  recovery: z.enum(directoryInjectionRecoveries).nullable(),
+  affected: z.array(z.object({ uid: safeCountSchema, title: z.string() })).max(3).readonly(),
+});
 
 export const runtimeStatusSchema = z.enum(localPreviewRuntimeStatuses);
 export const nodeKindSchema = z.enum(['core', 'package']);

@@ -163,7 +163,13 @@ function App() {
               />
             </ConsumerRegistryActionsContext.Provider>}
             <ShowToastAction />
-            <PreviewPanelContent expanded={expanded} onExpandedChange={setExpanded} preview={preview} />
+            <PreviewPanelContent
+              expanded={expanded}
+              onExpandedChange={setExpanded}
+              onViewRequest={() => undefined}
+              preview={preview}
+              viewRequest={null}
+            />
           </main>
         </MobileShell>
       </div>

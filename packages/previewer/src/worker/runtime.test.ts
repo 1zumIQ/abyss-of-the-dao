@@ -32,6 +32,7 @@ import {
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
+  type BuiltinMembership,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
@@ -554,6 +555,16 @@ async function installedPackageTavernSnapshotBytes(
   });
 }
 
+type FixtureRelease = Readonly<{
+  packageIndex: number;
+  version: string;
+  artifactSha256?: string;
+  character?: boolean;
+  worldbook?: string | { target: WorkshopEntryPatchTarget; textPatch: WorkshopTextPatch };
+  dependencies?: Readonly<Record<string, string>>;
+  conflicts?: Readonly<Record<string, string>>;
+}>;
+
 async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
@@ -564,15 +575,7 @@ async function createSignedFixture(
     priorCore?: boolean;
     presetOnly?: boolean;
     missingEntryKind?: 'worldbook' | 'regex';
-    releases?: readonly Readonly<{
-      packageIndex: number;
-      version: string;
-      artifactSha256?: string;
-      character?: boolean;
-      worldbook?: string | { target: WorkshopEntryPatchTarget; textPatch: WorkshopTextPatch };
-      dependencies?: Readonly<Record<string, string>>;
-      conflicts?: Readonly<Record<string, string>>;
-    }>[];
+    releases?: readonly FixtureRelease[];
   }> = {},
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -1364,7 +1367,11 @@ describe('Workshop preview Worker runtime', () => {
 
   /** A card with injection installed and local edits, as Tavern captures it. */
   async function importInstalledInjection(
-    edit: typeof installedInjectionEdits[number] | Readonly<{ bodies?: typeof directoryInjectionVectors[number]['bodies'] }>,
+    initial: typeof installedInjectionEdits[number] | Readonly<{
+      bodies?: typeof directoryInjectionVectors[number]['bodies'];
+      enabled?: readonly number[];
+      padNames?: boolean;
+    }>,
     available: (entryId: string) => boolean = () => true,
     /** `recorded` is the card version its Workshop book was last saved on. */
     { version = '5.7.0', recorded = version, records = 'all' }: Readonly<{
@@ -1392,7 +1399,7 @@ describe('Workshop preview Worker runtime', () => {
     const ids = new Map(card.entries.map(entry => [entry.entryId, entry.sourceBinding.sourceId]));
     const snapshotId = 'snapshot_installed_injection';
     const slots = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(member => ids.get(member.sourceEntryId));
-    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+    const read = (edit: typeof initial) => harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
       ...currentTavernSnapshot(), snapshotId, cardName: card.source.formalName,
       regexes: native.regexes.flatMap(row => {
         const index = slots.indexOf(row.regex.id);
@@ -1401,6 +1408,7 @@ describe('Workshop preview Worker runtime', () => {
         const slot = index === 0 && 'slot' in edit ? edit.slot : {};
         return slot === null ? [] : [{ ...row, regex: {
           ...row.regex, findRegex: find.value, replaceString: replace.value, ...slot,
+          ...('padNames' in edit && edit.padNames && { scriptName: row.regex.scriptName + ' ' }),
         } }];
       }),
       worldbookEntries: native.worldbookEntries.map(row => {
@@ -1409,7 +1417,10 @@ describe('Workshop preview Worker runtime', () => {
         const content = controller?.reads.reduce((text, read) => text.replace(read.before, read.after), row.entry.content);
         const body = 'bodies' in edit ? edit.bodies?.[uid] : undefined;
         const change = body ? { content: body(content ?? row.entry.content) } : 'uid' in edit && uid === edit.uid ? edit.entry : {};
-        return { ...row, entry: { ...row.entry, ...(content && { content }), ...change } };
+        return { ...row, entry: { ...row.entry, ...(content && { content }), ...change,
+          ...('padNames' in edit && edit.padNames && (controller || uid === 5) && { name: '\t' + row.entry.name + '　\r\nNotes' }),
+          ...('enabled' in edit && edit.enabled?.includes(uid) && { enabled: true }),
+        } };
       }),
       installation: records === 'no-book' ? null : {
         installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 2,
@@ -1422,11 +1433,12 @@ describe('Workshop preview Worker runtime', () => {
         })),
       },
     }) });
+    await read(initial);
     /** Add a MOD that has nothing to do with injection. */
     const addMod = async () => (await commitProposalReleaseDocuments(harness, await harness.send({
       kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'add-unlocked' },
     }), plan => fixtureDocumentsForPlan(fixture, plan))).state;
-    return { harness, snapshotId, card, pool, ids, native, addMod, checked: finalState(await harness.send({ kind: 'repair' })) };
+    return { harness, snapshotId, card, pool, ids, native, read, addMod, checked: finalState(await harness.send({ kind: 'repair' })) };
   }
 
   it.each(installedInjectionEdits)('blocks $name in Preview on the same installation as Tavern', async edit => {
@@ -1463,13 +1475,32 @@ describe('Workshop preview Worker runtime', () => {
 
   it.each(directoryInjectionVectors)('reports $name as chat does', async ({ records, bodies, expected }) => {
     const { harness, checked } = await importInstalledInjection({ bodies }, undefined, { version: '5.7.1', records });
-    expect(checked.card?.injection?.live ?? null).toEqual(expected && { reason: expected.reason, recovery: expected.recovery });
+    const live = checked.card?.injection?.live;
+    expect(live ? { reason: live.reason, recovery: live.recovery } : null)
+      .toEqual(expected && { reason: expected.reason, recovery: expected.recovery });
+    if (expected?.reason === null) {
+      expect(checked.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
+      expect(checked.card?.injection?.resets).toEqual([]);
+    } else if (expected?.reason === 'controller-incomplete') {
+      expect(checked.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
+    }
+    harness.runtime.dispose();
+  });
+
+  it('keeps injection available when only the padding around its native names changes', async () => {
+    const { harness, pool, checked } = await importInstalledInjection({ padNames: true });
+    expect(checked.projection.graph.nodes.find(node => node.ownerId === pool.packageId)?.attention).toBe('none');
+    expect(checked.card?.injection?.live?.reason).toBeNull();
+    expect(checked.projection.capabilities.tavernApply).not.toBeNull();
     harness.runtime.dispose();
   });
 
   it.each(['no-book', 'none', 'one-controller-missing'] as const)('plans the recovery of leftover reads on first open with %s', async records => {
     const { harness, snapshotId, pool, addMod, checked } = await importInstalledInjection({}, undefined, { records });
-    const live = { reason: records === 'no-book' ? 'managed-worldbook-missing' : 'injection-unrecorded', recovery: 'record' };
+    const live = { reason: records === 'no-book' ? 'managed-worldbook-missing' : 'injection-unrecorded', recovery: 'record', affected: [] };
+    const unfiltered = ({ projection }: typeof checked) => projection.overlay.items.find(({ code }) => code === 'DIRECTORY_FILTERING_UNAVAILABLE');
+    // The plan repairs it, so it is an adjustment to review and not a finding too.
+    expect(unfiltered(checked)).toBeUndefined();
     // An installed injection only gets its missing record back; the others are a suggestion to decline.
     const suggested = records !== 'one-controller-missing';
     expect(checked.card?.injection).toEqual({ live, pending: [{ kind: 'record' }], resets: [] });
@@ -1489,6 +1520,7 @@ describe('Workshop preview Worker runtime', () => {
       const declined = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'remove' } }));
       expect(declined.poolPlan).toBe('static');
       expect(declined.projection.diff.summary.hasChanges).toBe(false);
+      expect(unfiltered(declined)).toMatchObject({ severity: 'warning', details: [{ kind: 'directory-injection', ...live }] });
     }
     // Saving an unrelated MOD keeps every record there is, and after a refusal claims none and writes no slot or controller.
     const withMod = await addMod();
@@ -1496,6 +1528,7 @@ describe('Workshop preview Worker runtime', () => {
     const target = await targets();
     expect(target.packages.map(({ release }) => release.packageId)).toEqual([fixturePackageId(0)]);
     expect(target.installedBuiltinDlcs?.includes(pool.packageId)).toBe(!suggested);
+    expect(target.excludedBuiltinDlcs).toBeUndefined();
     expect(writes(target)).toEqual(suggested ? [] : recovery);
     if (suggested) {
       const accepted = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'add-unlocked' } }));
@@ -1515,16 +1548,36 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
-  it('offers only the entries a reimport reset, plans their restore and takes it back', async () => {
+  async function importResetControllers() {
     const { bodies } = directoryInjectionVectors.find(({ name }) => name === 'both controllers back to the original')!;
     const { harness, snapshotId, pool, ids, checked } = await importInstalledInjection({ bodies });
     const targets = pool.entries.flatMap(({ target }) => [93, 155].includes(ids.get(target.entryId) as number) ? [target] : []);
-    const offered = checked.card!.injection!;
+    return { harness, snapshotId, checked, targets, offered: checked.card!.injection! };
+  }
+
+  it('offers only the two controllers a reimport reset', async () => {
+    const { harness, checked, targets, offered } = await importResetControllers();
     expect(offered).toMatchObject({ live: { reason: 'controller-original', recovery: 'restore' }, pending: [] });
     expect(offered.resets.map(({ target }) => target)).toEqual(expect.arrayContaining(targets));
     expect(offered.resets).toHaveLength(2);
+    expect(checked.projection.overlay.items.find(item => item.code === 'CHARACTER_POOL_SLOT_INVALID')?.details)
+      .toEqual(expect.arrayContaining(targets.map(target => expect.objectContaining({ ...target, canRestore: true }))));
     expect(checked.projection.capabilities.tavernApply).toBeNull();
+    harness.runtime.dispose();
+  });
 
+  it('keeps the other controller blocked after a single restore and can undo it', async () => {
+    const { harness, targets, offered } = await importResetControllers();
+    const partial = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [targets[0]!] }));
+    expect(partial.projection.capabilities.tavernApply).toBeNull();
+    expect(partial.card?.injection).toMatchObject({ pending: [{ kind: 'restore', entries: 1 }], resets: [{ target: targets[1] }] });
+    expect(partial.projection.overlay.items.find(item => item.code === 'CHARACTER_POOL_SLOT_INVALID')?.details).toMatchObject([targets[1]]);
+    expect(finalState(await harness.send({ kind: 'undo' })).card?.injection).toEqual(offered);
+    harness.runtime.dispose();
+  });
+
+  it('plans and undoes a single grouped restore of both reset controllers', async () => {
+    const { harness, snapshotId, targets, offered } = await importResetControllers();
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: offered.resets.map(({ target }) => target) }));
     expect(restored.card?.injection).toMatchObject({ pending: [{ kind: 'restore', entries: 2 }], resets: [] });
     const [prepared] = await harness.createTavernApplyPlan(snapshotId);
@@ -1536,9 +1589,108 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
+  it.each(['xuantian', 'immortal'])('enables only ordinary resources in the %s group', async realm => {
+    const { harness, ids } = await importInstalledInjection({}, undefined, { version: '5.7.1' });
+    const groupId = 'daoyuan.realm.' + realm;
+    const state = finalState(await harness.send({
+      kind: 'apply-direct-switch', action: { kind: 'apply-entry-group', groupId, action: 'enable-all' },
+    }));
+    expect(state.projection.graph.verdict.diagnosticCodes).not.toContain('STATIC_DIRECTORY_ENABLED');
+    const [response] = await harness.detailNode('daoyuan.core');
+    if (response?.status !== 'success' || response.result.kind !== 'node') throw new Error('Expected the core node');
+    const { entries, entryGroups } = response.result.node;
+    const group = entryGroups.find(item => item.id === groupId)!;
+    expect(group).toMatchObject({ canEnableAll: false, canDisableAll: true });
+    const members = entries.filter(({ entryId }) => group.memberEntryIds.includes(entryId));
+    const disabled = members.filter(({ enabled }) => !enabled.next).map(({ entryId }) => ids.get(entryId));
+    expect(disabled.sort()).toEqual(realm === 'xuantian' ? [24, 36] : [5]);
+    expect(members.some(({ enabled }) => enabled.installed === false && enabled.next === true)).toBe(true);
+    harness.runtime.dispose();
+  });
+
+  async function importEditedDirectories() {
+    const { after, before } = workshopDirectoryController.controllers[0].reads[1]!;
+    const fixture = await importInstalledInjection({
+      enabled: [24, 36],
+      bodies: {
+        93: body => body.replace(after, () => before),
+        155: body => body + '\nLocal note',
+        36: body => body + '\nAnother note',
+      },
+    }, undefined, { version: '5.7.1' });
+    const { card, harness, checked } = fixture;
+    const entry = (uid: number) => card.entries.find(item => item.sourceBinding.sourceType === 'worldbook'
+      && item.sourceBinding.sourceId === uid)!;
+    const direct = (state: typeof checked) => state.projection.overlay.items.find(item => item.code === 'STATIC_DIRECTORY_ENABLED');
+    const target = { packageId: 'daoyuan.core', entryId: entry(93).entryId };
+    const close = async () => finalState(await harness.send({
+      kind: 'apply-direct-switch', action: {
+        kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' }, entryId: entry(36).entryId, enabled: false,
+      },
+    }));
+    const restore = async () => finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
+    return { ...fixture, entry, direct, target, close, restore };
+  }
+
+  it('identifies both enabled directories and only the incomplete controller in Checks', async () => {
+    const { harness, checked, direct, target, entry } = await importEditedDirectories();
+    expect(direct(checked)?.severity).toBe('warning');
+    expect(direct(checked)?.details).toHaveLength(2);
+    expect(direct(checked)?.details).toEqual(expect.arrayContaining([24, 36].map(uid => ({
+      kind: 'static-directory', entryId: entry(uid).entryId, uid, title: entry(uid).sourceBinding.sourceName, editable: true,
+    }))));
+    expect(checked.card?.injection?.live?.reason).toBe('controller-incomplete');
+    const invalid = checked.projection.overlay.items.find(item => item.code === 'CHARACTER_POOL_SLOT_INVALID');
+    expect(invalid?.details).toMatchObject([{ ...target, reason: 'template', source: { uid: 93 }, canRestore: true }]);
+    expect(checked.card?.injection?.resets).toEqual([]);
+    harness.runtime.dispose();
+  });
+
+  it('writes only the selected switch and controller beside other local edits', async () => {
+    const { harness, ids, pool, snapshotId, checked, direct, close, restore } = await importEditedDirectories();
+    await close();
+    const repaired = await restore();
+    expect(repaired.card?.injection?.live).toEqual(checked.card?.injection?.live);
+    expect(repaired.card?.injection?.pending).toEqual([{ kind: 'restore', entries: 1 }]);
+    expect(repaired.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_SLOT_INVALID');
+    expect(direct(repaired)?.details).toMatchObject([{ uid: 24 }]);
+    const [prepared] = await harness.createTavernApplyPlan(snapshotId);
+    if (prepared?.type !== 'apply-plan') throw new Error('Expected an apply plan');
+    const plan = prepared.plan.target;
+    expect(plan.installedBuiltinDlcs).toContain(pool.packageId);
+    expect(plan.primaryWorldbooks).toMatchObject([{ sourceId: 'primary_book_36', enabled: false }]);
+    expect(plan.replacements.filter(({ write }) => write === 'restore').map(item => ids.get(item.target.entryId))).toEqual([93]);
+    harness.runtime.dispose();
+  });
+
+  it('undoes the controller restore and directory switch separately, in order', async () => {
+    const { harness, checked, direct, close, restore } = await importEditedDirectories();
+    await close();
+    await restore();
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(direct(undone)?.details).toMatchObject([{ uid: 24 }]);
+    expect(undone.card?.injection?.pending).toEqual([]);
+    expect(undone.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
+    expect(direct(finalState(await harness.send({ kind: 'undo' })))?.details).toEqual(direct(checked)?.details);
+    harness.runtime.dispose();
+  });
+
+  it('rechecks live injection and directory warnings on a fresh read with the same snapshot ID', async () => {
+    const { harness, checked, direct, read } = await importEditedDirectories();
+    expect(checked.card?.injection?.live?.reason).toBe('controller-incomplete');
+    expect(direct(checked)?.details).toHaveLength(2);
+    await read({});
+    const refreshed = finalState(await harness.send({ kind: 'repair' }));
+    expect(refreshed.card?.injection?.live).toEqual({ reason: null, recovery: null, affected: [] });
+    expect(direct(refreshed)).toBeUndefined();
+    const codes = refreshed.projection.graph.verdict.diagnosticCodes;
+    for (const code of ['CHARACTER_POOL_SLOT_INVALID', 'DIRECTORY_FILTERING_UNAVAILABLE', 'INJECTION_ENTRIES_RESET']) expect(codes).not.toContain(code);
+    harness.runtime.dispose();
+  });
+
   it('never offers a reset for an edited controller', async () => {
     const { harness, checked } = await importInstalledInjection({ bodies: { 93: () => 'Local' } });
-    expect(checked.card?.injection).toEqual({ live: { reason: 'controller-changed', recovery: null }, pending: [], resets: [] });
+    expect(checked.card?.injection).toMatchObject({ live: { reason: 'controller-changed', recovery: null, affected: [{ uid: 24 }, { uid: 36 }] }, pending: [], resets: [] });
     harness.runtime.dispose();
   });
 
@@ -1556,6 +1708,8 @@ describe('Workshop preview Worker runtime', () => {
       return response.result.node.entries.find(({ entryId }) => entryId === target.entryId)!;
     };
     expect(checked.projection.graph.verdict.diagnosticCodes).toContain('WORLDBOOK_DIRECTORY_INVALID');
+    expect(checked.projection.overlay.items.find(item => item.code === 'WORLDBOOK_DIRECTORY_INVALID')?.details)
+      .toMatchObject([{ ...target, reason: 'directory', canRestore: true }]);
     expect(await entry()).toMatchObject({ replacement: null, originalRestore: { target, pending: false } });
 
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
@@ -1596,6 +1750,10 @@ describe('Workshop preview Worker runtime', () => {
     const outage = reportedFailures.filter(({ context }) => context.operation === 'preview_card_originals').at(-1);
     expect(checked.card?.originalsUnavailable).toEqual(reason === 'original-unreachable'
       ? { reason: 'timeout', failureId: outage?.failureId } : undefined);
+    // The replacement that needs the original already blocks on it, so the failed read is not a second finding.
+    const unread = ({ projection }: typeof checked) => projection.graph.verdict.diagnosticCodes
+      .filter(code => code === 'REPLACEMENT_ORIGINAL_UNAVAILABLE' || code === 'CARD_ORIGINALS_UNAVAILABLE');
+    expect(unread(checked)).toEqual(['REPLACEMENT_ORIGINAL_UNAVAILABLE']);
     const target = { packageId: 'daoyuan.core', entryId: card.entries.find(item => item.sourceBinding.sourceId === 36)!.entryId };
     const refused = (await harness.send({ kind: 'restore-replacement-targets', targets: [target] }))
       .find(message => message.kind === 'error');
@@ -1608,6 +1766,7 @@ describe('Workshop preview Worker runtime', () => {
     const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: [target] }));
     expect(restored.undoDepth).toBe(checked.undoDepth + 1);
     expect(restored.card?.originalsUnavailable).toBeUndefined();
+    expect(unread(restored)).toEqual([]);
     harness.runtime.dispose();
   });
 
@@ -1626,6 +1785,88 @@ describe('Workshop preview Worker runtime', () => {
     harness.runtime.dispose();
   });
 
+  async function bundleSession(
+    coreVersion: string,
+    releases: readonly FixtureRelease[],
+    recorded?: BuiltinMembership,
+  ) {
+    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
+    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
+      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
+    const fixture = await createSignedFixture(releases.length, '', false, core.card, { releases });
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
+      new Map(entries.flatMap(({ entryId }) => {
+        const original = originals.originals[entryId];
+        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
+      })) });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_bundles';
+    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
+      installation: recorded ? {
+        ...recorded, installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 1,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256: fixture.descriptor.indexSha256 },
+        planHash: '6'.repeat(64), packages: [], replacements: [],
+      } : null,
+    }) });
+    const act = async (request: Parameters<typeof harness.send>[0]) => (await commitProposalReleaseDocuments(
+      harness, await harness.send(request), plan => fixtureDocumentsForPlan(fixture, plan))).state;
+    const set = (id: string, operation: 'add-unlocked' | 'remove' | 'clear') =>
+      act({ kind: 'set-package-intent', packageId: id, intent: { operation } });
+    await act({ kind: 'repair' });
+    return { harness, set, act, snapshotId };
+  }
+
+  const statusBarId = 'dlc:daoyuan.qiyue_statusbar';
+  function upgradedStatusBarSession(excludedBuiltinDlcs?: BuiltinMembership['excludedBuiltinDlcs']) {
+    return bundleSession('5.7.1', [
+      { packageIndex: 0, version, worldbook: 'Dependent', dependencies: { [statusBarId]: '5.7.1' } },
+    ], {
+      coreVersion: '5.7.0',
+      installedBuiltinDlcs: cardBundles('5.7.0').map(bundle => bundle.packageId)
+        .filter(id => id !== statusBarId && !excludedBuiltinDlcs?.includes(id)).sort(),
+      ...(excludedBuiltinDlcs && { excludedBuiltinDlcs }),
+    });
+  }
+
+  it('automatically proposes a compatible built-in missing from the previous card’s membership', async () => {
+    const { harness, set, act, snapshotId } = await upgradedStatusBarSession();
+    await set(fixturePackageId(0), 'add-unlocked');
+    const [result] = await harness.createTavernApplyPlan(snapshotId);
+    if (result?.type !== 'apply-plan') throw new Error('Expected a plan with the required built-in');
+    expect(result.plan.target.installedBuiltinDlcs).toContain(statusBarId);
+    expect(result.plan.target.automaticBuiltinDlcs).toContain(statusBarId);
+    expect(result.plan.target.cardRegexes).toEqual([]);
+    expect(result.plan.evidence.map(release => release.packageId)).toEqual([fixturePackageId(0)]);
+
+    const removed = await set(statusBarId, 'remove');
+    expect(removed.projection.graph.verdict.diagnosticCodes).toContain('HARD_EXCLUSION_REQUIRED');
+    const cleared = await set(statusBarId, 'clear');
+    expect(cleared.projection.packages).toContainEqual(expect.objectContaining({ packageId: statusBarId, proposed: true }));
+    expect((await act({ kind: 'undo' })).projection.graph.verdict.diagnosticCodes).toContain('HARD_EXCLUSION_REQUIRED');
+    harness.runtime.dispose();
+  });
+
+  it('keeps a recorded explicit uninstall across upgrades until an explicit addition', async () => {
+    const creator = 'dlc:daoyuan.character_creator';
+    const { harness, set, snapshotId } = await upgradedStatusBarSession([creator, statusBarId]);
+    const added = await set(fixturePackageId(0), 'add-unlocked');
+    expect(added.projection.overlay.items.flatMap(item => item.explanations)).toContainEqual(expect.objectContaining({
+      kind: 'dependency', targetRemoved: true, target: expect.objectContaining({ nodeId: 'package:' + statusBarId }),
+    }));
+
+    await set(statusBarId, 'add-unlocked');
+    const [result] = await harness.createTavernApplyPlan(snapshotId);
+    if (result?.type !== 'apply-plan') throw new Error('Expected a plan after explicitly restoring the built-in');
+    expect(result.plan.source.excludedBuiltinDlcs).toEqual([creator, statusBarId]);
+    expect(result.plan.target.installedBuiltinDlcs).toContain(statusBarId);
+    expect(result.plan.target.excludedBuiltinDlcs).toEqual([creator]);
+    expect(result.plan.target.automaticBuiltinDlcs ?? []).not.toContain(statusBarId);
+    const cleared = await set(statusBarId, 'clear');
+    expect(cleared.projection.graph.verdict.diagnosticCodes).toContain('HARD_EXCLUSION_REQUIRED');
+    harness.runtime.dispose();
+  });
+
   it.each([
     // Production Index 1082 conflict shapes: one shared status bar component, one creator.
     ['5.6.0', 'daoyuan.regex.core.mvu.statusbar', ['dlc:daoyuan.chiyu_statusbar', 'dlc:daoyuan.mvu_statusbar']],
@@ -1633,68 +1874,44 @@ describe('Workshop preview Worker runtime', () => {
       ['dlc:daoyuan.chiyu_statusbar', 'dlc:daoyuan.mvu_statusbar', 'dlc:daoyuan.qiyue_statusbar']],
     ['5.6.0', 'daoyuan.character_creator', ['dlc:daoyuan.character_creator']],
   ])('removes every conflicting inherited bundle in one step on %s for %s', async (coreVersion, componentId, removed) => {
-    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
-    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
-      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
-    const fixture = await createSignedFixture(1, '', false, core.card, {
-      releases: [{ packageIndex: 0, version, worldbook: 'Replacement', conflicts: { [componentId]: '*' } }],
-    });
-    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
-      new Map(entries.flatMap(({ entryId }) => {
-        const original = originals.originals[entryId];
-        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
-      })) });
-    await harness.bootstrap();
-    const snapshotId = 'snapshot_conflicting_bundles';
-    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
-      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
-    }) });
-    const accept = async (responses: readonly WorkshopPreviewWorkerResponse[]) =>
-      (await commitProposalReleaseDocuments(harness, responses, plan => fixtureDocumentsForPlan(fixture, plan))).state;
-    await accept(await harness.send({ kind: 'repair' }));
-
-    const installed = await accept(await harness.send({
-      kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'add-unlocked' },
-    }));
-
+    const { harness, set } = await bundleSession(coreVersion, [
+      { packageIndex: 0, version, worldbook: 'Replacement', conflicts: { [componentId]: '*' } },
+    ]);
+    const installed = await set(fixturePackageId(0), 'add-unlocked');
     expect(installed.projection.packages.filter(item => item.actual && !item.proposed).map(item => item.packageId).sort())
       .toEqual(removed);
     expect(installed.projection.packages).toContainEqual(expect.objectContaining({ packageId: fixturePackageId(0), proposed: true }));
     // The conflict alone set the bundles aside, so they return with its cause.
-    const restored = await accept(await harness.send({
-      kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'remove' },
-    }));
+    const restored = await set(fixturePackageId(0), 'remove');
     expect(restored.projection.packages.filter(item => item.actual && !item.proposed)).toEqual([]);
     harness.runtime.dispose();
   });
 
-  it('keeps a built-in the user added back a root when a later action conflicts with it', async () => {
-    const coreVersion = '5.7.0';
-    const core = await loadVerifiedCardCoreSnapshot(coreVersion);
-    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
-      coreVersion, await readRegisteredCardSourceFile(coreVersion))).json);
-    const fixture = await createSignedFixture(2, '', false, core.card, {
-      releases: [
-        { packageIndex: 0, version, worldbook: 'Creator', conflicts: { 'daoyuan.character_creator': '*' } },
-        { packageIndex: 1, version, worldbook: 'Independent lore' },
-      ],
-    });
-    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
-      new Map(entries.flatMap(({ entryId }) => {
-        const original = originals.originals[entryId];
-        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
-      })) });
-    await harness.bootstrap();
-    const snapshotId = 'snapshot_readded_bundle';
-    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
-      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName, ...nativeBindings(core.card, originals),
-    }) });
-    const act = async (request: Parameters<typeof harness.send>[0]) => (await commitProposalReleaseDocuments(
-      harness, await harness.send(request), plan => fixtureDocumentsForPlan(fixture, plan))).state;
-    const set = (id: string, operation: 'add-unlocked' | 'remove') =>
-      act({ kind: 'set-package-intent', packageId: id, intent: { operation } });
+  it('keeps both sides of a conflict visible when another root requires the inherited DLC', async () => {
     const creator = 'dlc:daoyuan.character_creator';
-    await act({ kind: 'repair' });
+    const { harness, set } = await bundleSession('5.7.1', [
+      { packageIndex: 0, version, worldbook: 'Replacement', conflicts: { [creator]: '*' } },
+      { packageIndex: 1, version, worldbook: 'Dependent', dependencies: { [creator]: '*' } },
+    ]);
+    await set(fixturePackageId(0), 'add-unlocked');
+    const blocked = await set(fixturePackageId(1), 'add-unlocked');
+    expect(blocked.projection.graph.verdict.diagnosticCodes).not.toContain('HARD_EXCLUSION_REQUIRED');
+    expect(blocked.projection.overlay.items.flatMap(item => item.explanations)).toContainEqual(expect.objectContaining({
+      kind: 'conflict', source: expect.objectContaining({ nodeId: 'package:' + fixturePackageId(0) }),
+      target: expect.objectContaining({ nodeId: 'package:' + creator }),
+    }));
+    const resolved = await set(fixturePackageId(0), 'remove');
+    expect(resolved.projection.graph.verdict.diagnosticCodes).not.toContain('DEPENDENCY_UNSATISFIABLE');
+    expect(resolved.projection.packages).toContainEqual(expect.objectContaining({ packageId: creator, proposed: true }));
+    harness.runtime.dispose();
+  });
+
+  it('keeps a built-in the user added back a root when a later action conflicts with it', async () => {
+    const { harness, set, act } = await bundleSession('5.7.0', [
+      { packageIndex: 0, version, worldbook: 'Creator', conflicts: { 'daoyuan.character_creator': '*' } },
+      { packageIndex: 1, version, worldbook: 'Independent lore' },
+    ]);
+    const creator = 'dlc:daoyuan.character_creator';
     await set(creator, 'remove');
     await set(creator, 'add-unlocked');
 
@@ -1716,6 +1933,10 @@ describe('Workshop preview Worker runtime', () => {
     expect(resolved.projection.packages).toContainEqual(expect.objectContaining({
       packageId: creator, proposed: false, intent: { operation: 'remove', version: null },
     }));
+    // Clearing the choice returns to an inherited root, which can yield to the conflict again.
+    const inherited = await set(creator, 'clear');
+    expect(inherited.projection.graph.verdict.diagnosticCodes).not.toContain('DEPENDENCY_CONFLICT');
+    expect(inherited.projection.packages).toContainEqual(expect.objectContaining({ packageId: creator, proposed: false }));
     harness.runtime.dispose();
   });
 
@@ -1769,6 +1990,7 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(await harness.createTavernApplyPlan(snapshotId)).toMatchObject([{
       type: 'apply-plan', plan: { target: {
+        excludedBuiltinDlcs: [statusBar.packageId],
         cardRegexes: [{ entryId: 'daoyuan.regex.mvu_statusbar', enabled: false }],
         primaryWorldbooks: [], packages: [],
       } },
@@ -1829,7 +2051,10 @@ describe('Workshop preview Worker runtime', () => {
     expect(await harness.createTavernApplyPlan(snapshotId)).toMatchObject([{
       type: 'apply-plan', plan: {
         source: { installedBuiltinDlcs: [selected.packageId] },
-        target: { installedBuiltinDlcs: [], coreVersion: version, primaryWorldbooks: [], packages: [] },
+        target: {
+          installedBuiltinDlcs: [], excludedBuiltinDlcs: [selected.packageId], coreVersion: version,
+          primaryWorldbooks: [], packages: [],
+        },
         evidence: [],
       },
     }]);
@@ -1998,11 +2223,14 @@ describe('Workshop preview Worker runtime', () => {
     }
     const state = finalState(responses);
     expect(state).toMatchObject({ poolPlan: 'static', poolFallback: { reason } });
+    expect(state.projection.overlay.items).toContainEqual(expect.objectContaining({ code: 'CHARACTER_POOL_UPDATE_UNAVAILABLE', severity: 'warning' }));
     expect(state.projection.packages).toContainEqual(expect.objectContaining({ packageId, proposedVersion: version }));
     // Bytes that fail verification are recorded; the page already knows the other two.
     expect(state.poolFallback?.failureId).toBe(reportedFailures.at(-1)?.failureId);
     expect(reportedFailures).toHaveLength(outcome === 'tampered' ? 1 : 0);
-    expect(finalState(await harness.send({ kind: 'undo' })).poolFallback).toBeUndefined();
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(undone.poolFallback).toBeUndefined();
+    expect(undone.projection.graph.verdict.diagnosticCodes).not.toContain('CHARACTER_POOL_UPDATE_UNAVAILABLE');
     harness.runtime.dispose();
   });
 
@@ -4488,7 +4716,7 @@ describe('Workshop preview Worker runtime', () => {
       diagnostic: 'TAVERN_APPLY_PLAN_INVALID',
       details: [{
         kind: 'tavern-apply-rejection', reason: 'release-identity-conflict',
-        code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT', packageId, entryId: null,
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT', packageId, entryId: null, entryTitle: null,
       }],
     },
     {
@@ -4498,7 +4726,8 @@ describe('Workshop preview Worker runtime', () => {
       diagnostic: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
       details: [{
         kind: 'tavern-apply-rejection', reason: 'unrecorded-regex-not-signed',
-        code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED', packageId, entryId,
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED', packageId, entryId, entryTitle: 'Worker fixture entry',
+        evidence: expect.objectContaining({ kind: 'regex-identity' }),
       }, {
         kind: 'tavern-apply-evidence', fact: expect.objectContaining({ type: 'ledger-regex' }),
       }, {

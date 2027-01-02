@@ -408,11 +408,14 @@ function DoctorView({
   busy,
   onRepair,
   onDelete,
+  onOpenEntries,
   t,
 }: Readonly<{
   inspection: WorkshopTavernInstallationInspectionV1;
   doctor: WorkshopDoctorModel;
   busy: boolean;
+  /** Called before the configuration page opens, where installed entries are checked. */
+  onOpenEntries: (() => void) | undefined;
   onRepair(option: WorkshopDoctorOption): void;
   onDelete(record: WorkshopTavernInstallationRecordV1, repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null): void;
   t: Translate;
@@ -440,7 +443,18 @@ function DoctorView({
       {doctor.healthy ? (
         <EmptyState description={t('doctor.healthy')} icon={<ShieldCheck />} title={t('doctor.healthyTitle')} />
       ) : null}
-      {unfiltered ? <Notice tone="warning">{unfiltered}</Notice> : null}
+      {/* Entries belong to the character the preview read, so its finding keeps that read's date and its own check. */}
+      <Notice
+        action={(
+          <Button asChild size="sm" variant="outline">
+            <NavigationLink href={publicPageRoute('/workshop/configurations')} onClick={onOpenEntries}>{t('doctor.openEntries')}</NavigationLink>
+          </Button>
+        )}
+        title={unfiltered ? t('doctor.entriesTitle') : undefined}
+        tone={unfiltered ? 'warning' : 'info'}
+      >
+        {unfiltered ? <><p>{unfiltered}</p><p>{t('doctor.entriesRead')}</p></> : t('doctor.entriesElsewhere')}
+      </Notice>
       {doctor.unchecked.length > 0 ? (
         <Group
           description={t('doctor.uncheckedDescription', { count: doctor.unchecked.length })}
@@ -763,7 +777,7 @@ export function TavernMigrationSection({
   readCurrentCardManifest,
 }: Readonly<{
   store: WorkshopMaintenanceStore;
-  /** Called after a migration was handed to Local Preview, before navigation. */
+  /** Called before this section opens Local Preview, for a migration it handed over or for the entries checked there. */
   onNavigateToPreview?: () => void;
   readCurrentCardManifest?: (cardName: string) => Promise<unknown>;
 }>) {
@@ -905,6 +919,7 @@ export function TavernMigrationSection({
                 { kind: 'delete', handle: record.handle, worldbookName: record.worldbookName },
                 repairs,
               )}
+              onOpenEntries={onNavigateToPreview}
               onRepair={(option) => prepare({ kind: 'repair', keepHandle: option.keep?.handle ?? null }, option.repairs)}
               t={t}
             />

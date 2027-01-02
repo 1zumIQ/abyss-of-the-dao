@@ -13,6 +13,7 @@ import {
   ConfigurationWorkbench,
   type ConfigurationEmptyCanvasFile,
   type ConfigurationRailToggle,
+  type ConfigurationViewRequest,
   type ConfigurationWorkbenchPhoneControls,
 } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
 import { ConfigurationCommandBar, useConfigurationVerdict } from '@daoyuan/previewer/ui/components/ConfigurationCommandBar';
@@ -29,6 +30,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { useConfigurationSession } from './configuration-session';
+import { useTavernStatus } from './tavern-status';
 import styles from './workshop-preview-panel.module.css';
 
 export interface ConfigurationPageWorkbenchProps {
@@ -53,8 +55,12 @@ export interface ConfigurationPageWorkbenchProps {
   setup: ReactNode;
   /** The selected file's name, for the phone status line. */
   fileName: string | null;
-  /** Auto-resolve feedback, which the phone status line shows in place of the page state while it lasts. */
+  /** Auto-resolve feedback, which the phone status line shows beside the page state while it lasts. */
   feedback: string | null;
+  /** Opens Checks or Adjustments for what the page's notifications point to. */
+  viewRequest?: ConfigurationViewRequest | null;
+  /** The page's failure inside the phone layers that cover its notification. */
+  phoneNotice?: ReactNode;
   /** The page's own ⋯ rows before Undo, Reset all and Legend, such as Tavern's Read again during a save. */
   menuItems: readonly MobileShellMenuItem[];
   selectedNodeId: string | null;
@@ -160,8 +166,9 @@ function PhoneChrome({
     return items.length > 0 ? { label: menuLabel, items, triggerLabel } : undefined;
   }, [actions, changed, hasCard, legendOpen, menuItems, menuLabel, mutationDisabled, setLegendOpen, translateWorkbench, undoDepth]);
 
-  // Page state first, as a button that opens Checks; then the file. In Tavern the session's state follows.
-  const label = feedback ?? (hasCard ? (
+  // Page state first, as a button that opens Checks; then auto-resolve's feedback or the file. In Tavern the
+  // session's state follows.
+  const label = hasCard ? (
     <>
       <button
         aria-label={translateWorkbench('phone.status.open', { state: `${pageState}, ${verdict.description}` })}
@@ -173,13 +180,13 @@ function PhoneChrome({
         <span aria-hidden="true" className={styles.phoneStatus__dot} />
         {pageState}
       </button>
-      {surface === 'file' ? (
+      {feedback !== null || surface === 'file' ? (
         <span className={styles.phoneStatus__file}>
-          {fileName ?? translateWorkspace('character_card_loaded_in_this_session')}
+          {feedback ?? fileName ?? translateWorkspace('character_card_loaded_in_this_session')}
         </span>
       ) : null}
     </>
-  ) : surface === 'file' ? translateWorkspace('no_file_selected') : null);
+  ) : surface === 'file' ? translateWorkspace('no_file_selected') : null;
   const statusTone: MobileShellStatusTone = 'neutral';
 
   return (
@@ -218,12 +225,15 @@ export function ConfigurationPageWorkbench({
   fileName,
   feedback,
   menuItems,
+  viewRequest,
+  phoneNotice,
   selectedNodeId,
   onSelectedNodeIdChange,
 }: ConfigurationPageWorkbenchProps) {
   const session = useConfigurationSession(preview, { busy });
   const { hasCard, mutationDisabled } = session;
   const verdict = useConfigurationVerdict({ ...session, surface });
+  const tavern = useTavernStatus(preview);
   return (
     <ConfigurationWorkbench
       {...session}
@@ -259,8 +269,10 @@ export function ConfigurationPageWorkbench({
         />
       )}
       surface={surface}
-      tavernConnecting={surface === 'tavern'
-        && (preview.tavern.bridge.status === 'connecting' || preview.tavern.bridge.status === 'unavailable')}
+      sourceStatus={surface === 'tavern' && (hasCard ? tavern.outdated : tavern.status !== 'none')
+        ? { title: tavern.title, text: tavern.detail } : undefined}
+      phoneNotice={phoneNotice}
+      viewRequest={viewRequest}
     />
   );
 }

@@ -26,7 +26,8 @@ import type {
 } from '../adapters';
 import { workshopTavernCharacterBindingsSchema } from '../adapters';
 import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
-import { assertWorldbookSourceCoverage, builtinMembership } from './plan-materialization';
+import { builtinMembership } from '@daoyuan/domain/tavern/installation';
+import { assertWorldbookSourceCoverage } from './plan-materialization';
 import {
   WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS,
   createWorkshopTavernControlEntry,

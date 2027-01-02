@@ -17,6 +17,7 @@ import { characterPoolIssueReasons } from '@daoyuan/previewer/domain/replacement
 import { activePackageIntentSchema, previewVersionSchema as versionSchema } from '@daoyuan/previewer/domain/package-intent';
 import { localPreviewResolutionDiagnosticCodes, packageAvailabilitySchema, packageProvenanceSchema } from '@daoyuan/previewer/domain/proposal';
 import {
+  workshopTavernApplyPlanFailureEvidenceSchemaV1,
   workshopTavernApplyPlanFailureReasonsV1,
   workshopTavernApplyEvidenceEntryKindsV1,
   workshopTavernApplyUnavailableInputsV1,
@@ -25,6 +26,7 @@ import {
 import {
   boundedArray,
   canChangeNodeMembership,
+  directoryInjectionStatusSchema,
   graphReplacementTargetSchema,
   nodeKindSchema,
   ownerIdSchema,
@@ -632,6 +634,22 @@ const diagnosticDetailSourceTypeSchema = z.enum(CARD_SOURCE_TYPES);
 // Bounded evidence only. A null value means the host field was unreadable.
 const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   z.object({
+    kind: z.literal('static-directory'),
+    entryId: diagnosticDetailValueSchema,
+    title: diagnosticDetailValueSchema,
+    uid: safeCountSchema,
+    editable: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('directory-injection'),
+    ...directoryInjectionStatusSchema.shape,
+  }),
+  z.object({
+    kind: z.literal('reset-entry'),
+    entryId: diagnosticDetailValueSchema,
+    title: diagnosticDetailValueSchema,
+  }),
+  z.object({
     kind: z.literal('ownership'),
     worldbookName: diagnosticDetailValueSchema,
     nameTruncated: z.boolean(),
@@ -700,6 +718,8 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     failure: replacementPatchFailureSchema.optional(),
     /** The authoring version of an owner conflict or a text failure. */
     baseVersion: versionSchema.optional(),
+    /** Only an effective injection read with a verified local change offers an entry restore. */
+    canRestore: z.literal(true).optional(),
     /** How the card names an entry injection cannot use, with its Worldbook UID. */
     source: z.object({ title: diagnosticDetailValueSchema, uid: safeCountSchema.optional() }).optional(),
     /** The title a directory's entry has instead of the card's. */
@@ -724,6 +744,10 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     code: diagnosticDetailValueSchema,
     packageId: diagnosticDetailValueSchema.nullable(),
     entryId: diagnosticDetailValueSchema.nullable(),
+    /** Null when the preview has no entry of that ID. */
+    entryTitle: diagnosticDetailValueSchema.nullable(),
+    /** The facts a copied report carries whole. */
+    evidence: workshopTavernApplyPlanFailureEvidenceSchemaV1.optional(),
   }),
   z.object({
     kind: z.literal('tavern-apply-evidence'),

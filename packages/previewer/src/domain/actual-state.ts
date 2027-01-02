@@ -1,10 +1,11 @@
 import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
-import { effectiveBuiltinDlcs, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { cardDlcs, effectiveBuiltinDlcs, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   workshopTavernReleaseCoordinateKeyV1,
   workshopTavernOwnershipEvidenceSchema,
+  type BuiltinMembership,
   type WorkshopTavernInstallationOwnership,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
@@ -173,22 +174,16 @@ export type LocalPreviewEntryGroupV1 = ReadonlyData<CardEntryGroup>;
  * The exact card and its primary-book bindings. Bundled entries keep their
  * physical stable IDs and native switches under a different logical owner.
  */
-export type LocalPreviewActualCoreV1 = Readonly<{
+export type LocalPreviewActualCoreV1 = ReadonlyData<Omit<BuiltinMembership, 'coreVersion'>> & Readonly<{
   kind: 'core';
   id: typeof DAOYUAN_CORE_ID;
   version: string;
   entries: readonly LocalPreviewActualEntryV1[];
   entryGroups: readonly LocalPreviewEntryGroupV1[];
+  /** Resources read by directory controllers, with their own independent native switches. */
+  staticDirectories?: ReadonlyData<CoreSource['staticDirectories']>;
   /** Physical switches stay in the primary book when a bundle owns the entry. */
   bundleOwners?: Readonly<Record<string, WorkshopEntryPatchTarget>>;
-  /**
-   * The effective membership on this card, derived once from the captured
-   * Ledger, the card's offers and historical injection evidence. Absent only
-   * where nothing is recorded or installed: see `effectiveBuiltinDlcs`.
-   */
-  installedBuiltinDlcs?: readonly string[];
-  /** The installed built-ins that only a dependency requires. */
-  automaticBuiltinDlcs?: readonly string[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
@@ -431,15 +426,22 @@ function coreState(
   const installation = snapshot.tavern?.installation;
   const installed = effectiveBuiltinDlcs(binding.coreVersion, installation, historical.size > 0);
   const automatic = installation?.automaticBuiltinDlcs?.filter(id => installed?.includes(id));
+  const recorded = installation?.excludedBuiltinDlcs;
+  const excluded = recorded && installation.coreVersion !== binding.coreVersion
+    ? cardDlcs(binding.coreVersion).flatMap(({ packageId }) =>
+      recorded.includes(packageId) && !installed?.includes(packageId) ? [packageId] : []).sort()
+    : recorded;
   return Object.freeze({
     kind: 'core',
     id: DAOYUAN_CORE_ID,
     version: binding.coreVersion,
     entries,
+    ...(source.staticDirectories.length && { staticDirectories: source.staticDirectories }),
     ...(Object.keys(owners).length && { bundleOwners: owners }),
     ...(installed && {
       installedBuiltinDlcs: installed,
       ...(automatic?.length && { automaticBuiltinDlcs: automatic }),
+      ...(excluded?.length && { excludedBuiltinDlcs: excluded }),
     }),
     entryGroups: Object.freeze(binding.manifest.entryGroups.map(group => Object.freeze({
       ...group,

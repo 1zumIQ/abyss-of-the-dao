@@ -842,7 +842,7 @@ describe('local preview projection historical diagnostics', () => {
         code,
         severity: 'blocked',
         nodeIds: [],
-        details: [{ kind: 'tavern-apply-rejection', ...rejection, code: errorCode }],
+        details: [{ kind: 'tavern-apply-rejection', ...rejection, entryTitle: null, code: errorCode }],
       }));
     });
 
@@ -1253,6 +1253,20 @@ describe('local preview projection of historical releases and in-place replaceme
     });
     expect(matching.graph.replacements[0]).toMatchObject({ observation: 'expected', change: 'preserved', canRestore: false });
     expect(matching.diff.summary.hasChanges).toBe(false);
+  });
+
+  it('reports unread originals once, and lets the plan that needs none of them stand', () => {
+    const codes = (fields: Parameters<typeof project>[1]) => project(replacementActual(), { originalsUnavailable: true, ...fields })
+      .overlay.items.map(({ code, severity }) => [code, severity]);
+    expect(codes({})).toContainEqual(['CARD_ORIGINALS_UNAVAILABLE', 'warning']);
+    const blocked = codes({ replacements: preview({
+      proposed: {
+        targets: [{ target: poolTarget, kind: 'regex', ownerVersion: '5.3.0', declarations: [patchA], status: 'original-unavailable', content: null }],
+        issues: [],
+      },
+    }) });
+    expect(blocked).toContainEqual(['REPLACEMENT_ORIGINAL_UNAVAILABLE', 'blocked']);
+    expect(blocked).not.toContainEqual(['CARD_ORIGINALS_UNAVAILABLE', 'warning']);
   });
 
   it('lists a target that loses its last provider while its owner stays, and drops one whose owner leaves', () => {
