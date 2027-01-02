@@ -326,6 +326,31 @@ describe('Workshop Injection directories in chat', () => {
       .toEqual(expected ?? undefined);
   });
 
+  it('keeps recognized calls filtered alongside a missing or duplicate read only while the book is linked', async () => {
+    const { adapter, managedName } = await installedHarness('5.7.1');
+    const [lower, upper] = directoryControllersFor('5.7.1');
+    const faction = lower!.reads[0]!;
+    const duplicate = upper!.reads[0]!.after.replace(' ?? ', ' ??\r\n  ');
+    editBodies(adapter, {
+      93: body => body.replace(faction.after, () => faction.before),
+      155: body => body + '\n' + duplicate,
+    });
+    editPrimary(adapter, entries => entries.map(entry => entry.uid === 293 || entry.uid === 235 ? { ...entry, enabled: false } : entry));
+
+    expect(await read(adapter)).toMatchObject({
+      reason: 'controller-incomplete', recovery: null,
+      resolutions: {
+        factions: { status: 'not-injected' },
+        characters: { status: 'partial', text: expect.not.stringContaining('桃幽') },
+        immortalCharacters: { status: 'partial', text: expect.not.stringContaining('南可熙') },
+      },
+    });
+    editBodies(adapter, { 5: () => 'Local' });
+    expect((await read(adapter))?.resolutions.immortalCharacters).toMatchObject({ status: 'unfiltered', reason: 'rows-invalid' });
+    removeWorkshopBook(adapter, managedName);
+    expect((await read(adapter))?.resolutions.characters).toEqual({ status: 'not-injected', reason: 'managed-worldbook-missing' });
+  });
+
   it('filters across an in-place card update before any save and keeps a MOD-edited row', async () => {
     const { adapter, show } = await installedHarness('5.7.0');
     const injectedBodies = new Map(adapter.state.worldbooks.find(({ name }) => name === primaryBook)!.entries.map(({ uid, content }) => [uid, content]));

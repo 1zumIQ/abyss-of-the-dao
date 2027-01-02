@@ -69,7 +69,7 @@ function readBuiltin({ sourceBinding: binding }: CardBuiltinEntry, locators: Nat
 /** The capture's own record of a built-in entry: unique, under its reviewed name and not a package's. */
 export function locateBuiltinRecord(entry: CardBuiltinEntry, locators: NativeLocators): CoreReplacementRecord | null {
   const located = readBuiltin(entry, locators);
-  return located && matchesBuiltinBinding(entry.sourceBinding, located.native) ? located.record : null;
+  return located && matchesBuiltinBinding(entry, located.native) ? located.record : null;
 }
 
 /** The built-in DLCs of the card the capture names, or none for a renamed card. */

@@ -26,7 +26,7 @@ export function createInstallHarness(
       const { snapshot } = captured;
       if (installed) {
         staleRegexCapture = await runPromise(adapter.captureCharacterRegexes());
-        pristineCreator = snapshot.regexes.find(item => creatorMatches(fixture.bindings[version]!, item.regex))?.regex ?? null;
+        pristineCreator = snapshot.regexes.find(item => creatorMatches(fixture, version, item.regex))?.regex ?? null;
       }
       if (!pristineCreator) throw new Error('Original creator missing from the registered card');
       const { plan, proposed, terminal: result } = await apply(captured, {

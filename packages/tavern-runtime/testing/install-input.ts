@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
-import { matchesBuiltinBinding, regexSourceBindingSchemaV1, type RegexSourceBindingV1 } from '@daoyuan/domain/card-manifest';
+import { matchesBuiltinBinding, regexSourceBindingSchemaV1 } from '@daoyuan/domain/card-manifest';
 import { workshopTavernObservedRegexSchemaV1, workshopTavernReplacementTargetSchemaV1, type WorkshopTavernFrameMessage, type WorkshopTavernSnapshot, type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 import { verifyCardOriginal, type WorkshopCardOriginalsReader } from '@daoyuan/card-data/card-originals';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
@@ -46,9 +46,10 @@ export type PrepareInstall = (
   request: { target: ScriptInstallTarget } | { installed: boolean; creator: NonNullable<z.infer<typeof previewInputSchema>> },
 ) => Promise<Pick<Prepare, 'plan' | 'registrySnapshot' | 'historicalDocuments' | 'artifacts'> & { proposed: string[] }>;
 
-export function creatorMatches(binding: RegexSourceBindingV1, regex: { id?: unknown; scriptName?: unknown }) {
+export function creatorMatches(fixture: InstallVariant, version: string, regex: { id?: unknown; scriptName?: unknown }) {
   return typeof regex.id === 'string' && typeof regex.scriptName === 'string'
-    && matchesBuiltinBinding(binding, { sourceId: regex.id, sourceName: regex.scriptName });
+    && matchesBuiltinBinding({ entryId: fixture.target.entryId, sourceBinding: fixture.bindings[version]! },
+      { sourceId: regex.id, sourceName: regex.scriptName });
 }
 
 /**

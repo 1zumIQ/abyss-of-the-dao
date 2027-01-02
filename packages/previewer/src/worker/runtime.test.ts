@@ -1367,6 +1367,7 @@ describe('Workshop preview Worker runtime', () => {
     initial: typeof installedInjectionEdits[number] | Readonly<{
       bodies?: typeof directoryInjectionVectors[number]['bodies'];
       enabled?: readonly number[];
+      padNames?: boolean;
     }>,
     available: (entryId: string) => boolean = () => true,
     /** `recorded` is the card version its Workshop book was last saved on. */
@@ -1404,6 +1405,7 @@ describe('Workshop preview Worker runtime', () => {
         const slot = index === 0 && 'slot' in edit ? edit.slot : {};
         return slot === null ? [] : [{ ...row, regex: {
           ...row.regex, findRegex: find.value, replaceString: replace.value, ...slot,
+          ...('padNames' in edit && edit.padNames && { scriptName: row.regex.scriptName + ' ' }),
         } }];
       }),
       worldbookEntries: native.worldbookEntries.map(row => {
@@ -1413,6 +1415,7 @@ describe('Workshop preview Worker runtime', () => {
         const body = 'bodies' in edit ? edit.bodies?.[uid] : undefined;
         const change = body ? { content: body(content ?? row.entry.content) } : 'uid' in edit && uid === edit.uid ? edit.entry : {};
         return { ...row, entry: { ...row.entry, ...(content && { content }), ...change,
+          ...('padNames' in edit && edit.padNames && (controller || uid === 5) && { name: '\t' + row.entry.name + '　\r\nNotes' }),
           ...('enabled' in edit && edit.enabled?.includes(uid) && { enabled: true }),
         } };
       }),
@@ -1476,6 +1479,14 @@ describe('Workshop preview Worker runtime', () => {
     } else if (expected?.reason === 'controller-incomplete') {
       expect(checked.projection.graph.verdict.diagnosticCodes).toContain('CHARACTER_POOL_SLOT_INVALID');
     }
+    harness.runtime.dispose();
+  });
+
+  it('keeps injection available when only the padding around its native names changes', async () => {
+    const { harness, pool, checked } = await importInstalledInjection({ padNames: true });
+    expect(checked.projection.graph.nodes.find(node => node.ownerId === pool.packageId)?.attention).toBe('none');
+    expect(checked.card?.injection?.live?.reason).toBeNull();
+    expect(checked.projection.capabilities.tavernApply).not.toBeNull();
     harness.runtime.dispose();
   });
 

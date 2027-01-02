@@ -1,7 +1,7 @@
 import type { WorkshopTavernReplacementRecordV1 } from './contracts';
 import { workshopWorldbookTitle } from './worldbook';
 import {
-  directoryControllersFor, hasWorkshopDirectoryReads, workshopDirectoryController,
+  directoryControllersFor, hasWorkshopDirectoryReads, matchesDirectoryTitle, workshopDirectoryController,
   type DirectoryRowIssue, type WorkshopDirectory,
 } from './directory-contract';
 import { DAOYUAN_CORE_ID, hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
@@ -114,11 +114,10 @@ export function characterPoolInstallationIssues(
   if (full) {
     for (const kind of Object.keys(workshopDirectoryController.names) as WorkshopDirectory[]) {
       const directory = read.directory(read.directoryUids[kind]);
-      const entryId = directory?.entryId ?? workshopDirectoryController.controllers.find(item => item.keys.includes(kind))!.entryId;
+      const entryId = directory?.entryId ?? workshopDirectoryController.controllers.find(item => item.reads.some(read => read.key === kind))!.entryId;
       const record = directory?.record;
-      const title = record ? workshopWorldbookTitle(record.name) : null;
-      if (!record || title !== workshopDirectoryController.names[kind]) {
-        issues.push({ entryId, reason: 'directory-binding', observedTitle: title });
+      if (!record || !matchesDirectoryTitle(kind, record.name)) {
+        issues.push({ entryId, reason: 'directory-binding', observedTitle: record ? workshopWorldbookTitle(record.name) : null });
         continue;
       }
       const rows = read.directoryRowIssues(kind, record.content);

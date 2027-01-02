@@ -2834,7 +2834,7 @@ describe('Workshop Tavern parent host', () => {
     Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const faction = Object.freeze({ world: 'Primary', uid: 24, comment: '玄天界主要势力与组织', disable: false });
-    const characters = Object.freeze({ world: 'Primary', uid: 36, comment: '玄天界关键人物\r\nLocal note', disable: false });
+    const characters = Object.freeze({ world: 'Primary', uid: 36, comment: '\t玄天界关键人物　\r\nLocal note', disable: false });
     const immortal = Object.freeze({ world: 'Primary', uid: 5, comment: '仙界关键人物', disable: false });
     const foreign = { ...faction, world: 'Other' };
     const controller = { ...faction, uid: 93 };
@@ -2876,13 +2876,20 @@ describe('Workshop Tavern parent host', () => {
         expect(await runtime.directories?.characters()).toBeNull();
         expect(await runtime.directories?.factions()).toBe('');
       }
+      const partial = { status: 'partial', reason: 'controller-incomplete', text: 'Filtered local content' } as const;
+      reader.mockReturnValue(Effect.succeed({
+        ...runtimeContent([]), directories: { reason: partial.reason, recovery: null, resolutions: { ...resolutions, characters: partial } },
+      }));
+      saved('Primary');
+      expect(await runtime.directories?.characters()).toBe(partial.text);
       const { status: _status, ...facts } = broken;
       expect(consoleWarn.mock.calls.map(([, detail]) => detail)).toEqual([
         { reason: 'isolation-hook-missing' },
         { reason: broken.reason, directories: [{ directory: 'characters', ...facts }] },
+        { reason: partial.reason, directories: [{ directory: 'characters', reason: partial.reason }] },
       ]);
-      expect(new Set(toast.mock.calls.map(([message]) => message)).size).toBe(2);
-      expect(toast).toHaveBeenCalledTimes(2);
+      expect(new Set(toast.mock.calls.map(([message]) => message)).size).toBe(3);
+      expect(toast).toHaveBeenCalledTimes(3);
     } finally {
       Reflect.deleteProperty(window, 'toastr');
     }
